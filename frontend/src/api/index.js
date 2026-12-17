@@ -44,6 +44,27 @@ export const api = {
   audit: (entity, entityId) =>
     request(`/audit?entity=${entity}&entity_id=${entityId}`),
 
+  // 看板（T5）
+  teamMetrics: (start, end) => {
+    const q = new URLSearchParams()
+    if (start) q.set('start', start)
+    if (end) q.set('end', end)
+    const qs = q.toString()
+    return request(`/metrics/team${qs ? `?${qs}` : ''}`)
+  },
+  personalFacts: (userId, start, end) => {
+    const q = new URLSearchParams()
+    if (start) q.set('start', start)
+    if (end) q.set('end', end)
+    const qs = q.toString()
+    return request(`/metrics/personal/${userId}${qs ? `?${qs}` : ''}`)
+  },
+  savedViews: (scope) =>
+    request(`/saved-views${scope ? `?scope=${scope}` : ''}`),
+  createSavedView: (body) =>
+    request('/saved-views', { method: 'POST', body: JSON.stringify(body) }),
+  deleteSavedView: (id) => request(`/saved-views/${id}`, { method: 'DELETE' }),
+
   // 三个命令（业绩字段只能经这些写入）
   submitAcceptance: (body) =>
     request('/commands/submit-acceptance', { method: 'POST', body: JSON.stringify(body) }),

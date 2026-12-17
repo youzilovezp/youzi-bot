@@ -1,0 +1,164 @@
+"""看板与保存视图的 HTTP 端点（T5）。
+
+挂载到 /api，与 routes.py 同一个 prefix 体系。
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from pmtool.api.routes import get_current_user, get_session
+from pmtool.models import SavedView, User
+from pmtool.services import metrics as metrics_svc
+from pmtool.services import permissions as perm
+
+router = APIRouter(prefix="/api", tags=["dashboard"])
+
+SessionDep = Annotated[Session, Depends(get_session)]
+UserDep = Annotated[User, Depends(get_current_user)]
+
+
+def _parse_window(start: str | None, end: str | None) -> tuple[datetime, datetime]:
+    """默认窗口：本季度（UTC）。"""
+    now = datetime.now(timezone.utc)
+    if start and end:
+        try:
+            s = datetime.fromisoformat(start)
+            e = datetime.fromisoformat(end)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"时间格式错误: {exc}") from exc
+        if s.tzinfo is None:
+            s = s.replace(tzinfo=timezone.utc)
+        if e.tzinfo is None:
+            e = e.replace(tzinfo=timezone.utc)
+        return s, e
+    quarter_start_month = ((now.month - 1) // 3) * 3 + 1
+    s = now.replace(
+        month=quarter_start_month, day=1, hour=0, minute=0, second=0, microsecond=0
+    )
+    return s, now
+
+
+# ---------------------------------------------------------------------------
+# 团队层看板
+# ---------------------------------------------------------------------------
+@router.get("/metrics/team")
+def api_team_metrics(
+    session: SessionDep,
+    user: UserDep,
+    start: str | None = None,
+    end: str | None = None,
+):
+    """团队层指标。只有 pm / qa / lead 能看（权限矩阵 1.1）。"""
+    if not perm.can_view_team_metrics(user):
+        raise HTTPException(status_code=403, detail="无权查看团队层指标")
+    s, e = _parse_window(start, end)
+    return metrics_svc.team_metrics(session, s, e)
+
+
+# ---------------------------------------------------------------------------
+# 个人层事实清单（无比率、无排名）
+# ---------------------------------------------------------------------------
+@router.get("/metrics/personal/{user_id}")
+def api_personal_facts(
+    user_id: str,
+    session: SessionDep,
+    user: UserDep,
+    start: str | None = None,
+    end: str | None = None,
+):
+    """个人层事实清单：dev 只能看自己，pm 看所管项目的人，qa/lead 可看。"""
+    target = session.get(User, user_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    # PM 能看的人 = 他管的项目里的 dev
+    pm_project_ids: set[str] | None = None
+    if user.role == "pm":
+        from pmtool.models import DevAssignment, Project
+
+        rows = session.execute(
+            select(DevAssignment.project_id)
+            .join(Project, DevAssignment.project_id == Project.id)
+            .where(Project.pm_id == user.id, DevAssignment.dev_id == user_id)
+        ).scalars().all()
+        pm_project_ids = set(rows)
+    if not perm.can_view_personal_facts(user, target, pm_project_ids):
+        raise HTTPException(status_code=403, detail="无权查看该成员的业绩事实清单")
+    s, e = _parse_window(start, end)
+    try:
+        return metrics_svc.personal_facts(session, user_id, s, e)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+# ---------------------------------------------------------------------------
+# 保存视图
+# ---------------------------------------------------------------------------
+class SavedViewIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    scope: str = Field(pattern="^(follow_up|project|metric)$")
+    config: dict = Field(default_factory=dict)
+    shared: bool = False
+
+
+@router.get("/saved-views")
+def api_list_saved_views(session: SessionDep, user: UserDep, scope: str | None = None):
+    q = select(SavedView).where(
+        (SavedView.owner_id == user.id) | (SavedView.shared.is_(True))
+    )
+    if scope:
+        q = q.where(SavedView.scope == scope)
+    rows = session.execute(q.order_by(SavedView.created_at)).scalars().all()
+    return [
+        {
+            "id": v.id,
+            "owner_id": v.owner_id,
+            "name": v.name,
+            "scope": v.scope,
+            "config": v.config,
+            "shared": v.shared,
+            "created_at": v.created_at.isoformat() if v.created_at else None,
+        }
+        for v in rows
+    ]
+
+
+@router.post("/saved-views", status_code=201)
+def api_create_saved_view(body: SavedViewIn, session: SessionDep, user: UserDep):
+    """保存视图：筛选/分组/排序的命名快照（06-ui-reference 3.1）。"""
+    exists = session.execute(
+        select(SavedView).where(
+            SavedView.owner_id == user.id, SavedView.name == body.name
+        )
+    ).scalar_one_or_none()
+    if exists:
+        raise HTTPException(status_code=409, detail="同名视图已存在")
+
+    view = SavedView(
+        owner_id=user.id,
+        name=body.name,
+        scope=body.scope,
+        config=body.config,
+        shared=body.shared,
+    )
+    session.add(view)
+    session.flush()
+    return {"id": view.id, "name": view.name, "scope": view.scope}
+
+
+@router.delete("/saved-views/{view_id}", status_code=204)
+def api_delete_saved_view(view_id: str, session: SessionDep, user: UserDep):
+    """只有 owner 能删自己的保存视图。"""
+    view = session.get(SavedView, view_id)
+    if view is None:
+        raise HTTPException(status_code=404, detail="视图不存在")
+    if view.owner_id != user.id:
+        raise HTTPException(status_code=403, detail="只能删除自己的保存视图")
+    session.delete(view)
+    return None

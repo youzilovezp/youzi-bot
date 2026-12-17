@@ -1,0 +1,304 @@
+"""指标计算：T5 看板 v1 的三个核心指标 + 派生口径。
+
+严格对齐 docs/11-caliber-v1.md（口径版本 v1）。
+- 接手数：事件队列（assigned_at）
+- 一次通过率：项目队列（round_no=1 的 submitted_at），分子=第一轮就通过的项目数
+- 平均验收轮次：只统计已通过项目，取最终通过那轮的 round_no
+
+铁律（05/01 已定）：
+- 个人层只出事实清单，**不出比率、不排名**
+- 归属看 origin_assignment_id（转手后接手人不背前任轮次）
+- reopen_count 派生（数 follow_up_event 的「复验不通过」），不落库
+- 小样本（个人期内项目 < 5）只给原始计数
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from pmtool.models import (
+    DevAssignment,
+    FollowUp,
+    FollowUpEvent,
+    Project,
+    Rejection,
+    TestRound,
+    User,
+)
+
+CALIBER_VERSION = "v1"
+SMALL_SAMPLE_THRESHOLD = 5
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@dataclass
+class CaliberMeta:
+    """看板必须显示口径版本与计算时间。"""
+
+    caliber_version: str = CALIBER_VERSION
+    computed_at: datetime = field(default_factory=_now)
+
+    def as_dict(self) -> dict:
+        return {
+            "caliber_version": self.caliber_version,
+            "computed_at": self.computed_at.isoformat(),
+        }
+
+
+# ---------------------------------------------------------------------------
+# 项目维度：一次通过率 / 平均验收轮次
+# ---------------------------------------------------------------------------
+def _project_queue(session: Session, start: datetime, end: datetime):
+    """项目队列：按 round_no=1 的 submitted_at 落在 [start, end) 的项目。"""
+    return session.execute(
+        select(TestRound.project_id, TestRound.submitted_at)
+        .where(
+            TestRound.round_no == 1,
+            TestRound.submitted_at >= start,
+            TestRound.submitted_at < end,
+        )
+    ).all()
+
+
+def first_pass_rate(session: Session, start: datetime, end: datetime) -> dict:
+    """一次通过率 = 第一轮就通过的项目数 ÷ 有 round_no=1 的项目数。
+
+    在验中的项目进分母、不进分子（docs/11 4.6）。
+    """
+    queue = _project_queue(session, start, end)
+    project_ids = [row[0] for row in queue]
+    if not project_ids:
+        return {"value": None, "numerator": 0, "denominator": 0, "note": "分母为 0，不出值"}
+
+    # 每个项目第 1 轮的结论
+    passed_first = session.execute(
+        select(TestRound.project_id)
+        .where(
+            TestRound.project_id.in_(project_ids),
+            TestRound.round_no == 1,
+            TestRound.result == "通过",
+        )
+    ).scalars().all()
+
+    numerator = len(set(passed_first))
+    denominator = len(set(project_ids))
+    return {
+        "value": round(numerator / denominator, 4),
+        "numerator": numerator,
+        "denominator": denominator,
+    }
+
+
+def avg_acceptance_rounds(session: Session, start: datetime, end: datetime) -> dict:
+    """平均验收轮次 = avg(最终通过那轮的 round_no)，只统计已通过项目。"""
+    queue = _project_queue(session, start, end)
+    project_ids = [row[0] for row in queue]
+    if not project_ids:
+        return {"value": None, "sample_size": 0, "note": "无样本"}
+
+    # 每个已通过项目取最大 round_no（即最终通过轮）
+    final_rounds = session.execute(
+        select(TestRound.project_id, func.max(TestRound.round_no))
+        .where(
+            TestRound.project_id.in_(project_ids),
+            TestRound.result == "通过",
+        )
+        .group_by(TestRound.project_id)
+    ).all()
+
+    if not final_rounds:
+        return {"value": None, "sample_size": 0, "note": "期内无已通过项目"}
+
+    values = [r[1] for r in final_rounds]
+    return {
+        "value": round(sum(values) / len(values), 4),
+        "sample_size": len(values),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 事件维度：接手数
+# ---------------------------------------------------------------------------
+def assignment_count(session: Session, start: datetime, end: datetime) -> dict:
+    """接手数 = count(dev_assignment) where assigned_at in [start, end)。"""
+    total = session.execute(
+        select(func.count(DevAssignment.id)).where(
+            DevAssignment.assigned_at >= start,
+            DevAssignment.assigned_at < end,
+        )
+    ).scalar_one()
+
+    by_dev_rows = session.execute(
+        select(DevAssignment.dev_id, func.count(DevAssignment.id))
+        .where(
+            DevAssignment.assigned_at >= start,
+            DevAssignment.assigned_at < end,
+        )
+        .group_by(DevAssignment.dev_id)
+    ).all()
+
+    by_dev = {}
+    for dev_id, cnt in by_dev_rows:
+        user = session.get(User, dev_id)
+        by_dev[user.name if user else dev_id] = cnt
+
+    return {"value": total, "by_dev": by_dev}
+
+
+# ---------------------------------------------------------------------------
+# 团队层汇总（三个核心指标）
+# ---------------------------------------------------------------------------
+def team_metrics(session: Session, start: datetime, end: datetime) -> dict:
+    """团队层指标：出比率、出排名无关的汇总。"""
+    return {
+        **CaliberMeta().as_dict(),
+        "window": {"start": start.isoformat(), "end": end.isoformat()},
+        "assignment_count": assignment_count(session, start, end),
+        "first_pass_rate": first_pass_rate(session, start, end),
+        "avg_acceptance_rounds": avg_acceptance_rounds(session, start, end),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 个人层：只出事实清单，不出比率、不排名
+# ---------------------------------------------------------------------------
+def personal_facts(session: Session, dev_id: str, start: datetime, end: datetime) -> dict:
+    """个人层事实清单。
+
+    绝不返回比率字段（无 rate / ratio / percent / rank）；只给原始计数与事实行。
+    归属看 origin_assignment_id：转手接手人不背前任的打回。
+    """
+    user = session.get(User, dev_id)
+    if user is None:
+        raise ValueError(f"用户不存在: {dev_id}")
+
+    # 期内接手记录
+    assignments = session.execute(
+        select(DevAssignment)
+        .where(
+            DevAssignment.dev_id == dev_id,
+            DevAssignment.assigned_at >= start,
+            DevAssignment.assigned_at < end,
+        )
+        .order_by(DevAssignment.assigned_at)
+    ).scalars().all()
+
+    my_assignment_ids = [a.id for a in assignments]
+
+    # 归属到我的打回问题：responsibility=研发 且 origin_assignment_id 属于我的接手记录
+    rejected_rows = []
+    if my_assignment_ids:
+        rejected_rows = session.execute(
+            select(FollowUp).where(
+                FollowUp.origin_assignment_id.in_(my_assignment_ids),
+                FollowUp.responsibility == "研发",
+            )
+        ).scalars().all()
+
+    # 事实清单：每条接手 + 对应轮次结果
+    facts = []
+    for a in assignments:
+        proj = session.get(Project, a.project_id)
+        rounds = session.execute(
+            select(TestRound)
+            .where(TestRound.assignment_id == a.id)
+            .order_by(TestRound.round_no)
+        ).scalars().all()
+        facts.append(
+            {
+                "assignment_id": a.id,
+                "project_id": a.project_id,
+                "project_name": proj.name if proj else None,
+                "role": a.role,
+                "assigned_at": a.assigned_at.isoformat() if a.assigned_at else None,
+                "ended_at": a.ended_at.isoformat() if a.ended_at else None,
+                "rounds": [
+                    {
+                        "round_no": r.round_no,
+                        "result": r.result,
+                        "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
+                    }
+                    for r in rounds
+                ],
+                "in_hand": a.ended_at is None,
+            }
+        )
+
+    return {
+        **CaliberMeta().as_dict(),
+        "user": {"id": user.id, "name": user.name},
+        "window": {"start": start.isoformat(), "end": end.isoformat()},
+        # 原始计数（不是比率）
+        "counts": {
+            "assignments": len(assignments),
+            "in_hand": sum(1 for a in assignments if a.ended_at is None),
+            "rejects_attributed": len(rejected_rows),
+        },
+        "small_sample": len(assignments) < SMALL_SAMPLE_THRESHOLD,
+        "facts": facts,
+        "rejected_items": [
+            {
+                "follow_up_id": f.id,
+                "title": f.title,
+                "severity": f.severity,
+                "status": f.status,
+                "origin_assignment_id": f.origin_assignment_id,
+            }
+            for f in rejected_rows
+        ],
+    }
+
+
+# ---------------------------------------------------------------------------
+# 派生值：reopen_count
+# ---------------------------------------------------------------------------
+def reopen_counts(session: Session, follow_up_ids: list[str]) -> dict[str, int]:
+    """reopen_count 派生：数该工单的「复验不通过」事件，不落库。"""
+    if not follow_up_ids:
+        return {}
+    rows = session.execute(
+        select(FollowUpEvent.follow_up_id, func.count(FollowUpEvent.id))
+        .where(
+            FollowUpEvent.follow_up_id.in_(follow_up_ids),
+            FollowUpEvent.type == "复验不通过",
+        )
+        .group_by(FollowUpEvent.follow_up_id)
+    ).all()
+    counts = {fid: 0 for fid in follow_up_ids}
+    for fid, cnt in rows:
+        counts[fid] = cnt
+    return counts
+
+
+# ---------------------------------------------------------------------------
+# v2 口径（不在 T5 看板，但先实现，供后续直接用）
+# ---------------------------------------------------------------------------
+def blocked_rounds_count(session: Session, start: datetime, end: datetime) -> int:
+    """被打回轮次：rejection.rejected_at 落在期内。"""
+    return session.execute(
+        select(func.count(Rejection.id)).where(
+            Rejection.rejected_at >= start,
+            Rejection.rejected_at < end,
+        )
+    ).scalar_one()
+
+
+def reject_issue_counts(session: Session, start: datetime, end: datetime) -> dict:
+    """打回问题数（按 severity 分列），窗口看 rejection.rejected_at。"""
+    rows = session.execute(
+        select(FollowUp.severity, func.count(FollowUp.id))
+        .join(Rejection, FollowUp.rejection_id == Rejection.id)
+        .where(
+            Rejection.rejected_at >= start,
+            Rejection.rejected_at < end,
+        )
+        .group_by(FollowUp.severity)
+    ).all()
+    return {sev: cnt for sev, cnt in rows}

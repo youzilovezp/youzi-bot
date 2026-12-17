@@ -30,6 +30,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -448,3 +449,33 @@ class Attachment(Base):
     )
 
     __table_args__ = (Index("ix_attachments_follow_up", "follow_up_id"),)
+
+
+# ---------------------------------------------------------------------------
+# saved_view（保存视图：筛选/分组/排序的命名快照）
+# ---------------------------------------------------------------------------
+class SavedView(Base):
+    __tablename__ = "saved_views"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    # 视图类型：follow_up / project / metric
+    scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    # 查询条件（筛选 / 分组 / 排序 / 列），JSONB 保持可扩展
+    config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    # 是否共享给同项目成员（默认私有）
+    shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("owner_id", "name", name="uq_saved_view_owner_name"),
+        CheckConstraint(
+            "scope IN ('follow_up','project','metric')", name="ck_saved_view_scope"
+        ),
+        Index("ix_saved_view_owner", "owner_id"),
+    )

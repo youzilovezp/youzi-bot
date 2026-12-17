@@ -79,14 +79,30 @@ def app_and_world(engine):
 # 路由契约
 # ---------------------------------------------------------------------------
 def test_no_generic_update_route():
-    """业绩字段不可通用改：不存在 PUT/PATCH/DELETE 路由。"""
+    """业绩字段不可通用改：以下资源不存在 PUT/PATCH/DELETE 路由。
+
+    saved-views 是用户自己的视图保存（非业绩字段），允许 DELETE。
+    """
     app = create_app(
         session_factory=make_session_factory(make_engine(TEST_DSN)),
         backend=feishu_auth.MockAuthBackend(),
     )
     paths = app.openapi()["paths"]
+    perf_resources = (
+        "/api/follow-ups",
+        "/api/projects",
+        "/api/audit",
+        "/api/commands",
+    )
     for path, methods in paths.items():
+        if not any(path.startswith(r) for r in perf_resources):
+            continue
         for m in ("put", "patch", "delete"):
+            assert m not in methods, f"业绩字段资源不应存在 {m.upper()} {path}"
+
+    # 全局也不允许出现任何 PUT / PATCH（改现有行只能走命令）
+    for path, methods in paths.items():
+        for m in ("put", "patch"):
             assert m not in methods, f"不应存在 {m.upper()} {path}"
 
 
