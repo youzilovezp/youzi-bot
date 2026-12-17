@@ -23,6 +23,7 @@ dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "anyio>=4.8",
+    "pytest-env>=1.1",
 ]
 
 [tool.pytest.ini_options]
@@ -32,6 +33,8 @@ asyncio_mode = "auto"
 filterwarnings = ["ignore::DeprecationWarning"]
 # TestRound / TestRun 是领域模型，不是 pytest 的测试类
 python_classes = ["PytestSuite"]
+# 测试环境：不真发飞书、不起 outbox 定时任务
+env = ["FEISHU_MOCK=1", "OUTBOX_AUTOSTART=0", "PMTOOL_SKIP_APP_BOOTSTRAP=1"]
 python_functions = ["test_*"]
 
 [tool.ruff]

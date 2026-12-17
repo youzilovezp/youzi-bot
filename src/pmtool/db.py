@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
 from collections.abc import Iterator
 
 from sqlalchemy import create_engine
@@ -34,6 +35,7 @@ def drop_all(engine) -> None:
     Base.metadata.drop_all(engine)
 
 
+@contextmanager
 def session_scope(factory) -> Iterator[Session]:
     session = factory()
     try:

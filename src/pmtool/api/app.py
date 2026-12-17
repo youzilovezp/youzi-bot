@@ -1,8 +1,9 @@
-"""应用装配：FastAPI app + 登录路由（飞书 OAuth）。"""
+"""应用装配：FastAPI app + 登录路由（飞书 OAuth）+ outbox 定时消费。"""
 
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,13 +11,21 @@ from sqlalchemy.orm import Session
 
 from pmtool.api.routes import get_current_user, get_session, router as pm_router
 from pmtool.db import make_engine, make_session_factory
-from pmtool.services import feishu_auth
+from pmtool.services import feishu_auth, outbox_worker
 
 REDIRECT_URI = "/api/auth/feishu/callback"
 
 
 def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | None = None) -> FastAPI:
-    app = FastAPI(title="pmtool", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # 定时消费 outbox；测试环境用 OUTBOX_AUTOSTART=0 关掉
+        if os.environ.get("OUTBOX_AUTOSTART", "1") == "1":
+            outbox_worker.start(app.state.session_factory)
+        yield
+        outbox_worker.shutdown()
+
+    app = FastAPI(title="pmtool", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),

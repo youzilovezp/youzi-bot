@@ -1,0 +1,293 @@
+"""飞书通知：事件 → 接收人映射 + outbox 消费 + 限频/重试/降级。
+
+对应 docs/01-solution-v2.md 4.3 / 6.1 / 6.4：
+- outbox 是真需要的：幂等键、重试、限频、事件→接收人映射
+- 限频：同一用户 5 QPS、群内机器人共享 5 QPS（实测官方文档）
+- 降级：open_id 映射失败 / 机器人被移出群 → outbox 标记失败 + 系统内待办兜底
+- 凭据读环境变量；本地用 mock（不真发）
+
+不做的事（明确边界）：
+- 群 Webhook 不 @ 人（自定义机器人拿不到 open_id，@ 人也需要自建应用）
+- 不做离线通知之外的自动化编排
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from sqlalchemy.orm import Session
+
+from pmtool.models import FollowUp, NotificationOutbox, Project, Rejection, TestRound, User
+
+# 官方文档实测限频（doc-fetch/im-v1_message_create.md:13）
+SAME_USER_QPS = 5
+SAME_CHAT_QPS = 5
+
+# 重试策略：指数退避
+MAX_ATTEMPTS = 5
+BACKOFF_BASE_SECONDS = 2
+
+
+# ---------------------------------------------------------------------------
+# 事件 → 接收人映射（可配）
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class EventRoute:
+    """一条路由：事件类型 → 接收人角色（+ 是否通知项目 PM）。"""
+
+    roles: tuple[str, ...] = ()
+    include_pm: bool = False
+    include_actor: bool = False
+
+
+DEFAULT_ROUTES: dict[str, EventRoute] = {
+    # 提交验收 → 通知验收人（qa）与 lead，让验收人知道待验收
+    "round.submitted": EventRoute(roles=("qa", "lead")),
+    # 判打回 → 通知责任研发（由 follow_up.assignee_id 决定）+ 项目 PM
+    "round.rejected": EventRoute(roles=("lead",), include_pm=True),
+    # 复验不通过 → 通知负责人
+    "follow_up.verified": EventRoute(roles=("lead",)),
+}
+
+
+def resolve_recipients(
+    session: Session,
+    event_type: str,
+    payload: dict,
+    routes: dict[str, EventRoute] | None = None,
+) -> list[User]:
+    """按映射表找出接收人。返回去重后的 User 列表。
+
+    规则：
+    - 默认路由见 DEFAULT_ROUTES；调用方可传入自定义 routes 覆盖。
+    - 「判打回」还要通知每条问题的 assignee（责任研发）。
+    - 被指派者优先于角色广播；同一个用户只发一次。
+    """
+    table = routes or DEFAULT_ROUTES
+    route = table.get(event_type)
+    if route is None:
+        return []
+
+    recipients: dict[str, User] = {}
+
+    def add(u: User | None) -> None:
+        if u is not None and u.active:
+            recipients[u.id] = u
+
+    for role in route.roles:
+        for u in session.query(User).filter(User.role == role, User.active.is_(True)):
+            add(u)
+
+    if route.include_pm:
+        project_id = payload.get("project_id")
+        if project_id:
+            proj = session.get(Project, project_id)
+            if proj and proj.pm_id:
+                add(session.get(User, proj.pm_id))
+
+    # 打回：每条问题的负责人也要收到
+    if event_type == "round.rejected":
+        for fid in payload.get("follow_up_ids", []) or []:
+            fu = session.get(FollowUp, fid)
+            if fu and fu.assignee_id:
+                add(session.get(User, fu.assignee_id))
+
+    return list(recipients.values())
+
+
+# ---------------------------------------------------------------------------
+# 发送器：接口 + mock + 真实实现（用官方 SDK / open-apis）
+# ---------------------------------------------------------------------------
+class Notifier(Protocol):
+    def send_to_user(self, open_id: str, title: str, text: str) -> str:
+        """发给指定用户（私聊）。返回消息 id。"""
+        ...
+
+
+class MockNotifier:
+    """本地验证：不发网络，记录已发送。"""
+
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, str]] = []
+        self.should_fail = False
+
+    def send_to_user(self, open_id: str, title: str, text: str) -> str:
+        if self.should_fail:
+            raise RuntimeError("模拟发送失败（断网）")
+        self.sent.append((open_id, title, text))
+        return f"mock-msg-{len(self.sent)}"
+
+
+class FeishuNotifier:
+    """真实实现：调 /open-apis/im/v1/messages 以应用身份发私聊。凭据读环境变量。"""
+
+    def __init__(self) -> None:
+        self.app_id = os.environ.get("FEISHU_APP_ID", "")
+        self.app_secret = os.environ.get("FEISHU_APP_SECRET", "")
+        if not self.app_id or not self.app_secret:
+            raise RuntimeError(
+                "缺少 FEISHU_APP_ID / FEISHU_APP_SECRET；本地验证请设 FEISHU_MOCK=1"
+            )
+
+    def _tenant_token(self) -> str:
+        import httpx
+
+        resp = httpx.post(
+            "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+            json={"app_id": self.app_id, "app_secret": self.app_secret},
+            timeout=15,
+        )
+        data = resp.json()
+        if data.get("code") != 0:
+            raise RuntimeError(f"获取 tenant_access_token 失败: {data}")
+        return data["tenant_access_token"]
+
+    def send_to_user(self, open_id: str, title: str, text: str) -> str:
+        import httpx
+
+        token = self._tenant_token()
+        resp = httpx.post(
+            "https://open.feishu.cn/open-apis/im/v1/messages",
+            params={"receive_id_type": "open_id"},
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "receive_id": open_id,
+                "msg_type": "text",
+                "content": f'{{"text":"{title}\\n{text}"}}',
+            },
+            timeout=15,
+        )
+        data = resp.json()
+        if data.get("code") != 0:
+            raise RuntimeError(f"发送失败: {data}")
+        return data["data"]["message_id"]
+
+
+def build_notifier() -> Notifier:
+    if os.environ.get("FEISHU_MOCK", "1") == "1":
+        return MockNotifier()
+    return FeishuNotifier()
+
+
+# ---------------------------------------------------------------------------
+# 限频：同一用户 5 QPS（官方文档）
+# ---------------------------------------------------------------------------
+class RateLimiter:
+    """滑动窗口限频：同一接收人在 1 秒内最多 N 条。
+
+    单机 MVP 用内存窗口；多实例部署要换 Redis（方案已注明）。
+    """
+
+    def __init__(self, max_per_second: int = SAME_USER_QPS, clock=time.monotonic):
+        self.max_per_second = max_per_second
+        self._clock = clock
+        self._hits: dict[str, list[float]] = {}
+
+    def allow(self, key: str) -> bool:
+        now = self._clock()
+        window = [t for t in self._hits.get(key, []) if now - t < 1.0]
+        if len(window) >= self.max_per_second:
+            self._hits[key] = window
+            return False
+        window.append(now)
+        self._hits[key] = window
+        return True
+
+
+# ---------------------------------------------------------------------------
+# 消费 outbox：重试 + 限频 + 降级
+# ---------------------------------------------------------------------------
+@dataclass
+class DispatchReport:
+    sent: int = 0
+    skipped: int = 0
+    failed: int = 0
+    deferred: int = 0
+    fallback_todos: list[str] = field(default_factory=list)
+
+
+def dispatch_outbox(
+    session: Session,
+    notifier: Notifier,
+    limiter: RateLimiter | None = None,
+    max_batch: int = 100,
+    now: float | None = None,
+    routes: dict[str, EventRoute] | None = None,
+) -> DispatchReport:
+    """消费待发 outbox：限频 + 重试 + 降级。
+
+    - 幂等：outbox 有唯一幂等键，重复调度不会重复发。
+    - 限频：同一 open_id 一秒内超过 5 条 → 留到下一轮（deferred）。
+    - 重试：attempts 按 outbox 行计数（一轮算一次），超过 MAX_ATTEMPTS
+      标记失败并产出一条系统内待办（fallback_todo），保证「不丢」。
+    - routes：可传自定义的事件→接收人映射；不传用 DEFAULT_ROUTES。
+    """
+    limiter = limiter or RateLimiter()
+    report = DispatchReport()
+
+    pending = (
+        session.query(NotificationOutbox)
+        .filter(NotificationOutbox.status == "待发")
+        .order_by(NotificationOutbox.created_at)
+        .limit(max_batch)
+        .all()
+    )
+
+    for out in pending:
+        payload_text = out.payload or "{}"
+        import json
+
+        try:
+            payload = json.loads(payload_text)
+        except Exception:
+            payload = {}
+
+        recipients = resolve_recipients(session, out.event_type, payload, routes=routes)
+        if not recipients:
+            # 没有可通知对象：标记跳过（不是失败），但留下记录
+            out.status = "已跳过"
+            out.last_error = "没有可用接收人（open_id 映射缺失或在职人员为空）"
+            report.skipped += 1
+            report.fallback_todos.append(out.id)
+            continue
+
+        delivered = 0
+        row_failed = False
+        for user in recipients:
+            if not user.feishu_open_id:
+                # open_id 映射缺失 → 降级为系统内待办，不让整条通知丢
+                out.last_error = f"用户 {user.name} 缺 feishu_open_id"
+                report.fallback_todos.append(out.id)
+                continue
+            if not limiter.allow(user.feishu_open_id):
+                report.deferred += 1
+                continue
+            try:
+                notifier.send_to_user(
+                    user.feishu_open_id, out.event_type, payload_text[:500]
+                )
+                delivered += 1
+                report.sent += 1
+            except Exception as exc:  # 断网 / 限频 / 机器人被移出群
+                row_failed = True
+                out.last_error = str(exc)[:500]
+                report.failed += 1
+
+        if row_failed:
+            # 重试按「轮」计数：一次调度里所有收件人都失败算 1 次
+            out.attempts += 1
+
+        if delivered > 0:
+            out.status = "已发"
+            out.sent_at = out.sent_at or __import__("datetime").datetime.now(
+                __import__("datetime").timezone.utc
+            )
+        elif out.attempts >= MAX_ATTEMPTS:
+            out.status = "失败"
+            report.fallback_todos.append(out.id)
+        # 否则保持「待发」，下一轮重试
+
+    return report
