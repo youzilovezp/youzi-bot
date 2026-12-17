@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
@@ -235,6 +236,20 @@ def reject_round(
         session.flush()
         follow_up_ids.append(fu.id)
         audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
+        # 业绩字段审计：建单时这些字段从无到有，必须逐字段留痕
+        # （审计员指出：原先只有 test_round.result / rejection.test_round_id 落审计）
+        audit_svc.record_changes(
+            session,
+            "follow_up",
+            fu.id,
+            {
+                "responsibility": (None, fu.responsibility),
+                "origin_assignment_id": (None, fu.origin_assignment_id),
+                "severity": (None, fu.severity),
+                "status": (None, fu.status),
+            },
+            actor.id,
+        )
 
     # 5. 审计 + 通知
     audit_svc.record(
@@ -248,9 +263,14 @@ def reject_round(
         session,
         "round.rejected",
         rej.id,
-        payload=(
-            f'{{"round_id":"{round_id}","rejection_id":"{rej.id}",'
-            f'"follow_up_count":{len(follow_up_ids)}}}'
+        payload=json.dumps(
+            {
+                "round_id": round_id,
+                "rejection_id": rej.id,
+                "project_id": rnd.project_id,
+                "follow_up_ids": follow_up_ids,
+                "follow_up_count": len(follow_up_ids),
+            }
         ),
     )
     return RejectResult(
@@ -301,12 +321,22 @@ def resolve_follow_up(
             raise IllegalTransition(f"「{fu.status}」不能转到「待确认」")
 
     old_status = fu.status
+    old_resolved = fu.resolved_at
     fu.status = "待确认"
     if resolved_at is not None and fu.resolved_at is None:
         fu.resolved_at = resolved_at
 
     audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
     audit_svc.record_transition(session, "follow_up", fu.id, old_status, "待确认", actor.id)
+    # 业绩字段审计：resolved_at 是业绩字段（审计员指出原实现未落审计）
+    if fu.resolved_at != old_resolved:
+        audit_svc.record_changes(
+            session,
+            "follow_up",
+            fu.id,
+            {"resolved_at": (old_resolved, fu.resolved_at)},
+            actor.id,
+        )
     return ResolveResult(follow_up_id=fu.id, status=fu.status)
 
 
@@ -345,6 +375,8 @@ def verify_follow_up(
 
     # 2. 写数据
     old_status = fu.status
+    old_resolved = fu.resolved_at
+    old_verified = fu.verified_at
     fu.status = target
     if resolved_at is not None and fu.resolved_at is None:
         fu.resolved_at = resolved_at
@@ -356,8 +388,15 @@ def verify_follow_up(
     if not passed:
         audit_svc.add_event(session, fu.id, "复验不通过", actor_id=actor.id)
 
-    # 4. 审计
+    # 4. 审计：状态转移 + 业绩字段（resolved_at / verified_at 是业绩字段）
     audit_svc.record_transition(session, "follow_up", fu.id, old_status, target, actor.id)
+    changes = {}
+    if fu.resolved_at != old_resolved:
+        changes["resolved_at"] = (old_resolved, fu.resolved_at)
+    if fu.verified_at != old_verified:
+        changes["verified_at"] = (old_verified, fu.verified_at)
+    if changes:
+        audit_svc.record_changes(session, "follow_up", fu.id, changes, actor.id)
 
     _enqueue_notice(
         session,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -294,3 +295,127 @@ def test_commit_visible_before_response_sent(app_and_world):
         json={"passed": False},
     )
     assert ver.status_code == 200, ver.json()
+
+
+# ---------------------------------------------------------------------------
+# 登录会话（审计员指出：登录必须签发本系统自己的 session）
+# ---------------------------------------------------------------------------
+def test_login_issues_session_token_and_cookie(engine):
+    """登录成功必须签发 session token（并写 Cookie），不是只返回用户 JSON。"""
+    from pmtool.services import sessions as sessions_svc
+
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_session_user", name="会话用户", role="dev")
+    session.add(user)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+
+    # 1) 拿 authorize_url + state
+    st = client.get("/api/auth/feishu/login").json()
+    state = st["state"]
+    # 2) mock 回调（code 用 open_id）
+    cb = client.get(
+        "/api/auth/feishu/callback",
+        params={"code": "ou_session_user", "state": state},
+    )
+    assert cb.status_code == 200, cb.text
+    body = cb.json()
+    assert body.get("token"), "登录必须返回会话 token"
+    assert body.get("expires_at")
+    # Cookie 也要设上
+    assert sessions_svc.COOKIE_NAME in client.cookies
+
+    # 3) 用 token 访问受保护端点（不带 X-User-Id）
+    r = client.get("/api/projects", headers={"Authorization": f"Bearer {body['token']}"})
+    assert r.status_code == 200, r.text
+
+    # 4) 清理
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+def test_session_cookie_works_without_headers(engine):
+    """Cookie 方式也能鉴权（浏览器场景）。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_cookie_user", name="Cookie 用户", role="pm")
+    session.add(user)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    state = client.get("/api/auth/feishu/login").json()["state"]
+    cb = client.get(
+        "/api/auth/feishu/callback",
+        params={"code": "ou_cookie_user", "state": state},
+    )
+    assert cb.status_code == 200
+    # 不再传任何 header，靠 cookie
+    r = client.get("/api/projects")
+    assert r.status_code == 200, r.text
+
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+def test_logout_revokes_session(engine):
+    """登出后 token 立即失效。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_logout_user", name="登出用户", role="dev")
+    session.add(user)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    state = client.get("/api/auth/feishu/login").json()["state"]
+    token = client.get(
+        "/api/auth/feishu/callback",
+        params={"code": "ou_logout_user", "state": state},
+    ).json()["token"]
+
+    assert client.get("/api/projects", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    client.post("/api/auth/logout", headers={"Authorization": f"Bearer {token}"})
+    assert client.get("/api/projects", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+def test_expired_session_rejected(engine):
+    """过期会话被拒。"""
+    from datetime import timedelta
+
+    from pmtool.models import UserSession
+
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_expired_user", name="过期用户", role="dev")
+    session.add(user)
+    session.flush()
+    row = UserSession(
+        token="expired-token-abc",
+        user_id=user.id,
+        expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    session.add(row)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    r = client.get("/api/projects", headers={"Authorization": "Bearer expired-token-abc"})
+    assert r.status_code == 401
+
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()

@@ -1,6 +1,9 @@
 /**
  * 极简 API 客户端。
- * 登录态：本期用 X-User-Id 头（飞书 OAuth 接入后换 session cookie）。
+ *
+ * 登录态（两种，优先会话）：
+ * 1. 会话 token（飞书 OAuth 登录后签发，存 localStorage；服务端支持 Bearer 与 Cookie）
+ * 2. X-User-Id 头（本地验证用，无飞书凭据时）
  */
 const BASE = '/api'
 
@@ -8,12 +11,20 @@ function currentUserId() {
   return localStorage.getItem('pmtool_user_id') || ''
 }
 
+function currentToken() {
+  return localStorage.getItem('pmtool_session') || ''
+}
+
 async function request(path, options = {}) {
+  const token = currentToken()
+  const userHeaders = token
+    ? { Authorization: `Bearer ${token}` }
+    : { 'X-User-Id': currentUserId() }
   const res = await fetch(`${BASE}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      'X-User-Id': currentUserId(),
+      ...userHeaders,
       ...(options.headers || {}),
     },
   })
@@ -32,10 +43,21 @@ async function request(path, options = {}) {
 
 export const api = {
   health: () => request('/health'),
+  // 登录（飞书 OAuth）
   loginUrl: () => request('/auth/feishu/login'),
+  logout: () => request('/auth/logout', { method: 'POST' }),
+
+  // 项目阶段（派生只读）
+  projectStage: (id) => request(`/projects/${id}/stage`),
+  milestone: (id, target) =>
+    request(`/commands/milestone/${id}`, {
+      method: 'POST',
+      body: JSON.stringify({ target }),
+    }),
 
   projects: () => request('/projects'),
   projectRounds: (id) => request(`/projects/${id}/rounds`),
+  rounds: (filter = 'all') => request(`/rounds?filter=${filter}`),
   followUps: (params = {}) => {
     const q = new URLSearchParams(params).toString()
     return request(`/follow-ups${q ? `?${q}` : ''}`)
@@ -73,6 +95,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+  passRound: (roundId) =>
+    request(`/commands/pass-round/${roundId}`, { method: 'POST', body: '{}' }),
   resolveFollowUp: (id, body = {}) =>
     request(`/commands/resolve-follow-up/${id}`, {
       method: 'POST',

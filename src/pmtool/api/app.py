@@ -5,14 +5,14 @@ from __future__ import annotations
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
 from pmtool.api.routes import get_current_user, get_session, router as pm_router
 from pmtool.api.routes_dashboard import router as dashboard_router
 from pmtool.db import make_engine, make_session_factory
-from pmtool.services import feishu_auth, outbox_worker
+from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
 
 REDIRECT_URI = "/api/auth/feishu/callback"
 
@@ -59,6 +59,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
     @app.get("/api/auth/feishu/callback")
     def auth_callback(
         request: Request,
+        response: Response,
         code: str | None = None,
         state: str | None = None,
         session: Session = Depends(get_session),
@@ -76,7 +77,40 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
             raise HTTPException(status_code=403, detail=str(e)) from e
         except feishu_auth.LoginError as e:
             raise HTTPException(status_code=401, detail=str(e)) from e
-        return {"user_id": user.id, "name": user.name, "role": user.role}
+
+        # 登录成功：签发本系统自己的会话（不持有飞书 token）
+        sess = sessions_svc.issue(session, user)
+        session.commit()
+        response.set_cookie(
+            sessions_svc.COOKIE_NAME,
+            sess.token,
+            httponly=True,
+            samesite="lax",
+            path="/",
+        )
+        return {
+            "user_id": user.id,
+            "name": user.name,
+            "role": user.role,
+            "token": sess.token,
+            "expires_at": sess.expires_at.isoformat(),
+        }
+
+    @app.post("/api/auth/logout")
+    def auth_logout(
+        request: Request, response: Response, session: Session = Depends(get_session)
+    ):
+        """登出：吊销当前会话（并清 cookie）。"""
+        token = None
+        auth = request.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            token = auth[7:].strip()
+        if not token:
+            token = request.cookies.get(sessions_svc.COOKIE_NAME)
+        revoked = sessions_svc.revoke(session, token) if token else False
+        session.commit()
+        response.delete_cookie(sessions_svc.COOKIE_NAME, path="/")
+        return {"revoked": revoked}
 
     return app
 

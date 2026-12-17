@@ -315,3 +315,55 @@ def test_credentials_never_hardcoded_in_source():
     for path in src.rglob("*.py"):
         text = path.read_text(encoding="utf-8")
         assert "cli_" not in text or "getenv" in text or "environ" in text
+
+
+def test_reject_round_real_payload_resolves_dev_and_pm(db, world):
+    """回归：命令层写入的真实 payload 必须能被 resolve_recipients 解析出责任研发与 PM。
+
+    审计员指出：reject_round 原先的 payload 只有 round_id/rejection_id/follow_up_count，
+    而 resolve_recipients 需要 project_id 与 follow_up_ids → 实际只通知到 lead。
+    """
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", responsibility="研发", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+
+    out = db.execute(
+        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.rejected")
+    ).scalars().one()
+    import json as _json
+
+    payload = _json.loads(out.payload)
+    assert payload.get("project_id"), payload
+    assert payload.get("follow_up_ids"), payload
+
+    recipients = notify.resolve_recipients(db, "round.rejected", payload)
+    ids = {u.id for u in recipients}
+    assert world["dev"].id in ids, f"责任研发未通知: {ids}"
+    assert world["pm"].id in ids, f"项目 PM 未通知: {ids}"
+
+
+def test_notifier_content_is_valid_json_escaped():
+    """回归：真实通知器的 content 必须是合法 JSON（标题里的引号不能弄坏 JSON）。"""
+    content = notify.FeishuNotifier.build_content('标题含"引号"', '正文 {a: 1}')
+    import json as _json
+
+    parsed = _json.loads(content)
+    assert '标题含"引号"' in parsed["text"]
+
+
+def test_sdk_modules_are_actually_used():
+    """回归：飞书登录与通知必须用官方 SDK（不是手写 httpx）。"""
+    import pathlib
+
+    src = pathlib.Path(__file__).resolve().parent.parent / "src" / "pmtool"
+    auth_src = (src / "services" / "feishu_auth.py").read_text(encoding="utf-8")
+    notify_src = (src / "services" / "notify.py").read_text(encoding="utf-8")
+    assert "lark_oapi" in auth_src, "登录必须用官方 SDK"
+    assert "lark_oapi" in notify_src, "通知必须用官方 SDK"
+    assert "self._client.authen.v1.access_token" in auth_src
+    assert "self._client.authen.v1.user_info" in auth_src
+    assert "self._client.im.v1.message.create" in notify_src

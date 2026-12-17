@@ -44,7 +44,27 @@ def get_session(request: Request):
 def get_current_user(
     request: Request, session: Session = Depends(get_session, scope="function")
 ) -> User:
-    """从会话/头部拿当前用户。本期先用 X-User-Id 头（飞书 OAuth 接入见 auth.py）。"""
+    """当前用户：优先会话凭证（Bearer / Cookie），其次 X-User-Id 头（本地验证）。
+
+    登录成功后会签发本系统自己的 session token（见 services/sessions.py）。
+    凭证携带方式：`Authorization: Bearer <token>` 或 Cookie `pmtool_session`。
+    """
+    from pmtool.services import sessions as sessions_svc
+
+    token: str | None = None
+    auth = request.headers.get("Authorization") or ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    if not token:
+        token = request.cookies.get(sessions_svc.COOKIE_NAME)
+
+    if token:
+        user = sessions_svc.resolve(session, token)
+        if user is None:
+            raise HTTPException(status_code=401, detail="会话无效或已过期")
+        return user
+
+    # 本地验证兼容：X-User-Id 头
     uid = request.headers.get("X-User-Id") or getattr(request.state, "user_id", None)
     if not uid:
         raise HTTPException(status_code=401, detail="未登录")
@@ -182,12 +202,16 @@ def api_verify_follow_up(
 # ---------------------------------------------------------------------------
 @router.get("/projects")
 def api_projects(session: SessionDep, user: UserDep):
+    from pmtool.services import progress as progress_svc
+
     rows = session.query(Project).order_by(Project.name).all()
     return [
         {
             "id": p.id,
             "name": p.name,
             "pm_id": p.pm_id,
+            # 阶段是派生只读（不落库、不允许手工改）
+            "stage": progress_svc.derive_project_stage(session, p.id),
         }
         for p in rows
     ]
@@ -330,3 +354,77 @@ def api_pass_round(round_id: str, session: SessionDep, user: UserDep):
     except IllegalTransition as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return {"round_id": res.round_id, "round_no": res.round_no, "result": res.result}
+
+
+@router.get("/rounds")
+def api_rounds(
+    session: SessionDep,
+    user: UserDep,
+    filter: str = "all",
+):
+    """验收轮次列表（主导航「验收」页）：待验收 / 全部。
+
+    filter=pending 只返回 result='待验收' 的轮次；all 返回全部。
+    """
+    q = session.query(TestRound)
+    if filter == "pending":
+        q = q.filter(TestRound.result == "待验收")
+    rows = q.order_by(TestRound.submitted_at.desc()).limit(200).all()
+
+    project_names = {
+        p.id: p.name for p in session.query(Project).filter(
+            Project.id.in_({r.project_id for r in rows})
+        )
+    }
+    return [
+        {
+            "id": r.id,
+            "round_no": r.round_no,
+            "project_id": r.project_id,
+            "project_name": project_names.get(r.project_id),
+            "result": r.result,
+            "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
+            "doc_version": r.doc_version,
+        }
+        for r in rows
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 项目阶段派生（只读）+ 里程碑命令
+# ---------------------------------------------------------------------------
+@router.get("/projects/{project_id}/stage")
+def api_project_stage(project_id: str, session: SessionDep, user: UserDep):
+    """项目阶段（派生只读，不落库、不允许手工改）。"""
+    from pmtool.services import progress as progress_svc
+
+    if session.get(Project, project_id) is None:
+        raise HTTPException(status_code=404, detail="项目不存在")
+    return {"project_id": project_id, "stage": progress_svc.derive_project_stage(session, project_id)}
+
+
+class MilestoneTransitionIn(BaseModel):
+    target: str
+
+
+@router.post("/commands/milestone/{milestone_id}")
+def api_milestone_transition(
+    milestone_id: str,
+    body: MilestoneTransitionIn,
+    session: SessionDep,
+    user: UserDep,
+):
+    """里程碑状态转移（PM 所管项目 / lead）。"""
+    from pmtool.services import progress as progress_svc
+
+    try:
+        res = progress_svc.transition_milestone(
+            session, user, milestone_id, body.target
+        )
+    except progress_svc.MilestoneNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except IllegalTransition as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return {"milestone_id": res.milestone_id, "status": res.status, "event": res.event}

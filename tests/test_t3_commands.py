@@ -366,3 +366,85 @@ def test_pass_round_rejects_already_rejected(db, world):
     db.flush()
     with pytest.raises(IllegalTransition):
         cmd.pass_round(db, world["qa"], rnd.round_id)
+
+
+# ---------------------------------------------------------------------------
+# 审计覆盖业绩字段（走命令真实路径，不是直接调 audit helper）
+# ---------------------------------------------------------------------------
+def test_reject_round_audits_performance_fields(db, world):
+    """reject_round 必须把 responsibility / origin_assignment_id / severity 写进 audit_log。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", severity="P0", responsibility="研发",
+                        assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+
+    logs = audit_svc.trail(db, "follow_up", fid)
+    fields = {l.field for l in logs}
+    assert "responsibility" in fields, fields
+    assert "origin_assignment_id" in fields, fields
+    assert "severity" in fields, fields
+    assert "status" in fields, fields
+
+
+def test_resolve_follow_up_audits_resolved_at(db, world):
+    """resolve_follow_up 写 resolved_at 时必须落审计。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+    when = datetime(2026, 2, 18, tzinfo=timezone.utc)
+    cmd.resolve_follow_up(db, world["dev"], fid, resolved_at=when)
+    db.flush()
+
+    logs = audit_svc.trail(db, "follow_up", fid)
+    assert any(l.field == "resolved_at" and l.new_value for l in logs), \
+        [l.field for l in logs]
+
+
+def test_verify_follow_up_audits_verified_at(db, world):
+    """verify_follow_up 写 verified_at 时必须落审计。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+    cmd.resolve_follow_up(db, world["dev"], fid)
+    db.flush()
+    when = datetime(2026, 2, 19, tzinfo=timezone.utc)
+    cmd.verify_follow_up(db, world["qa"], fid, passed=True, verified_at=when)
+    db.flush()
+
+    logs = audit_svc.trail(db, "follow_up", fid)
+    assert any(l.field == "verified_at" and l.new_value for l in logs), \
+        [l.field for l in logs]
+
+
+def test_correct_follow_up_audits_every_corrected_field(db, world):
+    """lead 纠错：每个被纠字段都要有审计，且带理由。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", responsibility="研发", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+    cmd.correct_follow_up(db, world["lead"], fid, {"responsibility": "需求"}, "裁决：需求缺口")
+    db.flush()
+
+    logs = audit_svc.trail(db, "follow_up", fid)
+    got = [l for l in logs if l.field == "responsibility"]
+    assert got, [l.field for l in logs]
+    assert any("裁决：需求缺口" in (l.new_value or "") for l in got)

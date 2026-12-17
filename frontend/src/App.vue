@@ -28,6 +28,7 @@ const router = useRouter()
 
 const menuOptions = [
   { label: '项目', key: '/projects' },
+  { label: '验收', key: '/acceptance' },
   { label: '快速跟进', key: '/follow-ups' },
   { label: '度量', key: '/metrics' },
   { label: '设置', key: '/settings' },
@@ -36,6 +37,7 @@ const menuOptions = [
 const activeKey = computed(() => {
   const p = route.path
   if (p.startsWith('/projects')) return '/projects'
+  if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/follow-ups')) return '/follow-ups'
   if (p.startsWith('/metrics')) return '/metrics'
   return '/settings'

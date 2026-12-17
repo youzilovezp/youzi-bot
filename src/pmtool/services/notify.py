@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from dataclasses import dataclass, field
@@ -122,48 +123,59 @@ class MockNotifier:
 
 
 class FeishuNotifier:
-    """真实实现：调 /open-apis/im/v1/messages 以应用身份发私聊。凭据读环境变量。"""
+    """真实实现：用官方 SDK 的 `im.v1.message.create` 发私聊。凭据读环境变量。
 
-    def __init__(self) -> None:
-        self.app_id = os.environ.get("FEISHU_APP_ID", "")
-        self.app_secret = os.environ.get("FEISHU_APP_SECRET", "")
+    审计员指出两个真问题（已修）：
+    1. 原先手写 httpx → 改为官方 SDK `lark_oapi`（与登录一致）
+    2. 原先 `content` 用 f-string 拼 JSON，标题/正文里的引号会弄坏 JSON
+       → 改用 `json.dumps` 生成合法 JSON
+    """
+
+    def __init__(self, app_id: str | None = None, app_secret: str | None = None, client=None):
+        self.app_id = app_id or os.environ.get("FEISHU_APP_ID", "")
+        self.app_secret = app_secret or os.environ.get("FEISHU_APP_SECRET", "")
         if not self.app_id or not self.app_secret:
             raise RuntimeError(
                 "缺少 FEISHU_APP_ID / FEISHU_APP_SECRET；本地验证请设 FEISHU_MOCK=1"
             )
+        if client is None:
+            import lark_oapi as lark
 
-    def _tenant_token(self) -> str:
-        import httpx
+            client = (
+                lark.Client.builder()
+                .app_id(self.app_id)
+                .app_secret(self.app_secret)
+                .build()
+            )
+        self._client = client
 
-        resp = httpx.post(
-            "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
-            json={"app_id": self.app_id, "app_secret": self.app_secret},
-            timeout=15,
-        )
-        data = resp.json()
-        if data.get("code") != 0:
-            raise RuntimeError(f"获取 tenant_access_token 失败: {data}")
-        return data["tenant_access_token"]
+    @staticmethod
+    def build_content(title: str, text: str) -> str:
+        """构造飞书 text 消息的 content（合法 JSON，不手拼引号）。"""
+        return json.dumps({"text": f"{title}\n{text}"}, ensure_ascii=False)
 
     def send_to_user(self, open_id: str, title: str, text: str) -> str:
-        import httpx
-
-        token = self._tenant_token()
-        resp = httpx.post(
-            "https://open.feishu.cn/open-apis/im/v1/messages",
-            params={"receive_id_type": "open_id"},
-            headers={"Authorization": f"Bearer {token}"},
-            json={
-                "receive_id": open_id,
-                "msg_type": "text",
-                "content": f'{{"text":"{title}\\n{text}"}}',
-            },
-            timeout=15,
+        from lark_oapi.api.im.v1 import (
+            CreateMessageRequest,
+            CreateMessageRequestBody,
         )
-        data = resp.json()
-        if data.get("code") != 0:
-            raise RuntimeError(f"发送失败: {data}")
-        return data["data"]["message_id"]
+
+        req = (
+            CreateMessageRequest.builder()
+            .receive_id_type("open_id")
+            .request_body(
+                CreateMessageRequestBody.builder()
+                .receive_id(open_id)
+                .msg_type("text")
+                .content(self.build_content(title, text))
+                .build()
+            )
+            .build()
+        )
+        resp = self._client.im.v1.message.create(req)
+        if not resp.success():
+            raise RuntimeError(f"发送失败: code={resp.code} msg={resp.msg}")
+        return resp.data.message_id
 
 
 def build_notifier() -> Notifier:

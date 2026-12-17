@@ -479,3 +479,34 @@ class SavedView(Base):
         ),
         Index("ix_saved_view_owner", "owner_id"),
     )
+
+
+# ---------------------------------------------------------------------------
+# session（登录会话：登录成功后签发的本系统自己的 token）
+# ---------------------------------------------------------------------------
+class UserSession(Base):
+    """登录会话。飞书 OAuth 回调成功后签发，前端/客户端凭此鉴权。
+
+    不持有飞书 token（不申请 offline_access），只是本系统自己的会话凭证。
+    """
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    # 会话 token = 随机串（cookie 或 Authorization: Bearer 都可携带）
+    token: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_user_session_token", "token"),
+        Index("ix_user_session_user", "user_id"),
+    )

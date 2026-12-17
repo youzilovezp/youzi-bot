@@ -1,9 +1,9 @@
 """飞书 OAuth 登录（V2 验证结论落地）。
 
 依据 docs/09-v2-feishu-oauth.md：
-- 四步：authorize 拿 code → 换 user_access_token → user_info 拿 open_id → 可选 refresh
+- 四步：authorize 拿 code → 换 user_access_token → user_info 拿 open_id
 - user_info 接口**无权限要求**，直接返回 open_id，所以不需要通讯录权限
-- 用官方 SDK larksuite/oapi-sdk-python 的 authen.v1，不自写 provider
+- 用官方 SDK `larksuite/oapi-sdk-python` 的 `authen.v1`（**不手写 HTTP**）
 - 白名单建号制：只有 user 表里已存在的 open_id 才能登录
 - 不申请 offline_access，不持有飞书 token
 - 四个必踩坑：重定向 URL 先登记 / code 5 分钟一次性 / state 必须校验 / 有效期不硬编码
@@ -24,8 +24,6 @@ from sqlalchemy.orm import Session
 from pmtool.models import User
 
 AUTHORIZE_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize"
-TOKEN_URL = "https://open.feishu.cn/open-apis/authen/v2/oauth/token"
-USER_INFO_URL = "https://open.feishu.cn/open-apis/authen/v1/user_info"
 
 
 class LoginError(Exception):
@@ -48,7 +46,7 @@ class FeishuUser:
 
 
 class FeishuAuthBackend(Protocol):
-    """飞书 OAuth 的接口。两个实现：真实（SDK）与 mock（本地验证）。"""
+    """飞书 OAuth 的接口。两个实现：真实（官方 SDK）与 mock（本地验证）。"""
 
     def authorize_url(self, state: str, redirect_uri: str) -> str: ...
 
@@ -56,18 +54,39 @@ class FeishuAuthBackend(Protocol):
 
 
 # ---------------------------------------------------------------------------
-# 真实实现：用官方 SDK
+# 真实实现：用官方 SDK 的 authen.v1（不手写 HTTP）
 # ---------------------------------------------------------------------------
 class SdkAuthBackend:
-    """用 larksuite/oapi-sdk-python 的 authen.v1。凭据读环境变量。"""
+    """用 `lark_oapi` 的 `authen.v1`（`access_token` + `user_info`）。凭据读环境变量。
 
-    def __init__(self, app_id: str | None = None, app_secret: str | None = None):
+    流程（对应 docs/09 的四步）：
+      1. authorize_url：浏览器跳到飞书授权页（scope 留空，登录不需要通讯录权限）
+      2. access_token：拿 code 换 user_access_token
+      3. user_info：用 user_access_token 拿 open_id / name / avatar_url
+    """
+
+    def __init__(
+        self,
+        app_id: str | None = None,
+        app_secret: str | None = None,
+        client=None,
+    ):
         self.app_id = app_id or os.environ.get("FEISHU_APP_ID", "")
         self.app_secret = app_secret or os.environ.get("FEISHU_APP_SECRET", "")
         if not self.app_id or not self.app_secret:
             raise RuntimeError(
                 "缺少 FEISHU_APP_ID / FEISHU_APP_SECRET；本地验证请用 mock 模式（FEISHU_MOCK=1）"
             )
+        if client is None:
+            import lark_oapi as lark
+
+            client = (
+                lark.Client.builder()
+                .app_id(self.app_id)
+                .app_secret(self.app_secret)
+                .build()
+            )
+        self._client = client
 
     def authorize_url(self, state: str, redirect_uri: str) -> str:
         # 官方文档：scope 可留空（登录不需要通讯录权限），state 必须带并校验
@@ -80,34 +99,51 @@ class SdkAuthBackend:
         return f"{AUTHORIZE_URL}?{urlencode(params)}"
 
     def exchange_code(self, code: str, redirect_uri: str) -> FeishuUser:
-        import httpx
+        """用官方 SDK 换 token 并取 user_info（不手写 HTTP）。"""
+        from lark_oapi.api.authen.v1 import (
+            CreateAccessTokenRequest,
+            CreateAccessTokenRequestBody,
+            GetUserInfoRequest,
+        )
+        from lark_oapi.core.model import RequestOption
 
-        with httpx.Client(timeout=15) as client:
-            resp = client.post(
-                TOKEN_URL,
-                json={
-                    "grant_type": "authorization_code",
-                    "client_id": self.app_id,
-                    "client_secret": self.app_secret,
-                    "code": code,
-                    "redirect_uri": redirect_uri,
-                },
+        # 1) code -> user_access_token
+        token_req = (
+            CreateAccessTokenRequest.builder()
+            .request_body(
+                CreateAccessTokenRequestBody.builder()
+                .grant_type("authorization_code")
+                .code(code)
+                .build()
             )
-            data = resp.json()
-            if data.get("code") not in (0, None) or "access_token" not in data:
-                raise LoginError(f"换取 token 失败: {data}")
-            token = data["access_token"]
+            .build()
+        )
+        token_resp = self._client.authen.v1.access_token.create(token_req)
+        if not token_resp.success():
+            raise LoginError(
+                f"换取 user_access_token 失败: code={token_resp.code} msg={token_resp.msg}"
+            )
+        user_access_token = token_resp.data.access_token
 
-            info = client.get(
-                USER_INFO_URL, headers={"Authorization": f"Bearer {token}"}
-            ).json()
-            body = info.get("data") or {}
-            open_id = body.get("open_id")
-            if not open_id:
-                raise LoginError(f"user_info 未返回 open_id: {info}")
-            return FeishuUser(
-                open_id=open_id, name=body.get("name"), avatar_url=body.get("avatar_url")
+        # 2) user_info -> open_id / name / avatar（无权限要求）
+        info_req = GetUserInfoRequest.builder().build()
+        option = (
+            RequestOption.builder().user_access_token(user_access_token).build()
+        )
+        info_resp = self._client.authen.v1.user_info.get(info_req, option)
+        if not info_resp.success():
+            raise LoginError(
+                f"user_info 失败: code={info_resp.code} msg={info_resp.msg}"
             )
+        body = info_resp.data
+        open_id = getattr(body, "open_id", None)
+        if not open_id:
+            raise LoginError("user_info 未返回 open_id")
+        return FeishuUser(
+            open_id=open_id,
+            name=getattr(body, "name", None),
+            avatar_url=getattr(body, "avatar_url", None),
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -120,7 +156,7 @@ class MockAuthBackend:
         self.used_codes: set[str] = set()
 
     def authorize_url(self, state: str, redirect_uri: str) -> str:
-        # mock 直接回跳到 redirect_uri，code 用约定的前缀
+        # mock 直接回跳到 redirect_uri
         return f"{redirect_uri}?code=mock-open-id&state={state}"
 
     def exchange_code(self, code: str, redirect_uri: str) -> FeishuUser:
