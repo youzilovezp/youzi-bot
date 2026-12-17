@@ -1,0 +1,25 @@
+{
+  "name": "pmtool-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "vue": "3.5.47",
+    "vue-router": "^4.5.0",
+    "naive-ui": "2.45.3",
+    "vxe-table": "4.24.16",
+    "@vxe-ui/core": "4.5.18",
+    "vue-draggable-plus": "0.6.1",
+    "pinia": "^2.3.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite": "^8.4.4",
+    "typescript": "^5.7.0"
+  }
+}

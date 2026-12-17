@@ -7,3 +7,7 @@ node_modules/
 dist/
 *.png
 src/pmtool.egg-info/
+frontend/node_modules/
+frontend/dist/
+.pi/
+.serena/

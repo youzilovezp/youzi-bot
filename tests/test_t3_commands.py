@@ -1,0 +1,332 @@
+"""T3 验收测试：三个原子命令 + 全程可追溯 + 业绩字段无通用 update 入口。
+
+覆盖契约：
+- submit_acceptance / reject_round / verify_follow_up 三个命令可用
+- 一条项目走完「提交验收 → 打回 → 修复 → 复验 → 通过」全程可追溯
+- 业绩字段（responsibility / rejected_at / verified_at）无可任意编辑入口
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+from sqlalchemy import select, text
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from pmtool.models import (  # noqa: E402
+    AuditLog,
+    DevAssignment,
+    FollowUp,
+    FollowUpEvent,
+    NotificationOutbox,
+    Project,
+    Rejection,
+    TestRound,
+    User,
+)
+from pmtool.services import audit as audit_svc  # noqa: E402
+from pmtool.services import commands as cmd  # noqa: E402
+from pmtool.services.permissions import PermissionDenied  # noqa: E402
+from pmtool.state_machines import IllegalTransition  # noqa: E402
+
+
+def _uid() -> str:
+    return str(uuid.uuid4())
+
+
+@pytest.fixture()
+def world(db):
+    """一套完整的人与项目：PM 张敏、研发张三、验收人王芳、lead 李总。"""
+    pm = User(id=_uid(), name="张敏", role="pm")
+    dev = User(id=_uid(), name="张三", role="dev")
+    qa = User(id=_uid(), name="王芳", role="qa")
+    lead = User(id=_uid(), name="李总", role="lead")
+    db.add_all([pm, dev, qa, lead])
+    db.flush()
+
+    proj = Project(id=_uid(), name="订单系统重构", pm_id=pm.id)
+    db.add(proj)
+    db.flush()
+
+    asg = DevAssignment(id=_uid(), project_id=proj.id, dev_id=dev.id, role="主责")
+    db.add(asg)
+    db.flush()
+
+    return {"pm": pm, "dev": dev, "qa": qa, "lead": lead, "project": proj, "assignment": asg}
+
+
+# ---------------------------------------------------------------------------
+# 命令 1：submit_acceptance
+# ---------------------------------------------------------------------------
+def test_submit_acceptance_creates_round(db, world):
+    res = cmd.submit_acceptance(
+        db, world["dev"], world["project"].id, world["assignment"].id, doc_version="v1.0"
+    )
+    db.flush()
+    assert res.round_no == 1
+    rnd = db.get(TestRound, res.round_id)
+    assert rnd.result == "待验收"
+    assert rnd.doc_version == "v1.0"
+
+
+def test_submit_acceptance_round_no_increments_per_project(db, world):
+    r1 = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    # 先打回才能提交下一轮
+    cmd.reject_round(db, world["qa"], r1.round_id, [cmd.IssueInput(title="问题1")])
+    db.flush()
+    r2 = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    assert r1.round_no == 1 and r2.round_no == 2
+
+
+def test_submit_acceptance_blocked_by_pending_round(db, world):
+    """已有待验收轮次时不能再提交（一轮未结）。"""
+    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    with pytest.raises(IllegalTransition):
+        cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+
+
+def test_submit_acceptance_denied_for_other_dev(db, world):
+    """研发不能替别人的 assignment 提交。"""
+    other = User(id=_uid(), name="李四", role="dev")
+    db.add(other)
+    db.flush()
+    with pytest.raises(PermissionDenied):
+        cmd.submit_acceptance(db, other, world["project"].id, world["assignment"].id)
+
+
+def test_submit_acceptance_denied_for_qa(db, world):
+    with pytest.raises(PermissionDenied):
+        cmd.submit_acceptance(db, world["qa"], world["project"].id, world["assignment"].id)
+
+
+def test_submit_acceptance_queues_notification(db, world):
+    res = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    outs = db.execute(
+        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
+    ).scalars().all()
+    assert len(outs) == 1
+    assert res.round_id in outs[0].payload
+    assert outs[0].idempotency_key.startswith("round.submitted:")
+
+
+# ---------------------------------------------------------------------------
+# 命令 2：reject_round
+# ---------------------------------------------------------------------------
+def test_reject_round_creates_rejection_and_n_follow_ups(db, world):
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    res = cmd.reject_round(
+        db,
+        world["qa"],
+        rnd.round_id,
+        [
+            cmd.IssueInput(title="登录按钮错位", severity="P1", responsibility="研发"),
+            cmd.IssueInput(title="需求文档缺字段", severity="P2", responsibility="需求"),
+        ],
+        reason_category="功能缺陷",
+        summary="首轮打回",
+    )
+    db.flush()
+    assert len(res.follow_up_ids) == 2
+
+    rej = db.get(Rejection, res.rejection_id)
+    assert rej.test_round_id == rnd.round_id
+    assert db.get(TestRound, rnd.round_id).result == "打回"
+
+    fus = db.execute(
+        select(FollowUp).where(FollowUp.rejection_id == res.rejection_id)
+    ).scalars().all()
+    assert len(fus) == 2
+    # 责任归属在问题级：一轮里各问题责任不同
+    assert {f.responsibility for f in fus} == {"研发", "需求"}
+    # 引入人 = 本轮被验收的接手记录
+    assert all(f.origin_assignment_id == world["assignment"].id for f in fus)
+
+
+def test_reject_round_one_rejection_per_round(db, world):
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    cmd.reject_round(db, world["qa"], rnd.round_id, [cmd.IssueInput(title="问题")])
+    db.flush()
+    with pytest.raises(IllegalTransition):
+        cmd.reject_round(db, world["qa"], rnd.round_id, [cmd.IssueInput(title="问题2")])
+
+
+def test_reject_round_requires_at_least_one_issue(db, world):
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    with pytest.raises(cmd.CommandError):
+        cmd.reject_round(db, world["qa"], rnd.round_id, [])
+
+
+def test_reject_round_denied_for_dev_and_pm(db, world):
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    for actor in (world["dev"], world["pm"]):
+        with pytest.raises(PermissionDenied):
+            cmd.reject_round(db, actor, rnd.round_id, [cmd.IssueInput(title="问题")])
+
+
+def test_reject_round_validates_responsibility(db, world):
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    with pytest.raises(cmd.CommandError):
+        cmd.reject_round(
+            db, world["qa"], rnd.round_id,
+            [cmd.IssueInput(title="问题", responsibility="瞎填")],
+        )
+
+
+def test_reject_round_cannot_reject_finalized_round(db, world):
+    """终态不可逆：已通过的轮次不能再判打回。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    db.get(TestRound, rnd.round_id).result = "通过"
+    db.flush()
+    with pytest.raises(IllegalTransition):
+        cmd.reject_round(db, world["qa"], rnd.round_id, [cmd.IssueInput(title="问题")])
+
+
+# ---------------------------------------------------------------------------
+# 命令 3：verify_follow_up
+# ---------------------------------------------------------------------------
+def _make_pending_followup(db, world):
+    """造一个「待确认」状态的工单（研发已修完，等验收人复验）。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    res = cmd.reject_round(db, world["qa"], rnd.round_id, [cmd.IssueInput(title="问题")])
+    db.flush()
+    fu = db.get(FollowUp, res.follow_up_ids[0])
+    fu.assignee_id = world["dev"].id
+    db.flush()
+    cmd.resolve_follow_up(db, world["dev"], fu.id)
+    db.flush()
+    return rnd, db.get(FollowUp, fu.id)
+
+
+def test_verify_passed_closes_follow_up(db, world):
+    _, fu = _make_pending_followup(db, world)
+    now = datetime.now(timezone.utc)
+    res = cmd.verify_follow_up(db, world["qa"], fu.id, passed=True, resolved_at=now, verified_at=now)
+    db.flush()
+    assert res.status == "已关闭"
+    assert res.reopened is False
+    assert db.get(FollowUp, fu.id).status == "已关闭"
+
+
+def test_verify_failed_reopens_and_records_event(db, world):
+    _, fu = _make_pending_followup(db, world)
+    res = cmd.verify_follow_up(db, world["qa"], fu.id, passed=False)
+    db.flush()
+    assert res.status == "处理中"
+    assert res.reopened is True
+    assert db.get(FollowUp, fu.id).status == "处理中"
+    # reopen_count 由事件派生
+    assert audit_svc.reopen_count(db, fu.id) == 1
+
+
+def test_verify_denied_for_dev(db, world):
+    _, fu = _make_pending_followup(db, world)
+    with pytest.raises(PermissionDenied):
+        cmd.verify_follow_up(db, world["dev"], fu.id, passed=True)
+
+
+def test_verify_requires_pending_confirm_status(db, world):
+    _, fu = _make_pending_followup(db, world)
+    db.get(FollowUp, fu.id).status = "处理中"
+    db.flush()
+    with pytest.raises(IllegalTransition):
+        cmd.verify_follow_up(db, world["qa"], fu.id, passed=True)
+
+
+# ---------------------------------------------------------------------------
+# 端到端：提交验收 → 打回 → 修复 → 复验 → 通过
+# ---------------------------------------------------------------------------
+def test_full_flow_traceable(db, world):
+    """整条链路走通，且每一步都有审计/事件可追。"""
+    # ① 提交验收
+    r1 = cmd.submit_acceptance(
+        db, world["dev"], world["project"].id, world["assignment"].id, doc_version="v1"
+    )
+    db.flush()
+
+    # ② 判打回（两条问题：一条研发、一条需求）——研发责任的问题指派给张三
+    rej = cmd.reject_round(
+        db, world["qa"], r1.round_id,
+        [
+            cmd.IssueInput(
+                title="登录按钮错位", severity="P1", responsibility="研发",
+                assignee_id=world["dev"].id,
+            ),
+            cmd.IssueInput(title="需求缺字段", severity="P2", responsibility="需求"),
+        ],
+    )
+    db.flush()
+
+    # ③ 研发修复 → 待确认（必须经命令；直接改字段会绕过审计）
+    dev_issue = db.get(FollowUp, rej.follow_up_ids[0])
+    cmd.resolve_follow_up(db, world["dev"], dev_issue.id)
+    db.flush()
+
+    # ④ 复验不通过 → 打回处理中
+    v1 = cmd.verify_follow_up(db, world["qa"], dev_issue.id, passed=False)
+    db.flush()
+    assert v1.reopened is True
+
+    # ⑤ 再修 → 待确认 → 通过
+    cmd.resolve_follow_up(db, world["dev"], dev_issue.id)
+    db.flush()
+    v2 = cmd.verify_follow_up(db, world["qa"], dev_issue.id, passed=True)
+    db.flush()
+    assert v2.status == "已关闭"
+    assert audit_svc.reopen_count(db, dev_issue.id) == 1
+
+    # ⑥ 提交第 2 轮 → 通过
+    r2 = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    assert r2.round_no == 2
+    db.get(TestRound, r2.round_id).result = "通过"
+    db.flush()
+
+    # 全程可追溯：审计里有状态转移、打回、复验；事件里有复验不通过
+    round_logs = audit_svc.trail(db, "test_round", r1.round_id)
+    assert any(l.field == "result" and l.new_value == "打回" for l in round_logs)
+    fu_logs = audit_svc.trail(db, "follow_up", dev_issue.id)
+    assert len(fu_logs) >= 4  # 待处理→处理中→待确认→处理中→待确认→已关闭
+    events = db.execute(
+        select(FollowUpEvent).where(FollowUpEvent.follow_up_id == dev_issue.id)
+    ).scalars().all()
+    assert any(e.type == "复验不通过" for e in events)
+
+
+# ---------------------------------------------------------------------------
+# 业绩字段：没有通用 update 入口
+# ---------------------------------------------------------------------------
+def test_no_generic_update_command_for_performance_fields(db, world):
+    """命令模块不暴露通用 update；业绩字段只能经三个命令或纠错写入。"""
+    public = [n for n in dir(cmd) if not n.startswith("_")]
+    for forbidden in ("update_follow_up", "patch_follow_up", "set_responsibility",
+                      "update_test_round", "generic_update"):
+        assert forbidden not in public, f"不应存在通用更新入口: {forbidden}"
+
+
+def test_responsibility_only_written_by_command(db, world):
+    """新建的 follow_up 责任归属来自问题级输入，不是先建后改。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    res = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", responsibility="环境")],
+    )
+    db.flush()
+    fu = db.get(FollowUp, res.follow_up_ids[0])
+    assert fu.responsibility == "环境"

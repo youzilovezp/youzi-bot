@@ -1,0 +1,246 @@
+"""T3 API 层与飞书登录测试（mock 验证）。"""
+
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+os.environ["PMTOOL_SKIP_APP_BOOTSTRAP"] = "1"
+os.environ["FEISHU_MOCK"] = "1"
+
+from pmtool.api.app import create_app  # noqa: E402
+from pmtool.db import make_engine, make_session_factory  # noqa: E402
+from pmtool.models import DevAssignment, Project, User  # noqa: E402
+from pmtool.services import feishu_auth  # noqa: E402
+
+TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_test"
+
+
+def _uid() -> str:
+    return str(uuid.uuid4())
+
+
+@pytest.fixture()
+def app_and_world(engine):
+    factory = make_session_factory(engine)
+    session = factory()
+    # 造人（open_id 白名单）
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="张三", role="dev")
+    qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
+    session.add_all([pm, dev, qa])
+    session.flush()
+
+    proj = Project(name="API 测试项目", pm_id=pm.id)
+    session.add(proj)
+    session.flush()
+    asg = DevAssignment(project_id=proj.id, dev_id=dev.id, role="主责")
+    session.add(asg)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    try:
+        yield client, {
+            "pm": pm,
+            "dev": dev,
+            "qa": qa,
+            "project": proj,
+            "assignment": asg,
+            "session": session,
+        }
+    finally:
+        # 清理本用例写入的数据，避免污染后续单测（单测用事务回滚，看不到别人提交的行）
+        session.rollback()
+        with engine.begin() as conn:
+            for t in (
+                "follow_up_events",
+                "follow_ups",
+                "rejections",
+                "test_rounds",
+                "notification_outbox",
+                "audit_logs",
+                "dev_assignments",
+                "projects",
+                "users",
+            ):
+                conn.execute(text(f"DELETE FROM {t}"))
+        session.close()
+
+
+# ---------------------------------------------------------------------------
+# 路由契约
+# ---------------------------------------------------------------------------
+def test_no_generic_update_route():
+    """业绩字段不可通用改：不存在 PUT/PATCH/DELETE 路由。"""
+    app = create_app(
+        session_factory=make_session_factory(make_engine(TEST_DSN)),
+        backend=feishu_auth.MockAuthBackend(),
+    )
+    paths = app.openapi()["paths"]
+    for path, methods in paths.items():
+        for m in ("put", "patch", "delete"):
+            assert m not in methods, f"不应存在 {m.upper()} {path}"
+
+
+def test_health_open():
+    app = create_app(
+        session_factory=make_session_factory(make_engine(TEST_DSN)),
+        backend=feishu_auth.MockAuthBackend(),
+    )
+    r = TestClient(app).get("/api/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+
+
+# ---------------------------------------------------------------------------
+# 命令端点
+# ---------------------------------------------------------------------------
+def test_submit_acceptance_endpoint(app_and_world):
+    client, w = app_and_world
+    r = client.post(
+        "/api/commands/submit-acceptance",
+        headers={"X-User-Id": w["dev"].id},
+        json={
+            "project_id": w["project"].id,
+            "assignment_id": w["assignment"].id,
+            "doc_version": "v1.0",
+        },
+    )
+    assert r.status_code == 201
+    assert r.json()["round_no"] == 1
+
+
+def test_submit_denied_for_qa(app_and_world):
+    client, w = app_and_world
+    r = client.post(
+        "/api/commands/submit-acceptance",
+        headers={"X-User-Id": w["qa"].id},
+        json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
+    )
+    assert r.status_code == 403
+
+
+def test_reject_endpoint_full(app_and_world):
+    client, w = app_and_world
+    r1 = client.post(
+        "/api/commands/submit-acceptance",
+        headers={"X-User-Id": w["dev"].id},
+        json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
+    )
+    round_id = r1.json()["round_id"]
+
+    r2 = client.post(
+        f"/api/commands/reject-round?round_id={round_id}",
+        headers={"X-User-Id": w["qa"].id},
+        json={
+            "issues": [
+                {"title": "按钮错位", "severity": "P1", "responsibility": "研发",
+                 "assignee_id": w["dev"].id},
+                {"title": "需求缺口", "severity": "P2", "responsibility": "需求"},
+            ],
+            "reason_category": "功能缺陷",
+            "summary": "首轮打回",
+        },
+    )
+    assert r2.status_code == 201
+    body = r2.json()
+    assert len(body["follow_up_ids"]) == 2
+
+    # 复核查询：follow-up 列表带派生 reopen_count
+    r3 = client.get("/api/follow-ups", headers={"X-User-Id": w["qa"].id})
+    assert r3.status_code == 200
+    got = r3.json()
+    assert len(got) == 2
+    assert all("reopen_count" in item for item in got)
+
+
+def test_event_and_audit_endpoints(app_and_world):
+    client, w = app_and_world
+    r1 = client.post(
+        "/api/commands/submit-acceptance",
+        headers={"X-User-Id": w["dev"].id},
+        json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
+    )
+    rid = r1.json()["round_id"]
+    r2 = client.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers={"X-User-Id": w["qa"].id},
+        json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+    )
+    fid = r2.json()["follow_up_ids"][0]
+
+    ev = client.get(f"/api/follow-ups/{fid}/events", headers={"X-User-Id": w["qa"].id}).json()
+    assert len(ev) >= 1
+
+    au = client.get(
+        f"/api/audit?entity=test_round&entity_id={rid}", headers={"X-User-Id": w["qa"].id}
+    ).json()
+    assert any(item["field"] == "result" for item in au)
+
+
+# ---------------------------------------------------------------------------
+# 飞书登录（mock）
+# ---------------------------------------------------------------------------
+def test_feishu_login_start_returns_state(app_and_world):
+    client, w = app_and_world
+    r = client.get("/api/auth/feishu/login")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["state"]
+    assert "accounts.feishu.cn" in body["authorize_url"] or "callback" in body["authorize_url"]
+
+
+def test_feishu_login_state_mismatch_rejected():
+    """state 不匹配必须拒绝（防 CSRF）。"""
+    backend = feishu_auth.MockAuthBackend()
+    session = make_session_factory(make_engine(TEST_DSN))()
+    try:
+        with pytest.raises(feishu_auth.StateMismatch):
+            feishu_auth.complete_login(session, backend, "code", "/cb", "wrong", "right")
+    finally:
+        session.close()
+
+
+def test_feishu_login_whitelist_allows_existing_open_id(engine):
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_whitelisted_1", name="在册用户", role="dev")
+    session.add(user)
+    session.commit()
+
+    backend = feishu_auth.MockAuthBackend()
+    got = feishu_auth.complete_login(
+        session, backend, "ou_whitelisted_1", "/cb", "s1", "s1"
+    )
+    assert got.id == user.id
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+def test_feishu_login_whitelist_rejects_unknown(engine):
+    factory = make_session_factory(engine)
+    session = factory()
+    backend = feishu_auth.MockAuthBackend()
+    with pytest.raises(feishu_auth.NotWhitelisted):
+        feishu_auth.complete_login(session, backend, "ou_not_in_list", "/cb", "s2", "s2")
+    session.close()
+
+
+def test_feishu_code_single_use(engine):
+    """官方文档：code 只能使用一次。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    backend = feishu_auth.MockAuthBackend()
+    backend.exchange_code("code-once", "/cb")
+    with pytest.raises(feishu_auth.LoginError):
+        backend.exchange_code("code-once", "/cb")
+    session.close()

@@ -1,0 +1,73 @@
+"""应用装配：FastAPI app + 登录路由（飞书 OAuth）。"""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
+
+from pmtool.api.routes import get_current_user, get_session, router as pm_router
+from pmtool.db import make_engine, make_session_factory
+from pmtool.services import feishu_auth
+
+REDIRECT_URI = "/api/auth/feishu/callback"
+
+
+def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | None = None) -> FastAPI:
+    app = FastAPI(title="pmtool", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    if session_factory is None:
+        session_factory = make_session_factory(make_engine())
+    app.state.session_factory = session_factory
+    app.state.feishu_backend = backend or feishu_auth.build_backend()
+    # 简单内存态 state 存储（单机 MVP；多实例部署要换 Redis）
+    app.state.pending_states = {}
+
+    app.include_router(pm_router)
+
+    # ------------------------------------------------------------------
+    # 飞书 OAuth 登录
+    # ------------------------------------------------------------------
+    @app.get("/api/auth/feishu/login")
+    def auth_login(request: Request):
+        url, state = feishu_auth.start_login(
+            app.state.feishu_backend, REDIRECT_URI
+        )
+        app.state.pending_states[state] = True
+        return {"authorize_url": url, "state": state}
+
+    @app.get("/api/auth/feishu/callback")
+    def auth_callback(
+        request: Request,
+        code: str | None = None,
+        state: str | None = None,
+        session: Session = Depends(get_session),
+    ):
+        if not code or not state:
+            raise HTTPException(status_code=400, detail="缺少 code 或 state")
+        if state not in app.state.pending_states:
+            raise HTTPException(status_code=400, detail="state 未知或已使用")
+        app.state.pending_states.pop(state, None)
+        try:
+            user = feishu_auth.complete_login(
+                session, app.state.feishu_backend, code, REDIRECT_URI, state, state
+            )
+        except feishu_auth.NotWhitelisted as e:
+            raise HTTPException(status_code=403, detail=str(e)) from e
+        except feishu_auth.LoginError as e:
+            raise HTTPException(status_code=401, detail=str(e)) from e
+        return {"user_id": user.id, "name": user.name, "role": user.role}
+
+    return app
+
+
+app = create_app() if os.environ.get("PMTOOL_SKIP_APP_BOOTSTRAP") != "1" else None

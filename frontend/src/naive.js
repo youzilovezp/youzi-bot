@@ -1,0 +1,49 @@
+/**
+ * naive-ui 按需导入（不 import 整个库，也不 app.use(naive) 全量注册）。
+ * V1 spike 的坑：naive-ui 组件必须显式 import，漏了会静默不渲染且无报错。
+ */
+import {
+  NConfigProvider,
+  NMessageProvider,
+  NButton,
+  NModal,
+  NCard,
+  NSpace,
+  NTag,
+  NInput,
+  NDataTable,
+  NSelect,
+  NLayout,
+  NLayoutSider,
+  NLayoutContent,
+  NMenu,
+  NTab,
+  NTabs,
+} from 'naive-ui'
+
+const components = {
+  NConfigProvider,
+  NMessageProvider,
+  NButton,
+  NModal,
+  NCard,
+  NSpace,
+  NTag,
+  NInput,
+  NDataTable,
+  NSelect,
+  NLayout,
+  NLayoutSider,
+  NLayoutContent,
+  NMenu,
+  NTab,
+  NTabs,
+}
+
+export default {
+  install(app) {
+    for (const [name, comp] of Object.entries(components)) {
+      app.component(name, comp)
+    }
+  },
+}
