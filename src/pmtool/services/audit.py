@@ -1,0 +1,209 @@
+"""审计日志：谁在何时改了什么。
+
+设计要点（docs/01-solution-v2.md 1.1 / 3.5 / 6.3）：
+- 所有「业绩字段」与状态转移必须留痕：responsibility / rejected_at /
+  resolved_at / verified_at / status / result / origin_assignment_id。
+- audit_log 只增不改（append-only）。
+- 纠错不覆盖原值：写新记录 + superseded_by 指向旧记录，原记录保留。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from pmtool.models import AuditLog, FollowUp, FollowUpEvent
+
+# 业绩关键字段：改了必须留审计，且只能走命令或 lead 纠错（01-solution-v2 4.2）
+PERFORMANCE_FIELDS = frozenset(
+    {
+        "responsibility",
+        "origin_assignment_id",
+        "rejected_at",
+        "resolved_at",
+        "verified_at",
+        "status",
+        "result",
+        "severity",
+    }
+)
+
+
+@dataclass(frozen=True)
+class AuditEntry:
+    entity: str
+    entity_id: str
+    field: str
+    old_value: Any
+    new_value: Any
+    actor_id: str | None = None
+
+
+def _to_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.isoformat()
+    return str(value)
+
+
+def record(session: Session, entry: AuditEntry) -> AuditLog:
+    """写一条审计。append-only，不提供 update/delete。"""
+    log = AuditLog(
+        entity=entry.entity,
+        entity_id=entry.entity_id,
+        field=entry.field,
+        old_value=_to_text(entry.old_value),
+        new_value=_to_text(entry.new_value),
+        actor_id=entry.actor_id,
+    )
+    session.add(log)
+    return log
+
+
+def record_changes(
+    session: Session,
+    entity: str,
+    entity_id: str,
+    changes: dict[str, tuple[Any, Any]],
+    actor_id: str | None = None,
+) -> list[AuditLog]:
+    """按字段批量记审计。changes: {字段: (旧值, 新值)}"""
+    logs = []
+    for field, (old, new) in changes.items():
+        if old == new:
+            continue
+        logs.append(
+            record(session, AuditEntry(entity, entity_id, field, old, new, actor_id))
+        )
+    return logs
+
+
+def record_transition(
+    session: Session,
+    entity: str,
+    entity_id: str,
+    old_status: str,
+    new_status: str,
+    actor_id: str | None = None,
+) -> AuditLog:
+    """状态转移留痕。"""
+    return record(
+        session, AuditEntry(entity, entity_id, "status", old_status, new_status, actor_id)
+    )
+
+
+def trail(session: Session, entity: str, entity_id: str) -> list[AuditLog]:
+    """查实体的审计轨迹（按时间正序）。"""
+    from sqlalchemy import select
+
+    stmt = (
+        select(AuditLog)
+        .where(AuditLog.entity == entity, AuditLog.entity_id == entity_id)
+        .order_by(AuditLog.id)
+    )
+    return list(session.execute(stmt).scalars())
+
+
+# ---------------------------------------------------------------------------
+# follow_up 事件（只增不改）
+# ---------------------------------------------------------------------------
+def add_event(
+    session: Session,
+    follow_up_id: str,
+    event_type: str,
+    actor_id: str | None = None,
+    payload: str | None = None,
+) -> FollowUpEvent:
+    """写一条 follow_up_event。只增不改。"""
+    ev = FollowUpEvent(
+        follow_up_id=follow_up_id, type=event_type, actor_id=actor_id, payload=payload
+    )
+    session.add(ev)
+    return ev
+
+
+def reopen_count(session: Session, follow_up_id: str) -> int:
+    """「这个问题被打回几次」：复验不通过事件计数。派生值，不落库。"""
+    from sqlalchemy import func, select
+
+    stmt = select(func.count()).select_from(FollowUpEvent).where(
+        FollowUpEvent.follow_up_id == follow_up_id,
+        FollowUpEvent.type == "复验不通过",
+    )
+    return int(session.execute(stmt).scalar_one())
+
+
+# ---------------------------------------------------------------------------
+# 纠错：不覆盖原值，写新记录 + superseded_by
+# ---------------------------------------------------------------------------
+def supersede_follow_up(
+    session: Session,
+    original: FollowUp,
+    corrected_fields: dict[str, Any],
+    actor_id: str | None,
+    reason: str,
+) -> FollowUp:
+    """纠错：新建一条 follow_up，原记录标 superseded_by，并写「纠错」事件。
+
+    规定（01-solution-v2 3.5）：正确作废原记录但不删除它；指标按新记录重算。
+    """
+    from pmtool.models import FollowUp as FollowUpModel
+
+    payload = {"reason": reason, "corrected_fields": {k: _to_text(v) for k, v in corrected_fields.items()}}
+    new = FollowUpModel(
+        title=corrected_fields.get("title", original.title),
+        detail=corrected_fields.get("detail", original.detail),
+        source=corrected_fields.get("source", original.source),
+        project_id=corrected_fields.get("project_id", original.project_id),
+        rejection_id=corrected_fields.get("rejection_id", original.rejection_id),
+        severity=corrected_fields.get("severity", original.severity),
+        priority=corrected_fields.get("priority", original.priority),
+        status=corrected_fields.get("status", original.status),
+        assignee_id=corrected_fields.get("assignee_id", original.assignee_id),
+        verifier_id=corrected_fields.get("verifier_id", original.verifier_id),
+        responsibility=corrected_fields.get("responsibility", original.responsibility),
+        origin_assignment_id=corrected_fields.get(
+            "origin_assignment_id", original.origin_assignment_id
+        ),
+    )
+    session.add(new)
+    session.flush()
+
+    original.superseded_by = new.id
+    add_event(session, original.id, "纠错", actor_id=actor_id, payload=_to_text(payload))
+    record(
+        session,
+        AuditEntry(
+            "follow_up", original.id, "superseded_by", None, new.id, actor_id
+        ),
+    )
+    for field, value in corrected_fields.items():
+        record(
+            session,
+            AuditEntry(
+                "follow_up",
+                new.id,
+                field,
+                getattr(original, field, None),
+                value,
+                actor_id,
+            ),
+        )
+    return new
+
+
+__all__ = [
+    "PERFORMANCE_FIELDS",
+    "AuditEntry",
+    "record",
+    "record_changes",
+    "record_transition",
+    "trail",
+    "add_event",
+    "reopen_count",
+    "supersede_follow_up",
+]
