@@ -39,7 +39,7 @@
 | 任务 | 产出 | 验证 |
 |---|---|---|
 | T0 口径冻结 | `docs/11-caliber-v1.md` | 3 个项目手算对账 |
-| T1 数据模型 | 16 张表 + 不可变触发器 + 三个状态机 | `tests/test_t1_model.py` |
+| T1 数据模型 | 18 张表 + 不可变触发器 + 三个状态机 | `tests/test_t1_model.py` |
 | T2 审计与事件 | `follow_up_event` / `audit_log` / `superseded_by` | `tests/test_t2_audit.py` |
 | T3 命令与登录 | 4 个命令 + 权限矩阵 + 飞书 OAuth(mock) + 前端骨架 | `tests/test_t3_*.py` |
 | T4 飞书通知 | outbox 幂等/重试/限频/降级 + 可配路由 | `tests/test_t4_notify.py` |

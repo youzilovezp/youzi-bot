@@ -68,10 +68,23 @@ docker compose exec -T db psql -U postgres -d pmtool \
 
 ---
 
-## 3. 本地验证时的身份切换
+## 3. 登录与会话
 
-本期前端用请求头 `X-User-Id` 传身份（飞书 OAuth 接上后换 session）。
-页面「设置」页填当前用户 ID 即可切换身份（存在 localStorage）。
+**已实现的登录流程**（飞书 OAuth + 本系统会话）：
+
+1. `GET /api/auth/feishu/login` → 拿 `authorize_url` 与 `state`；
+2. 跳飞书授权页 → 回调 `GET /api/auth/feishu/callback?code=&state=`；
+3. 后端用官方 SDK `authen.v1` 换 token 并取 `user_info`，白名单查到用户后
+   **签发本系统 session token**（返回 `token` + `expires_at`，同时种
+   `pmtool_session` Cookie）；
+4. 后续请求带 `Authorization: Bearer <token>` 或 Cookie（前端已存 localStorage）；
+5. `POST /api/auth/logout` 吊销会话。
+
+**不持有飞书 token**（不申请 `offline_access`）；会话有效期默认 12 小时
+（`SESSION_TTL_HOURS`）。
+
+**本地验证兼容**：无飞书凭据时仍可用 `X-User-Id` 头（页面「设置」页填用户 ID）；
+鉴权优先级：会话凭证 > `X-User-Id` 头。
 
 ---
 
@@ -213,4 +226,3 @@ cd frontend && npm run build
 | 需求台账多维表格镜像（T9） | 不进本期 |
 | 真实业务数据试运行（T8 后半） | 留给用户手工做 |
 | 建项目 / 指派的界面 | 本期用 SQL（业绩字段才有命令接口） |
-| 飞书 OAuth 接上后的前端会话 | 目前用 `X-User-Id` 头，OAuth 后端已就绪 |

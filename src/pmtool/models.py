@@ -1,6 +1,6 @@
 """数据模型：13 张核心表 + audit_log / comment / attachment。
 
-对应 docs/01-solution-v2.md 第 3 节（v2，13 张表 + 2 张可选）。
+对应 docs/01-solution-v2.md 第 3 节（v2，13 张表 + 2 张可选 + saved_views + user_sessions = 18 张）。
 
 约束要点：
 - rejection.test_round_id UNIQUE（一轮一条打回结论）
