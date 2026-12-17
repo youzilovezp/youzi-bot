@@ -1,0 +1,81 @@
+# pmtool 一键启动：PostgreSQL + 后端 + 前端
+#
+#   docker compose up -d          # 起全套
+#   docker compose ps             # 看健康状态
+#   curl http://127.0.0.1:8080/api/health
+#   docker compose down           # 停（保留数据卷）
+#
+# 默认端口避开了本机其它服务：8080(前端) / 18000(后端直连) / 55433(数据库)。
+# 数据库密码从 .env 读（不写死在文件里）；未提供时用本地默认值。
+
+services:
+  db:
+    image: postgres:18.3
+    container_name: pmtool-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-pmtool}
+    ports:
+      - "${DB_PORT:-55433}:5432"
+    volumes:
+      # postgres:18 起数据目录是 /var/lib/postgresql（子目录 data/），
+      # 挂 /var/lib/postgresql/data 会报「unused mount/volume」
+      - pmtool_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-pmtool}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend.Dockerfile
+    container_name: pmtool-backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-pmtool}
+      FEISHU_MOCK: ${FEISHU_MOCK:-1}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
+      OUTBOX_AUTOSTART: ${OUTBOX_AUTOSTART:-1}
+      OUTBOX_INTERVAL_SECONDS: ${OUTBOX_INTERVAL_SECONDS:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:18080}
+      PORT: 8000
+    ports:
+      - "${BACKEND_PORT:-18000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import urllib.request,sys;
+          sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).status==200 else 1)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend.Dockerfile
+    container_name: pmtool-frontend
+    ports:
+      - "${FRONTEND_PORT:-18080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  pmtool_pgdata:
