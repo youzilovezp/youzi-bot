@@ -25,6 +25,7 @@
 | `04-review.md` | v1 复审结论（必须改 10 / 建议改 11 / 可保留 10） | 追溯用 |
 | `05-open-questions.md` | 待确认问题清单（v2.1 已确认，含 Q18 镜像需求） | 用户 |
 | `06-ui-reference.md` | UI 参考与信息架构（对齐飞书多维表格视图模型） | 设计与实施 |
+| `07-tech-stack.md` | 技术方案与选型（四层复用、实测开源调研、技术栈决策） | 实施者 |
 
 ## 当前结论（一页）
 
@@ -47,6 +48,10 @@
   **优先级：低，不进本期 MVP，仅留方案记录。**
 - UI 参考飞书多维表格看板：导航、列表/看板双视图、视图保存等交互向其对齐，
   详见 `06-ui-reference.md`（双视图与视图保存各加约 0.5 人天，已计入 T3/T5）。
+- 技术选型（2026-12-17 调研）：分 L1–L4 四层复用；L1 业务模型自研，L2 全量用开源
+  （FastAPI + SQLAlchemy + pytransitions + fastapi-users + vxe-table +
+  vue-draggable-plus + **larksuite/oapi-sdk-python** + apscheduler），
+  L3 借鉴 Kaneo 后台架构，L4 本期自研。详见 `07-tech-stack.md`。
 
 ## 下一步
 
