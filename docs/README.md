@@ -26,6 +26,7 @@
 | `05-open-questions.md` | 待确认问题清单（v2.1 已确认，含 Q18 镜像需求） | 用户 |
 | `06-ui-reference.md` | UI 参考与信息架构（对齐飞书多维表格视图模型） | 设计与实施 |
 | `07-tech-stack.md` | 技术方案与选型（四层复用、实测开源调研、技术栈决策） | 实施者 |
+| `08-review-v2.md` | 需求+技术二次评审（4 条必须修、3 条待验证、开工 checklist） | 决策者 |
 
 ## 当前结论（一页）
 
@@ -34,8 +35,10 @@
   `<owner>/mantis` 实为 google/mantis（非缺陷工具）。
 - **指标分两层**：个人层只出可下钻事实清单（不出比率、不排名），团队层出比率与趋势。
 - **飞书只做通知**：推荐自建应用发消息（@ 人也需要自建应用，自定义机器人拿不到 open_id）。
-- **工作量**：MVP 约 16 人天 + 飞书审核等待 + 1 周试运行（日历 3–4 周）。
+- **工作量**：MVP 约 17 人天（区间 17–19）+ 飞书审核等待 + 1 周试运行，日历 4–5 周。
   T9 需求台账镜像为低优先级（用户已确认），不进本期，后续另计。
+- **二次评审已过**（`08-review-v2.md`）：状态机库换为 `python-statemachine`、
+  补上登录方式缺口、人天重核为 17，开工 checklist 已列。
 - **不做多维表格数据底座**（用户已确认）；多维表格仅作需求台账的**单向只读镜像**（低优先级），
   用于离职/弃用时数据不丢失。
 
@@ -49,7 +52,7 @@
 - UI 参考飞书多维表格看板：导航、列表/看板双视图、视图保存等交互向其对齐，
   详见 `06-ui-reference.md`（双视图与视图保存各加约 0.5 人天，已计入 T3/T5）。
 - 技术选型（2026-12-17 调研）：分 L1–L4 四层复用；L1 业务模型自研，L2 全量用开源
-  （FastAPI + SQLAlchemy + pytransitions + fastapi-users + vxe-table +
+  （FastAPI + SQLAlchemy + python-statemachine + fastapi-users + vxe-table +
   vue-draggable-plus + **larksuite/oapi-sdk-python** + apscheduler），
   L3 借鉴 Kaneo 后台架构，L4 本期自研。详见 `07-tech-stack.md`。
 

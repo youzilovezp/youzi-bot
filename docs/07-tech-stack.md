@@ -58,7 +58,7 @@
 | ORM | `sqlalchemy/alembic` | 4,511 | 2026-12-15 | MIT | 迁移可审查；配合只读视图算指标 |
 | HTTP 客户端 | `encode/httpx` | 16,029 | 2026-11-26 | BSD-3-Clause | 飞书 API 异步调用 |
 | 测试 | `pytest-dev/pytest` | 14,902 | 2026-12-17 | MIT | 状态机/权限/口径对账的测试底座 |
-| 状态机 | `pytransitions/transitions` | 6,612 | 2025-09-05 | MIT | 三个状态机的转移表声明式定义；**但守卫逻辑仍自己写**（业务规则不入库） |
+| 状态机 | `fgmacedo/python-statemachine` | 1,348 | 2026-10-23 | MIT | `StateChart` 声明式 + `before_*` 守卫（非法转移被拒的落点）。**不用 `pytransitions`**：它 stars 更高（6,612）但 **2025-09 后 15 个月未更新**，核心逻辑不押在停更库上（详见 `08-review-v2.md` M1） |
 | 鉴权/登录 | `fastapi-users/fastapi-users` | 6,266 | 2026-11-18 | MIT | 注册/登录/JWT/重置密码不用自己写 |
 | 权限引擎 | `apache/casbin` | 20,559 | 2026-12-15 | Apache-2.0 | RBAC + 数据范围（谁能看谁的业绩）用策略表达；**注意**：单机小团队也可先用表驱动的简单矩阵，casbin 是可选升级 |
 | 审计版本 | `sqlalchemy-continuum` | 645 | 2026-12-07 | BSD-3-Clause | 可选：整行版本化。**本期不用**（业务要求的是「业绩字段写入后不可改 + 纠错留痕」，自写 supersede 更贴需求，且 continuum 的整行快照会与「不可变」语义打架） |
@@ -75,7 +75,7 @@
 | 构建 | `vitejs/vite` | 84,525 | 2026-12-17 | MIT | — |
 | 状态 | `vuejs/pinia` | 14,785 | 2026-12-16 | MIT | — |
 | UI 库 | `tusen-ai/naive-ui` | 18,644 | 2026-11-14 | MIT | 表格/表单/弹窗组件齐全，TS 友好 |
-| 表格 | `x-extends/vxe-table` | 8,632 | 2026-12-17 | MIT | **表格视图是本系统主界面**，vxe-table 的列配置/虚拟滚动/可编辑行比手写省很多 |
+| 表格 | `x-extends/vxe-table` | 8,632 | 2026-12-17 | MIT | **表格视图是本系统主界面**，列配置/虚拟滚动/可编辑行比手写省很多。**锁 4.24.17**（open issues 1,353 但维护活跃；z-index 风险见 `08` M3） |
 | 拖拽 | `Alfred-Skyblue/vue-draggable-plus` | 4,011 | 2026-03-13 | MIT | 看板拖拽改状态（Vue 3 原生，包 SortableJS） |
 | 拖拽底层 | `SortableJS/Sortable` | 31,202 | 2026-03-24 | MIT | 上面的底层依赖 |
 
@@ -137,12 +137,18 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 前端   Vue 3 + TypeScript + Vite + Naive UI + vxe-table + vue-draggable-plus + Pinia
 后端   Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic
        + httpx + larksuite/oapi-sdk-python（官方飞书 SDK）
-状态   pytransitions（声明转移表）+ 自写守卫（业务规则）
-权限   fastapi-users（登录）+ 自建角色矩阵（casbin 可选升级）
+状态   python-statemachine v3.2.2（声明转移表 + before_* 守卫）
+权限   fastapi-users（登录）+ 自建角色矩阵（casbin 暂不引，见 `08` V3）
 定时   apscheduler（每日批量同步与逾期扫描）
 数据   PostgreSQL 16（单机 Docker Compose）
 测试   pytest（状态机 / 权限 / 口径对账）
 部署   Docker Compose 单机，镜像指定 tag 便于回滚
+
+**版本锁（实测 tag）**：fastapi 0.168.1 / vue 3.5.47 / naive-ui 2.45.3 /
+vxe-table 4.24.17（勿升 5.x）/ python-statemachine v3.2.2 /
+larksuite/oapi-sdk-python v1.9.0。
+
+**登录方式**：待 T0 确认（飞书 OAuth 扫码为推荐方案，详见 `08-review-v2.md` M2）。
 ```
 
 **没有引入**：Redis（本期无队列需求，outbox 用 PG 表即可）、Celery（定时任务用 apscheduler）、
@@ -158,7 +164,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 | 登录、JWT、密码重置 | `fastapi-users` | 0.5–1 人天 |
 | 表格列配置、虚拟滚动、可编辑行 | `vxe-table` | 1–2 人天 |
 | 看板拖拽 | `vue-draggable-plus` + `SortableJS` | 0.5 人天 |
-| 状态机转移表与校验骨架 | `pytransitions` | 0.5 人天 |
+| 状态机转移表与校验骨架 | `python-statemachine` | 0.5 人天 |
 | webhook 投递审计/重试的**设计** | 照抄 Kaneo `admin/webhooks` | 设计时间 |
 | 定时任务调度 | `apscheduler`（Kaneo `plugin-jobs` 的租约 renewal 当思路） | 0.5 人天 |
 
@@ -187,7 +193,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 |---|---|---|
 | 开源定位 | 「自建不二开」一句话 | 分 L1–L4 四层，明确每层复用什么 |
 | 飞书接入 | 「调飞书 API」 | 用 `larksuite/oapi-sdk-python`（官方、活跃）；**Node SDK 已归档，别选** |
-| 状态机 | 自写 | `pytransitions` 声明转移表 + 自写守卫 |
+| 状态机 | 自写 | `python-statemachine` 声明转移表 + 守卫 |
 | 登录 | 未指定 | `fastapi-users` |
 | 表格/看板 | Naive UI 自带 | + `vxe-table`（主界面是表格）+ `vue-draggable-plus` |
 | 定时任务 | 未定 | `apscheduler`（Kaneo plugin-jobs 当范本） |
@@ -200,7 +206,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 
 ```sh
 # 逐个核实候选（stars / 活跃度 / 许可证）
-for r in larksuite/oapi-sdk-python larksuite/oapi-sdk-nodejs pytransitions/transitions \
+for r in larksuite/oapi-sdk-python larksuite/oapi-sdk-nodejs fgmacedo/python-statemachine \
   TanStack/table clauderic/dnd-kit apache/casbin fastapi-users/fastapi-users \
   sqlalchemy-continuum/sqlalchemy-continuum apache/superset cube-js/cube \
   tusen-ai/naive-ui vbenjs/vue-vben-admin soybeanjs/soybean-admin \
