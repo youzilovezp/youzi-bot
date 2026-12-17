@@ -279,3 +279,36 @@ def api_audit(entity: str, entity_id: str, session: SessionDep, user: UserDep):
 @router.get("/health")
 def api_health():
     return {"status": "ok"}
+
+
+# ---------------------------------------------------------------------------
+# 纠错命令（仅 lead，必须留痕）
+# ---------------------------------------------------------------------------
+class CorrectFollowUpIn(BaseModel):
+    corrected_fields: dict = Field(default_factory=dict)
+    reason: str = Field(min_length=1)
+
+
+@router.post("/commands/correct-follow-up/{follow_up_id}")
+def api_correct_follow_up(
+    follow_up_id: str,
+    body: CorrectFollowUpIn,
+    session: SessionDep,
+    user: UserDep,
+):
+    """lead 纠错：不覆盖原值，新记录 + superseded_by + 理由。"""
+    try:
+        res = cmd.correct_follow_up(
+            session, user, follow_up_id, body.corrected_fields, body.reason
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except cmd.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except cmd.CommandError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "follow_up_id": res.follow_up_id,
+        "superseded_by": res.superseded_by,
+        "corrected_fields": res.corrected_fields,
+    }

@@ -366,3 +366,75 @@ def verify_follow_up(
         payload=f'{{"follow_up_id":"{fu.id}","passed":{str(passed).lower()}}}',
     )
     return VerifyResult(follow_up_id=fu.id, status=fu.status, reopened=not passed)
+
+
+# ---------------------------------------------------------------------------
+# 命令 4：correct_follow_up —— lead 纠错（责任归属 / 时间戳），必须留痕
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class CorrectResult:
+    follow_up_id: str
+    superseded_by: str
+    corrected_fields: list[str]
+
+
+def correct_follow_up(
+    session: Session,
+    actor: User,
+    follow_up_id: str,
+    corrected_fields: dict,
+    reason: str,
+) -> CorrectResult:
+    """纠错：不覆盖原值，写新记录 + superseded_by + 「纠错」事件 + 审计。
+
+    权限（矩阵 1.1 / 3.5）：**仅 lead**，且必须填理由。
+    可纠错字段：responsibility / origin_assignment_id / rejected_at /
+    resolved_at / verified_at / severity（都是业绩字段）。
+    时间戳的纠错由审计留痕，不改原记录的不可变列（触发器会拦）。
+    """
+    fu = session.get(FollowUp, follow_up_id)
+    if fu is None:
+        raise NotFound(f"工单不存在: {follow_up_id}")
+
+    # 1. 权限：仅 lead
+    if not perm.can_correct_responsibility(actor):
+        raise perm.PermissionDenied(
+            f"用户 {actor.name}({actor.role}) 无权纠错，仅 lead 可纠错"
+        )
+
+    # 2. 必须填理由
+    if not reason or not reason.strip():
+        raise CommandError("纠错必须填写理由")
+
+    # 3. 只允许纠业绩字段
+    allowed = set(audit_svc.PERFORMANCE_FIELDS)
+    unknown = set(corrected_fields) - allowed
+    if unknown:
+        raise CommandError(f"不可纠错的字段: {sorted(unknown)}")
+
+    # 4. 填过了的才需要纠错；首次填写走 reject_round 时的责任归属
+    new = audit_svc.supersede_follow_up(
+        session, fu, corrected_fields, actor.id, reason
+    )
+
+    # 5. 审计：每个纠错字段一条（原值 → 新值 + 理由）
+    for field_name in corrected_fields:
+        old_val = getattr(fu, field_name, None)
+        new_val = getattr(new, field_name, None)
+        audit_svc.record(
+            session,
+            audit_svc.AuditEntry(
+                "follow_up",
+                fu.id,
+                field_name,
+                old_val,
+                f"{new_val}（纠错，理由: {reason}）",
+                actor.id,
+            ),
+        )
+
+    return CorrectResult(
+        follow_up_id=fu.id,
+        superseded_by=new.id,
+        corrected_fields=sorted(corrected_fields),
+    )

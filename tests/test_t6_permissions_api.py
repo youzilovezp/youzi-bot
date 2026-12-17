@@ -1,0 +1,199 @@
+"""T6 API 层越权用例：矩阵里每个「—」通过 HTTP 都被 403 拒绝。"""
+
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import text
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+os.environ["PMTOOL_SKIP_APP_BOOTSTRAP"] = "1"
+os.environ["FEISHU_MOCK"] = "1"
+
+from pmtool.api.app import create_app  # noqa: E402
+from pmtool.db import make_session_factory  # noqa: E402
+from pmtool.models import DevAssignment, Project, User  # noqa: E402
+from pmtool.services import feishu_auth  # noqa: E402
+
+
+@pytest.fixture()
+def client(engine):
+    factory = make_session_factory(engine)
+    session = factory()
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
+    dev2 = User(feishu_open_id=f"ou_dev2_{uuid.uuid4().hex[:6]}", name="张三", role="dev")
+    qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
+    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    outsider = User(
+        feishu_open_id=f"ou_out_{uuid.uuid4().hex[:6]}", name="别的PM", role="pm"
+    )
+    session.add_all([pm, dev, dev2, qa, lead, outsider])
+    session.flush()
+
+    my_proj = Project(name="我管的项目", pm_id=pm.id)
+    other_proj = Project(name="别人管的项目", pm_id=outsider.id)
+    session.add_all([my_proj, other_proj])
+    session.flush()
+
+    asg = DevAssignment(project_id=my_proj.id, dev_id=dev.id, role="主责")
+    asg2 = DevAssignment(project_id=my_proj.id, dev_id=dev2.id, role="主责")
+    session.add_all([asg, asg2])
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    c = TestClient(app)
+    try:
+        yield c, {
+            "pm": pm, "dev": dev, "dev2": dev2, "qa": qa, "lead": lead,
+            "outsider": outsider, "project": my_proj, "other_project": other_proj,
+            "asg": asg, "asg2": asg2,
+        }
+    finally:
+        with engine.begin() as conn:
+            for t in (
+                "saved_views",
+                "follow_up_events",
+                "follow_ups",
+                "rejections",
+                "test_rounds",
+                "notification_outbox",
+                "audit_logs",
+                "dev_assignments",
+                "projects",
+                "users",
+            ):
+                conn.execute(text(f"DELETE FROM {t}"))
+        session.close()
+
+
+def _h(user):
+    return {"X-User-Id": user.id}
+
+
+# ---------------------------------------------------------------------------
+# 提交验收：越权 403
+# ---------------------------------------------------------------------------
+def test_submit_acceptance_qa_403(client):
+    c, w = client
+    r = c.post(
+        "/api/commands/submit-acceptance",
+        headers=_h(w["qa"]),
+        json={"project_id": w["project"].id, "assignment_id": w["asg"].id},
+    )
+    assert r.status_code == 403
+
+
+def test_submit_acceptance_dev_on_other_assignment_403(client):
+    c, w = client
+    r = c.post(
+        "/api/commands/submit-acceptance",
+        headers=_h(w["dev"]),
+        json={"project_id": w["project"].id, "assignment_id": w["asg2"].id},
+    )
+    assert r.status_code == 403
+
+
+def test_submit_acceptance_outsider_pm_403(client):
+    c, w = client
+    r = c.post(
+        "/api/commands/submit-acceptance",
+        headers=_h(w["outsider"]),
+        json={"project_id": w["project"].id, "assignment_id": w["asg"].id},
+    )
+    assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# 判打回：PM / 研发 403
+# ---------------------------------------------------------------------------
+def _submit(client, w):
+    r = client.post(
+        "/api/commands/submit-acceptance",
+        headers=_h(w["dev"]),
+        json={"project_id": w["project"].id, "assignment_id": w["asg"].id},
+    )
+    return r.json()["round_id"]
+
+
+def test_reject_round_pm_and_dev_403(client):
+    c, w = client
+    rid = _submit(c, w)
+    for actor in (w["pm"], w["dev"], w["outsider"]):
+        r = c.post(
+            f"/api/commands/reject-round?round_id={rid}",
+            headers=_h(actor),
+            json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+        )
+        assert r.status_code == 403, f"{actor.role} 不应能判打回"
+
+
+# ---------------------------------------------------------------------------
+# 复验：PM / 旁人 403
+# ---------------------------------------------------------------------------
+def test_verify_follow_up_pm_403(client):
+    c, w = client
+    rid = _submit(c, w)
+    rej = c.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers=_h(w["qa"]),
+        json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+    ).json()
+    fid = rej["follow_up_ids"][0]
+    c.post(f"/api/commands/resolve-follow-up/{fid}", headers=_h(w["dev"]), json={})
+
+    r = c.post(
+        f"/api/commands/verify-follow-up/{fid}",
+        headers=_h(w["pm"]),
+        json={"passed": True},
+    )
+    assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# 纠错：只有 lead（qa / pm / dev 都 403）
+# ---------------------------------------------------------------------------
+def test_correct_follow_up_only_lead(client):
+    c, w = client
+    rid = _submit(c, w)
+    rej = c.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers=_h(w["qa"]),
+        json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+    ).json()
+    fid = rej["follow_up_ids"][0]
+
+    body = {"corrected_fields": {"responsibility": "需求"}, "reason": "裁决"}
+    for actor in (w["dev"], w["pm"], w["qa"]):
+        r = c.post(
+            f"/api/commands/correct-follow-up/{fid}", headers=_h(actor), json=body
+        )
+        assert r.status_code == 403, f"{actor.role} 不应能纠错"
+
+    ok = c.post(
+        f"/api/commands/correct-follow-up/{fid}", headers=_h(w["lead"]), json=body
+    )
+    assert ok.status_code == 200
+    assert ok.json()["superseded_by"]
+
+
+# ---------------------------------------------------------------------------
+# 看板：研发看团队层 403；研发看别人事实清单 403
+# ---------------------------------------------------------------------------
+def test_metrics_team_dev_403(client):
+    c, w = client
+    r = c.get("/api/metrics/team", headers=_h(w["dev"]))
+    assert r.status_code == 403
+
+
+def test_metrics_personal_dev_on_other_403(client):
+    c, w = client
+    r = c.get(
+        f"/api/metrics/personal/{w['dev2'].id}", headers=_h(w["dev"])
+    )
+    assert r.status_code == 403

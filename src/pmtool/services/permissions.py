@@ -123,4 +123,32 @@ __all__ = [
     "assert_can_submit",
     "assert_can_verdict",
     "assert_can_correct_timestamps",
+    "assert_can_set_responsibility_first",
+    "assert_can_correct_responsibility",
+    "assert_can_view_team_metrics",
+    "assert_can_view_personal_facts",
 ]
+
+
+def assert_can_set_responsibility_first(user: User) -> None:
+    if not can_set_responsibility_first(user):
+        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权首次填写责任归属")
+
+
+def assert_can_correct_responsibility(user: User) -> None:
+    if not can_correct_responsibility(user):
+        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权纠正责任归属")
+
+
+def assert_can_view_team_metrics(user: User) -> None:
+    if not can_view_team_metrics(user):
+        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权查看团队层指标")
+
+
+def assert_can_view_personal_facts(
+    viewer: User, target_dev: User, pm_project_ids: set[str] | None = None
+) -> None:
+    if not can_view_personal_facts(viewer, target_dev, pm_project_ids):
+        raise PermissionDenied(
+            f"用户 {viewer.name}({viewer.role}) 无权查看 {target_dev.name} 的业绩事实清单"
+        )
