@@ -59,7 +59,7 @@
 | HTTP 客户端 | `encode/httpx` | 16,029 | 2026-11-26 | BSD-3-Clause | 飞书 API 异步调用 |
 | 测试 | `pytest-dev/pytest` | 14,902 | 2026-12-17 | MIT | 状态机/权限/口径对账的测试底座 |
 | 状态机 | `fgmacedo/python-statemachine` | 1,348 | 2026-10-23 | MIT | `StateChart` 声明式 + `before_*` 守卫（非法转移被拒的落点）。**不用 `pytransitions`**：它 stars 更高（6,612）但 **2025-09 后 15 个月未更新**，核心逻辑不押在停更库上（详见 `08-review-v2.md` M1） |
-| 鉴权/登录 | `fastapi-users/fastapi-users` | 6,266 | 2026-11-18 | MIT | 注册/登录/JWT/重置密码不用自己写 |
+| 鉴权/登录 | `fastapi-users/fastapi-users` | 6,266 | 2026-11-18 | MIT | 会话/JWT 管理。**飞书 OAuth 走官方 SDK 的 `authen.v1`，不引入 `httpx-oauth`**（V2 验证，见 `09`） |
 | 权限引擎 | `apache/casbin` | 20,559 | 2026-12-15 | Apache-2.0 | RBAC + 数据范围（谁能看谁的业绩）用策略表达；**注意**：单机小团队也可先用表驱动的简单矩阵，casbin 是可选升级 |
 | 审计版本 | `sqlalchemy-continuum` | 645 | 2026-12-07 | BSD-3-Clause | 可选：整行版本化。**本期不用**（业务要求的是「业绩字段写入后不可改 + 纠错留痕」，自写 supersede 更贴需求，且 continuum 的整行快照会与「不可变」语义打架） |
 
@@ -123,7 +123,8 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 | `usekaneo/kaneo` | `activity` 表（操作流水） | MIT | 对应我们的 `progress_entry` / `audit_log` |
 | `usekaneo/kaneo` | `custom-field` / `task-relation` / `comment` / `time-entry` 的数据形状 | MIT | 参考字段设计，代码不直接搬（它用 Drizzle+PG，我们用 SQLAlchemy+PG） |
 | `usekaneo/kaneo` | 已有 Discord / Slack / Telegram / Gitea / GitLab 集成的 plugin 写法 | MIT | 写飞书通知插件时的**结构范本**（事件订阅 + 客户端 + 配置） |
-| `fastapi-users` | 用户/登录/JWT | MIT | 直接用 |
+| `fastapi-users` | 会话/JWT | MIT | 直接用（登录入口是飞书 OAuth） |
+| `larksuite/oapi-sdk-python` | `authen.v1` 登录四步 + 消息 + 多维表格 | MIT | 直接用 |
 | `vxe-table` | 表格视图、列配置、可编辑行 | MIT | 直接用 |
 
 **Kaneo 的 fork 状态**（上一轮已核实，本轮复核）：`<owner>/kaneo` ahead 0 / behind 1，
@@ -138,7 +139,8 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 后端   Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic
        + httpx + larksuite/oapi-sdk-python（官方飞书 SDK）
 状态   python-statemachine v3.2.2（声明转移表 + before_* 守卫）
-权限   fastapi-users（登录）+ 自建角色矩阵（casbin 暂不引，见 `08` V3）
+权限   fastapi-users（会话/JWT）+ 飞书 OAuth（官方 SDK authen.v1）+ 自建角色矩阵
+       casbin 暂不引（见 `08` V3）
 定时   apscheduler（每日批量同步与逾期扫描）
 数据   PostgreSQL 16（单机 Docker Compose）
 测试   pytest（状态机 / 权限 / 口径对账）
@@ -161,7 +163,8 @@ larksuite/oapi-sdk-python v1.9.0。
 | 不用开源就要写的 | 复用后 | 大约省 |
 |---|---|---|
 | 飞书 API 的鉴权/Token 缓存/重试/各端点封装 | `larksuite/oapi-sdk-python` | 1–2 人天 |
-| 登录、JWT、密码重置 | `fastapi-users` | 0.5–1 人天 |
+| 登录（会话/JWT） | `fastapi-users` | 0.5–1 人天 |
+| 飞书登录四步 | `larksuite/oapi-sdk-python` 的 `authen.v1` | 0.25 人天（不自写 provider） |
 | 表格列配置、虚拟滚动、可编辑行 | `vxe-table` | 1–2 人天 |
 | 看板拖拽 | `vue-draggable-plus` + `SortableJS` | 0.5 人天 |
 | 状态机转移表与校验骨架 | `python-statemachine` | 0.5 人天 |
@@ -194,7 +197,7 @@ larksuite/oapi-sdk-python v1.9.0。
 | 开源定位 | 「自建不二开」一句话 | 分 L1–L4 四层，明确每层复用什么 |
 | 飞书接入 | 「调飞书 API」 | 用 `larksuite/oapi-sdk-python`（官方、活跃）；**Node SDK 已归档，别选** |
 | 状态机 | 自写 | `python-statemachine` 声明转移表 + 守卫 |
-| 登录 | 未指定 | `fastapi-users` |
+| 登录 | 未指定 | 飞书 OAuth + 白名单建号制（官方 SDK `authen.v1`，不需通讯录权限，见 `09`） |
 | 表格/看板 | Naive UI 自带 | + `vxe-table`（主界面是表格）+ `vue-draggable-plus` |
 | 定时任务 | 未定 | `apscheduler`（Kaneo plugin-jobs 当范本） |
 | 架构范本 | 无 | Kaneo `plugin-host` / `admin/webhooks` / `plugin-jobs` 三处可抄 |
