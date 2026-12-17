@@ -1,0 +1,38 @@
+[project]
+name = "pmtool"
+version = "0.1.0"
+description = "项目管理 + 验收打回 + 快速跟进 + 研发过程度量"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi==0.168.1",
+    "uvicorn[standard]>=0.34",
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "sqlalchemy>=2.0.36",
+    "alembic>=1.14",
+    "psycopg[binary]>=3.2",
+    "httpx>=0.28",
+    "python-statemachine==3.2.2",
+    "lark-oapi==1.9.0",
+    "apscheduler>=3.11",
+    "python-multipart>=0.0.20",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "anyio>=4.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+filterwarnings = ["ignore::DeprecationWarning"]
+# TestRound / TestRun 是领域模型，不是 pytest 的测试类
+python_classes = ["PytestSuite"]
+python_functions = ["test_*"]
+
+[tool.ruff]
+line-length = 100

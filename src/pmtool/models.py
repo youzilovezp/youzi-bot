@@ -1,0 +1,450 @@
+"""数据模型：13 张核心表 + audit_log / comment / attachment。
+
+对应 docs/01-solution-v2.md 第 3 节（v2，13 张表 + 2 张可选）。
+
+约束要点：
+- rejection.test_round_id UNIQUE（一轮一条打回结论）
+- test_round(project_id, round_no) UNIQUE
+- test_run.round_id -> test_round（「测试了几次」双口径的关联）
+- follow_up.responsibility 在问题级（不在轮次级）
+- follow_up.origin_assignment_id 记录问题引入人
+- follow_up.reopen_count 不落库（派生值，见 services/metrics.py）
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+def _uuid() -> str:
+    return str(uuid.uuid4())
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# user
+# ---------------------------------------------------------------------------
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 飞书 open_id：登录与通知接收人，白名单制
+    feishu_open_id: Mapped[str | None] = mapped_column(String(128), unique=True)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)  # dev/pm/qa/lead
+    team: Mapped[str | None] = mapped_column(String(64))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("role IN ('dev','pm','qa','lead')", name="ck_user_role"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# project
+# ---------------------------------------------------------------------------
+class Project(Base):
+    __tablename__ = "projects"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    # 项目阶段由 milestone + 轮次派生，禁止手工维护（01-solution-v2 3.1）
+    pm_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    milestones: Mapped[list["Milestone"]] = relationship(back_populates="project")
+    assignments: Mapped[list["DevAssignment"]] = relationship(back_populates="project")
+    rounds: Mapped[list["TestRound"]] = relationship(back_populates="project")
+
+
+# ---------------------------------------------------------------------------
+# requirement_doc
+# ---------------------------------------------------------------------------
+class RequirementDoc(Base):
+    __tablename__ = "requirement_docs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    version: Mapped[str | None] = mapped_column(String(64))
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    # 由系统在录入/变更版本时写入，不靠手填
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_requirement_docs_project", "project_id"),)
+
+
+# ---------------------------------------------------------------------------
+# milestone / blocker / progress_entry（「现在进度是什么」的三张载体）
+# ---------------------------------------------------------------------------
+class Milestone(Base):
+    __tablename__ = "milestones"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    planned_at: Mapped[date | None] = mapped_column(Date)
+    actual_at: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="未开始")
+
+    project: Mapped["Project"] = relationship(back_populates="milestones")
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('未开始','进行中','已完成','已延期')", name="ck_milestone_status"
+        ),
+        Index("ix_milestones_project", "project_id"),
+    )
+
+
+class Blocker(Base):
+    __tablename__ = "blockers"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    level: Mapped[str] = mapped_column(String(16), nullable=False, default="中")
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    raised_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("level IN ('高','中','低')", name="ck_blocker_level"),
+        Index("ix_blockers_project", "project_id"),
+    )
+
+
+class ProgressEntry(Base):
+    """进展流水：只增不改。"""
+
+    __tablename__ = "progress_entries"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_progress_entries_project", "project_id"),)
+
+
+# ---------------------------------------------------------------------------
+# dev_assignment（业绩归属单元）
+# ---------------------------------------------------------------------------
+class DevAssignment(Base):
+    __tablename__ = "dev_assignments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    dev_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False, default="主责")
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    project: Mapped["Project"] = relationship(back_populates="assignments")
+
+    __table_args__ = (
+        CheckConstraint("role IN ('主责','协作')", name="ck_assignment_role"),
+        Index("ix_dev_assignments_project", "project_id"),
+        Index("ix_dev_assignments_dev", "dev_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# test_round（验收了几次）
+# ---------------------------------------------------------------------------
+class TestRound(Base):
+    __tablename__ = "test_rounds"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    assignment_id: Mapped[str] = mapped_column(
+        ForeignKey("dev_assignments.id"), nullable=False
+    )
+    round_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    tester_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    # 待验收 -> 通过 | 打回（终态不可逆）
+    result: Mapped[str] = mapped_column(String(16), nullable=False, default="待验收")
+    # 验收依据的文档版本快照（需求变更打回可举证）
+    doc_version: Mapped[str | None] = mapped_column(String(64))
+
+    project: Mapped["Project"] = relationship(back_populates="rounds")
+
+    __table_args__ = (
+        UniqueConstraint("project_id", "round_no", name="uq_test_round_project_round"),
+        CheckConstraint(
+            "result IN ('待验收','通过','打回')", name="ck_test_round_result"
+        ),
+        Index("ix_test_rounds_project", "project_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# rejection（一轮一条打回结论）
+# ---------------------------------------------------------------------------
+class Rejection(Base):
+    __tablename__ = "rejections"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    test_round_id: Mapped[str] = mapped_column(
+        ForeignKey("test_rounds.id", ondelete="CASCADE"), nullable=False
+    )
+    rejected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    rejected_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    reason_category: Mapped[str | None] = mapped_column(String(64))
+    summary: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        # 一轮一条打回结论（01-solution-v2 3.3）
+        UniqueConstraint("test_round_id", name="uq_rejection_round"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# follow_up（快速跟进工单）
+# ---------------------------------------------------------------------------
+class FollowUp(Base):
+    __tablename__ = "follow_ups"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text)
+    # 验收打回 / 日常 / 线上 / 客户
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="日常")
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"))
+    rejection_id: Mapped[str | None] = mapped_column(ForeignKey("rejections.id"))
+    severity: Mapped[str] = mapped_column(String(8), nullable=False, default="P2")
+    priority: Mapped[str] = mapped_column(String(8), nullable=False, default="P2")
+    # 待处理 -> 处理中 -> 待确认 -> 已关闭（待确认可回处理中=复验不通过）
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="待处理")
+    assignee_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    verifier_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    # 业绩关键字段：责任归属在问题级，且只能经命令或 lead 纠错写入
+    responsibility: Mapped[str | None] = mapped_column(String(16))
+    # 问题引入人：转手后接手人不背前任的轮次
+    origin_assignment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("dev_assignments.id")
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 纠错：不覆盖原值，新记录指向被取代的记录
+    superseded_by: Mapped[str | None] = mapped_column(String(36))
+    # 注意：reopen_count 不落库（派生值，见 services/metrics.py）
+
+    __table_args__ = (
+        CheckConstraint(
+            "source IN ('验收打回','日常','线上','客户')", name="ck_follow_up_source"
+        ),
+        CheckConstraint(
+            "status IN ('待处理','处理中','待确认','已关闭')",
+            name="ck_follow_up_status",
+        ),
+        CheckConstraint(
+            "severity IN ('P0','P1','P2','P3')", name="ck_follow_up_severity"
+        ),
+        CheckConstraint(
+            "responsibility IS NULL OR responsibility IN ('研发','需求','环境','第三方')",
+            name="ck_follow_up_responsibility",
+        ),
+        Index("ix_follow_ups_project", "project_id"),
+        Index("ix_follow_ups_rejection", "rejection_id"),
+        Index("ix_follow_ups_assignee", "assignee_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# follow_up_event（每次复验/打回事实，只增不改）
+# ---------------------------------------------------------------------------
+class FollowUpEvent(Base):
+    __tablename__ = "follow_up_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    follow_up_id: Mapped[str] = mapped_column(
+        ForeignKey("follow_ups.id", ondelete="CASCADE"), nullable=False
+    )
+    # 状态转移 / 复验不通过 / 重开 / 纠错
+    type: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    payload: Mapped[str | None] = mapped_column(Text)  # JSON 文本
+
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('状态转移','复验不通过','重开','纠错')", name="ck_event_type"
+        ),
+        Index("ix_follow_up_events_follow_up", "follow_up_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# test_run（测试执行记录，挂到某个验收轮次）
+# ---------------------------------------------------------------------------
+class TestRun(Base):
+    __tablename__ = "test_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    # 必须挂到某个验收轮次（「测试了几次」双口径的关联键）
+    round_id: Mapped[str] = mapped_column(
+        ForeignKey("test_rounds.id", ondelete="CASCADE"), nullable=False
+    )
+    type: Mapped[str] = mapped_column(String(16), nullable=False, default="验收")
+    runner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    result: Mapped[str | None] = mapped_column(String(32))
+    evidence_url: Mapped[str | None] = mapped_column(String(500))
+    # 接 Undine run id 或 GitHub issue
+    external_ref: Mapped[str | None] = mapped_column(String(200))
+
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('自测','验收','自动化')", name="ck_test_run_type"
+        ),
+        Index("ix_test_runs_round", "round_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# notification_outbox（通知发没发）
+# ---------------------------------------------------------------------------
+class NotificationOutbox(Base):
+    __tablename__ = "notification_outbox"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    # 幂等键 = 事件类型 + 实体 id + 序号
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    payload: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="待发")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    feishu_message_id: Mapped[str | None] = mapped_column(String(200))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_outbox_idempotency"),
+        CheckConstraint(
+            "status IN ('待发','已发','失败','已跳过')", name="ck_outbox_status"
+        ),
+        Index("ix_outbox_status", "status"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# audit_log（谁改了什么）
+# ---------------------------------------------------------------------------
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    entity: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    field: Mapped[str] = mapped_column(String(64), nullable=False)
+    old_value: Mapped[str | None] = mapped_column(Text)
+    new_value: Mapped[str | None] = mapped_column(Text)
+    actor_id: Mapped[str | None] = mapped_column(String(36))
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_audit_entity", "entity", "entity_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# comment / attachment（工单协作）
+# ---------------------------------------------------------------------------
+class Comment(Base):
+    __tablename__ = "comments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    follow_up_id: Mapped[str] = mapped_column(
+        ForeignKey("follow_ups.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_comments_follow_up", "follow_up_id"),)
+
+
+class Attachment(Base):
+    __tablename__ = "attachments"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    follow_up_id: Mapped[str] = mapped_column(
+        ForeignKey("follow_ups.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_attachments_follow_up", "follow_up_id"),)
