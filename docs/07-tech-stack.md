@@ -75,7 +75,7 @@
 | 构建 | `vitejs/vite` | 84,525 | 2026-12-17 | MIT | — |
 | 状态 | `vuejs/pinia` | 14,785 | 2026-12-16 | MIT | — |
 | UI 库 | `tusen-ai/naive-ui` | 18,644 | 2026-11-14 | MIT | 表格/表单/弹窗组件齐全，TS 友好 |
-| 表格 | `x-extends/vxe-table` | 8,632 | 2026-12-17 | MIT | **表格视图是本系统主界面**，列配置/虚拟滚动/可编辑行比手写省很多。**锁 4.24.17**（open issues 1,353 但维护活跃；z-index 风险见 `08` M3） |
+| 表格 | `x-extends/vxe-table` | 8,632 | 2026-12-17 | MIT | **表格视图是本系统主界面**，列配置/虚拟滚动/可编辑行比手写省很多。**锁 4.24.16**（npm 无 4.24.17），且必须显式装 `@vxe-ui/core`（它未声明依赖）。**不要同时 app.use `vxe-pc-ui`**（页面死循环，见 `10-v1-ui-spike.md`） |
 | 拖拽 | `Alfred-Skyblue/vue-draggable-plus` | 4,011 | 2026-03-13 | MIT | 看板拖拽改状态（Vue 3 原生，包 SortableJS） |
 | 拖拽底层 | `SortableJS/Sortable` | 31,202 | 2026-03-24 | MIT | 上面的底层依赖 |
 
@@ -136,6 +136,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 
 ```
 前端   Vue 3 + TypeScript + Vite + Naive UI + vxe-table + vue-draggable-plus + Pinia
+       （naive-ui 必须按需 import；vxe-table 需额外装 @vxe-ui/core；不用 vxe-pc-ui）
 后端   Python 3.12 + FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Alembic
        + httpx + larksuite/oapi-sdk-python（官方飞书 SDK）
 状态   python-statemachine v3.2.2（声明转移表 + before_* 守卫）
@@ -146,9 +147,11 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 测试   pytest（状态机 / 权限 / 口径对账）
 部署   Docker Compose 单机，镜像指定 tag 便于回滚
 
-**版本锁（实测 tag）**：fastapi 0.168.1 / vue 3.5.47 / naive-ui 2.45.3 /
-vxe-table 4.24.17（勿升 5.x）/ python-statemachine v3.2.2 /
-larksuite/oapi-sdk-python v1.9.0。
+**版本锁（实测 tag / npm registry）**：fastapi 0.168.1 / vue 3.5.47 / naive-ui 2.45.3 /
+vxe-table **4.24.16**（GitHub 有 4.24.17 tag 但 npm 未发）/ @vxe-ui/core 4.5.18 /
+vue-draggable-plus 0.6.1 / python-statemachine v3.2.2 / larksuite/oapi-sdk-python v1.9.0。
+
+> ⚠️ **锁版本必须以 npm registry 为准，GitHub tag ≠ 已发布版本**（V1 实测踩过）。
 
 **登录方式**：待 T0 确认（飞书 OAuth 扫码为推荐方案，详见 `08-review-v2.md` M2）。
 ```
