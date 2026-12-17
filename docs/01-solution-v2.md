@@ -294,6 +294,12 @@ v1 功能模块提到但表清单漏了。v2 补 `comment(follow_up_id, author_i
 **业绩字段不走通用 update**：`responsibility`、`rejected_at`、`verified_at` 只能由这些命令
 或 lead 纠错命令写入。
 
+> **实现时补充（T3/T6）**：除上述三个命令，还落地了三个同级命令（都必需，否则状态转移无入口）：
+> - `pass_round`：验收人判通过（待验收 → 通过，终态）；
+> - `resolve_follow_up`：研发修完提交复验（→ 待确认），必须留审计；
+> - `correct_follow_up`：lead 纠错（不覆盖原值，走 `superseded_by` + 理由，仅 lead）。
+> 业绩字段仍无通用 update 路由（`PUT/PATCH /api/follow-ups/...` 一律 404）。
+
 ### 4.3 通知 seam
 
 `FeishuNotifier` 目前只有一个实现，按「一个 adapter 意味着假想 seam」，接口可先不抽。

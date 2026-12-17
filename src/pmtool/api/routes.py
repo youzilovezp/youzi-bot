@@ -41,7 +41,9 @@ def get_session(request: Request):
         session.close()
 
 
-def get_current_user(request: Request, session: Session = Depends(get_session)) -> User:
+def get_current_user(
+    request: Request, session: Session = Depends(get_session, scope="function")
+) -> User:
     """从会话/头部拿当前用户。本期先用 X-User-Id 头（飞书 OAuth 接入见 auth.py）。"""
     uid = request.headers.get("X-User-Id") or getattr(request.state, "user_id", None)
     if not uid:
@@ -52,8 +54,10 @@ def get_current_user(request: Request, session: Session = Depends(get_session)) 
     return user
 
 
-SessionDep = Annotated[Session, Depends(get_session)]
-UserDep = Annotated[User, Depends(get_current_user)]
+# scope="function"：提交必须在响应发出之前完成，
+# 否则客户端紧接着的下一请求可能读到未提交的旧数据（实测竞态：resolve 后立刻 verify 读到旧状态）
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
+UserDep = Annotated[User, Depends(get_current_user, scope="function")]
 
 
 # ---------------------------------------------------------------------------
@@ -312,3 +316,17 @@ def api_correct_follow_up(
         "superseded_by": res.superseded_by,
         "corrected_fields": res.corrected_fields,
     }
+
+
+@router.post("/commands/pass-round/{round_id}")
+def api_pass_round(round_id: str, session: SessionDep, user: UserDep):
+    """验收人判通过（待验收 → 通过，终态）。"""
+    try:
+        res = cmd.pass_round(session, user, round_id)
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except cmd.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except IllegalTransition as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return {"round_id": res.round_id, "round_no": res.round_no, "result": res.result}

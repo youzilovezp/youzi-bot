@@ -438,3 +438,47 @@ def correct_follow_up(
         superseded_by=new.id,
         corrected_fields=sorted(corrected_fields),
     )
+
+
+# ---------------------------------------------------------------------------
+# 命令 1.5：pass_round —— 验收人判通过（终态）
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class PassResult:
+    round_id: str
+    round_no: int
+    result: str
+
+
+def pass_round(
+    session: Session,
+    actor: User,
+    round_id: str,
+) -> PassResult:
+    """判通过：待验收 → 通过（终态）。
+
+    与 reject_round 对称：只有验收人/lead 能判；一轮一结论。
+    """
+    rnd = session.get(TestRound, round_id)
+    if rnd is None:
+        raise NotFound(f"验收轮次不存在: {round_id}")
+
+    # 1. 权限
+    perm.assert_can_verdict(actor)
+
+    # 2. 状态机
+    if not round_can_transition(rnd.result, "通过"):
+        raise IllegalTransition(f"轮次 {rnd.round_no} 状态为「{rnd.result}」，不可判通过")
+
+    # 一轮一结论
+    existing = session.query(Rejection).filter(Rejection.test_round_id == round_id).first()
+    if existing is not None:
+        raise IllegalTransition("该轮已有打回结论（一轮一条），不可再判通过")
+
+    # 3. 写 + 审计
+    old = rnd.result
+    rnd.result = "通过"
+    audit_svc.record(
+        session, audit_svc.AuditEntry("test_round", rnd.id, "result", old, "通过", actor.id)
+    )
+    return PassResult(round_id=rnd.id, round_no=rnd.round_no, result=rnd.result)

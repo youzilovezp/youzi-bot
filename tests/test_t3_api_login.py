@@ -260,3 +260,37 @@ def test_feishu_code_single_use(engine):
     with pytest.raises(feishu_auth.LoginError):
         backend.exchange_code("code-once", "/cb")
     session.close()
+
+
+def test_commit_visible_before_response_sent(app_and_world):
+    """回归：resolve 后紧接着 verify 必须看到「待确认」（commit 在响应前完成）。
+
+    FastAPI 默认 scope="request" 时 commit 在响应之后，客户端下一请求会读到旧数据。
+    """
+    client, w = app_and_world
+    r1 = client.post(
+        "/api/commands/submit-acceptance",
+        headers={"X-User-Id": w["dev"].id},
+        json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
+    )
+    rid = r1.json()["round_id"]
+    rej = client.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers={"X-User-Id": w["qa"].id},
+        json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+    ).json()
+    fid = rej["follow_up_ids"][0]
+
+    # 连续两个请求：中间没有等待
+    seq = client.post(
+        f"/api/commands/resolve-follow-up/{fid}",
+        headers={"X-User-Id": w["dev"].id},
+        json={},
+    )
+    assert seq.json()["status"] == "待确认"
+    ver = client.post(
+        f"/api/commands/verify-follow-up/{fid}",
+        headers={"X-User-Id": w["qa"].id},
+        json={"passed": False},
+    )
+    assert ver.status_code == 200, ver.json()

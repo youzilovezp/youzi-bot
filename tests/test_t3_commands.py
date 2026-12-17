@@ -31,6 +31,7 @@ from pmtool.models import (  # noqa: E402
 )
 from pmtool.services import audit as audit_svc  # noqa: E402
 from pmtool.services import commands as cmd  # noqa: E402
+from pmtool.services import permissions as perm  # noqa: E402
 from pmtool.services.permissions import PermissionDenied  # noqa: E402
 from pmtool.state_machines import IllegalTransition  # noqa: E402
 
@@ -330,3 +331,38 @@ def test_responsibility_only_written_by_command(db, world):
     db.flush()
     fu = db.get(FollowUp, res.follow_up_ids[0])
     assert fu.responsibility == "环境"
+
+
+# ---------------------------------------------------------------------------
+# pass_round：判通过（待验收 → 通过）
+# ---------------------------------------------------------------------------
+def test_pass_round_moves_to_pass(db, world):
+    """判通过：待验收 → 通过，并留审计。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    res = cmd.pass_round(db, world["qa"], rnd.round_id)
+    db.flush()
+    assert res.result == "通过"
+    logs = audit_svc.trail(db, "test_round", rnd.round_id)
+    assert any(l.field == "result" and l.new_value == "通过" for l in logs)
+
+
+def test_pass_round_denied_for_dev_and_pm(db, world):
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    for actor in (world["dev"], world["pm"]):
+        with pytest.raises(perm.PermissionDenied):
+            cmd.pass_round(db, actor, rnd.round_id)
+
+
+def test_pass_round_rejects_already_rejected(db, world):
+    """已打回的轮次不能再判通过（终态不可逆）。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    with pytest.raises(IllegalTransition):
+        cmd.pass_round(db, world["qa"], rnd.round_id)

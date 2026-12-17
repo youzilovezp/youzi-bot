@@ -1,6 +1,7 @@
 # 项目管理 + 验收打回 + 快速跟进 + 研发过程度量
 
-面向小团队的研发过程管理工具方案。当前处于**方案待确认**阶段，未进入实现。
+面向小团队的研发过程管理工具。**T0–T8 已全部实现并自测通过**，
+可直接 `docker compose up -d` 起环境试运行（见 `13-trial-run-guide.md`）。
 
 ## 需求来源
 
@@ -29,6 +30,30 @@
 | `08-review-v2.md` | 需求+技术二次评审（4 条必须修、3 条待验证、开工 checklist） | 决策者 |
 | `09-v2-feishu-oauth.md` | V2 验证报告：飞书 OAuth 登录可行，官方 SDK 自带、不需通讯录权限 | 实施者 |
 | `10-v1-ui-spike.md` | V1 验证报告：UI 叠层兼容通过，但发现 3 个阻塞级坑 | 实施者 |
+| `11-caliber-v1.md` | **指标口径表 v1**：三个核心指标 + 其余口径冻结 + 3 个项目手算对账 | 全员 |
+| `12-deploy-backup.md` | 部署与备份恢复演练记录（compose 一键起、备份校验、恢复比对） | 运维/用户 |
+| `13-trial-run-guide.md` | **试运行启动与录入说明**：建号、录入闭环、权限速查、自测命令 | 用户 |
+
+## 实现状态（T0–T8 已完成）
+
+| 任务 | 产出 | 验证 |
+|---|---|---|
+| T0 口径冻结 | `docs/11-caliber-v1.md` | 3 个项目手算对账 |
+| T1 数据模型 | 16 张表 + 不可变触发器 + 三个状态机 | `tests/test_t1_model.py` |
+| T2 审计与事件 | `follow_up_event` / `audit_log` / `superseded_by` | `tests/test_t2_audit.py` |
+| T3 命令与登录 | 4 个命令 + 权限矩阵 + 飞书 OAuth(mock) + 前端骨架 | `tests/test_t3_*.py` |
+| T4 飞书通知 | outbox 幂等/重试/限频/降级 + 可配路由 | `tests/test_t4_notify.py` |
+| T5 看板 v1 | 三指标 + 个人事实清单（无比率）+ 保存视图 | `tests/test_t5_*.py` |
+| T6 权限矩阵 | 6 动作×4 角色逐格越权被拒 | `tests/test_t6_*.py` |
+| T7 部署备份 | `docker compose` + `scripts/backup.sh` / `restore.sh` | `docs/12-deploy-backup.md` |
+| T8 自测交付 | `scripts/e2e_selftest.py` + 试运行说明 | 183 pytest + vite build + e2e |
+
+**代码结构**：`src/pmtool/{models,db,state_machines,immutability}.py` +
+`services/{commands,permissions,audit,metrics,notify,feishu_auth,outbox_worker}.py` +
+`api/{app,routes,routes_dashboard}.py`；前端 `frontend/src/`；`alembic/` 迁移；`scripts/` 运维脚本。
+
+**未做**：T0b 飞书自建应用提审（用户暂缓，凭据填 `.env` 即开箱可用）、
+T9 需求台账镜像（低优先级）、T8 真实业务数据试运行（留给用户）。
 
 ## 当前结论（一页）
 
@@ -67,7 +92,12 @@
 
 ## 下一步
 
-待确认项已全部按默认接受或关闭。进入 T0 口径冻结（含飞书自建应用提审），再开始实现。
+实现已完成（T0–T8）。剩下用户侧动作：
+
+1. 按 `13-trial-run-guide.md` 起环境、白名单建号、走一遍录入闭环；
+2. 用 2–3 个真实项目试运行，与手算对账；
+3. 需要真实通知/登录时，按 `09-v2-feishu-oauth.md` 提审并填凭据。
+
 T9 需求台账镜像为低优先级，不进本期，后续有资源再做。
 
 ## 原始调研材料

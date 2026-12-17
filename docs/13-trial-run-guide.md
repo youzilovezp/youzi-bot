@@ -1,0 +1,216 @@
+# 试运行启动与录入说明（T8 交付）
+
+> 面向第一次上手的人：怎么起、怎么录入、怎么验收、怎么对账。
+> 依据：`docs/01-solution-v2.md`（方案 v2.3）、`docs/11-caliber-v1.md`（口径 v1）。
+
+---
+
+## 1. 三分钟起起来
+
+```bash
+cd <repo>
+cp .env.example .env        # 端口/密码可改；飞书凭据留空也行（默认 mock）
+docker compose up -d        # 起 PostgreSQL + 后端 + 前端
+docker compose ps           # 三个容器都要 healthy
+```
+
+起来后：
+
+| 入口 | 地址 |
+|---|---|
+| 前端页面 | http://localhost:18080 |
+| 后端直连（调试用） | http://localhost:18000 |
+| 健康检查 | http://localhost:18080/api/health |
+
+> 端口为什么不是 8080：本机 `xerj` 占着 8080，默认改 18080（见 `docs/12-deploy-backup.md` 1.1）。
+
+停止：`docker compose down`（加 `-v` 会删数据卷）。
+看日志：`docker compose logs -f backend`。
+
+---
+
+## 2. 白名单建号（第一步必做）
+
+**登录是白名单制**：只有 `users` 表里预录过的飞书 `open_id` 才能登录。
+本期没有「注册」入口，由 PM 预录。两种方式：
+
+**方式 A：本地试运行（无飞书凭据，用 mock）**
+
+```bash
+docker compose exec -T backend python -c "
+import sys; sys.path.insert(0,'/app/src')
+from pmtool.db import make_engine, make_session_factory
+from pmtool.models import User
+S = make_session_factory(make_engine()); s = S()
+s.add_all([
+    User(feishu_open_id='ou_me_pm',  name='张敏', role='pm'),
+    User(feishu_open_id='ou_me_dev', name='李四', role='dev'),
+    User(feishu_open_id='ou_me_qa',  name='王芳', role='qa'),
+    User(feishu_open_id='ou_me_lead',name='李总', role='lead'),
+])
+s.commit(); print('ok')
+"
+```
+
+拿到用户 id：
+
+```bash
+docker compose exec -T db psql -U postgres -d pmtool \
+  -c "select id, name, role, feishu_open_id from users;"
+```
+
+**方式 B：接真实飞书（提审通过后）**
+
+1. `.env` 里把 `FEISHU_MOCK=0`，填 `FEISHU_APP_ID` / `FEISHU_APP_SECRET`；
+2. 飞书后台「安全设置 → 重定向 URL」登记 `http://<你的域名>/api/auth/feishu/callback`；
+3. 按上面方式把成员的**真实 `open_id`** 录进 `users`；
+4. 登录入口 `GET /api/auth/feishu/login` 拿 `authorize_url` 跳转即可。
+
+---
+
+## 3. 本地验证时的身份切换
+
+本期前端用请求头 `X-User-Id` 传身份（飞书 OAuth 接上后换 session）。
+页面「设置」页填当前用户 ID 即可切换身份（存在 localStorage）。
+
+---
+
+## 4. 录入闭环（照着做一遍就懂了）
+
+完整链路：**PM 建项目并指派 → 研发提交验收 → 验收人判打回 → 研发修完提交复验
+→ 验收人不通过 → 研发再修 → 验收人通过 → 第二轮提交 → 判通过**。
+
+### 4.1 建项目 + 指派研发（PM）
+
+本项目**没有**通用 CRUD 路由（业绩字段只能走命令），建项目/指派属基础台账，
+试运行阶段可先用一条 SQL（后续如需界面再加）：
+
+```bash
+docker compose exec -T db psql -U postgres -d pmtool -c "
+INSERT INTO projects (id, name, pm_id, created_at)
+VALUES ('p-demo-1', '官网改版', (select id from users where role='pm' limit 1), now());
+
+INSERT INTO dev_assignments (id, project_id, dev_id, role, assigned_at)
+VALUES ('a-demo-1', 'p-demo-1',
+        (select id from users where role='dev' limit 1), '主责', now());
+"
+```
+
+### 4.2 提交验收（研发）
+
+```bash
+DEV=<研发用户id>; PM=<pm用户id>; QA=<验收人id>
+curl -s -X POST http://localhost:18000/api/commands/submit-acceptance \
+  -H "Content-Type: application/json" -H "X-User-Id: $DEV" \
+  -d '{"project_id":"p-demo-1","assignment_id":"a-demo-1"}'
+# => {"round_id":"...","round_no":1}
+```
+
+### 4.3 判打回（验收人）—— 一轮一结论 + n 条问题
+
+```bash
+curl -s -X POST "http://localhost:18000/api/commands/reject-round?round_id=<round_id>" \
+  -H "Content-Type: application/json" -H "X-User-Id: $QA" \
+  -d '{
+        "summary":"首轮打回",
+        "reason_category":"功能缺陷",
+        "issues":[
+          {"title":"状态机死锁","severity":"P0","responsibility":"研发","assignee_id":"<研发id>"},
+          {"title":"需求文档缺字段","severity":"P2","responsibility":"需求"}
+        ]
+      }'
+# => {"round_id":"...","rejection_id":"...","follow_up_ids":["...","..."]}
+```
+
+责任归属在**问题级**；`origin_assignment_id` 自动记成当轮被验收的接手记录
+（转手后接手人不背前任轮次）。
+
+### 4.4 修复 → 提交复验（研发）
+
+```bash
+curl -s -X POST http://localhost:18000/api/commands/resolve-follow-up/<follow_up_id> \
+  -H "Content-Type: application/json" -H "X-User-Id: $DEV" -d '{}'
+# => status: 待确认
+```
+
+### 4.5 复验不通过 / 通过（验收人）
+
+```bash
+# 不通过（记「复验不通过」事件 → reopen_count 派生 +1）
+curl -s -X POST http://localhost:18000/api/commands/verify-follow-up/<follow_up_id> \
+  -H "Content-Type: application/json" -H "X-User-Id: $QA" -d '{"passed": false}'
+
+# 通过（已关闭）
+curl -s -X POST http://localhost:18000/api/commands/verify-follow-up/<follow_up_id> \
+  -H "Content-Type: application/json" -H "X-User-Id: $QA" -d '{"passed": true}'
+```
+
+### 4.6 第二轮提交 → 判通过
+
+```bash
+curl -s -X POST http://localhost:18000/api/commands/submit-acceptance \
+  -H "Content-Type: application/json" -H "X-User-Id: $DEV" \
+  -d '{"project_id":"p-demo-1","assignment_id":"a-demo-1"}'
+curl -s -X POST http://localhost:18000/api/commands/pass-round/<round_id> \
+  -H "X-User-Id: $QA"
+```
+
+### 4.7 看结果
+
+```bash
+# 工单列表（含派生 reopen_count）
+curl -s "http://localhost:18000/api/follow-ups?project_id=p-demo-1" -H "X-User-Id: $QA"
+# 工单事件（追溯）
+curl -s "http://localhost:18000/api/follow-ups/<fid>/events" -H "X-User-Id: $QA"
+# 审计（业绩字段改动）
+curl -s "http://localhost:18000/api/audit?entity=test_round&entity_id=<round_id>" -H "X-User-Id: $QA"
+# 团队看板（口径版本 v1 + 计算时间）
+curl -s "http://localhost:18000/api/metrics/team" -H "X-User-Id: $PM"
+# 个人事实清单（无比率无排名）
+curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: $DEV"
+```
+
+---
+
+## 5. 权限速查（被拒返回 403）
+
+| 动作 | 研发 | PM | 验收人 | lead |
+|---|---|---|---|---|
+| 提交验收 | ✔ 仅自己 assignment | ✔ 所管项目 | ✗ | ✔ |
+| 判打回 / 判通过 | ✗ | ✗ | ✔ | ✔ |
+| 复验（follow_up） | ✗ | ✗ | ✔ | ✔ |
+| 纠错（改责任归属/时间戳） | ✗ | ✗ | ✗ | ✔ 且必填理由 |
+| 看团队指标 | ✗ | ✔ | ✔ | ✔ |
+| 看个人事实清单 | ✔ 仅自己 | ✔ 所管项目 | ✔ | ✔ |
+
+**业绩字段没有通用更新路由**：`PUT/PATCH /api/follow-ups/...` 一律 404，
+只能走上面的命令；状态转移非法返回 409。
+
+---
+
+## 6. 自测（想复跑一遍）
+
+```bash
+# 后端单测（183 个）
+.venv/bin/python -m pytest tests/ -q
+
+# 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）
+.venv/bin/python scripts/e2e_selftest.py
+
+# 前端构建
+cd frontend && npm run build
+```
+
+备份与恢复见 `docs/12-deploy-backup.md`。
+
+---
+
+## 7. 本期没做的（明确边界）
+
+| 项 | 状态 |
+|---|---|
+| 飞书自建应用提审（T0b） | 用户暂缓；凭据填进 `.env` 即开箱可用 |
+| 需求台账多维表格镜像（T9） | 不进本期 |
+| 真实业务数据试运行（T8 后半） | 留给用户手工做 |
+| 建项目 / 指派的界面 | 本期用 SQL（业绩字段才有命令接口） |
+| 飞书 OAuth 接上后的前端会话 | 目前用 `X-User-Id` 头，OAuth 后端已就绪 |

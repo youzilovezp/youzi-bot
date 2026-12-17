@@ -20,8 +20,9 @@ from pmtool.services import permissions as perm
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
 
-SessionDep = Annotated[Session, Depends(get_session)]
-UserDep = Annotated[User, Depends(get_current_user)]
+# 与 routes.py 一致：scope="function" 保证 commit 在响应发出前完成
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
+UserDep = Annotated[User, Depends(get_current_user, scope="function")]
 
 
 def _parse_window(start: str | None, end: str | None) -> tuple[datetime, datetime]:
