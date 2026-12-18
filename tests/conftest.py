@@ -17,7 +17,7 @@ from sqlalchemy import text
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_test"
+TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
 
 @pytest.fixture(scope="session")

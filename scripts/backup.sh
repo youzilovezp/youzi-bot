@@ -12,7 +12,7 @@ set -euo pipefail
 
 BACKUP_DIR="${BACKUP_DIR:-$(cd "$(dirname "$0")/.." && pwd)/backups}"
 KEEP_DAYS="${KEEP_DAYS:-30}"
-PG_CONTAINER="${PG_CONTAINER:-pmtool-db}"
+PG_CONTAINER="${PG_CONTAINER:-lumen-rag-postgres}"
 PG_USER="${POSTGRES_USER:-postgres}"
 PG_DB="${POSTGRES_DB:-pmtool}"
 

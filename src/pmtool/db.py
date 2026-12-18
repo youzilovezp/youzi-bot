@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from pmtool.models import Base
 
-DEFAULT_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_test"
+DEFAULT_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
 
 def get_database_url() -> str:

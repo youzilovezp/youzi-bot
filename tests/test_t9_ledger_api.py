@@ -26,7 +26,7 @@ from pmtool.db import make_engine, make_session_factory  # noqa: E402
 from pmtool.models import Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 
-TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_test"
+TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
 
 @pytest.fixture()

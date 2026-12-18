@@ -39,7 +39,7 @@ from pmtool.state_machines import (  # noqa: E402
     round_can_transition,
 )
 
-TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_test"
+TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
 
 

@@ -6,8 +6,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PG=pmtool-postgres
-DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_dev"
+PG=lumen-rag-postgres
+DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
 
 echo "== 1/5 重建 pmtool_dev =="
 # 先停后端，否则旧连接会让 DROP DATABASE 报「being accessed by other users」
@@ -31,7 +31,7 @@ sleep 1
 import os, subprocess, sys
 env = dict(os.environ)
 env.update({
-    "DATABASE_URL": "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_dev",
+    "DATABASE_URL": "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev",
     "OUTBOX_AUTOSTART": "0",
     "FEISHU_MOCK": "1",
     "LOGIN_SUCCESS_REDIRECT": "http://127.0.0.1:5173/settings?login=ok",

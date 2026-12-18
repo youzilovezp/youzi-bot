@@ -20,7 +20,7 @@ if [[ -z "$FILE" || ! -f "$FILE" ]]; then
   exit 1
 fi
 
-PG_CONTAINER="${PG_CONTAINER:-pmtool-db}"
+PG_CONTAINER="${PG_CONTAINER:-lumen-rag-postgres}"
 PG_USER="${POSTGRES_USER:-postgres}"
 RESTORE_DB="${RESTORE_DB:-${POSTGRES_DB:-pmtool}}"
 CONFIRM="${CONFIRM_OVERWRITE:-0}"

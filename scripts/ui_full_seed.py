@@ -16,7 +16,7 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 DSN = os.environ.get(
-    "DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_dev"
+    "DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
 )
 
 from pmtool.db import make_engine, make_session_factory  # noqa: E402

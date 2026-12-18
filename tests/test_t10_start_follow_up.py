@@ -36,7 +36,7 @@ from pmtool.services import follow_up_start as start_svc  # noqa: E402
 from pmtool.services.permissions import PermissionDenied  # noqa: E402
 from pmtool.state_machines import IllegalTransition  # noqa: E402
 
-TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_test"
+TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
 
 def _uid() -> str:
