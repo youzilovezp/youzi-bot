@@ -457,6 +457,10 @@ def correct_follow_up(
             raise CommandError(
                 f"{banned} 不能经纠错修改（状态只能走状态机命令：resolve/verify/pass）"
             )
+        if "rejected_at" in unknown:
+            raise CommandError(
+                "rejected_at 在 rejections 表上，请用 correct_rejection_time(rejection_id, ...)"
+            )
         raise CommandError(f"不可纠错的字段: {sorted(unknown)}")
 
     # 4. 填过了的才需要纠错；首次填写走 reject_round 时的责任归属
@@ -464,22 +468,8 @@ def correct_follow_up(
         session, fu, corrected_fields, actor.id, reason
     )
 
-    # 5. 审计：每个纠错字段一条（原值 → 新值 + 理由）
-    for field_name in corrected_fields:
-        old_val = getattr(fu, field_name, None)
-        new_val = getattr(new, field_name, None)
-        audit_svc.record(
-            session,
-            audit_svc.AuditEntry(
-                "follow_up",
-                fu.id,
-                field_name,
-                old_val,
-                f"{new_val}（纠错，理由: {reason}）",
-                actor.id,
-            ),
-        )
-
+    # 5. 审计：字段级审计已在 supersede_follow_up 里写入（带理由），
+    # 这里不再重复写（审计员指出同一字段被记两次）。
     return CorrectResult(
         follow_up_id=fu.id,
         superseded_by=new.id,
@@ -529,3 +519,70 @@ def pass_round(
         session, audit_svc.AuditEntry("test_round", rnd.id, "result", old, "通过", actor.id)
     )
     return PassResult(round_id=rnd.id, round_no=rnd.round_no, result=rnd.result)
+
+
+# ---------------------------------------------------------------------------
+# 命令 5：correct_rejection_time —— lead 纠 rejected_at（在 rejections 表上）
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class RejectionTimeResult:
+    rejection_id: str
+    old_rejected_at: datetime | None
+    new_rejected_at: datetime
+
+
+def correct_rejection_time(
+    session: Session,
+    actor: User,
+    rejection_id: str,
+    rejected_at: datetime,
+    reason: str,
+) -> RejectionTimeResult:
+    """lead 纠 `rejections.rejected_at`（业绩字段，仅纠错可改）。
+
+    为什么单独一个命令：`rejected_at` 是 rejections 的列，不是 follow_ups 的列。
+    在工单级纠错里改它只会写一条「原值新值都是 None」的假审计（审计员实测），
+    而且 rejection 的时间是所有「被打回轮次 / 打回问题数」窗口的口径输入。
+
+    不可变触发器要求：只有本命令（同事务 `SET LOCAL pmtool.allow_ts_correction=on`）
+    能改；手写 SQL 仍被拦。
+    """
+    from sqlalchemy import text
+
+    rej = session.get(Rejection, rejection_id)
+    if rej is None:
+        raise NotFound(f"打回结论不存在: {rejection_id}")
+
+    # 1. 权限：仅 lead 纠错（矩阵 1.1：改 rejected_at 只有 lead）
+    if not perm.can_correct_timestamps(actor):
+        raise perm.PermissionDenied(
+            f"用户 {actor.name}({actor.role}) 无权纠 rejected_at，仅 lead 可纠错"
+        )
+
+    # 2. 必须填理由
+    if not reason or not reason.strip():
+        raise CommandError("纠错必须填写理由")
+
+    old = rej.rejected_at
+
+    # 3. 打开本事务的纠错开关（触发器放行），改完立刻关回
+    session.execute(text("SET LOCAL pmtool.allow_ts_correction = 'on'"))
+    rej.rejected_at = rejected_at
+    session.flush()
+    session.execute(text("SET LOCAL pmtool.allow_ts_correction = 'off'"))
+
+    # 4. 审计（实体是 rejection，不是 follow_up）
+    audit_svc.record(
+        session,
+        audit_svc.AuditEntry(
+            "rejection",
+            rej.id,
+            "rejected_at",
+            old,
+            f"{rejected_at.isoformat()}（纠错，理由: {reason}）",
+            actor.id,
+        ),
+    )
+    return RejectionTimeResult(
+        rejection_id=rej.id, old_rejected_at=old, new_rejected_at=rejected_at
+    )

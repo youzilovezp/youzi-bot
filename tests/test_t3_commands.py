@@ -445,6 +445,14 @@ def test_correct_follow_up_audits_every_corrected_field(db, world):
     db.flush()
 
     logs = audit_svc.trail(db, "follow_up", fid)
-    got = [l for l in logs if l.field == "responsibility"]
-    assert got, [l.field for l in logs]
+    # 字段级审计写在新行（superseded_by 指向的那条）上
+    from pmtool.models import FollowUp as FollowUpModel
+
+    orig = db.get(FollowUpModel, fid)
+    new_logs = audit_svc.trail(db, "follow_up", orig.superseded_by)
+    got = [l for l in new_logs if l.field == "responsibility"]
+    assert got, [l.field for l in new_logs]
+    assert any("需求" in (l.new_value or "") for l in got)
     assert any("裁决：需求缺口" in (l.new_value or "") for l in got)
+    # 原行上只记也有一条 superseded_by 审计
+    assert any(l.field == "superseded_by" for l in logs)

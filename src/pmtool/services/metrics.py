@@ -262,21 +262,34 @@ def personal_facts(session: Session, dev_id: str, start: datetime, end: datetime
 # 派生值：reopen_count
 # ---------------------------------------------------------------------------
 def reopen_counts(session: Session, follow_up_ids: list[str]) -> dict[str, int]:
-    """reopen_count 派生：数该工单的「复验不通过」事件，不落库。"""
+    """reopen_count 派生：数该工单的「复验不通过」事件，不落库。
+
+    跨纠错链数（历史事件留在旧行上，只看单行会算成 0）。
+    """
     if not follow_up_ids:
         return {}
+    # 把每个 id 展开成整条纠错链
+    from pmtool.services import audit as audit_svc
+
+    chain_of: dict[str, list[str]] = {}
+    all_ids: set[str] = set()
+    for fid in follow_up_ids:
+        ids = audit_svc.chain_ids(session, fid)
+        chain_of[fid] = ids
+        all_ids.update(ids)
+
     rows = session.execute(
         select(FollowUpEvent.follow_up_id, func.count(FollowUpEvent.id))
         .where(
-            FollowUpEvent.follow_up_id.in_(follow_up_ids),
+            FollowUpEvent.follow_up_id.in_(all_ids),
             FollowUpEvent.type == "复验不通过",
         )
         .group_by(FollowUpEvent.follow_up_id)
     ).all()
-    counts = {fid: 0 for fid in follow_up_ids}
-    for fid, cnt in rows:
-        counts[fid] = cnt
-    return counts
+    per_row = {fid: cnt for fid, cnt in rows}
+    return {
+        fid: sum(per_row.get(x, 0) for x in chain_of[fid]) for fid in follow_up_ids
+    }
 
 
 # ---------------------------------------------------------------------------

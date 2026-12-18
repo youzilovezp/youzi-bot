@@ -17,6 +17,11 @@ IMMUTABLE_TIMESTAMP_SQL = """
 CREATE OR REPLACE FUNCTION pmtool_block_immutable_timestamp()
 RETURNS trigger AS $$
 BEGIN
+    -- 纠错命令（correct_rejection_time）在同事务里 SET LOCAL 打开这个开关，
+    -- 且必须同时写审计；其它任何路径（含手写 SQL）开关是关的 → 改不动。
+    IF current_setting('pmtool.allow_ts_correction', true) = 'on' THEN
+        RETURN NEW;
+    END IF;
     IF OLD.rejected_at IS NOT NULL AND NEW.rejected_at IS DISTINCT FROM OLD.rejected_at THEN
         RAISE EXCEPTION 'rejected_at is immutable (use supersede/correction instead)';
     END IF;

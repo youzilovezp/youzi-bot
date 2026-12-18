@@ -224,14 +224,18 @@ def test_correction_writes_event_and_audit(db, seed):
 
 
 def test_corrected_record_gets_its_own_audit(db, seed):
-    """新记录也留审计，便于追新值来源。"""
+    """新记录也留审计，便于追新值来源（带纠错理由）。"""
     fu = seed["follow_up"]
     new = audit_svc.supersede_follow_up(
         db, fu, {"responsibility": "需求"}, actor_id=seed["pm"].id, reason="纠错"
     )
     db.flush()
     logs = audit_svc.trail(db, "follow_up", new.id)
-    assert any(l.field == "responsibility" and l.new_value == "需求" for l in logs)
+    got = [l for l in logs if l.field == "responsibility"]
+    assert got, [l.field for l in logs]
+    # 字段级审计写在新行上，new_value 带理由（docs/01 3.5 要求留痕）
+    assert any("需求" in (l.new_value or "") for l in got)
+    assert any("纠错" in (l.new_value or "") for l in got)
 
 
 # ---------------------------------------------------------------------------

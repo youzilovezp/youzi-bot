@@ -222,19 +222,43 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 | 提交验收 | ✔ 仅自己 assignment | ✔ 所管项目 | ✗ | ✔ |
 | 判打回 / 判通过 | ✗ | ✗ | ✔ | ✔ |
 | 复验（follow_up） | ✗ | ✗ | ✔ | ✔ |
-| 纠错（改责任归属/时间戳） | ✗ | ✗ | ✗ | ✔ 且必填理由 |
+| 纠错（改责任归属 / severity / resolved_at / verified_at） | ✗ | ✗ | ✗ | ✔ 且必填理由 |
+| 纠 rejected_at（在 rejections 表） | ✗ | ✗ | ✗ | ✔ 走 correct-rejection-time |
 | 看团队指标 | ✗ | ✔ | ✔ | ✔ |
 | 看个人事实清单 | ✔ 仅自己 | ✔ 所管项目 | ✔ | ✔ |
 
 **业绩字段没有通用更新路由**：`PUT/PATCH /api/follow-ups/...` 一律 404，
 只能走上面的命令；状态转移非法返回 409。
 
+### 5.1 纠错（lead）
+
+纠错不覆盖原值：新建一行 + 旧行标 `superseded_by` + 新行 `supersedes_id` 指回旧行。
+
+```bash
+# 工单级纠错（责任归属 / severity / resolved_at / verified_at）
+curl -s -X POST http://localhost:18000/api/commands/correct-follow-up/<follow_up_id> \
+  -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
+  -d '{"corrected_fields":{"responsibility":"需求"},"reason":"裁决：需求缺口"}'
+
+# rejected_at 在 rejections 表上，用单独的命令（不要把 rejected_at 传给上面那个）
+curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<rejection_id> \
+  -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
+  -d '{"rejected_at":"2026-01-05T00:00:00Z","reason":"手工时间错了"}'
+```
+
+纠错后的口径与追溯行为（已测）：
+
+- 指标按**新记录**重算（`reopen_count` / 打回问题数 / 个人被打回次数都不会重复计数）；
+- `reopen_count` 与事件时间线**跨整条纠错链**（旧行上的历史事件仍可见）；
+- `status` / `result` **不能**经纠错改（只能走状态机命令）；
+- 手写 SQL 改 `rejected_at` 仍被不可变触发器拦住。
+
 ---
 
 ## 6. 自测（想复跑一遍）
 
 ```bash
-# 后端单测（233 个）
+# 后端单测（245 个）
 .venv/bin/python -m pytest tests/ -q
 
 # 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）

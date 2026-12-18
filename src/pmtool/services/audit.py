@@ -34,16 +34,22 @@ PERFORMANCE_FIELDS = frozenset(
 # lead 可纠错的字段（docs/01 1.1：lead 只能纠责任归属与时间戳；
 # 以及 severity 这类问题属性）。**不含 status / result**：
 # 那两项是状态机管的，只能经命令走合法转移，经纠错改就是绕过状态机。
+#
+# 也**不含 rejected_at**：它在 rejections 表上（不是 follow_ups 的列），
+# 在工单级纠错里传它只会写一条假审计（原值新值都是 None），
+# 真正的改法走独立的 correct_rejection_time 命令。
 CORRECTABLE_FIELDS = frozenset(
     {
         "responsibility",
         "origin_assignment_id",
         "severity",
-        "rejected_at",
         "resolved_at",
         "verified_at",
     }
 )
+
+# rejected_at 在 rejections 表，单独的纠错命令管它
+REJECTION_CORRECTABLE_FIELDS = frozenset({"rejected_at"})
 
 
 @dataclass(frozen=True)
@@ -140,12 +146,48 @@ def add_event(
     return ev
 
 
+def chain_ids(session: Session, follow_up_id: str) -> list[str]:
+    """返回纠错链上的全部 follow_up id（含自己），按时间正序。
+
+    纠错会新建一行并让旧行 superseded_by 指向新行；新行 supersedes_id 指回旧行。
+    事件（状态转移 / 复验不通过）留在旧行上，所以：
+      - reopen_count 必须跨整条链数
+      - 事件时间线必须跨整条链返回
+    否则纠错后可见的那行 reopen_count=0、事件为空（审计员发现的 bug）。
+    """
+    from pmtool.models import FollowUp as FollowUpModel
+
+    seen: list[str] = []
+    cursor: str | None = follow_up_id
+    # 先向未来走（superseded_by）
+    while cursor is not None and cursor not in seen:
+        seen.append(cursor)
+        row = session.get(FollowUpModel, cursor)
+        cursor = row.superseded_by if row is not None else None
+    # 再向过去走（supersedes_id），把已有顺序反转后拼到前面
+    back: list[str] = []
+    cursor = follow_up_id
+    while cursor is not None:
+        row = session.get(FollowUpModel, cursor)
+        nxt = row.supersedes_id if row is not None else None
+        if nxt is None or nxt in seen or nxt in back:
+            break
+        back.append(nxt)
+        cursor = nxt
+    return list(reversed(back)) + seen
+
+
 def reopen_count(session: Session, follow_up_id: str) -> int:
-    """「这个问题被打回几次」：复验不通过事件计数。派生值，不落库。"""
+    """「这个问题被打回几次」：复验不通过事件计数。派生值，不落库。
+
+    跨纠错链数：纠错产生新行后，历史事件留在旧行上，
+    只看单行会把 reopen_count 算成 0（审计员发现的 bug）。
+    """
     from sqlalchemy import func, select
 
+    ids = chain_ids(session, follow_up_id)
     stmt = select(func.count()).select_from(FollowUpEvent).where(
-        FollowUpEvent.follow_up_id == follow_up_id,
+        FollowUpEvent.follow_up_id.in_(ids),
         FollowUpEvent.type == "复验不通过",
     )
     return int(session.execute(stmt).scalar_one())
@@ -187,6 +229,9 @@ def supersede_follow_up(
         created_at=corrected_fields.get("created_at", original.created_at),
         resolved_at=corrected_fields.get("resolved_at", original.resolved_at),
         verified_at=corrected_fields.get("verified_at", original.verified_at),
+        # 反向指针：新行指回被取代的旧行（追溯链）。
+        # 没有它就从新行找不到历史事件（审计员发现的 bug）。
+        supersedes_id=original.id,
     )
     session.add(new)
     session.flush()
@@ -200,6 +245,7 @@ def supersede_follow_up(
         ),
     )
     for field, value in corrected_fields.items():
+        # 带理由（纠错必须留痕理由，docs/01 3.5）
         record(
             session,
             AuditEntry(
@@ -207,7 +253,7 @@ def supersede_follow_up(
                 new.id,
                 field,
                 getattr(original, field, None),
-                value,
+                f"{_to_text(value)}（纠错，理由: {reason}）",
                 actor_id,
             ),
         )
@@ -216,6 +262,9 @@ def supersede_follow_up(
 
 __all__ = [
     "PERFORMANCE_FIELDS",
+    "CORRECTABLE_FIELDS",
+    "REJECTION_CORRECTABLE_FIELDS",
+    "chain_ids",
     "AuditEntry",
     "record",
     "record_changes",

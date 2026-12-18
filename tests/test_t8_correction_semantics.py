@@ -27,6 +27,7 @@ from pmtool.models import (  # noqa: E402
 )
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import metrics  # noqa: E402
+from pmtool.services import permissions as perm  # noqa: E402
 
 Q1_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 Q1_END = datetime(2026, 4, 1, tzinfo=timezone.utc)
@@ -217,3 +218,177 @@ def test_superseded_row_still_queryable_for_audit(db, world):
     assert original is not None
     assert original.superseded_by is not None
     assert original.severity == "P0"  # 原值未被覆盖
+
+
+# ---------------------------------------------------------------------------
+# 5. rejected_at 纠错（在 rejections 表上，独立命令）
+# ---------------------------------------------------------------------------
+def test_correct_follow_up_rejects_rejected_at_with_pointer(db, world):
+    """工单级纠错不能传 rejected_at（它在 rejections 表），要指路到专门命令。"""
+    with pytest.raises(cmd.CommandError) as exc:
+        cmd.correct_follow_up(
+            db, world["lead"], world["follow_up"].id,
+            {"rejected_at": _dt(2026, 1, 5)}, "手工时间错了",
+        )
+    assert "correct_rejection_time" in str(exc.value)
+
+
+def test_correct_rejection_time_actually_changes_it(db, world):
+    """lead 纠 rejected_at 必须真的改到 rejections 表上。"""
+    rj = world["rejection"]
+    before = rj.rejected_at
+    new_time = _dt(2026, 1, 5)
+
+    res = cmd.correct_rejection_time(
+        db, world["lead"], rj.id, new_time, "手工时间错了"
+    )
+    db.flush()
+    db.refresh(rj)
+
+    assert res.new_rejected_at == new_time
+    assert rj.rejected_at == new_time
+    assert rj.rejected_at != before
+
+
+def test_correct_rejection_time_audits_with_reason(db, world):
+    from pmtool.services import audit as audit_svc
+
+    rj = world["rejection"]
+    cmd.correct_rejection_time(db, world["lead"], rj.id, _dt(2026, 1, 5), "手工时间错了")
+    db.flush()
+    logs = audit_svc.trail(db, "rejection", rj.id)
+    got = [l for l in logs if l.field == "rejected_at"]
+    assert got, [l.field for l in logs]
+    assert any("手工时间错了" in (l.new_value or "") for l in got)
+    assert any(l.new_value and "2026-01-05" in l.new_value for l in got)
+
+
+def test_correct_rejection_time_requires_lead(db, world):
+    """只有 lead 能纠 rejected_at（矩阵 1.1）。"""
+    for actor in (world["dev"], world["qa"], world["pm"]):
+        with pytest.raises(perm.PermissionDenied):
+            cmd.correct_rejection_time(
+                db, actor, world["rejection"].id, _dt(2026, 1, 5), "改时间"
+            )
+
+
+def test_correct_rejection_time_requires_reason(db, world):
+    with pytest.raises(cmd.CommandError):
+        cmd.correct_rejection_time(
+            db, world["lead"], world["rejection"].id, _dt(2026, 1, 5), "   "
+        )
+
+
+def test_manual_sql_still_blocked_by_trigger(db, world):
+    """手写 SQL 仍被不可变触发器拦住（纠错命令的开关只在它自己的事务里）。"""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    with pytest.raises(DBAPIError) as exc:
+        db.execute(
+            text("UPDATE rejections SET rejected_at = now() WHERE id = :i"),
+            {"i": world["rejection"].id},
+        )
+    assert "immutable" in str(exc.value).lower()
+
+
+def test_correction_after_trigger_flag_does_not_leak(db, world):
+    """纠错打开过开关后，同事务里后续的手写改时间仍被拦（SET LOCAL off 了）。"""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    rj = world["rejection"]
+    cmd.correct_rejection_time(db, world["lead"], rj.id, _dt(2026, 1, 5), "改时间")
+    db.flush()
+    with pytest.raises(DBAPIError):
+        db.execute(
+            text("UPDATE rejections SET rejected_at = now() WHERE id = :i"),
+            {"i": rj.id},
+        )
+
+
+# ---------------------------------------------------------------------------
+# 6. 纠错后 reopen_count 与事件链仍然可追溯
+# ---------------------------------------------------------------------------
+def test_reopen_count_survives_correction(db, world):
+    """纠错后可见的那行 reopen_count 不能是 0。"""
+    from pmtool.services import audit as audit_svc
+
+    fu = world["follow_up"]
+    # 造一条复验不通过事件
+    audit_svc.add_event(db, fu.id, "复验不通过", actor_id=world["qa"].id)
+    db.flush()
+    assert audit_svc.reopen_count(db, fu.id) == 1
+
+    # lead 纠 severity
+    res = cmd.correct_follow_up(
+        db, world["lead"], fu.id, {"severity": "P1"}, "严重度下调"
+    )
+    db.flush()
+    new_id = res.superseded_by
+
+    # 新行的 reopen_count 必须仍是 1（跨纠错链数）
+    assert audit_svc.reopen_count(db, new_id) == 1
+
+
+def test_metrics_reopen_counts_survives_correction(db, world):
+    """metrics.reopen_counts 也要跨纠错链。"""
+    from pmtool.services import audit as audit_svc
+
+    fu = world["follow_up"]
+    audit_svc.add_event(db, fu.id, "复验不通过", actor_id=world["qa"].id)
+    db.flush()
+    res = cmd.correct_follow_up(db, world["lead"], fu.id, {"severity": "P1"}, "下调")
+    db.flush()
+    got = metrics.reopen_counts(db, [res.superseded_by])
+    assert got[res.superseded_by] == 1
+
+
+def test_events_survive_correction(db, world):
+    """纠错后可见行的事件时间线包含历史事件（跨链）。"""
+    from sqlalchemy import select
+
+    from pmtool.models import FollowUpEvent
+    from pmtool.services import audit as audit_svc
+
+    fu = world["follow_up"]
+    audit_svc.add_event(db, fu.id, "状态转移", actor_id=world["dev"].id)
+    audit_svc.add_event(db, fu.id, "复验不通过", actor_id=world["qa"].id)
+    db.flush()
+
+    res = cmd.correct_follow_up(db, world["lead"], fu.id, {"severity": "P1"}, "下调")
+    db.flush()
+    new_id = res.superseded_by
+
+    chain = audit_svc.chain_ids(db, new_id)
+    rows = db.execute(
+        select(FollowUpEvent).where(FollowUpEvent.follow_up_id.in_(chain))
+    ).scalars().all()
+    assert len(rows) >= 3  # 2 条历史 + 1 条纠错
+
+
+def test_supersedes_id_points_back(db, world):
+    """新行 supersedes_id 指回被它取代的旧行。"""
+    fu = world["follow_up"]
+    res = cmd.correct_follow_up(db, world["lead"], fu.id, {"severity": "P1"}, "下调")
+    db.flush()
+    new = db.get(FollowUp, res.superseded_by)
+    assert new.supersedes_id == fu.id
+
+
+def test_chained_corrections_still_traceable(db, world):
+    """连续纠错两次：链上三行，reopen_count 仍是同一个值。"""
+    from pmtool.services import audit as audit_svc
+
+    fu = world["follow_up"]
+    audit_svc.add_event(db, fu.id, "复验不通过", actor_id=world["qa"].id)
+    db.flush()
+
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"severity": "P1"}, "第一次")
+    db.flush()
+    r2 = cmd.correct_follow_up(db, world["lead"], r1.superseded_by, {"severity": "P2"}, "第二次")
+    db.flush()
+
+    chain = audit_svc.chain_ids(db, r2.superseded_by)
+    assert len(chain) == 3
+    assert audit_svc.reopen_count(db, r2.superseded_by) == 1

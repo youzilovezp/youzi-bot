@@ -271,13 +271,19 @@ def api_follow_ups(
 
 @router.get("/follow-ups/{follow_up_id}/events")
 def api_follow_up_events(follow_up_id: str, session: SessionDep, user: UserDep):
+    """工单事件时间线（跨纠错链）。
+
+    纠错产生新行后，历史事件留在旧行上；只看单行会让可见的那条工单
+    事件为空（审计员发现的 bug）。这里按整条链返回，并标出每条属于哪一行。
+    """
     from sqlalchemy import select
 
     from pmtool.models import FollowUpEvent
 
+    chain = audit_svc.chain_ids(session, follow_up_id)
     rows = session.execute(
         select(FollowUpEvent)
-        .where(FollowUpEvent.follow_up_id == follow_up_id)
+        .where(FollowUpEvent.follow_up_id.in_(chain))
         .order_by(FollowUpEvent.at)
     ).scalars().all()
     return [
@@ -287,6 +293,8 @@ def api_follow_up_events(follow_up_id: str, session: SessionDep, user: UserDep):
             "actor_id": e.actor_id,
             "at": e.at.isoformat() if e.at else None,
             "payload": e.payload,
+            # 该事件属于链上哪一行（当前行 or 被取代的旧行）
+            "follow_up_id": e.follow_up_id,
         }
         for e in rows
     ]
@@ -431,3 +439,36 @@ def api_milestone_transition(
     except IllegalTransition as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return {"milestone_id": res.milestone_id, "status": res.status, "event": res.event}
+
+
+# ---------------------------------------------------------------------------
+# 纠 rejected_at（在 rejections 表上，仅 lead）
+# ---------------------------------------------------------------------------
+class CorrectRejectionTimeIn(BaseModel):
+    rejected_at: datetime
+    reason: str = Field(min_length=1)
+
+
+@router.post("/commands/correct-rejection-time/{rejection_id}")
+def api_correct_rejection_time(
+    rejection_id: str,
+    body: CorrectRejectionTimeIn,
+    session: SessionDep,
+    user: UserDep,
+):
+    """lead 纠 rejection.rejected_at（带理由 + 审计）。"""
+    try:
+        res = cmd.correct_rejection_time(
+            session, user, rejection_id, body.rejected_at, body.reason
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except cmd.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except cmd.CommandError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "rejection_id": res.rejection_id,
+        "old_rejected_at": res.old_rejected_at.isoformat() if res.old_rejected_at else None,
+        "new_rejected_at": res.new_rejected_at.isoformat(),
+    }

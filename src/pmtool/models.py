@@ -287,6 +287,8 @@ class FollowUp(Base):
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # 纠错：不覆盖原值，新记录指向被取代的记录
     superseded_by: Mapped[str | None] = mapped_column(String(36))
+    # 反向指针：纠错产生的新记录指向被它取代的旧记录（追溯链用）
+    supersedes_id: Mapped[str | None] = mapped_column(String(36))
     # 注意：reopen_count 不落库（派生值，见 services/metrics.py）
 
     __table_args__ = (
