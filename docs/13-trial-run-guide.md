@@ -72,16 +72,46 @@ docker compose exec -T db psql -U postgres -d pmtool \
 
 **已实现的登录流程**（飞书 OAuth + 本系统会话）：
 
-1. `GET /api/auth/feishu/login` → 拿 `authorize_url` 与 `state`；
-2. 跳飞书授权页 → 回调 `GET /api/auth/feishu/callback?code=&state=`；
-3. 后端用官方 SDK `authen.v1` 换 token 并取 `user_info`，白名单查到用户后
-   **签发本系统 session token**（返回 `token` + `expires_at`，同时种
-   `pmtool_session` Cookie）；
-4. 后续请求带 `Authorization: Bearer <token>` 或 Cookie（前端已存 localStorage）；
-5. `POST /api/auth/logout` 吊销会话。
+1. `GET /api/auth/feishu/login` → 拿 `authorize_url`、`state`、`redirect_uri`；
+2. 浏览器整页跳 `authorize_url` → 飞书授权后回调
+   `GET /api/auth/feishu/callback?code=&state=`；
+3. 后端用官方 SDK `authen.v1`（client 已开 `enable_set_token`）换 token 并取
+   `user_info`，白名单查到用户后**签发本系统 session token**（种 `pmtool_session`
+   Cookie，并 302 回 `/settings?login=ok`）；
+4. 后续请求靠 Cookie（前端 `credentials: 'include'`）或
+   `Authorization: Bearer <token>`；
+5. `GET /api/auth/me` 查当前登录人；`POST /api/auth/logout` 吊销会话。
 
 **不持有飞书 token**（不申请 `offline_access`）；会话有效期默认 12 小时
 （`SESSION_TTL_HOURS`）。
+
+### 3.1 本地 mock 登录（无飞书凭据）
+
+mock 模式（默认 `FEISHU_MOCK=1`）下 code 是一次性随机串，所以要用
+`?as_user=<feishu_open_id>` 指定以谁的身份登录（该 open_id 需已在 `users` 表）：
+
+```
+http://localhost:18080/api/auth/feishu/login?as_user=ou_me_pm
+```
+
+或直接用 curl 验证整条链：
+
+```bash
+ST=$(curl -s "http://localhost:18080/api/auth/feishu/login?as_user=ou_me_pm")
+CODE=$(echo "$ST" | python3 -c "import json,sys,urllib.parse as u; print(u.parse_qs(u.urlparse(json.load(sys.stdin)['authorize_url']).query)['code'][0])")
+STATE=$(echo "$ST" | python3 -c "import json,sys; print(json.load(sys.stdin)['state'])")
+curl -s -c /tmp/ck.txt "http://localhost:18080/api/auth/feishu/callback?code=$CODE&state=$STATE" -H "Accept: text/html"
+curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
+```
+
+页面「设置」页有「用飞书登录」按钮（带 mock open_id 输入框）。
+
+### 3.2 接真实飞书（提审通过后）
+
+`.env` 里 `FEISHU_MOCK=0` + 填 `FEISHU_APP_ID` / `FEISHU_APP_SECRET`；
+重定向 URL 必须是**绝对地址**且已在飞书后台登记，用
+`FEISHU_REDIRECT_URI=https://<域名>/api/auth/feishu/callback` 指定
+（不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
 
 **本地验证兼容**：无飞书凭据时仍可用 `X-User-Id` 头（页面「设置」页填用户 ID）；
 鉴权优先级：会话凭证 > `X-User-Id` 头。

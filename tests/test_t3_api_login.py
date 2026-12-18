@@ -28,6 +28,21 @@ def _uid() -> str:
     return str(uuid.uuid4())
 
 
+def _login(client, open_id: str):
+    """走完整 mock 登录流程：拿一次性 code → 回调。返回回调响应。
+
+    mock 的 code 现在是一次性随机串（不再直接拿 open_id 当 code，
+    否则同一个 open_id 第二次登录会报「code 已使用过」）。
+    """
+    from urllib.parse import parse_qs, urlparse
+
+    st = client.get("/api/auth/feishu/login", params={"as_user": open_id}).json()
+    code = parse_qs(urlparse(st["authorize_url"]).query)["code"][0]
+    return client.get(
+        "/api/auth/feishu/callback", params={"code": code, "state": st["state"]}
+    )
+
+
 @pytest.fixture()
 def app_and_world(engine):
     factory = make_session_factory(engine)
@@ -234,9 +249,12 @@ def test_feishu_login_whitelist_allows_existing_open_id(engine):
     session.commit()
 
     backend = feishu_auth.MockAuthBackend()
-    got = feishu_auth.complete_login(
-        session, backend, "ou_whitelisted_1", "/cb", "s1", "s1"
-    )
+    # mock 的 code 是一次性的：先从 authorize_url 拿 code
+    from urllib.parse import parse_qs, urlparse
+
+    url = backend.authorize_url("s1", "/cb", "ou_whitelisted_1")
+    code = parse_qs(urlparse(url).query)["code"][0]
+    got = feishu_auth.complete_login(session, backend, code, "/cb", "s1", "s1")
     assert got.id == user.id
     session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
     session.commit()
@@ -247,8 +265,12 @@ def test_feishu_login_whitelist_rejects_unknown(engine):
     factory = make_session_factory(engine)
     session = factory()
     backend = feishu_auth.MockAuthBackend()
+    from urllib.parse import parse_qs, urlparse
+
+    url = backend.authorize_url("s2", "/cb", "ou_not_in_list")
+    code = parse_qs(urlparse(url).query)["code"][0]
     with pytest.raises(feishu_auth.NotWhitelisted):
-        feishu_auth.complete_login(session, backend, "ou_not_in_list", "/cb", "s2", "s2")
+        feishu_auth.complete_login(session, backend, code, "/cb", "s2", "s2")
     session.close()
 
 
@@ -257,9 +279,13 @@ def test_feishu_code_single_use(engine):
     factory = make_session_factory(engine)
     session = factory()
     backend = feishu_auth.MockAuthBackend()
-    backend.exchange_code("code-once", "/cb")
+    from urllib.parse import parse_qs, urlparse
+
+    url = backend.authorize_url("s", "/cb", "ou_someone")
+    code = parse_qs(urlparse(url).query)["code"][0]
+    backend.exchange_code(code, "/cb")
     with pytest.raises(feishu_auth.LoginError):
-        backend.exchange_code("code-once", "/cb")
+        backend.exchange_code(code, "/cb")
     session.close()
 
 
@@ -313,14 +339,8 @@ def test_login_issues_session_token_and_cookie(engine):
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     client = TestClient(app)
 
-    # 1) 拿 authorize_url + state
-    st = client.get("/api/auth/feishu/login").json()
-    state = st["state"]
-    # 2) mock 回调（code 用 open_id）
-    cb = client.get(
-        "/api/auth/feishu/callback",
-        params={"code": "ou_session_user", "state": state},
-    )
+    # 1) 走 mock 登录：拿一次性 code → 回调
+    cb = _login(client, "ou_session_user")
     assert cb.status_code == 200, cb.text
     body = cb.json()
     assert body.get("token"), "登录必须返回会话 token"
@@ -349,11 +369,7 @@ def test_session_cookie_works_without_headers(engine):
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     client = TestClient(app)
-    state = client.get("/api/auth/feishu/login").json()["state"]
-    cb = client.get(
-        "/api/auth/feishu/callback",
-        params={"code": "ou_cookie_user", "state": state},
-    )
+    cb = _login(client, "ou_cookie_user")
     assert cb.status_code == 200
     # 不再传任何 header，靠 cookie
     r = client.get("/api/projects")
@@ -375,11 +391,7 @@ def test_logout_revokes_session(engine):
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     client = TestClient(app)
-    state = client.get("/api/auth/feishu/login").json()["state"]
-    token = client.get(
-        "/api/auth/feishu/callback",
-        params={"code": "ou_logout_user", "state": state},
-    ).json()["token"]
+    token = _login(client, "ou_logout_user").json()["token"]
 
     assert client.get("/api/projects", headers={"Authorization": f"Bearer {token}"}).status_code == 200
     client.post("/api/auth/logout", headers={"Authorization": f"Bearer {token}"})
@@ -414,6 +426,126 @@ def test_expired_session_rejected(engine):
     client = TestClient(app)
     r = client.get("/api/projects", headers={"Authorization": "Bearer expired-token-abc"})
     assert r.status_code == 401
+
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+# ---------------------------------------------------------------------------
+# 浏览器登录流程（审计员指出：mock 固定 code 导致按指南登录 403）
+# ---------------------------------------------------------------------------
+def test_mock_login_with_as_user_logs_in_whitelisted_user(engine):
+    """mock 模式 `?as_user=<open_id>` 能真正登录（按试运行指南建的 ou_me_pm）。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_me_pm", name="张敏", role="pm")
+    session.add(user)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+
+    st = client.get("/api/auth/feishu/login", params={"as_user": "ou_me_pm"}).json()
+    assert "code=" in st["authorize_url"], st["authorize_url"]
+
+    cb = _login(client, "ou_me_pm")
+    assert cb.status_code == 200, cb.text
+    assert cb.json()["name"] == "张敏"
+
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+def test_mock_login_without_as_user_uses_mock_code(engine):
+    """不带 as_user 时 mock 仍发固定 code（对不上白名单 → 403，语义正确）。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    st = client.get("/api/auth/feishu/login").json()
+    from urllib.parse import parse_qs, urlparse
+
+    code = parse_qs(urlparse(st["authorize_url"]).query)["code"][0]
+    cb = client.get("/api/auth/feishu/callback", params={"code": code, "state": st["state"]})
+    assert cb.status_code == 403
+    session.close()
+
+
+def test_redirect_uri_is_absolute(engine):
+    """重定向 URL 必须是绝对地址（docs/09：须先在飞书后台登记）。"""
+    factory = make_session_factory(engine)
+    app = create_app(
+        session_factory=factory, backend=feishu_auth.MockAuthBackend()
+    )
+    client = TestClient(app, base_url="http://localhost:18000")
+    st = client.get("/api/auth/feishu/login").json()
+    assert st["redirect_uri"].startswith("http://"), st["redirect_uri"]
+    assert st["redirect_uri"].endswith("/api/auth/feishu/callback")
+
+
+def test_redirect_uri_env_override(monkeypatch, engine):
+    """FEISHU_REDIRECT_URI 可覆盖（飞书后台登记的那个地址）。"""
+    monkeypatch.setenv("FEISHU_REDIRECT_URI", "https://pm.example.com/api/auth/feishu/callback")
+    factory = make_session_factory(engine)
+    app = create_app(
+        session_factory=factory, backend=feishu_auth.MockAuthBackend()
+    )
+    client = TestClient(app)
+    st = client.get("/api/auth/feishu/login").json()
+    assert st["redirect_uri"] == "https://pm.example.com/api/auth/feishu/callback"
+
+
+def test_browser_callback_redirects_to_spa(engine):
+    """浏览器（Accept: text/html）走 302 回前端，cookie 已种。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_browser_user", name="浏览器用户", role="dev")
+    session.add(user)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    from urllib.parse import parse_qs, urlparse
+
+    st = client.get("/api/auth/feishu/login", params={"as_user": "ou_browser_user"}).json()
+    code = parse_qs(urlparse(st["authorize_url"]).query)["code"][0]
+    r = client.get(
+        "/api/auth/feishu/callback",
+        params={"code": code, "state": st["state"]},
+        headers={"Accept": "text/html,application/xhtml+xml"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 302, r.status_code
+    assert r.headers["location"].startswith("/settings")
+    from pmtool.services import sessions as sessions_svc
+
+    assert sessions_svc.COOKIE_NAME in r.cookies
+
+    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
+    session.commit()
+    session.close()
+
+
+def test_auth_me_reports_session_user(engine):
+    """/api/auth/me 用 cookie 会话返回当前登录人（前端靠它显示登录态）。"""
+    factory = make_session_factory(engine)
+    session = factory()
+    user = User(feishu_open_id="ou_me_user", name="我", role="qa")
+    session.add(user)
+    session.commit()
+
+    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    client = TestClient(app)
+    _login(client, "ou_me_user")
+    me = client.get("/api/auth/me")
+    assert me.status_code == 200, me.text
+    assert me.json()["name"] == "我"
+    assert me.json()["via"] == "session"
 
     session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
     session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})

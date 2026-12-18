@@ -12,8 +12,22 @@ from sqlalchemy.orm import Session
 from pmtool.api.routes import get_current_user, get_session, router as pm_router
 from pmtool.api.routes_dashboard import router as dashboard_router
 from pmtool.db import make_engine, make_session_factory
+from pmtool.models import User
 from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
 
+# 飞书后台登记的重定向 URL 必须是绝对地址（docs/09）。
+# 可用 FEISHU_REDIRECT_URI 覆盖；未设置时用本服务地址拼出绝对地址。
+def _redirect_uri(request: Request) -> str:
+    env = os.environ.get("FEISHU_REDIRECT_URI", "").strip()
+    if env:
+        return env
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip()
+    if base:
+        return f"{base.rstrip('/')}/api/auth/feishu/callback"
+    return str(request.base_url).rstrip("/") + "/api/auth/feishu/callback"
+
+
+# 兼容旧引用（绝对地址改由 _redirect_uri 运行时拼）
 REDIRECT_URI = "/api/auth/feishu/callback"
 
 
@@ -49,12 +63,18 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
     # 飞书 OAuth 登录
     # ------------------------------------------------------------------
     @app.get("/api/auth/feishu/login")
-    def auth_login(request: Request):
+    def auth_login(request: Request, as_user: str | None = None):
+        """发起登录。
+
+        mock 模式下可用 `?as=<feishu_open_id>` 指定以谁的身份登录
+        （否则 mock 会发固定 code，对不上白名单）。
+        """
+        redirect_uri = _redirect_uri(request)
         url, state = feishu_auth.start_login(
-            app.state.feishu_backend, REDIRECT_URI
+            app.state.feishu_backend, redirect_uri, as_user
         )
         app.state.pending_states[state] = True
-        return {"authorize_url": url, "state": state}
+        return {"authorize_url": url, "state": state, "redirect_uri": redirect_uri}
 
     @app.get("/api/auth/feishu/callback")
     def auth_callback(
@@ -71,7 +91,12 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         app.state.pending_states.pop(state, None)
         try:
             user = feishu_auth.complete_login(
-                session, app.state.feishu_backend, code, REDIRECT_URI, state, state
+                session,
+                app.state.feishu_backend,
+                code,
+                _redirect_uri(request),
+                state,
+                state,
             )
         except feishu_auth.NotWhitelisted as e:
             raise HTTPException(status_code=403, detail=str(e)) from e
@@ -81,13 +106,27 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         # 登录成功：签发本系统自己的会话（不持有飞书 token）
         sess = sessions_svc.issue(session, user)
         session.commit()
-        response.set_cookie(
-            sessions_svc.COOKIE_NAME,
-            sess.token,
-            httponly=True,
-            samesite="lax",
-            path="/",
-        )
+        cookie_kwargs = {
+            "key": sessions_svc.COOKIE_NAME,
+            "value": sess.token,
+            "httponly": True,
+            "samesite": "lax",
+            "path": "/",
+            "max_age": int((sess.expires_at - sess.created_at).total_seconds()),
+        }
+
+        # 浏览器流程：授权后是整页跳回本接口，所以直接 302 回前端。
+        # Cookie 必须种在「返回的那个响应」上（种在注入的 response 上会被 302 丢掉）。
+        if "text/html" in (request.headers.get("accept") or ""):
+            from fastapi.responses import RedirectResponse
+
+            target = os.environ.get("LOGIN_SUCCESS_REDIRECT", "/settings?login=ok")
+            redirect = RedirectResponse(url=target, status_code=302)
+            redirect.set_cookie(**cookie_kwargs)
+            return redirect
+
+        response.set_cookie(**cookie_kwargs)
+
         return {
             "user_id": user.id,
             "name": user.name,
@@ -111,6 +150,30 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         session.commit()
         response.delete_cookie(sessions_svc.COOKIE_NAME, path="/")
         return {"revoked": revoked}
+
+    @app.get("/api/auth/me")
+    def auth_me(request: Request, session: Session = Depends(get_session)):
+        """当前登录人（前端用 cookie 拉一次，不再靠 localStorage 里塞 token）。"""
+        token = None
+        auth = request.headers.get("Authorization") or ""
+        if auth.lower().startswith("bearer "):
+            token = auth[7:].strip()
+        if not token:
+            token = request.cookies.get(sessions_svc.COOKIE_NAME)
+        user = sessions_svc.resolve(session, token) if token else None
+        if user is None:
+            # 本地验证兼容：X-User-Id 头
+            uid = request.headers.get("X-User-Id")
+            if uid:
+                user = session.get(User, uid)
+        if user is None:
+            raise HTTPException(status_code=401, detail="未登录")
+        return {
+            "user_id": user.id,
+            "name": user.name,
+            "role": user.role,
+            "via": "session" if token else "header",
+        }
 
     return app
 

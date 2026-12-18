@@ -8,15 +8,25 @@
     <n-space vertical style="max-width: 520px">
       <n-card title="飞书登录">
         <div class="note">
-          登录成功后会签发本系统会话 token（存 localStorage）。<br />
-          没接真实飞书时可用下面的「本地验证身份」。
+          登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
         </div>
         <n-space style="margin-top: 8px">
           <n-button type="primary" @click="startFeishuLogin">用飞书登录</n-button>
-          <n-button v-if="sessionToken" @click="logout">登出</n-button>
+          <n-button v-if="me" @click="logout">登出</n-button>
+          <n-button @click="refreshMe">刷新登录态</n-button>
         </n-space>
-        <div v-if="sessionToken" class="note" style="margin-top: 8px">
-          已登录：会话 token 已保存（{{ sessionToken.slice(0, 12) }}…）
+        <div v-if="me" class="note" style="margin-top: 8px">
+          已登录：{{ me.name }}（{{ me.role }}）· 来源 {{ me.via }}
+        </div>
+        <div v-else class="note" style="margin-top: 8px">未登录</div>
+
+        <div v-if="isMock" class="note" style="margin-top: 8px">
+          mock 模式：可填「以谁的身份登录」的 open_id（须已在 users 表里）。
+          <n-input
+            v-model:value="mockOpenId"
+            placeholder="feishu_open_id，例如 ou_me_pm"
+            style="margin-top: 6px"
+          />
         </div>
       </n-card>
 
@@ -32,24 +42,24 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import api from '../api/index.js'
 
 const userId = ref(localStorage.getItem('pmtool_user_id') || '')
-const sessionToken = ref(localStorage.getItem('pmtool_session') || '')
+const me = ref(null)
+const mockOpenId = ref('')
+const isMock = ref(true)
 
 function saveUserId() {
   localStorage.setItem('pmtool_user_id', userId.value)
-  // 一旦用本地身份，就清掉会话，避免两者冲突
-  localStorage.removeItem('pmtool_session')
-  sessionToken.value = ''
-  alert('已保存')
+  refreshMe()
 }
 
-/** 发起飞书 OAuth：拿到 authorize_url 后跳转（mock 模式下会直接带 code 回来） */
+/** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程） */
 async function startFeishuLogin() {
   try {
-    const { authorize_url } = await api.loginUrl()
+    const q = mockOpenId.value ? `?as_user=${encodeURIComponent(mockOpenId.value)}` : ''
+    const { authorize_url } = await api.loginUrl(q)
     window.location.href = authorize_url
   } catch (e) {
     alert(`发起登录失败：${e.message || e}`)
@@ -60,39 +70,26 @@ async function logout() {
   try {
     await api.logout()
   } catch {
-    /* 忽略：本地清掉即可 */
+    /* 忽略 */
   }
-  localStorage.removeItem('pmtool_session')
-  sessionToken.value = ''
+  me.value = null
   alert('已登出')
 }
 
-/**
- * 回调页处理：飞书授权后会带 code + state 回跳。
- * 后端回调接口会种 Cookie 并返回 token；这里把 token 记到 localStorage。
- */
-async function handleCallback() {
-  const params = new URLSearchParams(window.location.search)
-  const code = params.get('code')
-  const state = params.get('state')
-  if (!code || !state) return
+async function refreshMe() {
   try {
-    const res = await fetch(`/api/auth/feishu/callback?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`, {
-      credentials: 'include',
-    })
-    const body = await res.json()
-    if (res.ok && body.token) {
-      localStorage.setItem('pmtool_session', body.token)
-      sessionToken.value = body.token
-      window.history.replaceState({}, '', '/settings')
-      alert(`登录成功：${body.name}（${body.role}）`)
-    } else {
-      alert(`登录失败：${body.detail || res.status}`)
-    }
-  } catch (e) {
-    alert(`登录失败：${e.message || e}`)
+    me.value = await api.me()
+  } catch {
+    me.value = null
   }
 }
 
-handleCallback()
+onMounted(async () => {
+  // 登录回调 302 回来后带着 ?login=ok，清掉 query 并刷新登录态
+  const params = new URLSearchParams(window.location.search)
+  if (params.get('login')) {
+    window.history.replaceState({}, '', '/settings')
+  }
+  await refreshMe()
+})
 </script>

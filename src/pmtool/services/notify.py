@@ -145,6 +145,9 @@ class FeishuNotifier:
                 lark.Client.builder()
                 .app_id(self.app_id)
                 .app_secret(self.app_secret)
+                # 与登录一致：SDK 需要 enable_set_token(True) 才能校验
+                # 自定义 token 类型的请求
+                .enable_set_token(True)
                 .build()
             )
         self._client = client

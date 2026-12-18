@@ -22,6 +22,8 @@ async function request(path, options = {}) {
     : { 'X-User-Id': currentUserId() }
   const res = await fetch(`${BASE}${path}`, {
     ...options,
+    // 带上 Cookie（飞书登录后后端种的 pmtool_session）
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       ...userHeaders,
@@ -44,8 +46,9 @@ async function request(path, options = {}) {
 export const api = {
   health: () => request('/health'),
   // 登录（飞书 OAuth）
-  loginUrl: () => request('/auth/feishu/login'),
+  loginUrl: (q = '') => request(`/auth/feishu/login${q}`),
   logout: () => request('/auth/logout', { method: 'POST' }),
+  me: () => request('/auth/me'),
 
   // 项目阶段（派生只读）
   projectStage: (id) => request(`/projects/${id}/stage`),

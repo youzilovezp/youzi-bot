@@ -323,8 +323,10 @@ def resolve_follow_up(
     old_status = fu.status
     old_resolved = fu.resolved_at
     fu.status = "待确认"
-    if resolved_at is not None and fu.resolved_at is None:
-        fu.resolved_at = resolved_at
+    # 未显式传时默认取当前时间：否则 resolved_at 在真实使用里永远是 NULL（审计员指出），
+    # 修复时长 / 返工周期这类指标就拿不到数据
+    if fu.resolved_at is None:
+        fu.resolved_at = resolved_at or datetime.now(timezone.utc)
 
     audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
     audit_svc.record_transition(session, "follow_up", fu.id, old_status, "待确认", actor.id)
@@ -378,10 +380,12 @@ def verify_follow_up(
     old_resolved = fu.resolved_at
     old_verified = fu.verified_at
     fu.status = target
-    if resolved_at is not None and fu.resolved_at is None:
-        fu.resolved_at = resolved_at
-    if passed and verified_at is not None and fu.verified_at is None:
-        fu.verified_at = verified_at
+    # 未显式传时默认取当前时间（同上：真实使用不能留 NULL）
+    now = datetime.now(timezone.utc)
+    if fu.resolved_at is None:
+        fu.resolved_at = resolved_at or now
+    if passed and fu.verified_at is None:
+        fu.verified_at = verified_at or now
 
     # 3. 事件：复验不通过要单独记一笔（reopen_count 靠它派生）
     audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)

@@ -48,7 +48,9 @@ class FeishuUser:
 class FeishuAuthBackend(Protocol):
     """飞书 OAuth 的接口。两个实现：真实（官方 SDK）与 mock（本地验证）。"""
 
-    def authorize_url(self, state: str, redirect_uri: str) -> str: ...
+    def authorize_url(
+        self, state: str, redirect_uri: str, as_open_id: str | None = None
+    ) -> str: ...
 
     def exchange_code(self, code: str, redirect_uri: str) -> FeishuUser: ...
 
@@ -84,11 +86,17 @@ class SdkAuthBackend:
                 lark.Client.builder()
                 .app_id(self.app_id)
                 .app_secret(self.app_secret)
+                # 必需：SDK 的 verify() 在 AccessTokenType.USER 分支里
+                # 硬要求 enable_set_token(True)，否则直接抛
+                # NoAuthorizationException("need enable set token")（审计员实测）
+                .enable_set_token(True)
                 .build()
             )
         self._client = client
 
-    def authorize_url(self, state: str, redirect_uri: str) -> str:
+    def authorize_url(
+        self, state: str, redirect_uri: str, as_open_id: str | None = None
+    ) -> str:
         # 官方文档：scope 可留空（登录不需要通讯录权限），state 必须带并校验
         params = {
             "client_id": self.app_id,
@@ -150,21 +158,37 @@ class SdkAuthBackend:
 # mock 实现：本地验证用，不依赖真实凭据
 # ---------------------------------------------------------------------------
 class MockAuthBackend:
-    """本地验证：code 直接当作 open_id，无需网络。"""
+    """本地验证：code 是一次性的随机串，映射到 open_id（无需网络）。
+
+    为什么不能拿 open_id 直接当 code：官方文档 code 是一次性的，
+    同一个 open_id 第二次登录就会被当成「code 已使用过」而登录失败
+    （审计员发现的真实 bug）。
+    """
 
     def __init__(self) -> None:
         self.used_codes: set[str] = set()
+        # 未领取的一次性 code → open_id
+        self._pending: dict[str, str] = {}
 
-    def authorize_url(self, state: str, redirect_uri: str) -> str:
-        # mock 直接回跳到 redirect_uri
-        return f"{redirect_uri}?code=mock-open-id&state={state}"
+    def authorize_url(
+        self, state: str, redirect_uri: str, as_open_id: str | None = None
+    ) -> str:
+        # mock 直接回跳到 redirect_uri；可用 as_open_id 指定以谁的身份登录
+        # （自测/试运行用：/api/auth/feishu/login?as_user=ou_me_pm）
+        open_id = as_open_id or "mock-open-id"
+        code = secrets.token_urlsafe(12)
+        self._pending[code] = open_id
+        return f"{redirect_uri}?code={code}&state={state}"
 
     def exchange_code(self, code: str, redirect_uri: str) -> FeishuUser:
         if code in self.used_codes:
             # 官方文档：code 只能使用一次
             raise LoginError("code 已使用过（一次性）")
+        if code not in self._pending:
+            raise LoginError(f"未知 code: {code}")
         self.used_codes.add(code)
-        return FeishuUser(open_id=code, name=f"mock-{code[:8]}")
+        open_id = self._pending.pop(code)
+        return FeishuUser(open_id=open_id, name=f"mock-{open_id[:8]}")
 
 
 def build_backend() -> FeishuAuthBackend:
@@ -177,10 +201,17 @@ def build_backend() -> FeishuAuthBackend:
 # ---------------------------------------------------------------------------
 # 登录流程编排（与 HTTP 解耦，便于测试）
 # ---------------------------------------------------------------------------
-def start_login(backend: FeishuAuthBackend, redirect_uri: str) -> tuple[str, str]:
-    """返回 (authorize_url, state)。state 必须存起来供回调校验。"""
+def start_login(
+    backend: FeishuAuthBackend,
+    redirect_uri: str,
+    as_open_id: str | None = None,
+) -> tuple[str, str]:
+    """返回 (authorize_url, state)。state 必须存起来供回调校验。
+
+    as_open_id 只在 mock 模式生效（指定以哪个已录入成员的身份登录）。
+    """
     state = secrets.token_urlsafe(16)
-    return backend.authorize_url(state, redirect_uri), state
+    return backend.authorize_url(state, redirect_uri, as_open_id), state
 
 
 def complete_login(
