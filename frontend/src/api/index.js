@@ -1,9 +1,12 @@
 /**
  * 极简 API 客户端。
  *
- * 登录态（两种，优先会话）：
- * 1. 会话 token（飞书 OAuth 登录后签发，存 localStorage；服务端支持 Bearer 与 Cookie）
- * 2. X-User-Id 头（本地验证用，无飞书凭据时）
+ * 登录态只有一种：服务端签发的会话凭证。
+ * - `Authorization: Bearer <token>`（localStorage 里的 pmtool_session）
+ * - Cookie `pmtool_session`（后端登录时种，credentials: 'include' 自动带上）
+ *
+ * 没有别的旁路。曾经这里在无 token 时会发 `X-User-Id` 头，那个头是客户端
+ * 自报的身份，任何人改一下就能变成别人。
  */
 const BASE = '/api'
 
@@ -13,30 +16,24 @@ export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn
 }
 
-function currentUserId() {
-  return localStorage.getItem('pmtool_user_id') || ''
-}
-
 function currentToken() {
   return localStorage.getItem('pmtool_session') || ''
 }
 
 async function request(path, options = {}) {
   const token = currentToken()
-  const userHeaders = token
-    ? { Authorization: `Bearer ${token}` }
-    : { 'X-User-Id': currentUserId() }
+  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
   const { signal, ...rest } = options
   let res
   try {
     res = await fetch(`${BASE}${path}`, {
       ...rest,
       signal,
-      // 带上 Cookie（飞书登录后后端种的 pmtool_session）
+      // 带上 Cookie（后端登录时种的 pmtool_session）
       credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        ...userHeaders,
+        ...authHeaders,
         ...(rest.headers || {}),
       },
     })

@@ -52,10 +52,13 @@ def get_session(request: Request):
 def get_current_user(
     request: Request, session: Session = Depends(get_session, scope="function")
 ) -> User:
-    """当前用户：优先会话凭证（Bearer / Cookie），其次 X-User-Id 头（本地验证）。
+    """当前用户：只认会话凭证（Bearer / Cookie）。
 
-    登录成功后会签发本系统自己的 session token（见 services/sessions.py）。
     凭证携带方式：`Authorization: Bearer <token>` 或 Cookie `pmtool_session`。
+
+    **没有旁路。** 曾经这里还接受 `X-User-Id` 头作为「本地验证兼容」，
+    那个头是客户端自报的 user id，任何人改一下就能变成别人——等于没有鉴权。
+    现在没有凭证一律 401；本地开发也走真实的账号密码登录。
     """
     from pmtool.services import sessions as sessions_svc
 
@@ -66,19 +69,11 @@ def get_current_user(
     if not token:
         token = request.cookies.get(sessions_svc.COOKIE_NAME)
 
-    if token:
-        user = sessions_svc.resolve(session, token)
-        if user is None:
-            raise HTTPException(status_code=401, detail="会话无效或已过期")
-        return user
-
-    # 本地验证兼容：X-User-Id 头
-    uid = request.headers.get("X-User-Id") or getattr(request.state, "user_id", None)
-    if not uid:
+    if not token:
         raise HTTPException(status_code=401, detail="未登录")
-    user = session.get(User, uid)
-    if user is None or not user.active:
-        raise HTTPException(status_code=401, detail="用户不存在或已停用")
+    user = sessions_svc.resolve(session, token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="会话无效或已过期")
     return user
 
 

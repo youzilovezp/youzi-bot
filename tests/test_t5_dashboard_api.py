@@ -18,6 +18,7 @@ from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_engine, make_session_factory  # noqa: E402
 from pmtool.models import DevAssignment, Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
+from conftest import attach_tokens, auth_headers, issue_session  # noqa: E402
 
 TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
@@ -37,6 +38,7 @@ def client(engine):
     session.flush()
     session.add(DevAssignment(project_id=proj.id, dev_id=dev.id, role="主责"))
     session.commit()
+    attach_tokens(session, [pm, dev, qa, lead])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     c = TestClient(app)
@@ -73,7 +75,7 @@ def test_health(client):
 def test_team_metrics_allowed_for_pm_qa_lead(client):
     c, w = client
     for role in ("pm", "qa", "lead"):
-        r = c.get("/api/metrics/team", headers={"X-User-Id": w[role].id})
+        r = c.get("/api/metrics/team", headers=auth_headers(w[role]))
         assert r.status_code == 200, f"{role} 应可看团队指标"
         body = r.json()
         assert body["caliber_version"] == "v1"
@@ -86,7 +88,7 @@ def test_team_metrics_allowed_for_pm_qa_lead(client):
 def test_team_metrics_denied_for_dev(client):
     """研发无权看团队层指标（权限矩阵）。"""
     c, w = client
-    r = c.get("/api/metrics/team", headers={"X-User-Id": w["dev"].id})
+    r = c.get("/api/metrics/team", headers=auth_headers(w["dev"]))
     assert r.status_code == 403
 
 
@@ -96,7 +98,7 @@ def test_team_metrics_denied_for_dev(client):
 def test_personal_facts_dev_can_view_self_only(client):
     c, w = client
     mine = c.get(
-        f"/api/metrics/personal/{w['dev'].id}", headers={"X-User-Id": w["dev"].id}
+        f"/api/metrics/personal/{w['dev'].id}", headers=auth_headers(w["dev"])
     )
     assert mine.status_code == 200
     body = mine.json()
@@ -105,7 +107,7 @@ def test_personal_facts_dev_can_view_self_only(client):
         assert k not in body
 
     other = c.get(
-        f"/api/metrics/personal/{w['qa'].id}", headers={"X-User-Id": w["dev"].id}
+        f"/api/metrics/personal/{w['qa'].id}", headers=auth_headers(w["dev"])
     )
     assert other.status_code == 403
 
@@ -115,7 +117,7 @@ def test_personal_facts_lead_and_qa_can_view_anyone(client):
     for viewer in ("lead", "qa"):
         r = c.get(
             f"/api/metrics/personal/{w['dev'].id}",
-            headers={"X-User-Id": w[viewer].id},
+            headers=auth_headers(w[viewer]),
         )
         assert r.status_code == 200
 
@@ -123,7 +125,7 @@ def test_personal_facts_lead_and_qa_can_view_anyone(client):
 def test_personal_facts_unknown_user_404(client):
     c, w = client
     r = c.get(
-        "/api/metrics/personal/nope", headers={"X-User-Id": w["lead"].id}
+        "/api/metrics/personal/nope", headers=auth_headers(w["lead"])
     )
     assert r.status_code == 404
 
@@ -135,7 +137,7 @@ def test_saved_view_create_list_delete(client):
     c, w = client
     r = c.post(
         "/api/saved-views",
-        headers={"X-User-Id": w["pm"].id},
+        headers=auth_headers(w["pm"]),
         json={
             "name": "我的待跟进",
             "scope": "follow_up",
@@ -145,12 +147,12 @@ def test_saved_view_create_list_delete(client):
     assert r.status_code == 201
     vid = r.json()["id"]
 
-    listed = c.get("/api/saved-views", headers={"X-User-Id": w["pm"].id}).json()
+    listed = c.get("/api/saved-views", headers=auth_headers(w["pm"])).json()
     assert any(v["id"] == vid for v in listed)
     assert any(v["name"] == "我的待跟进" for v in listed)
 
     deleted = c.delete(
-        f"/api/saved-views/{vid}", headers={"X-User-Id": w["pm"].id}
+        f"/api/saved-views/{vid}", headers=auth_headers(w["pm"])
     )
     assert deleted.status_code == 204
 
@@ -158,8 +160,8 @@ def test_saved_view_create_list_delete(client):
 def test_saved_view_duplicate_name_conflict(client):
     c, w = client
     body = {"name": "同名", "scope": "project", "config": {}}
-    assert c.post("/api/saved-views", headers={"X-User-Id": w["pm"].id}, json=body).status_code == 201
-    r2 = c.post("/api/saved-views", headers={"X-User-Id": w["pm"].id}, json=body)
+    assert c.post("/api/saved-views", headers=auth_headers(w["pm"]), json=body).status_code == 201
+    r2 = c.post("/api/saved-views", headers=auth_headers(w["pm"]), json=body)
     assert r2.status_code == 409
 
 
@@ -167,11 +169,11 @@ def test_saved_view_only_owner_can_delete(client):
     c, w = client
     r = c.post(
         "/api/saved-views",
-        headers={"X-User-Id": w["pm"].id},
+        headers=auth_headers(w["pm"]),
         json={"name": "PM 的视图", "scope": "metric", "config": {}},
     )
     vid = r.json()["id"]
-    r2 = c.delete(f"/api/saved-views/{vid}", headers={"X-User-Id": w["dev"].id})
+    r2 = c.delete(f"/api/saved-views/{vid}", headers=auth_headers(w["dev"]))
     assert r2.status_code == 403
 
 
@@ -179,7 +181,7 @@ def test_saved_view_scope_validated(client):
     c, w = client
     r = c.post(
         "/api/saved-views",
-        headers={"X-User-Id": w["pm"].id},
+        headers=auth_headers(w["pm"]),
         json={"name": "非法 scope", "scope": "hack", "config": {}},
     )
     assert r.status_code == 422
@@ -231,7 +233,7 @@ def test_personal_facts_pm_sees_only_managed_projects(client, engine):
 
     r = c.get(
         f"/api/metrics/personal/{w['dev'].id}",
-        headers={"X-User-Id": w["pm"].id},
+        headers=auth_headers(w["pm"]),
         params={"start": "2026-01-01T00:00:00Z", "end": "2026-12-31T00:00:00Z"},
     )
     assert r.status_code == 200, r.text
@@ -258,10 +260,11 @@ def test_personal_facts_pm_without_shared_project_403(client, engine):
     s.flush()
     s.add(Project(name="他自己管的项目", pm_id=outsider.id))
     s.commit()
+    outsider_token = issue_session(s, outsider)
     s.close()
 
     r = c.get(
         f"/api/metrics/personal/{w['dev'].id}",
-        headers={"X-User-Id": outsider.id},
+        headers={"Authorization": f"Bearer {outsider_token}"},
     )
     assert r.status_code == 403, r.text

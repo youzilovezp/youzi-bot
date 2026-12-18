@@ -32,6 +32,7 @@ from pmtool.models import (  # noqa: E402
     User,
 )
 from pmtool.services import feishu_auth  # noqa: E402
+from conftest import attach_tokens, auth_headers  # noqa: E402
 from pmtool.services import follow_up_start as start_svc  # noqa: E402
 from pmtool.services.permissions import PermissionDenied  # noqa: E402
 from pmtool.state_machines import IllegalTransition  # noqa: E402
@@ -203,6 +204,7 @@ def client(engine):
         )
     )
     session.commit()
+    attach_tokens(session, [pm, dev, qa, lead])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     c = TestClient(app)
@@ -232,7 +234,7 @@ def client(engine):
 
 
 def _h(user) -> dict:
-    return {"X-User-Id": user.id}
+    return auth_headers(user)
 
 
 def test_api_start_follow_up_success(client):

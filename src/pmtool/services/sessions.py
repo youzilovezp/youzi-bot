@@ -1,13 +1,15 @@
-"""登录会话：飞书 OAuth 成功后签发本系统自己的 token。
+"""登录会话：登录成功后签发本系统自己的 token。
 
 设计（docs/01-solution-v2.md 2.9）：
 - 登录成功必须**签发本系统自己的 session/JWT**，不是只返回用户 JSON
 - 不持有飞书 token（不申请 offline_access），只保存本系统自己的会话凭证
 - 会话凭证同时支持两种携带方式：Cookie（`pmtool_session`）与
-  `Authorization: Bearer <token>`；本地验证仍可用 `X-User-Id` 头
+  `Authorization: Bearer <token>`
 
 为什么要有会话：
-- `X-User-Id` 是可伪造的；真实登录必须有一个服务端可校验、可吊销的凭证
+- 以前还有一个 `X-User-Id` 头能直接当身份用，那个头是客户端自报的，
+  改一下就能变成别人——它已经被删掉了。现在**只有服务端签发、且可吊销的
+  会话凭证**算数。
 - 会话有有效期与吊销时间（离职/停用可立即失效）
 """
 

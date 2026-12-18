@@ -1,16 +1,26 @@
-"""UI 全功能回归共用的小工具：断言记账、接口直连、身份切换。
+"""UI 回归共用的小工具：断言记账、会话登录、接口直连。
 
 单独放一个文件是因为 ui_full_regression.py 已经 500+ 行，
 再往里堆 helper 会越过工作守则的 500 行上限。
+
+**登录只有一种：账号密码。**
+X-User-Id 旁路已经删掉了（那个头是客户端自报的身份，任何人改一下就能变成别人）。
+所以这里的 api() / as_user() / switch_to() 全部走真实登录：
+- api()  先 POST /api/auth/login 拿 token，再带 Authorization 调业务接口
+- as_user() / switch_to() 在浏览器里填账号密码表单，点「登录」
 """
 
 from __future__ import annotations
 
 import json
+import os
+import urllib.error
 import urllib.request
 
-UI = "http://127.0.0.1:5173"
-API = "http://127.0.0.1:18000"
+# 端口可覆盖：本机可能同时有别的验证在跑（另起一套 UI + API），
+# 硬写端口会让两套互相串（或者撞上正在重启的服务）。
+UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
+API = os.environ.get("PMTOOL_API", "http://127.0.0.1:18000")
 
 passed: list[str] = []
 failed: list[str] = []
@@ -19,17 +29,74 @@ failed: list[str] = []
 def ok(cond: bool, msg: str) -> None:
     if cond:
         passed.append(msg)
-        print(f"  \u2705 {msg}")
+        print(f"  ✅ {msg}")
     else:
         failed.append(msg)
-        print(f"  \u274c {msg}")
+        print(f"  ❌ {msg}")
 
 
-def api(path: str, uid: str, method: str = "GET", body=None):
-    """直连后端读回数据，用于确认界面操作真的落库（不只看界面变没变）。"""
+# ---------------------------------------------------------------------------
+# 账号
+# ---------------------------------------------------------------------------
+# 默认账号表：脚本可以在开始时调 set_accounts() 换成自己种子里的账号
+_default_accounts: dict | None = None
+
+
+def set_accounts(accounts: dict) -> None:
+    """指定全局默认账号表（用自己种子文件的脚本要调）。"""
+    global _default_accounts
+    _default_accounts = accounts
+    _tokens.clear()
+
+
+def load_accounts(seed_file: str | None = None) -> dict:
+    """读种子里的账号表（username / password）。
+
+    默认读 ui_full 的种子；用 ui_seed 的脚本传自己的路径。
+    """
+    if seed_file is None and _default_accounts is not None:
+        return _default_accounts
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    path = seed_file or os.path.join(root, "backups", "ui_full_seed.json")
+    with open(path) as f:
+        return json.load(f)["accounts"]
+
+
+# token 缓存：username -> token
+_tokens: dict[str, str] = {}
+
+
+def login_token(username: str, password: str) -> str:
+    """POST /api/auth/login 换 token（同一次运行里缓存，避免重复算 PBKDF2）。"""
+    if username in _tokens:
+        return _tokens[username]
+    body = json.dumps({"username": username, "password": password}).encode()
+    req = urllib.request.Request(
+        f"{API}/api/auth/login", data=body, method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            payload = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"登录失败 {username}: {e.code} {e.read()[:200]!r}") from e
+    _tokens[username] = payload["token"]
+    return _tokens[username]
+
+
+def api(path: str, who: str, method: str = "GET", body=None, accounts: dict | None = None):
+    """直连后端读回数据，用于确认界面操作真的落库（不只看界面变没变）。
+
+    who 是**账号名**（不是 user id）：内部用它登录拿 token。
+    accounts 是账号表；不给就用默认的 ui_full 种子。
+    """
+    accounts = accounts or load_accounts()
+    acc = accounts[who]
+    token = login_token(acc["username"], acc["password"])
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
-        f"{API}{path}", data=data, method=method, headers={"X-User-Id": uid}
+        f"{API}{path}", data=data, method=method,
+        headers={"Authorization": f"Bearer {token}"},
     )
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=10) as r:
@@ -37,24 +104,55 @@ def api(path: str, uid: str, method: str = "GET", body=None):
         return json.loads(raw) if raw else None
 
 
-def as_user(page, uid: str, path: str = "/projects") -> None:
-    """带上身份打开页面。
+# ---------------------------------------------------------------------------
+# 浏览器里切身份：走真实的账号密码登录
+# ---------------------------------------------------------------------------
+def _login_in_page(page, username: str, password: str) -> None:
+    """在浏览器里填账号密码表单并点「登录」，等到进业务页。
 
-    不能直接 goto 业务页再写 localStorage：未登录会先被路由守卫送去 /login，
-    所以先落到公开的 /login 写身份，再进目标页。
+    先登出：**已登录时 /login 会自己跳回业务页**（Login.vue 的 onMounted 会
+    resolveAuth 一次，拿到用户就 router.replace），所以直接填表会找不到输入框。
     """
+    page.request.post(f"{API}/api/auth/logout", timeout=5000)
     page.goto(f"{UI}/login")
-    page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", uid)
-    page.goto(f"{UI}{path}")
-    page.reload()
-    page.wait_for_timeout(1300)
+    page.evaluate("() => localStorage.clear()")
+    page.goto(f"{UI}/login")
+    page.wait_for_timeout(400)
+    page.locator("#login-username").fill(username)
+    page.locator("#login-password").fill(password)
+    page.locator(".login-submit").click()
+    page.wait_for_url(lambda u: "/login" not in u, timeout=15000)
+    page.wait_for_timeout(700)
 
 
-def switch_to(page, uid: str) -> None:
-    """切身份并重载当前页（权限不同：判打回要 qa/lead，开始处理要被指派研发）。"""
-    page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", uid)
-    page.reload()
-    page.wait_for_timeout(1300)
+def as_user(page, who: str, path: str = "/projects", accounts: dict | None = None) -> None:
+    """带上身份打开页面（真实登录）。
+
+    不能直接 goto 业务页再写登录态：未登录会先被路由守卫送去 /login，
+    所以先落到公开的 /login 登录，再进目标页。
+    """
+    accounts = accounts or load_accounts()
+    acc = accounts[who]
+    _login_in_page(page, acc["username"], acc["password"])
+    if path:
+        page.goto(f"{UI}{path}")
+        page.reload()
+        page.wait_for_timeout(1200)
+
+
+def switch_to(page, who: str, accounts: dict | None = None) -> None:
+    """切身份并回到当前页（权限不同：判打回要 qa/lead，开始处理要被指派研发）。
+
+    登录成功后前端会跳回默认页（/projects），所以要显式回到原地址，
+    否则切完身份就丢了当前上下文。
+    """
+    accounts = accounts or load_accounts()
+    acc = accounts[who]
+    current = page.url
+    _login_in_page(page, acc["username"], acc["password"])
+    if current and "/login" not in current:
+        page.goto(current)
+        page.wait_for_timeout(1200)
 
 
 def toast_text(page) -> str:

@@ -29,6 +29,7 @@ API = os.environ.get("UI_BASE", "http://127.0.0.1:18000").rstrip("/")
 
 failures: list[str] = []
 passes = 0
+ACCOUNTS: dict = {}
 
 
 def ok(cond: bool, msg: str) -> None:
@@ -41,28 +42,63 @@ def ok(cond: bool, msg: str) -> None:
         print(f"  ❌ {msg}")
 
 
-def api(path: str, uid: str):
-    req = urllib.request.Request(f"{API}{path}", headers={"X-User-Id": uid})
+def api(path: str, who: str):
+    """直连后端。who 是账号名：先登录换 token，再带 Authorization 调接口。
+
+    X-User-Id 旁路已删除，只能走真实账号密码登录。
+    """
+    acc = ACCOUNTS[who]
+    token = _login(acc["username"], acc["password"])
+    req = urllib.request.Request(
+        f"{API}{path}", headers={"Authorization": f"Bearer {token}"}
+    )
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.loads(r.read())
 
 
-def set_user(page, uid: str) -> None:
-    """带上身份打开页面。
+def login_page(page, who: str) -> None:
+    """在浏览器里用账号密码登录（真实填表 + 点登录）。
 
-    不能直接 goto 业务页再写 localStorage：未登录会先被路由守卫送去 /login，
-    所以先落到公开的 /login 写身份，再进目标页。
+    先登出：**已登录时 /login 会自己跳回业务页**（Login.vue 的 onMounted 会
+    resolveAuth 一次，拿到用户就 router.replace），直接填表会找不到输入框。
     """
+    acc = ACCOUNTS[who]
+    page.request.post(f"{API}/api/auth/logout", timeout=5000)
     page.goto(f"{UI}/login")
-    page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", uid)
-    page.goto(f"{UI}/projects")
-    page.reload()
-    page.wait_for_timeout(1200)
+    page.evaluate("() => localStorage.clear()")
+    page.goto(f"{UI}/login")
+    page.wait_for_timeout(400)
+    page.locator("#login-username").fill(acc["username"])
+    page.locator("#login-password").fill(acc["password"])
+    page.locator(".login-submit").click()
+    page.wait_for_url(lambda u: "/login" not in u, timeout=15000)
+    page.wait_for_timeout(700)
+
+
+_tokens: dict[str, str] = {}
+
+
+def _login(username: str, password: str) -> str:
+    if username in _tokens:
+        return _tokens[username]
+    body = json.dumps({"username": username, "password": password}).encode()
+    req = urllib.request.Request(
+        f"{API}/api/auth/login", data=body, method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=15) as r:
+        payload = json.loads(r.read())
+    _tokens[username] = payload["token"]
+    return _tokens[username]
 
 
 def main() -> None:
+    global ACCOUNTS
     seed = json.load(open(SEED_PATH))
-    qa, dev, pm, lead = seed["qa"], seed["dev"], seed["pm"], seed["lead"]
+    ACCOUNTS = seed["accounts"]
+    # 账号名（登录用）+ user id（比对 assignee_id 用）
+    qa, dev, pm, lead = "qa", "dev", "pm", "lead"
+    dev_uid = seed["dev"]
     project = seed["project"]
 
     with sync_playwright() as p:
@@ -94,13 +130,11 @@ def main() -> None:
         # 确保有一张待处理卡
         rows = api(f"/api/follow-ups?project_id={project}", qa)
         pending = [r for r in rows if r["status"] == "待处理"]
-        page.goto(f"{UI}/login")
-        page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", dev)
+        login_page(page, dev)
         page.goto(f"{UI}/follow-ups?view=board")
-        page.reload()
         page.wait_for_timeout(1600)
         # 看板列出全部项目的工单，只挑本项目、且指派给当前 dev 的卡片（否则 403）
-        my_ids = {r["id"] for r in pending if r.get("assignee_id") == dev}
+        my_ids = {r["id"] for r in pending if r.get("assignee_id") == dev_uid}
         cards = [
             c
             for c in page.locator('[data-col="待处理"] .card').all()
@@ -127,10 +161,8 @@ def main() -> None:
 
         # ------------------------------------------------------------------
         print("\n== A2 提交按钮并发防重（同一 tick 连点只发 1 个 POST） ==")
-        page.goto(f"{UI}/login")
-        page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", pm)
+        login_page(page, pm)
         page.goto(f"{UI}/projects")
-        page.reload()
         page.wait_for_timeout(1400)
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
@@ -156,10 +188,8 @@ def main() -> None:
             route.continue_()
 
         page.route("**/api/rounds*", slow_all)
-        page.goto(f"{UI}/login")
-        page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", qa)
+        login_page(page, qa)
         page.goto(f"{UI}/acceptance?filter=pending")
-        page.reload()
         page.wait_for_timeout(1400)
         page.locator('button:has-text("全部轮次")').click()
         page.wait_for_timeout(50)

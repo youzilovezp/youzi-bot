@@ -31,6 +31,7 @@ from pmtool.models import (  # noqa: E402
     User,
 )
 from pmtool.services import commands as cmd  # noqa: E402
+from pmtool.services.passwords import hash_password  # noqa: E402
 
 
 def main() -> None:
@@ -38,10 +39,15 @@ def main() -> None:
     s = factory()
     tag = uuid.uuid4().hex[:6]
 
-    pm = User(feishu_open_id=f"ou_ui_pm_{tag}", name="张敏", role="pm")
-    dev = User(feishu_open_id=f"ou_ui_dev_{tag}", name="李四", role="dev")
-    qa = User(feishu_open_id=f"ou_ui_qa_{tag}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_ui_lead_{tag}", name="李总", role="lead")
+    # 账号密码：回归脚本不再用 X-User-Id 旁路（已删除），只能走真实登录。
+    pm = User(feishu_open_id=f"ou_ui_pm_{tag}", name="张敏", role="pm",
+              username="uipm", password_hash=hash_password("pm123456"))
+    dev = User(feishu_open_id=f"ou_ui_dev_{tag}", name="李四", role="dev",
+               username="uidev", password_hash=hash_password("dev123456"))
+    qa = User(feishu_open_id=f"ou_ui_qa_{tag}", name="王芳", role="qa",
+              username="uiqa", password_hash=hash_password("qa123456"))
+    lead = User(feishu_open_id=f"ou_ui_lead_{tag}", name="李总", role="lead",
+                username="uilead", password_hash=hash_password("lead123456"))
     s.add_all([pm, dev, qa, lead])
     s.flush()
 
@@ -118,6 +124,12 @@ def main() -> None:
         "assignment": asg.id,
         "round1": res.round_id,
         "followups": [{"id": f.id, "status": f.status, "title": f.title} for f in fus],
+        "accounts": {
+            "pm": {"username": "uipm", "password": "pm123456"},
+            "dev": {"username": "uidev", "password": "dev123456"},
+            "qa": {"username": "uiqa", "password": "qa123456"},
+            "lead": {"username": "uilead", "password": "lead123456"},
+        },
     }
     print(json.dumps(out, ensure_ascii=False, indent=1))
     with open(os.path.join(ROOT, "backups", "ui_seed.json"), "w") as f:

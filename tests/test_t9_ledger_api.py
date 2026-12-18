@@ -25,6 +25,7 @@ from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_engine, make_session_factory  # noqa: E402
 from pmtool.models import Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
+from conftest import attach_tokens, auth_headers  # noqa: E402
 
 TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
@@ -43,6 +44,7 @@ def client(engine):
     proj = Project(name="台账测试项目", pm_id=pm.id)
     session.add(proj)
     session.commit()
+    attach_tokens(session, [pm, pm2, dev, qa, lead])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     c = TestClient(app)
@@ -68,7 +70,7 @@ def client(engine):
 
 
 def _h(user) -> dict:
-    return {"X-User-Id": user.id}
+    return auth_headers(user)
 
 
 # ---------------------------------------------------------------------------

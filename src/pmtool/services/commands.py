@@ -13,8 +13,7 @@
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -22,7 +21,6 @@ from sqlalchemy.orm import Session
 from pmtool.models import (
     DevAssignment,
     FollowUp,
-    NotificationOutbox,
     Project,
     Rejection,
     TestRound,
@@ -30,47 +28,21 @@ from pmtool.models import (
 )
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
+from pmtool.services.commands_base import (
+    CommandError,
+    NotFound,
+    enqueue_notice as _enqueue_notice,
+)
+from pmtool.services.commands_reject import (
+    IssueInput,
+    RejectResult,
+    reject_round,
+)
 from pmtool.state_machines import (
     IllegalTransition,
     follow_up_can_transition,
     round_can_transition,
 )
-
-
-class CommandError(Exception):
-    """命令层的业务错误。"""
-
-
-class NotFound(CommandError):
-    pass
-
-
-# ---------------------------------------------------------------------------
-# 通知 outbox（T4 会消费它；这里只负责落一条记录，不实际发送）
-# ---------------------------------------------------------------------------
-def _enqueue_notice(
-    session: Session,
-    event_type: str,
-    entity_id: str,
-    payload: str,
-) -> NotificationOutbox:
-    """落一条通知 outbox。
-
-    幂等键 = 事件类型 + 实体 id + 序号（序号按已有同键记录自增）。
-    同一实体可能反复被复验（不通过 → 通过），所以序号不能写死。
-    """
-    prefix = f"{event_type}:{entity_id}:"
-    existing = (
-        session.query(NotificationOutbox)
-        .filter(NotificationOutbox.idempotency_key.like(f"{prefix}%"))
-        .count()
-    )
-    key = f"{prefix}{existing}"
-    out = NotificationOutbox(
-        event_type=event_type, idempotency_key=key, payload=payload, status="待发"
-    )
-    session.add(out)
-    return out
 
 
 # ---------------------------------------------------------------------------
@@ -143,148 +115,6 @@ def submit_acceptance(
         payload=f'{{"round_id":"{rnd.id}","project_id":"{project_id}","round_no":{round_no}}}',
     )
     return SubmitResult(round_id=rnd.id, round_no=round_no)
-
-
-# ---------------------------------------------------------------------------
-# 命令 2：reject_round —— 验收人判打回（一轮一结论 + n 条问题）
-# ---------------------------------------------------------------------------
-@dataclass(frozen=True)
-class IssueInput:
-    """打回时登记的一条问题。"""
-
-    title: str
-    severity: str = "P2"  # P0-P3
-    responsibility: str = "研发"  # 研发/需求/环境/第三方
-    detail: str | None = None
-    priority: str | None = None
-    assignee_id: str | None = None
-    verifier_id: str | None = None
-
-    def __post_init__(self) -> None:
-        """建单前就挡掉非法值（否则撑到数据库 → DataError → 500）。"""
-        object.__setattr__(self, "title", (self.title or "").strip())
-        if not self.title:
-            raise CommandError("问题标题不能为空")
-        if len(self.title) > 200:
-            raise CommandError(f"问题标题过长（{len(self.title)} 字，上限 200）")
-        if self.responsibility not in ("研发", "需求", "环境", "第三方"):
-            raise CommandError(f"责任归属非法: {self.responsibility}")
-        if self.severity not in ("P0", "P1", "P2", "P3"):
-            raise CommandError(f"严重度非法: {self.severity}")
-
-
-@dataclass(frozen=True)
-class RejectResult:
-    round_id: str
-    rejection_id: str
-    follow_up_ids: list[str] = field(default_factory=list)
-
-
-def reject_round(
-    session: Session,
-    actor: User,
-    round_id: str,
-    issues: list[IssueInput],
-    reason_category: str | None = None,
-    summary: str | None = None,
-    rejected_at: datetime | None = None,
-) -> RejectResult:
-    """判打回：一轮一定论 + n 条问题（责任归属在问题级）。"""
-    rnd = session.get(TestRound, round_id)
-    if rnd is None:
-        raise NotFound(f"验收轮次不存在: {round_id}")
-
-    # 1. 权限：只有验收人 / lead
-    perm.assert_can_verdict(actor)
-
-    # 2. 状态机：只能从待验收 -> 打回
-    if not round_can_transition(rnd.result, "打回"):
-        raise IllegalTransition(f"轮次 {rnd.round_no} 状态为「{rnd.result}」，不可判打回")
-
-    # 一轮一结论：已存在 rejection 就不能再来一条
-    existing = session.query(Rejection).filter(Rejection.test_round_id == round_id).first()
-    if existing is not None:
-        raise IllegalTransition("该轮已有打回结论（一轮一条），请勿重复提交")
-
-    if not issues:
-        raise CommandError("判打回必须至少登记一条问题")
-
-    # 3. 写 rejection（结论层，只有一个 responsibility 放不下多问题 → 责任在问题级）
-    rnd.result = "打回"
-    rej = Rejection(
-        test_round_id=round_id,
-        rejected_at=rejected_at or datetime.now(timezone.utc),
-        rejected_by=actor.id,
-        reason_category=reason_category,
-        summary=summary,
-    )
-    session.add(rej)
-    session.flush()
-
-    # 4. 写 n 条 follow_up，责任归属 + 引入人落在每条问题级
-    if reason_category and len(reason_category) > 64:
-        raise CommandError(f"打回原因分类过长（{len(reason_category)} 字，上限 64）")
-    follow_up_ids: list[str] = []
-    for issue in issues:
-        fu = FollowUp(
-            title=issue.title,
-            detail=issue.detail,
-            source="验收打回",
-            project_id=rnd.project_id,
-            rejection_id=rej.id,
-            severity=issue.severity,
-            priority=issue.priority or issue.severity,
-            status="待处理",
-            assignee_id=issue.assignee_id,
-            verifier_id=issue.verifier_id,
-            responsibility=issue.responsibility,
-            # 问题引入人 = 本轮被验收的接手记录（转手后接手人不背前任轮次）
-            origin_assignment_id=rnd.assignment_id,
-        )
-        session.add(fu)
-        session.flush()
-        follow_up_ids.append(fu.id)
-        audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
-        # 业绩字段审计：建单时这些字段从无到有，必须逐字段留痕
-        # （审计员指出：原先只有 test_round.result / rejection.test_round_id 落审计）
-        audit_svc.record_changes(
-            session,
-            "follow_up",
-            fu.id,
-            {
-                "responsibility": (None, fu.responsibility),
-                "origin_assignment_id": (None, fu.origin_assignment_id),
-                "severity": (None, fu.severity),
-                "status": (None, fu.status),
-            },
-            actor.id,
-        )
-
-    # 5. 审计 + 通知
-    audit_svc.record(
-        session, audit_svc.AuditEntry("test_round", rnd.id, "result", "待验收", "打回", actor.id)
-    )
-    audit_svc.record(
-        session,
-        audit_svc.AuditEntry("rejection", rej.id, "test_round_id", None, round_id, actor.id),
-    )
-    _enqueue_notice(
-        session,
-        "round.rejected",
-        rej.id,
-        payload=json.dumps(
-            {
-                "round_id": round_id,
-                "rejection_id": rej.id,
-                "project_id": rnd.project_id,
-                "follow_up_ids": follow_up_ids,
-                "follow_up_count": len(follow_up_ids),
-            }
-        ),
-    )
-    return RejectResult(
-        round_id=round_id, rejection_id=rej.id, follow_up_ids=follow_up_ids
-    )
 
 
 # ---------------------------------------------------------------------------

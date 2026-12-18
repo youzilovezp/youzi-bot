@@ -20,6 +20,7 @@ from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_engine, make_session_factory  # noqa: E402
 from pmtool.models import DevAssignment, Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
+from conftest import attach_tokens, auth_headers  # noqa: E402
 
 TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
 
@@ -60,6 +61,7 @@ def app_and_world(engine):
     asg = DevAssignment(project_id=proj.id, dev_id=dev.id, role="主责")
     session.add(asg)
     session.commit()
+    attach_tokens(session, [pm, dev, qa])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     client = TestClient(app)
@@ -139,7 +141,7 @@ def test_submit_acceptance_endpoint(app_and_world):
     client, w = app_and_world
     r = client.post(
         "/api/commands/submit-acceptance",
-        headers={"X-User-Id": w["dev"].id},
+        headers=auth_headers(w["dev"]),
         json={
             "project_id": w["project"].id,
             "assignment_id": w["assignment"].id,
@@ -154,7 +156,7 @@ def test_submit_denied_for_qa(app_and_world):
     client, w = app_and_world
     r = client.post(
         "/api/commands/submit-acceptance",
-        headers={"X-User-Id": w["qa"].id},
+        headers=auth_headers(w["qa"]),
         json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
     )
     assert r.status_code == 403
@@ -164,14 +166,14 @@ def test_reject_endpoint_full(app_and_world):
     client, w = app_and_world
     r1 = client.post(
         "/api/commands/submit-acceptance",
-        headers={"X-User-Id": w["dev"].id},
+        headers=auth_headers(w["dev"]),
         json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
     )
     round_id = r1.json()["round_id"]
 
     r2 = client.post(
         f"/api/commands/reject-round?round_id={round_id}",
-        headers={"X-User-Id": w["qa"].id},
+        headers=auth_headers(w["qa"]),
         json={
             "issues": [
                 {"title": "按钮错位", "severity": "P1", "responsibility": "研发",
@@ -187,7 +189,7 @@ def test_reject_endpoint_full(app_and_world):
     assert len(body["follow_up_ids"]) == 2
 
     # 复核查询：follow-up 列表带派生 reopen_count
-    r3 = client.get("/api/follow-ups", headers={"X-User-Id": w["qa"].id})
+    r3 = client.get("/api/follow-ups", headers=auth_headers(w["qa"]))
     assert r3.status_code == 200
     got = r3.json()
     assert len(got) == 2
@@ -198,22 +200,22 @@ def test_event_and_audit_endpoints(app_and_world):
     client, w = app_and_world
     r1 = client.post(
         "/api/commands/submit-acceptance",
-        headers={"X-User-Id": w["dev"].id},
+        headers=auth_headers(w["dev"]),
         json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
     )
     rid = r1.json()["round_id"]
     r2 = client.post(
         f"/api/commands/reject-round?round_id={rid}",
-        headers={"X-User-Id": w["qa"].id},
+        headers=auth_headers(w["qa"]),
         json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
     )
     fid = r2.json()["follow_up_ids"][0]
 
-    ev = client.get(f"/api/follow-ups/{fid}/events", headers={"X-User-Id": w["qa"].id}).json()
+    ev = client.get(f"/api/follow-ups/{fid}/events", headers=auth_headers(w["qa"])).json()
     assert len(ev) >= 1
 
     au = client.get(
-        f"/api/audit?entity=test_round&entity_id={rid}", headers={"X-User-Id": w["qa"].id}
+        f"/api/audit?entity=test_round&entity_id={rid}", headers=auth_headers(w["qa"])
     ).json()
     assert any(item["field"] == "result" for item in au)
 
@@ -297,13 +299,13 @@ def test_commit_visible_before_response_sent(app_and_world):
     client, w = app_and_world
     r1 = client.post(
         "/api/commands/submit-acceptance",
-        headers={"X-User-Id": w["dev"].id},
+        headers=auth_headers(w["dev"]),
         json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
     )
     rid = r1.json()["round_id"]
     rej = client.post(
         f"/api/commands/reject-round?round_id={rid}",
-        headers={"X-User-Id": w["qa"].id},
+        headers=auth_headers(w["qa"]),
         json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
     ).json()
     fid = rej["follow_up_ids"][0]
@@ -311,13 +313,13 @@ def test_commit_visible_before_response_sent(app_and_world):
     # 连续两个请求：中间没有等待
     seq = client.post(
         f"/api/commands/resolve-follow-up/{fid}",
-        headers={"X-User-Id": w["dev"].id},
+        headers=auth_headers(w["dev"]),
         json={},
     )
     assert seq.json()["status"] == "待确认"
     ver = client.post(
         f"/api/commands/verify-follow-up/{fid}",
-        headers={"X-User-Id": w["qa"].id},
+        headers=auth_headers(w["qa"]),
         json={"passed": False},
     )
     assert ver.status_code == 200, ver.json()

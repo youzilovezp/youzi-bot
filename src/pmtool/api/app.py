@@ -17,7 +17,6 @@ from pmtool.api.routes_notifications import router as notifications_router
 from pmtool.api.routes_test_runs import router as test_runs_router
 from pmtool.api.routes_users import router as users_router
 from pmtool.db import make_engine, make_session_factory
-from pmtool.models import User
 from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
 from pmtool.services import password_auth
 from pydantic import BaseModel
@@ -218,7 +217,11 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
 
     @app.get("/api/auth/me")
     def auth_me(request: Request, session: Session = Depends(get_session)):
-        """当前登录人（前端用 cookie 拉一次，不再靠 localStorage 里塞 token）。"""
+        """当前登录人（前端用 cookie 拉一次）。
+
+        **只认会话凭证。** 曾经这里还接受 `X-User-Id` 头作为「本地验证兼容」，
+        那个头是客户端自报的 user id，改一下就能变成别人。
+        """
         token = None
         auth = request.headers.get("Authorization") or ""
         if auth.lower().startswith("bearer "):
@@ -227,17 +230,12 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
             token = request.cookies.get(sessions_svc.COOKIE_NAME)
         user = sessions_svc.resolve(session, token) if token else None
         if user is None:
-            # 本地验证兼容：X-User-Id 头
-            uid = request.headers.get("X-User-Id")
-            if uid:
-                user = session.get(User, uid)
-        if user is None:
             raise HTTPException(status_code=401, detail="未登录")
         return {
             "user_id": user.id,
             "name": user.name,
             "role": user.role,
-            "via": "session" if token else "header",
+            "via": "session",
         }
 
     return app

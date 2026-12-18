@@ -137,8 +137,26 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 `FEISHU_REDIRECT_URI=https://<域名>/api/auth/feishu/callback` 指定
 （不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
 
-**本地验证兼容**：无飞书凭据时仍可用 `X-User-Id` 头（页面「设置」页填用户 ID）；
-鉴权优先级：会话凭证 > `X-User-Id` 头。
+**没有飞书凭据也能用**：账号密码是默认登录方式（登录页），飞书 OAuth 是备选。
+凭据只有一种——服务端签发的会话（`Authorization: Bearer <token>` 或 Cookie `pmtool_session`）。
+以前还有个 `X-User-Id` 头能直接当身份用（客户端自报，改一下就能变成别人），**已删除**。
+
+### 3.6 命令行里怎么拿 token
+
+```bash
+# 账号密码登录换 token（每个角色一个）
+tok() {
+  curl -s -X POST http://localhost:18000/api/auth/login \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"$1\",\"password\":\"$2\"}" | python3 -c "import json,sys;print(json.load(sys.stdin)['token'])"
+}
+DEV_TOKEN=$(tok lisi dev123456)
+QA_TOKEN=$(tok wangfang qa123456)
+PM_TOKEN=$(tok zhangmin pm123456)
+LEAD_TOKEN=$(tok lizong lead123456)
+```
+
+之后所有请求都带 `-H "Authorization: Bearer $XX_TOKEN"`。
 
 ---
 
@@ -166,9 +184,11 @@ VALUES ('a-demo-1', 'p-demo-1',
 ### 4.2 提交验收（研发）
 
 ```bash
-DEV=<研发用户id>; PM=<pm用户id>; QA=<验收人id>
+# 先按 3.6 登录换 token：DEV_TOKEN / QA_TOKEN / PM_TOKEN / LEAD_TOKEN
+# 用户 id 仍要用于 assignee_id 这类字段
+DEV_ID=<研发用户id>; QA_ID=<验收人id>
 curl -s -X POST http://localhost:18000/api/commands/submit-acceptance \
-  -H "Content-Type: application/json" -H "X-User-Id: $DEV" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $DEV_TOKEN" \
   -d '{"project_id":"p-demo-1","assignment_id":"a-demo-1"}'
 # => {"round_id":"...","round_no":1}
 ```
@@ -177,7 +197,7 @@ curl -s -X POST http://localhost:18000/api/commands/submit-acceptance \
 
 ```bash
 curl -s -X POST "http://localhost:18000/api/commands/reject-round?round_id=<round_id>" \
-  -H "Content-Type: application/json" -H "X-User-Id: $QA" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $QA_TOKEN" \
   -d '{
         "summary":"首轮打回",
         "reason_category":"功能缺陷",
@@ -196,7 +216,7 @@ curl -s -X POST "http://localhost:18000/api/commands/reject-round?round_id=<roun
 
 ```bash
 curl -s -X POST http://localhost:18000/api/commands/resolve-follow-up/<follow_up_id> \
-  -H "Content-Type: application/json" -H "X-User-Id: $DEV" -d '{}'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $DEV_TOKEN" -d '{}'
 # => status: 待确认
 ```
 
@@ -205,36 +225,36 @@ curl -s -X POST http://localhost:18000/api/commands/resolve-follow-up/<follow_up
 ```bash
 # 不通过（记「复验不通过」事件 → reopen_count 派生 +1）
 curl -s -X POST http://localhost:18000/api/commands/verify-follow-up/<follow_up_id> \
-  -H "Content-Type: application/json" -H "X-User-Id: $QA" -d '{"passed": false}'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $QA_TOKEN" -d '{"passed": false}'
 
 # 通过（已关闭）
 curl -s -X POST http://localhost:18000/api/commands/verify-follow-up/<follow_up_id> \
-  -H "Content-Type: application/json" -H "X-User-Id: $QA" -d '{"passed": true}'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $QA_TOKEN" -d '{"passed": true}'
 ```
 
 ### 4.6 第二轮提交 → 判通过
 
 ```bash
 curl -s -X POST http://localhost:18000/api/commands/submit-acceptance \
-  -H "Content-Type: application/json" -H "X-User-Id: $DEV" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $DEV_TOKEN" \
   -d '{"project_id":"p-demo-1","assignment_id":"a-demo-1"}'
 curl -s -X POST http://localhost:18000/api/commands/pass-round/<round_id> \
-  -H "X-User-Id: $QA"
+  -H "Authorization: Bearer $QA_TOKEN"
 ```
 
 ### 4.7 看结果
 
 ```bash
 # 工单列表（含派生 reopen_count）
-curl -s "http://localhost:18000/api/follow-ups?project_id=p-demo-1" -H "X-User-Id: $QA"
+curl -s "http://localhost:18000/api/follow-ups?project_id=p-demo-1" -H "Authorization: Bearer $QA_TOKEN"
 # 工单事件（追溯）
-curl -s "http://localhost:18000/api/follow-ups/<fid>/events" -H "X-User-Id: $QA"
+curl -s "http://localhost:18000/api/follow-ups/<fid>/events" -H "Authorization: Bearer $QA_TOKEN"
 # 审计（业绩字段改动）
-curl -s "http://localhost:18000/api/audit?entity=test_round&entity_id=<round_id>" -H "X-User-Id: $QA"
+curl -s "http://localhost:18000/api/audit?entity=test_round&entity_id=<round_id>" -H "Authorization: Bearer $QA_TOKEN"
 # 团队看板（口径版本 v1 + 计算时间）
-curl -s "http://localhost:18000/api/metrics/team" -H "X-User-Id: $PM"
+curl -s "http://localhost:18000/api/metrics/team" -H "Authorization: Bearer $PM_TOKEN"
 # 个人事实清单（无比率无排名）
-curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: $DEV"
+curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "Authorization: Bearer $DEV_TOKEN"
 ```
 
 ### 4.8 看板拖拽改状态（浏览器操作）
@@ -279,7 +299,7 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 
 ```bash
 curl -s "http://localhost:18000/api/metrics/personal/<研发id>" \
-  -H "X-User-Id: $PM_ID"
+  -H "Authorization: Bearer $PM_ID_TOKEN"
 ```
 
 - PM 与该研发**无任何共管项目** → 403；
@@ -322,17 +342,17 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" \
 # 响应：{"follow_up_id": <当前有效行>, "superseded_by": 同, "previous_id": <被取代的行>,
 #        "corrected_fields": [...]}
 curl -s -X POST http://localhost:18000/api/commands/correct-follow-up/<follow_up_id> \
-  -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $LEAD_TOKEN" \
   -d '{"corrected_fields":{"responsibility":"需求"},"reason":"裁决：需求缺口"}'
 
 # 再纠一次：拿上一步响应里的 follow_up_id
 curl -s -X POST http://localhost:18000/api/commands/correct-follow-up/<上一步返回的 follow_up_id> \
-  -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $LEAD_TOKEN" \
   -d '{"corrected_fields":{"severity":"P2"},"reason":"严重度下调"}'
 
 # rejected_at 在 rejections 表上，用单独的命令（不要把 rejected_at 传给上面那个）
 curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<rejection_id> \
-  -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $LEAD_TOKEN" \
   -d '{"rejected_at":"2026-01-05T00:00:00Z","reason":"手工时间错了"}'
 ```
 

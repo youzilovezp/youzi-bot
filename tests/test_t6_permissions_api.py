@@ -19,6 +19,7 @@ from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import DevAssignment, Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
+from conftest import attach_tokens, auth_headers  # noqa: E402
 
 
 @pytest.fixture()
@@ -45,6 +46,7 @@ def client(engine):
     asg2 = DevAssignment(project_id=my_proj.id, dev_id=dev2.id, role="主责")
     session.add_all([asg, asg2])
     session.commit()
+    attach_tokens(session, [pm, dev, dev2, qa, lead, outsider])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     c = TestClient(app)
@@ -72,8 +74,8 @@ def client(engine):
         session.close()
 
 
-def _h(user):
-    return {"X-User-Id": user.id}
+def _h(user) -> dict:
+    return auth_headers(user)
 
 
 # ---------------------------------------------------------------------------

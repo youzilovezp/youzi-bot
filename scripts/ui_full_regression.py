@@ -4,7 +4,7 @@
 （不是只看界面上变没变）。
 
 功能清单（对应界面上的每一个可操作元素）：
-  设置页: 保存身份 / 刷新登录态 / mock 飞书登录 / 登出
+  设置页: 刷新登录态 / mock 飞书登录 / 登出
   项目列表: 刷新 / 建项目 / 筛选(阶段,PM,风险) / 排序 / 行点击进详情 / 详情按钮
   项目详情: 5 个 Tab 切换 / 面包屑回列表
   验收页: 待验收/全部筛选 / 刷新 / 判打回 / 判通过 / 行点击
@@ -14,6 +14,8 @@
   需求文档 Tab: 登记文档 / 打开原文链接
   进展流水 Tab: 记一条
   度量页: 团队层 / 个人层 / 选成员 / 查看事实清单 / 保存视图 / 应用视图 / 删除视图
+
+设置页与度量页两段在 ui_full_sections.py（本文件要控制在 500 行以内）。
 """
 
 from __future__ import annotations
@@ -21,21 +23,16 @@ from __future__ import annotations
 import json
 import os
 import sys
+from functools import partial
 
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
+from ui_full_sections import Ctx, check_metrics, check_settings  # noqa: E402
 from ui_testkit import (  # noqa: E402
-    API,
-    UI,
-    api,
-    failed,
-    ok,
-    passed,
+    API, UI, api, as_user as _as_user, failed, ok, passed,
+    set_accounts, switch_to as _switch_to, toast_text as _toast_text,
 )
-from ui_testkit import as_user as _as_user  # noqa: E402
-from ui_testkit import switch_to as _switch_to  # noqa: E402
-from ui_testkit import toast_text as _toast_text  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 SEED = os.path.join(ROOT, "backups", "ui_full_seed.json")
@@ -43,8 +40,13 @@ SEED = os.path.join(ROOT, "backups", "ui_full_seed.json")
 
 def main() -> None:
     seed = json.load(open(SEED))
-    pm, dev, qa, lead = seed["pm"], seed["dev"], seed["qa"], seed["lead"]
+    # 身份一律用**账号名**（不是 user id）：X-User-Id 旁路已删除，
+    # 现在只能走真实账号密码登录。api() / as_user() 按账号名换 token。
+    pm, dev, qa, lead = "pm", "dev", "qa", "lead"
     proj, proj2 = seed["project"], seed["project2"]
+    accounts = seed["accounts"]
+    # 全局默认账号表：api() 拿账号名换 token 时用
+    set_accounts(accounts)
 
     with sync_playwright() as p:
         b = p.chromium.launch()
@@ -54,19 +56,13 @@ def main() -> None:
         page.on("console", lambda m: cerr.append(f"{m.text[:160]}") if m.type == "error" else None)
         page.on("pageerror", lambda e: cerr.append(f"pageerror: {e}"))
 
-        def as_user(uid: str, path: str = "/projects") -> None:
-            _as_user(page, uid, path)
-
-        def switch_to(uid: str) -> None:
-            _switch_to(page, uid)
-
-        def toast_text() -> str:
-            return _toast_text(page)
+        as_user = partial(_as_user, page, accounts=accounts)
+        switch_to = partial(_switch_to, page, accounts=accounts)
+        toast_text = partial(_toast_text, page)
 
         print("\n### 0. 未登录：跳登录页（不能只报一条 401）")
         # 全新上下文（无 cookie、无 localStorage）：访问业务页必须被送去登录页，
         # 登录页不带侧边导航、不是错误条，账号密码登录后回到原页。
-        accounts = seed["accounts"]
         anon = ctx.browser.new_context(viewport={"width": 1440, "height": 900})
         anon_page = anon.new_page()
         anon_page.goto(f"{UI}/projects")
@@ -111,32 +107,10 @@ def main() -> None:
         admin_ctx.close()
 
         print("\n### 1. 设置页：身份 / 登录态 / 登出")
-        as_user(pm, "/settings")
-        ok(page.locator("text=已登录").count() >= 1, "设置页能识别当前登录态")
-        ok("张敏" in page.locator("body").inner_text(), "显示登录人姓名与角色")
-
-        page.locator("#local-user-id").fill(lead)
-        page.locator('button:has-text("保存")').click()
-        page.wait_for_timeout(1200)
-        ok("李总" in page.locator("body").inner_text(), "改「本地身份」并保存后切到李总")
-        ok(page.evaluate("() => localStorage.getItem('pmtool_user_id')") == lead, "身份写入 localStorage")
-
-        page.locator('button:has-text("刷新登录态")').click()
-        page.wait_for_timeout(800)
-        ok("李总" in page.locator("body").inner_text(), "刷新登录态仍正确")
-
-        # 飞书 mock 登录（整页跳转，回来带 ?login=ok）→ 登出
-        page.locator('#mock-open-id').fill(seed["pm_open_id"])
-        page.locator('button:has-text("用飞书登录")').click()
-        page.wait_for_timeout(2800)
-        ok(page.url.endswith('/settings') or '/settings' in page.url, f"飞书 mock 登录回到设置页（{page.url}）")
-        ok("张敏" in page.locator("body").inner_text(), "mock 登录后显示登录人")
-        ok("pmtool_session" in [c["name"] for c in ctx.cookies()], "登录后种了 pmtool_session Cookie")
-        page.locator('button:has-text("登出")').click()
-        page.wait_for_timeout(2000)
-        ok("/login" in page.url, f"登出后跳登录页（{page.url}）")
-        ok(page.locator("text=已登出").count() >= 1, "登出后有提示")
-        ok("pmtool_session" not in [c["name"] for c in ctx.cookies()], "登出后 Cookie 已清")
+        check_settings(Ctx(
+            page=page, api=api, as_user=as_user, toast_text=toast_text,
+            accounts=accounts, pm=pm, lead=lead, pm_open_id=seed["pm_open_id"],
+        ))
 
         print("\n### 2. 项目列表：建项目 / 筛选 / 排序 / 行进详情")
         as_user(pm, "/projects")
@@ -194,7 +168,8 @@ def main() -> None:
         # 面包屑回列表
         page.locator(".n-breadcrumb-item").first.click()
         page.wait_for_timeout(1200)
-        ok(page.url.split("5173")[-1].startswith("/projects"), "面包屑能回到项目列表")
+        # 不要在这里写死端口：隔离验证跑在别的端口上
+        ok("/projects" in page.url, "面包屑能回到项目列表")
 
         # 行点击进详情
         page.locator(".vxe-body--row").first.locator("td").first.click()
@@ -378,7 +353,13 @@ def main() -> None:
         pend = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "待处理"]
         if pend:
             title = pend[0]["title"]
-            row = page.locator(".vxe-body--row", has_text=title).first
+            # 同名工单可能不止一条（种子数据里就有），所以要连状态一起匹配，
+            # 否则 .first 可能选中另一条状态不同的工单，点不到目标按钮。
+            row = page.locator(".vxe-body--row", has_text=title).filter(
+                has=page.locator("td", has_text="待处理")
+            ).first
+            if row.count() == 0:
+                row = page.locator(".vxe-body--row", has_text=title).first
             row.locator('button:has-text("开始处理")').click()
             page.wait_for_timeout(1600)
             now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
@@ -387,7 +368,11 @@ def main() -> None:
         # 处理中 → 提交复验
         inprog = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "处理中"]
         if inprog:
-            row = page.locator(".vxe-body--row", has_text=inprog[0]["title"]).first
+            row = page.locator(".vxe-body--row", has_text=inprog[0]["title"]).filter(
+                has=page.locator("td", has_text="处理中")
+            ).first
+            if row.count() == 0:
+                row = page.locator(".vxe-body--row", has_text=inprog[0]["title"]).first
             row.locator('button:has-text("提交复验")').click()
             page.wait_for_timeout(1600)
             now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
@@ -399,7 +384,11 @@ def main() -> None:
         page.wait_for_timeout(1500)
         wc = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "待确认"]
         if wc:
-            row = page.locator(".vxe-body--row", has_text=wc[0]["title"]).first
+            row = page.locator(".vxe-body--row", has_text=wc[0]["title"]).filter(
+                has=page.locator("td", has_text="待确认")
+            ).first
+            if row.count() == 0:
+                row = page.locator(".vxe-body--row", has_text=wc[0]["title"]).first
             row.get_by_role("button", name="通过", exact=True).click()
             page.wait_for_timeout(1600)
             now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
@@ -479,48 +468,10 @@ def main() -> None:
         page.wait_for_timeout(1200)
 
         print("\n### 11. 度量页")
-        # 视图是按 owner 存的，本段全程用 pm 身份，和后面对 api 的查询身份对齐
-        as_user(pm, "/metrics")
-        ok("口径版本" in page.locator("body").inner_text(), "显示口径版本")
-        ok(page.locator(".stat-value, .big").count() >= 3, "团队层三张指标卡")
-        ok("一次通过率" in page.locator("body").inner_text(), "有一次通过率")
-
-        # 保存视图
-        page.locator("#view-name").fill("点击验证-我的视图")
-        page.locator('button:has-text("保存当前视图")').click()
-        page.wait_for_timeout(1500)
-        views = api("/api/saved-views?scope=metric", pm)
-        ok(any(v["name"] == "点击验证-我的视图" for v in views), "保存视图落库")
-        ok("点击验证-我的视图" in page.locator("body").inner_text(), "保存后出现在列表")
-
-        # 应用视图（切到个人层）
-        page.locator('button:has-text("个人层")').click()
-        page.wait_for_timeout(800)
-        ok(page.locator('[aria-label="选成员"]').count() == 1, "个人层有成员选择器")
-        page.locator('[aria-label="选成员"]').click()
-        page.wait_for_timeout(400)
-        page.locator(".n-base-select-option", has_text="李四").first.click()
-        page.wait_for_timeout(300)
-        page.locator('button:has-text("查看事实清单")').click()
-        page.wait_for_timeout(1500)
-        ok("期内接手" in page.locator("body").inner_text(), "个人层显示事实清单计数")
-
-        # 团队层：应用已存视图（它存的是 tab=team）
-        page.locator(".n-tabs-tab").count()
-        page.locator('button:has-text("团队层")').click()
-        page.wait_for_timeout(800)
-        page.locator(".saved-view button:has-text('点击验证-我的视图')").click()
-        page.wait_for_timeout(900)
-        ok("已切到视图" in toast_text(), "点已存视图可还原")
-
-        # 删除视图
-        page.locator(".saved-view").filter(has_text="点击验证-我的视图").locator('button:has-text("删除")').click()
-        page.wait_for_timeout(500)
-        ok(page.locator(".n-dialog").count() == 1, "删视图弹确认框")
-        page.locator('.n-dialog button:has-text("删除")').last.click()
-        page.wait_for_timeout(1500)
-        views = api("/api/saved-views?scope=metric", pm)
-        ok(not any(v["name"] == "点击验证-我的视图" for v in views), "删除视图后落库")
+        check_metrics(Ctx(
+            page=page, api=api, as_user=as_user, toast_text=toast_text,
+            accounts=accounts, pm=pm, lead=lead, pm_open_id=seed["pm_open_id"],
+        ))
 
         print("\n### 12. 控制台")
         # 403 是本脚本故意用低权限身份点按导致的权限拒绝提示（设计行为），

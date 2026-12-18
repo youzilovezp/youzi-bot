@@ -25,7 +25,7 @@
           <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
         </n-space>
         <div v-if="me" class="note" style="margin-top: 8px">
-          已登录：{{ me.name }}（{{ me.role }}）· 来源 {{ me.via }}
+          已登录：{{ me.name }}（{{ me.role }}）
         </div>
         <div v-else class="note" style="margin-top: 8px">未登录</div>
 
@@ -72,17 +72,6 @@
           打开人员列表
         </n-button>
       </n-card>
-
-      <n-card title="本地验证身份">
-        <div class="note">无飞书凭据时用 X-User-Id 头切身份（仅本地验证）。</div>
-        <n-space vertical>
-          <div>
-            <label class="field-label" for="local-user-id">当前用户 ID</label>
-            <n-input :input-props="{ id: 'local-user-id' }" v-model:value="userId" placeholder="用户 ID" />
-          </div>
-          <n-button :loading="savingId" :disabled="savingId" @click="saveUserId">保存</n-button>
-        </n-space>
-      </n-card>
     </n-space>
   </div>
 </template>
@@ -95,14 +84,12 @@ import { clearUser, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 
 const router = useRouter()
-const userId = ref(localStorage.getItem('pmtool_user_id') || '')
 const me = ref(null)
 const mockOpenId = ref('')
 const isMock = ref(true)
 const loggingIn = ref(false)
 const loggingOut = ref(false)
 const refreshing = ref(false)
-const savingId = ref(false)
 
 function goUsers() {
   router.push('/users')
@@ -114,18 +101,6 @@ function goNotifications() {
 
 function goCorrections() {
   router.push('/corrections')
-}
-
-async function saveUserId() {
-  if (savingId.value) return
-  savingId.value = true
-  localStorage.setItem('pmtool_user_id', userId.value.trim())
-  try {
-    await refreshMe()
-    notify.success(userId.value.trim() ? '已切换身份' : '已清空身份')
-  } finally {
-    savingId.value = false
-  }
 }
 
 /** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程） */
@@ -151,11 +126,8 @@ async function logout() {
     /* 登出接口失败也把本地态清掉，不然用户会卡在「已登录」 */
   } finally {
     me.value = null
-    // 本地验证身份（X-User-Id）也要一起清：否则 /api/auth/me 仍会认出当前用户，
-    // 登出后又被登录页送回业务页（实测把登出变成了假登出）。
-    localStorage.removeItem('pmtool_user_id')
+    // 会话 token 与 Cookie 都要清：只清一边会变成「假登出」
     localStorage.removeItem('pmtool_session')
-    userId.value = ''
     clearUser()
     loggingOut.value = false
   }

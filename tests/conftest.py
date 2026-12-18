@@ -61,3 +61,36 @@ def db(engine):
         session.close()
         trans.rollback()
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# 测试用的真实会话凭证
+# ---------------------------------------------------------------------------
+# X-User-Id 旁路已删除，测试不能再靠自报 user id 调接口。
+# 这里直接签发真实会话 token（sessions_svc.issue），挂在 user 对象上：
+#   u.test_token = issue_session(session, u)   # 必须在最后一次 commit 之后
+# 测试里写： headers={"Authorization": f"Bearer {u.test_token}"}
+def issue_session(session, user) -> str:
+    """签一个真实会话 token（走 sessions 服务，跟登录后拿到的是同一种凭证）。"""
+    from pmtool.services import sessions as sessions_svc
+
+    row = sessions_svc.issue(session, user)
+    session.commit()
+    return row.token
+
+
+def attach_tokens(session, users) -> None:
+    """给一批用户签会话并挂到 user.test_token。
+
+    注意：必须在最后一次 session.commit() **之后**调用——
+    SQLAlchemy 默认 expire_on_commit，commit 会清掉对象 __dict__，
+    提前挂的动态属性会被丢掉。
+    """
+    tokens = {u.id: issue_session(session, u) for u in users}
+    for u in users:
+        u.test_token = tokens[u.id]
+
+
+def auth_headers(user) -> dict:
+    """Authorization 头（真实会话凭证）。"""
+    return {"Authorization": f"Bearer {user.test_token}"}

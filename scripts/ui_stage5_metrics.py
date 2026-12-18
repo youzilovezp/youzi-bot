@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from ui_testkit import API, UI, failed, ok, passed  # noqa: E402
+from ui_testkit import API, UI, api, failed, ok, passed, set_accounts  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
@@ -47,19 +47,7 @@ def reset_db() -> None:
     raise RuntimeError("后端 18000 起不来")
 
 
-def api(path: str, uid: str, method: str = "GET", body=None):
-    """直连后端（临时用 X-User-Id 造数据；阶段 6 会统一改成密码登录）。"""
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(
-        f"{API}{path}", data=data, method=method, headers={"X-User-Id": uid}
-    )
-    req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=10) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
-
-
-def seed_abc(pm: str, dev: str, qa: str) -> dict:
+def seed_abc(who_pm: str, who_dev: str, who_qa: str, dev_uid: str) -> dict:
     """造出 docs/11 §4.1–4.3 的 A/B/C 三个项目。
 
     A：第 1 轮通过
@@ -68,72 +56,73 @@ def seed_abc(pm: str, dev: str, qa: str) -> dict:
     """
     projects = {}
     for key, name in (("A", "度量A-一次通过"), ("B", "度量B-打回一次"), ("C", "度量C-打回两次")):
-        pid = api("/api/projects", pm, "POST", {"name": name, "description": "度量验证"})["id"]
+        pid = api("/api/projects", who_pm, "POST", {"name": name, "description": "度量验证"})["id"]
         aids = api(
-            f"/api/projects/{pid}/assignments", pm, "POST", {"dev_id": dev, "role": "主责"}
+            f"/api/projects/{pid}/assignments", who_pm, "POST",
+            {"dev_id": dev_uid, "role": "主责"},
         )
         projects[key] = {"id": pid, "assignment_id": aids["id"]}
 
     # A：直接通过
     a = projects["A"]
     r = api(
-        "/api/commands/submit-acceptance", dev, "POST",
+        "/api/commands/submit-acceptance", who_dev, "POST",
         {"project_id": a["id"], "assignment_id": a["assignment_id"], "doc_version": "v1.0"},
     )
-    api(f"/api/commands/pass-round/{r['round_id']}", qa, "POST", {})
+    api(f"/api/commands/pass-round/{r['round_id']}", who_qa, "POST", {})
 
     # B：打回 1 次（第 1 轮）→ 第 2 轮通过
     b = projects["B"]
     r = api(
-        "/api/commands/submit-acceptance", dev, "POST",
+        "/api/commands/submit-acceptance", who_dev, "POST",
         {"project_id": b["id"], "assignment_id": b["assignment_id"], "doc_version": "v1.0"},
     )
     api(
-        f"/api/commands/reject-round?round_id={r['round_id']}", qa, "POST",
+        f"/api/commands/reject-round?round_id={r['round_id']}", who_qa, "POST",
         {
             "issues": [{
                 "title": "度量验证问题",
                 "detail": "第一轮打回",
                 "severity": "P1",
                 "responsibility": "研发",
-                "assignee_id": dev,
+                "assignee_id": dev_uid,
             }],
             "reason_category": "功能缺陷",
             "summary": "度量验证",
         },
     )
     r = api(
-        "/api/commands/submit-acceptance", dev, "POST",
+        "/api/commands/submit-acceptance", who_dev, "POST",
         {"project_id": b["id"], "assignment_id": b["assignment_id"], "doc_version": "v1.1"},
     )
-    api(f"/api/commands/pass-round/{r['round_id']}", qa, "POST", {})
+    api(f"/api/commands/pass-round/{r['round_id']}", who_qa, "POST", {})
 
     # C：打回 2 次 → 第 3 轮通过
     c = projects["C"]
     for i in (1, 2):
         r = api(
-            "/api/commands/submit-acceptance", dev, "POST",
+            "/api/commands/submit-acceptance", who_dev, "POST",
             {"project_id": c["id"], "assignment_id": c["assignment_id"], "doc_version": f"v1.{i}"},
         )
         api(
-            f"/api/commands/reject-round?round_id={r['round_id']}", qa, "POST",
+            f"/api/commands/reject-round?round_id={r['round_id']}", who_qa, "POST",
             {
                 "issues": [{
                     "title": f"度量验证问题{i}",
                     "detail": "打回",
                     "severity": "P1",
                     "responsibility": "研发",
-                    "assignee_id": dev,
+                    "assignee_id": dev_uid,
                 }],
                 "reason_category": "功能缺陷",
                 "summary": "度量验证",
             },
         )
     r = api(
-        "/api/commands/submit-acceptance", dev, "POST",
+        "/api/commands/submit-acceptance", who_dev, "POST",
         {"project_id": c["id"], "assignment_id": c["assignment_id"], "doc_version": "v1.3"},
     )
-    api(f"/api/commands/pass-round/{r['round_id']}", qa, "POST", {})
+    api(f"/api/commands/pass-round/{r['round_id']}", who_qa, "POST", {})
 
     return projects
 
@@ -142,14 +131,13 @@ def main() -> int:
     reset_db()
     seed = json.load(open(os.path.join(ROOT, "backups", "ui_full_seed.json")))
     accounts = seed["accounts"]
-    pm_uid = seed["pm"]
+    set_accounts(accounts)
     dev_uid = seed["dev"]
-    qa_uid = seed["qa"]
 
     print("\n### 1. 造 A/B/C 三个项目（A 一次通过 / B 打回 1 次 / C 打回 2 次）")
     # 种子本身已有轮次（主项目 1 打回 + 1 待验收，第二个项目 1 轮），
     # 所以断言用**增量**：造数据前后各读一次，比差值。
-    base = api("/api/metrics/team", pm_uid)
+    base = api("/api/metrics/team", "pm")
     base_rework = (base["rework_rate"]["numerator"], base["rework_rate"]["denominator"])
     base_n2 = (
         base["within_n_pass_rate"]["n2"]["numerator"],
@@ -162,15 +150,15 @@ def main() -> int:
     print(f"  基线：返工率 {base_rework[0]}/{base_rework[1]}、"
           f"N2 {base_n2[0]}/{base_n2[1]}、N3 {base_n3[0]}/{base_n3[1]}")
 
-    seed_abc(pm_uid, dev_uid, qa_uid)
-    rounds = api("/api/rounds", pm_uid)
+    seed_abc("pm", "dev", "qa", dev_uid)
+    rounds = api("/api/rounds", "pm")
     rejected = sum(1 for r in rounds if r["result"] == "打回")
     passed_rounds = sum(1 for r in rounds if r["result"] == "通过")
     ok(rejected - base_rework[0] == 3, f"新增 3 个打回轮次（增量 {rejected - base_rework[0]}）")
     ok(passed_rounds - base_n3[1] == 3, f"新增 3 个通过轮次（增量 {passed_rounds - base_n3[1]}）")
 
     print("\n### 2. 后端指标值 == docs/11 §4.4 手算值（增量）")
-    m = api("/api/metrics/team", pm_uid)
+    m = api("/api/metrics/team", "pm")
     ok(m["rework_rate"]["numerator"] - base_rework[0] == 3,
        f"返工率分子增量 = 打回轮次 3（实际 {m['rework_rate']['numerator'] - base_rework[0]}）")
     ok(m["rework_rate"]["denominator"] - base_rework[1] == 6,
