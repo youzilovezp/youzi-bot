@@ -51,6 +51,31 @@
             样本数 {{ team.avg_acceptance_rounds?.sample_size ?? 0 }}
           </div>
         </n-card>
+        <!-- 返工率：轮次维度（打回轮次 ÷ 验收总轮次），
+             不是 1 − 一次通过率——一个项目被打回 2 次在这两个口径里算法不同 -->
+        <n-card title="返工率" style="width: 230px">
+          <div class="big stat-value">{{ formatPercent(team.rework_rate?.value) }}</div>
+          <div class="note tabular-nums">
+            打回 {{ team.rework_rate?.numerator ?? 0 }} ÷ 总轮次
+            {{ team.rework_rate?.denominator ?? 0 }}
+          </div>
+          <div class="note">轮次维度，不等于 1 − 一次通过率</div>
+        </n-card>
+        <!-- N 次内通过率：项目队列，分母是期内已通过项目数 -->
+        <n-card title="N 次内通过率" style="width: 230px">
+          <div class="big stat-value">
+            {{ formatPercent(team.within_n_pass_rate?.n2?.value) }}
+          </div>
+          <div class="note tabular-nums">
+            2 次内通过 {{ team.within_n_pass_rate?.n2?.numerator ?? 0 }} ÷
+            {{ team.within_n_pass_rate?.n2?.denominator ?? 0 }}
+          </div>
+          <div class="note tabular-nums">
+            3 次内通过 {{ formatPercent(team.within_n_pass_rate?.n3?.value) }}
+            （{{ team.within_n_pass_rate?.n3?.numerator ?? 0 }} ÷
+            {{ team.within_n_pass_rate?.n3?.denominator ?? 0 }}）
+          </div>
+        </n-card>
       </n-space>
 
       <!-- 保存视图：存的是完整的可复现配置（tab + 时间窗口），

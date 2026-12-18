@@ -163,6 +163,12 @@ def team_metrics(session: Session, start: datetime, end: datetime) -> dict:
         "assignment_count": assignment_count(session, start, end),
         "first_pass_rate": first_pass_rate(session, start, end),
         "avg_acceptance_rounds": avg_acceptance_rounds(session, start, end),
+        # 返工率（轮次维度）+ N 次内通过率（项目队列）
+        "rework_rate": rework_rate(session, start, end),
+        "within_n_pass_rate": {
+            "n2": within_n_pass_rate(session, start, end, 2),
+            "n3": within_n_pass_rate(session, start, end, 3),
+        },
     }
 
 
@@ -303,6 +309,111 @@ def reopen_counts(session: Session, follow_up_ids: list[str]) -> dict[str, int]:
     per_row = {fid: cnt for fid, cnt in rows}
     return {
         fid: sum(per_row.get(x, 0) for x in chain_of[fid]) for fid in follow_up_ids
+    }
+
+
+# ---------------------------------------------------------------------------
+# 返工率（轮次维度）
+# ---------------------------------------------------------------------------
+def rework_rate(session: Session, start: datetime, end: datetime) -> dict:
+    """返工率 = 打回轮次 ÷ 验收总轮次（docs/11 §3）。
+
+    口径要点：
+    - **轮次维度**，不是项目维度（所以 ≠ 1 − 一次通过率：一个项目被打回 2 次，
+      在返工率里占 2 个打回轮次，在一次通过率里只占 1 个项目）。
+    - 分子分母**同源**：都是期内提交的验收轮次，按轮次的 result 分类。
+      分母为 0 时不出值，显示「—」。
+    - 「待验收」的轮次算不算验收总轮次？算——它已经是一次验收动作（已提交），
+      只是还没出结论。分子只算结论为「打回」的。
+
+    手算对账（docs/11 §4.4，A/B/C 三个项目）：
+        打回 3（B-r1、C-r1、C-r2）÷ 总轮次 6（A-r1、B-r1、B-r2、C-r1、C-r2、C-r3）= 50%
+    """
+    rows = session.execute(
+        select(TestRound.result, func.count(TestRound.id))
+        .where(
+            TestRound.submitted_at >= start,
+            TestRound.submitted_at < end,
+        )
+        .group_by(TestRound.result)
+    ).all()
+    by_result = {r: c for r, c in rows}
+    total = sum(by_result.values())
+    rejected = by_result.get("打回", 0)
+    if total == 0:
+        return {
+            "value": None,
+            "numerator": 0,
+            "denominator": 0,
+            "rejected_rounds": 0,
+            "total_rounds": 0,
+            "note": "分母为 0，不出值",
+        }
+    return {
+        "value": round(rejected / total, 4),
+        "numerator": rejected,
+        "denominator": total,
+        "rejected_rounds": rejected,
+        "total_rounds": total,
+    }
+
+
+# ---------------------------------------------------------------------------
+# N 次内通过率（项目队列）
+# ---------------------------------------------------------------------------
+def within_n_pass_rate(session: Session, start: datetime, end: datetime, n: int) -> dict:
+    """N 次内通过率 = 最终通过且 round_no ≤ N 的项目数 ÷ 期内已通过项目数。
+
+    口径要点（docs/11 §3）：
+    - **项目队列**：按项目首次提交日（round_no=1 的 submitted_at）落期内入选。
+    - 分母是**期内已通过项目数**（有 result=通过 的轮次），不是「有 round_no=1 的
+      项目数」——在验中的项目不进分母（与一次通过率的分母不同，别混）。
+    - 分子：最终通过那轮的 round_no ≤ N。
+
+    手算对账（docs/11 §4.4）：
+        N=2 → A(1轮)、B(2轮) = 2；已通过 3 → 66.7%
+        N=3 → A、B、C(3轮) = 3；已通过 3 → 100%
+    """
+    if n < 1:
+        raise ValueError("N 必须 ≥ 1")
+
+    queue = _project_queue(session, start, end)
+    project_ids = [row[0] for row in queue]
+    if not project_ids:
+        return {
+            "n": n,
+            "value": None,
+            "numerator": 0,
+            "denominator": 0,
+            "note": "分母为 0，不出值",
+        }
+
+    # 每个已通过项目的最终通过轮次
+    final_rows = session.execute(
+        select(TestRound.project_id, func.max(TestRound.round_no))
+        .where(
+            TestRound.project_id.in_(project_ids),
+            TestRound.result == "通过",
+        )
+        .group_by(TestRound.project_id)
+    ).all()
+
+    denominator = len(final_rows)
+    if denominator == 0:
+        return {
+            "n": n,
+            "value": None,
+            "numerator": 0,
+            "denominator": 0,
+            "note": "期内无已通过项目",
+        }
+
+    numerator = sum(1 for _pid, final_no in final_rows if final_no <= n)
+    return {
+        "n": n,
+        "value": round(numerator / denominator, 4),
+        "numerator": numerator,
+        "denominator": denominator,
     }
 
 
