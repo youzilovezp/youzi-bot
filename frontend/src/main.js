@@ -6,6 +6,15 @@ import 'vxe-table/es/style.css'
 import './styles/global.css'
 import App from './App.vue'
 import router from './router.js'
+import { setUnauthorizedHandler } from './api/index.js'
+
+// 任何接口报 401（会话过期/被吊销）都送去登录页，并记下当前地址。
+// 登录页是 public 的，不会递归。
+setUnauthorizedHandler(() => {
+  const cur = router.currentRoute.value
+  if (cur.meta?.public) return
+  router.replace({ path: '/login', query: { redirect: cur.fullPath } })
+})
 
 // 打包后入口 chunk 从 1.2MB 拆成 vendor 三块：见 vite.config.js 的 codeSplitting。
 const app = createApp(App)

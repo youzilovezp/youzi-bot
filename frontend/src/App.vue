@@ -8,7 +8,8 @@
           跳到主内容
         </a>
         <n-layout has-sider style="height: 100vh">
-          <n-layout-sider width="200" bordered>
+          <!-- 登录页不显示侧边导航：未登录时菜单无可去之处 -->
+          <n-layout-sider v-if="!isPublic" width="200" bordered>
             <div class="brand">研发过程管理</div>
             <n-menu
               :options="menuOptions"
@@ -44,6 +45,9 @@ import { bindFeedback } from './feedback.js'
 
 const route = useRoute()
 const router = useRouter()
+
+/** 登录页等公开页面：不画侧边导航 */
+const isPublic = computed(() => Boolean(route.meta?.public))
 
 const menuOptions = [
   { label: '项目', key: '/projects' },

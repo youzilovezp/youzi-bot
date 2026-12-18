@@ -169,6 +169,11 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         response.delete_cookie(sessions_svc.COOKIE_NAME, path="/")
         return {"revoked": revoked}
 
+    @app.get("/api/auth/mode")
+    def auth_mode():
+        """登录页要不要显示 mock 的 open_id 输入框（真实飞书模式不需要）。"""
+        return {"mock": os.environ.get("FEISHU_MOCK", "1") == "1"}
+
     @app.get("/api/auth/me")
     def auth_me(request: Request, session: Session = Depends(get_session)):
         """当前登录人（前端用 cookie 拉一次，不再靠 localStorage 里塞 token）。"""

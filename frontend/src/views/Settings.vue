@@ -57,9 +57,12 @@
 
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import api from '../api/index.js'
+import { clearUser, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 
+const router = useRouter()
 const userId = ref(localStorage.getItem('pmtool_user_id') || '')
 const me = ref(null)
 const mockOpenId = ref('')
@@ -104,9 +107,17 @@ async function logout() {
     /* 登出接口失败也把本地态清掉，不然用户会卡在「已登录」 */
   } finally {
     me.value = null
+    // 本地验证身份（X-User-Id）也要一起清：否则 /api/auth/me 仍会认出当前用户，
+    // 登出后又被登录页送回业务页（实测把登出变成了假登出）。
+    localStorage.removeItem('pmtool_user_id')
+    localStorage.removeItem('pmtool_session')
+    userId.value = ''
+    clearUser()
     loggingOut.value = false
   }
   notify.success('已登出')
+  // 登出后送登录页：留在设置页只会看到一片 401
+  router.replace('/login')
 }
 
 async function refreshMe() {
@@ -114,8 +125,10 @@ async function refreshMe() {
   refreshing.value = true
   try {
     me.value = await api.me()
+    setUser(me.value)
   } catch {
     me.value = null
+    clearUser()
   } finally {
     refreshing.value = false
   }
@@ -124,10 +137,22 @@ async function refreshMe() {
 onMounted(async () => {
   // 登录回调 302 回来后带着 ?login=ok，清掉 query 并刷新登录态
   const params = new URLSearchParams(window.location.search)
-  if (params.get('login')) {
+  const fromLogin = params.get('login')
+  if (fromLogin) {
     window.history.replaceState({}, '', '/settings')
   }
   await refreshMe()
-  if (me.value) notify.success(`已登录：${me.value.name}`)
+  if (me.value) {
+    notify.success(`已登录：${me.value.name}`)
+    // 从登录页过来的（跳去飞书前记了原地址）：登完回原页
+    if (fromLogin) {
+      const saved = sessionStorage.getItem('pmtool_login_redirect')
+      sessionStorage.removeItem('pmtool_login_redirect')
+      if (saved && saved.startsWith('/') && saved !== '/login') {
+        router.replace(saved)
+        return
+      }
+    }
+  }
 })
 </script>

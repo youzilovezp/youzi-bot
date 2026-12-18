@@ -7,6 +7,12 @@
  */
 const BASE = '/api'
 
+/** 401 时的统一去处（路由层注册）：未登录不应该只当作一条接口错误。 */
+let unauthorizedHandler = null
+export function setUnauthorizedHandler(fn) {
+  unauthorizedHandler = fn
+}
+
 function currentUserId() {
   return localStorage.getItem('pmtool_user_id') || ''
 }
@@ -50,6 +56,11 @@ async function request(path, options = {}) {
     }
     const err = new Error(`${res.status} ${detail}`)
     err.status = res.status
+    // 登录态失效（且不是登录相关接口自己报的）：交给路由层送登录页，
+    // 否则页面只会渲一条「加载失败：401 未登录」+ 空表（人工复查指出）。
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      unauthorizedHandler?.()
+    }
     throw err
   }
   return res.status === 204 ? null : res.json()
@@ -113,6 +124,7 @@ export const api = {
   loginUrl: (q = '') => request(`/auth/feishu/login${q}`),
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
+  authMode: () => request('/auth/mode'),
 
   // 项目阶段（派生只读）
   projectStage: (id) => request(`/projects/${id}/stage`),
