@@ -245,6 +245,9 @@ def api_follow_ups(
     status: str | None = None,
 ):
     q = session.query(FollowUp)
+    # 已作废行（superseded_by 非空）不列出：纠错后只看新记录，
+    # 否则 UI 里会同时出现原行与纠错后的行（审计员发现的重复）
+    q = q.filter(FollowUp.superseded_by.is_(None))
     if project_id:
         q = q.filter(FollowUp.project_id == project_id)
     if status:

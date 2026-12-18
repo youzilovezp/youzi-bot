@@ -234,7 +234,7 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 ## 6. 自测（想复跑一遍）
 
 ```bash
-# 后端单测（183 个）
+# 后端单测（233 个）
 .venv/bin/python -m pytest tests/ -q
 
 # 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）

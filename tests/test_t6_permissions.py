@@ -302,3 +302,34 @@ def test_roles_tuple_is_fixed(world):
     assert perm.can_set_responsibility_first(ghost) is False
     assert perm.can_correct_responsibility(ghost) is False
     assert perm.can_view_personal_facts(ghost, ghost) is False
+
+
+# ---------------------------------------------------------------------------
+# 纠错不得绕过状态机（审计员发现的漏洞）
+# ---------------------------------------------------------------------------
+def test_correct_follow_up_rejects_status_and_result(db, world):
+    """纠错只允许责任归属 / 时间戳 / severity；status/result 必须走状态机命令。"""
+    rnd = cmd.submit_acceptance(
+        db, world["dev"], world["my_proj"].id, world["my_asg"].id
+    )
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+
+    for banned in ("status", "result"):
+        with pytest.raises(cmd.CommandError) as exc:
+            cmd.correct_follow_up(
+                db, world["lead"], fid, {banned: "已关闭"}, "想直接关闭"
+            )
+        assert "状态机" in str(exc.value) or banned in str(exc.value)
+
+    # 原记录状态没被改
+    from pmtool.models import FollowUp
+
+    fu = db.get(FollowUp, fid)
+    assert fu.status == "待处理"
+    assert fu.superseded_by is None

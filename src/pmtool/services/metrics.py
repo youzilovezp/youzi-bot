@@ -193,12 +193,14 @@ def personal_facts(session: Session, dev_id: str, start: datetime, end: datetime
     my_assignment_ids = [a.id for a in assignments]
 
     # 归属到我的打回问题：responsibility=研发 且 origin_assignment_id 属于我的接手记录
+    # 已作废行（superseded_by 非空）不计：纠错后按新记录重算
     rejected_rows = []
     if my_assignment_ids:
         rejected_rows = session.execute(
             select(FollowUp).where(
                 FollowUp.origin_assignment_id.in_(my_assignment_ids),
                 FollowUp.responsibility == "研发",
+                FollowUp.superseded_by.is_(None),
             )
         ).scalars().all()
 
@@ -291,13 +293,18 @@ def blocked_rounds_count(session: Session, start: datetime, end: datetime) -> in
 
 
 def reject_issue_counts(session: Session, start: datetime, end: datetime) -> dict:
-    """打回问题数（按 severity 分列），窗口看 rejection.rejected_at。"""
+    """打回问题数（按 severity 分列），窗口看 rejection.rejected_at。
+
+    已作废行（superseded_by 非空）不计：lead 纠错后指标按新记录重算
+    （docs/01 3.5），否则一次纠错会把计数翻倍。
+    """
     rows = session.execute(
         select(FollowUp.severity, func.count(FollowUp.id))
         .join(Rejection, FollowUp.rejection_id == Rejection.id)
         .where(
             Rejection.rejected_at >= start,
             Rejection.rejected_at < end,
+            FollowUp.superseded_by.is_(None),
         )
         .group_by(FollowUp.severity)
     ).all()

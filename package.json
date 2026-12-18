@@ -1,0 +1,11 @@
+{
+  "name": "pmtool-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "仓库根转发：前端构建在 frontend/，这里让 `npm run build` 在根目录也能跑",
+  "scripts": {
+    "build": "npm --prefix frontend run build",
+    "dev": "npm --prefix frontend run dev",
+    "test": "python3 -m pytest tests/ -q"
+  }
+}

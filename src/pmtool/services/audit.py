@@ -31,6 +31,20 @@ PERFORMANCE_FIELDS = frozenset(
     }
 )
 
+# lead 可纠错的字段（docs/01 1.1：lead 只能纠责任归属与时间戳；
+# 以及 severity 这类问题属性）。**不含 status / result**：
+# 那两项是状态机管的，只能经命令走合法转移，经纠错改就是绕过状态机。
+CORRECTABLE_FIELDS = frozenset(
+    {
+        "responsibility",
+        "origin_assignment_id",
+        "severity",
+        "rejected_at",
+        "resolved_at",
+        "verified_at",
+    }
+)
+
 
 @dataclass(frozen=True)
 class AuditEntry:
@@ -169,6 +183,10 @@ def supersede_follow_up(
         origin_assignment_id=corrected_fields.get(
             "origin_assignment_id", original.origin_assignment_id
         ),
+        # 时间戳必须继承（否则纠错后修复时长 / 返工周期会变成空值）
+        created_at=corrected_fields.get("created_at", original.created_at),
+        resolved_at=corrected_fields.get("resolved_at", original.resolved_at),
+        verified_at=corrected_fields.get("verified_at", original.verified_at),
     )
     session.add(new)
     session.flush()

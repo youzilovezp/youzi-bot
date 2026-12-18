@@ -449,10 +449,14 @@ def correct_follow_up(
     if not reason or not reason.strip():
         raise CommandError("纠错必须填写理由")
 
-    # 3. 只允许纠业绩字段
-    allowed = set(audit_svc.PERFORMANCE_FIELDS)
-    unknown = set(corrected_fields) - allowed
+    # 3. 只允许纠「可纠字段」：不含 status / result（那两项只能经命令走状态机）
+    unknown = set(corrected_fields) - set(audit_svc.CORRECTABLE_FIELDS)
     if unknown:
+        banned = sorted(unknown & {"status", "result"})
+        if banned:
+            raise CommandError(
+                f"{banned} 不能经纠错修改（状态只能走状态机命令：resolve/verify/pass）"
+            )
         raise CommandError(f"不可纠错的字段: {sorted(unknown)}")
 
     # 4. 填过了的才需要纠错；首次填写走 reject_round 时的责任归属
