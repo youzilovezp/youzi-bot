@@ -15,6 +15,27 @@ from pmtool.api.routes_ledger import router as ledger_router
 from pmtool.db import make_engine, make_session_factory
 from pmtool.models import User
 from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
+from pmtool.services import password_auth
+from pydantic import BaseModel
+
+
+class LoginIn(BaseModel):
+    """账号密码登录请求体。"""
+
+    username: str
+    password: str
+
+
+def _cookie_kwargs(sess) -> dict:
+    """会话 Cookie 参数（httponly + samesite=lax + 按过期时间失效）。"""
+    return {
+        "key": sessions_svc.COOKIE_NAME,
+        "value": sess.token,
+        "httponly": True,
+        "samesite": "lax",
+        "path": "/",
+        "max_age": int((sess.expires_at - sess.created_at).total_seconds()),
+    }
 
 # 飞书后台登记的重定向 URL 必须是绝对地址（docs/09）。
 # 可用 FEISHU_REDIRECT_URI 覆盖；未设置时用本服务地址拼出绝对地址。
@@ -124,14 +145,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         # 登录成功：签发本系统自己的会话（不持有飞书 token）
         sess = sessions_svc.issue(session, user)
         session.commit()
-        cookie_kwargs = {
-            "key": sessions_svc.COOKIE_NAME,
-            "value": sess.token,
-            "httponly": True,
-            "samesite": "lax",
-            "path": "/",
-            "max_age": int((sess.expires_at - sess.created_at).total_seconds()),
-        }
+        cookie_kwargs = _cookie_kwargs(sess)
 
         # 浏览器流程：授权后是整页跳回本接口，所以直接 302 回前端。
         # Cookie 必须种在「返回的那个响应」上（种在注入的 response 上会被 302 丢掉）。
@@ -168,6 +182,26 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         session.commit()
         response.delete_cookie(sessions_svc.COOKIE_NAME, path="/")
         return {"revoked": revoked}
+
+    @app.post("/api/auth/login")
+    def auth_login_password(
+        body: LoginIn,
+        request: Request,
+        response: Response,
+        session: Session = Depends(get_session),
+    ):
+        """账号密码登录：签发本系统自己的会话（不持有任何第三方 token）。"""
+        try:
+            sess = password_auth.login(session, body.username, body.password)
+        except password_auth.LoginError as e:
+            raise HTTPException(status_code=401, detail=str(e)) from e
+        session.commit()
+        response.set_cookie(**_cookie_kwargs(sess))
+        return {
+            "user_id": sess.user_id,
+            "token": sess.token,
+            "expires_at": sess.expires_at.isoformat(),
+        }
 
     @app.get("/api/auth/mode")
     def auth_mode():

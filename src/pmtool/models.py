@@ -50,8 +50,11 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(64), nullable=False)
-    # 飞书 open_id：登录与通知接收人，白名单制
+    # 飞书 open_id：通知接收人映射（可选）。不再是登录凭据。
     feishu_open_id: Mapped[str | None] = mapped_column(String(128), unique=True)
+    # 账号密码登录：username 唯一，password_hash 存 PBKDF2 派生值（非明文）
+    username: Mapped[str | None] = mapped_column(String(64), unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(256))
     role: Mapped[str] = mapped_column(String(16), nullable=False)  # dev/pm/qa/lead
     team: Mapped[str | None] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
