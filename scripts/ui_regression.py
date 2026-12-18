@@ -48,9 +48,14 @@ def api(path: str, uid: str):
 
 
 def set_user(page, uid: str) -> None:
-    """设身份后重载（localStorage 需在同一 origin 下写）"""
-    page.goto(f"{UI}/projects")
+    """带上身份打开页面。
+
+    不能直接 goto 业务页再写 localStorage：未登录会先被路由守卫送去 /login，
+    所以先落到公开的 /login 写身份，再进目标页。
+    """
+    page.goto(f"{UI}/login")
     page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", uid)
+    page.goto(f"{UI}/projects")
     page.reload()
     page.wait_for_timeout(1200)
 
@@ -89,8 +94,9 @@ def main() -> None:
         # 确保有一张待处理卡
         rows = api(f"/api/follow-ups?project_id={project}", qa)
         pending = [r for r in rows if r["status"] == "待处理"]
-        page.goto(f"{UI}/follow-ups?view=board")
+        page.goto(f"{UI}/login")
         page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", dev)
+        page.goto(f"{UI}/follow-ups?view=board")
         page.reload()
         page.wait_for_timeout(1600)
         # 看板列出全部项目的工单，只挑本项目、且指派给当前 dev 的卡片（否则 403）
@@ -121,8 +127,9 @@ def main() -> None:
 
         # ------------------------------------------------------------------
         print("\n== A2 提交按钮并发防重（同一 tick 连点只发 1 个 POST） ==")
-        page.goto(f"{UI}/projects")
+        page.goto(f"{UI}/login")
         page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", pm)
+        page.goto(f"{UI}/projects")
         page.reload()
         page.wait_for_timeout(1400)
         page.locator('button:has-text("建项目")').click()
@@ -149,8 +156,9 @@ def main() -> None:
             route.continue_()
 
         page.route("**/api/rounds*", slow_all)
-        page.goto(f"{UI}/acceptance?filter=pending")
+        page.goto(f"{UI}/login")
         page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", qa)
+        page.goto(f"{UI}/acceptance?filter=pending")
         page.reload()
         page.wait_for_timeout(1400)
         page.locator('button:has-text("全部轮次")').click()

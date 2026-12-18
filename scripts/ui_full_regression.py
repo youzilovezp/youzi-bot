@@ -63,6 +63,29 @@ def main() -> None:
         def toast_text() -> str:
             return _toast_text(page)
 
+        print("\n### 0. 未登录：跳登录页（不能只报一条 401）")
+        # 全新上下文（无 cookie、无 localStorage）：访问业务页必须被送去登录页，
+        # 登录页不带侧边导航、不是错误条，登录后回到原页。
+        anon = ctx.browser.new_context(viewport={"width": 1440, "height": 900})
+        anon_page = anon.new_page()
+        anon_page.goto(f"{UI}/projects")
+        anon_page.wait_for_timeout(1500)
+        ok("/login" in anon_page.url, f"未登录访问 /projects 跳登录页（{anon_page.url}）")
+        ok(anon_page.locator('button:has-text("用飞书登录")').count() == 1, "登录页有飞书登录按钮")
+        ok(anon_page.locator(".n-menu").count() == 0, "登录页不显示侧边导航")
+        ok(anon_page.locator(".retry-bar").count() == 0, "不是只画一条 401 错误条")
+        anon_page.locator("#login-open-id").fill(seed["pm_open_id"])
+        anon_page.locator('button:has-text("用飞书登录")').click()
+        anon_page.wait_for_timeout(3000)
+        ok(anon_page.url.endswith("/projects"), f"登录后回到原页（{anon_page.url}）")
+        ok(anon_page.locator(".vxe-body--row").count() >= 2, "登录后能拉到项目数据")
+        # 会话失效（清 cookie）后又被拦回登录页
+        anon.clear_cookies()
+        anon_page.goto(f"{UI}/projects")
+        anon_page.wait_for_timeout(1500)
+        ok("/login" in anon_page.url, "会话失效后重新拦回登录页")
+        anon.close()
+
         print("\n### 1. 设置页：身份 / 登录态 / 登出")
         as_user(pm, "/settings")
         ok(page.locator("text=已登录").count() >= 1, "设置页能识别当前登录态")
@@ -86,7 +109,8 @@ def main() -> None:
         ok("张敏" in page.locator("body").inner_text(), "mock 登录后显示登录人")
         ok("pmtool_session" in [c["name"] for c in ctx.cookies()], "登录后种了 pmtool_session Cookie")
         page.locator('button:has-text("登出")').click()
-        page.wait_for_timeout(1300)
+        page.wait_for_timeout(2000)
+        ok("/login" in page.url, f"登出后跳登录页（{page.url}）")
         ok(page.locator("text=未登录").count() >= 1, "登出后显示未登录")
         ok("pmtool_session" not in [c["name"] for c in ctx.cookies()], "登出后 Cookie 已清")
 

@@ -38,9 +38,14 @@ def api(path: str, uid: str, method: str = "GET", body=None):
 
 
 def as_user(page, uid: str, path: str = "/projects") -> None:
-    """打开页面前就带上身份（先落到页面再写入 localStorage，然后重载）。"""
-    page.goto(f"{UI}{path}")
+    """带上身份打开页面。
+
+    不能直接 goto 业务页再写 localStorage：未登录会先被路由守卫送去 /login，
+    所以先落到公开的 /login 写身份，再进目标页。
+    """
+    page.goto(f"{UI}/login")
     page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", uid)
+    page.goto(f"{UI}{path}")
     page.reload()
     page.wait_for_timeout(1300)
 
