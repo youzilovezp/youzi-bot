@@ -267,12 +267,12 @@ def main() -> int:
         page6.locator("#new-username").fill("pm_made_user")
         page6.locator("#new-password").fill("pmmade123")
         page6.locator(".n-modal button", has_text="创建").first.click()
-        page6.wait_for_timeout(1200)
+        # 等错误提示真的出现（后端 403 → 前端渲染 → DOM 更新，需要时间）
+        page6.wait_for_selector(".field-error", timeout=8000)
+        err6 = page6.locator(".field-error").first
         ok(
-            "仅 lead" in page6.locator(".field-error").first.inner_text()
-            if page6.locator(".field-error").count()
-            else False,
-            f"PM 建号被拒并提示（{page6.locator('.field-error').first.inner_text() if page6.locator('.field-error').count() else '无提示'}）",
+            err6.count() >= 1 and "仅 lead" in err6.inner_text(),
+            f"PM 建号被拒并提示（{err6.inner_text() if err6.count() else '无提示'}）",
         )
         rows = api("/api/admin/users?include_inactive=true", pm_cookie)
         ok(

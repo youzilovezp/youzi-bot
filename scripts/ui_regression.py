@@ -303,7 +303,11 @@ def main() -> None:
         print("\n== C3 日期格式统一 + 等宽数字 + 空状态文案 ==")
         page.goto(f"{UI}/projects/{project}?tab=rounds")
         page.wait_for_timeout(1600)
-        txt = page.locator(".vxe-table").inner_text()
+        # 验收轮次 Tab 现在有两个表（轮次表 + 测试执行记录表），
+        # 用表头定位轮次表，不要直接取第一个 .vxe-table
+        txt = page.locator(".vxe-table").filter(
+            has=page.locator("th", has_text="依据文档版本")
+        ).first.inner_text()
         ok("T" not in txt and "+00:00" not in txt, "提交时间已本地化（无 ISO 原始串）")
         ok("2026-" in txt, "日期形如 2026-12-18 18:36")
         page.goto(f"{UI}/metrics")

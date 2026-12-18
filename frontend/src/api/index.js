@@ -191,6 +191,11 @@ export const api = {
   activateUser: (id) => post(`/admin/users/${id}/activate`, {}),
   resetPassword: (id, body) => post(`/admin/users/${id}/password`, body),
 
+  // 测试执行记录（test_runs）
+  recordTestRun: (body) => post('/test-runs', body),
+  roundRuns: (roundId, opts = {}) => request(`/rounds/${roundId}/runs`, opts),
+  projectTestCounts: (id, opts = {}) => request(`/projects/${id}/test-counts`, opts),
+
   // 四个命令（业绩字段只能经这些写入）
   submitAcceptance: (body) => post('/commands/submit-acceptance', body),
   rejectRound: (roundId, body) =>

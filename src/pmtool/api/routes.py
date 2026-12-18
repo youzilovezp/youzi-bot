@@ -231,12 +231,20 @@ def api_projects(session: SessionDep, user: UserDep):
 
 @router.get("/projects/{project_id}/rounds")
 def api_project_rounds(project_id: str, session: SessionDep, user: UserDep):
+    """项目的验收轮次。
+
+    每行带 test_counts（该轮跑了多少次测试），这是「测试了几次」的执行口径
+    在轮次维度的展开（docs/01 3.4 双口径）。
+    """
+    from pmtool.services import test_runs as tr_svc
+
     rows = (
         session.query(TestRound)
         .filter(TestRound.project_id == project_id)
         .order_by(TestRound.round_no)
         .all()
     )
+    counts = tr_svc.round_counts_map(session, project_id)
     return [
         {
             "id": r.id,
@@ -244,6 +252,7 @@ def api_project_rounds(project_id: str, session: SessionDep, user: UserDep):
             "result": r.result,
             "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
             "doc_version": r.doc_version,
+            "test_counts": counts.get(r.id, {"total": 0, "by_type": {}}),
         }
         for r in rows
     ]

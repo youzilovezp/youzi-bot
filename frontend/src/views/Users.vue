@@ -83,7 +83,7 @@
             />
           </div>
           <div>
-            <label class="field-label" for="new-role">角色</label>
+            <span class="field-label">角色</span>
             <n-select
               v-model:value="form.role"
               :options="roleOptions"
@@ -118,7 +118,7 @@
             <n-input :input-props="{ id: 'edit-name' }" v-model:value="editForm.name" />
           </div>
           <div>
-            <label class="field-label" for="edit-role">角色</label>
+            <span class="field-label">角色</span>
             <n-select
               v-model:value="editForm.role"
               :options="roleOptions"

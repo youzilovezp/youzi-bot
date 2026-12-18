@@ -38,6 +38,14 @@
           <vxe-column field="round_no" title="轮次" width="80" />
           <vxe-column field="result" title="结论" width="100" />
           <vxe-column field="doc_version" title="依据文档版本" width="140" />
+          <vxe-column title="测试次数" width="180">
+            <template #default="{ row }">
+              <span class="tabular-nums">{{ row.test_counts?.total ?? 0 }} 次</span>
+              <span v-if="countsText(row)" class="note" style="margin: 0">
+                （{{ countsText(row) }}）
+              </span>
+            </template>
+          </vxe-column>
           <vxe-column
             field="submitted_at"
             title="提交时间"
@@ -66,6 +74,12 @@
         </vxe-table>
       </div>
 
+      <!-- 测试执行记录（「测试了几次」的执行口径，docs/01 3.4） -->
+      <div v-if="visited.rounds" v-show="tab === 'rounds'" style="margin-top: 20px">
+        <h3>测试执行记录</h3>
+        <TestRunsTab :project-id="projectId" :rounds="rounds" @changed="reloadRounds" />
+      </div>
+
       <div v-if="visited.followups" v-show="tab === 'followups'">
         <h3>快速跟进</h3>
         <div v-if="followUpsError" class="retry-bar" role="alert">
@@ -79,6 +93,7 @@
           :data="followUps"
           height="360"
           :empty-text="followUpsEmpty"
+          @cell-click="onFollowUpCellClick"
         >
           <vxe-column field="title" title="标题" min-width="200" />
           <vxe-column field="severity" title="严重度" width="90" />
@@ -151,6 +166,14 @@
       :assignee-options="assigneeOptions"
       @submitted="reloadAfterVerdict"
     />
+
+    <!-- 工单详情弹窗：点表格行打开（操作列除外） -->
+    <FollowUpModal
+      v-model:show="followUpModal"
+      :item="currentFollowUp"
+      :project-name="projectName"
+      @changed="load"
+    />
   </div>
 </template>
 
@@ -165,7 +188,10 @@ import { formatDateTime } from '../utils/format.js'
 import OverviewTab from './tabs/OverviewTab.vue'
 import DocsTab from './tabs/DocsTab.vue'
 import ProgressTab from './tabs/ProgressTab.vue'
+import TestRunsTab from './tabs/TestRunsTab.vue'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
+import FollowUpModal from '../components/FollowUpModal.vue'
+import { runTransition } from '../followUpState.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -204,6 +230,9 @@ const currentRound = ref(null)
 const assigneeOptions = ref([])
 const busyRoundId = ref(null)
 const busyFollowUpId = ref(null)
+/** 工单详情弹窗：打开哪一条 */
+const followUpModal = ref(false)
+const currentFollowUp = ref(null)
 
 const roundsState = useAsyncList((signal) =>
   api.projectRounds(projectId.value, { signal })
@@ -260,23 +289,23 @@ async function onPass(row) {
 }
 
 async function startFollowUp(row) {
-  await runFollowUp(row, '处理中', () => api.startFollowUp(row.id))
+  await runFollowUp(row, '处理中')
 }
 
 async function resolve(row) {
-  await runFollowUp(row, '待确认', () => api.resolveFollowUp(row.id, {}))
+  await runFollowUp(row, '待确认')
 }
 
 async function verify(row, passed) {
-  const to = passed ? '已关闭' : '处理中'
-  await runFollowUp(row, to, () => api.verifyFollowUp(row.id, { passed }))
+  await runFollowUp(row, passed ? '已关闭' : '处理中')
 }
 
-async function runFollowUp(row, target, fn) {
+async function runFollowUp(row, target) {
   if (busyFollowUpId.value) return
   busyFollowUpId.value = row.id
   try {
-    await fn()
+    // 走共享状态机（与看板、弹窗同一份转移表）
+    await runTransition(row.status, target, api, row.id)
     notify.success(`已更新为「${target}」`)
     load()
   } catch (e) {
@@ -287,6 +316,13 @@ async function runFollowUp(row, target, fn) {
   }
 }
 
+/** 点工单行打开详情弹窗（操作列点按钮不打开） */
+function onFollowUpCellClick({ row, column }) {
+  if (column?.title === '操作') return
+  currentFollowUp.value = row
+  followUpModal.value = true
+}
+
 async function load() {
   await Promise.all([roundsState.run(), followUpsState.run()])
 }
@@ -295,6 +331,19 @@ async function load() {
 function reloadAfterVerdict() {
   roundsState.run()
   if (visited.value.followups) followUpsState.run()
+}
+
+/** 登记测试执行后：刷新轮次（每行的「测试次数」要变） */
+function reloadRounds() {
+  roundsState.run()
+}
+
+/** 每轮的测试次数明细文案：如「自测 2 / 自动化 1」 */
+function countsText(row) {
+  const by = row.test_counts?.by_type || {}
+  return Object.entries(by)
+    .map(([t, n]) => `${t} ${n}`)
+    .join(' / ')
 }
 
 // 监听 params.id：从项目 A 跳到项目 B 时重拉（Tab 的 visited 保持，数据按新 id 请求）
