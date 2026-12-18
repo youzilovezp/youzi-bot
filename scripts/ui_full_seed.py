@@ -36,6 +36,7 @@ from pmtool.models import (  # noqa: E402
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import progress as progress_svc  # noqa: E402
 from pmtool.services import ledger as ledger_svc  # noqa: E402
+from pmtool.services.passwords import hash_password  # noqa: E402
 
 
 def main() -> None:
@@ -43,11 +44,16 @@ def main() -> None:
     s = factory()
     tag = uuid.uuid4().hex[:6]
 
-    pm = User(feishu_open_id=f"ou_full_pm_{tag}", name="张敏", role="pm")
-    dev = User(feishu_open_id=f"ou_full_dev_{tag}", name="李四", role="dev")
-    dev2 = User(feishu_open_id=f"ou_full_dev2_{tag}", name="王五", role="dev")
-    qa = User(feishu_open_id=f"ou_full_qa_{tag}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_full_lead_{tag}", name="李总", role="lead")
+    pm = User(feishu_open_id=f"ou_full_pm_{tag}", name="张敏", role="pm",
+              username="zhangmin", password_hash=hash_password("pm123456"))
+    dev = User(feishu_open_id=f"ou_full_dev_{tag}", name="李四", role="dev",
+               username="lisi", password_hash=hash_password("dev123456"))
+    dev2 = User(feishu_open_id=f"ou_full_dev2_{tag}", name="王五", role="dev",
+                username="wangwu", password_hash=hash_password("dev123456"))
+    qa = User(feishu_open_id=f"ou_full_qa_{tag}", name="王芳", role="qa",
+              username="wangfang", password_hash=hash_password("qa123456"))
+    lead = User(feishu_open_id=f"ou_full_lead_{tag}", name="李总", role="lead",
+                username="lizong", password_hash=hash_password("lead123456"))
     s.add_all([pm, dev, dev2, qa, lead])
     s.flush()
 
@@ -155,6 +161,14 @@ def main() -> None:
         "dev2": dev2.id,
         "qa": qa.id,
         "lead": lead.id,
+        # 账号密码（人工复查用；密码见各自后缀）
+        "accounts": {
+            "pm": {"username": "zhangmin", "password": "pm123456"},
+            "dev": {"username": "lisi", "password": "dev123456"},
+            "qa": {"username": "wangfang", "password": "qa123456"},
+            "lead": {"username": "lizong", "password": "lead123456"},
+            "admin": {"username": "admin", "password": "admin"},
+        },
         "project": proj.id,
         "project2": proj2.id,
         "assignment": asg.id,

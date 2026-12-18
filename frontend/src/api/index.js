@@ -125,6 +125,9 @@ export const api = {
   logout: () => request('/auth/logout', { method: 'POST' }),
   me: () => request('/auth/me'),
   authMode: () => request('/auth/mode'),
+  /** 账号密码登录：服务端种 Cookie，返回的 token 备用（Cookie 优先） */
+  login: (username, password) =>
+    post('/auth/login', { username, password }),
 
   // 项目阶段（派生只读）
   projectStage: (id) => request(`/projects/${id}/stage`),

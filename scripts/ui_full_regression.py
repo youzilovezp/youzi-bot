@@ -65,17 +65,29 @@ def main() -> None:
 
         print("\n### 0. 未登录：跳登录页（不能只报一条 401）")
         # 全新上下文（无 cookie、无 localStorage）：访问业务页必须被送去登录页，
-        # 登录页不带侧边导航、不是错误条，登录后回到原页。
+        # 登录页不带侧边导航、不是错误条，账号密码登录后回到原页。
+        accounts = seed["accounts"]
         anon = ctx.browser.new_context(viewport={"width": 1440, "height": 900})
         anon_page = anon.new_page()
         anon_page.goto(f"{UI}/projects")
         anon_page.wait_for_timeout(1500)
         ok("/login" in anon_page.url, f"未登录访问 /projects 跳登录页（{anon_page.url}）")
-        ok(anon_page.locator('button:has-text("用飞书登录")').count() == 1, "登录页有飞书登录按钮")
+        ok(anon_page.locator('button:has-text("登录")').count() >= 1, "登录页有登录按钮")
+        ok(anon_page.locator("#login-username").count() == 1, "登录页有账号输入框")
+        ok(anon_page.locator("#login-password").count() == 1, "登录页有密码输入框")
         ok(anon_page.locator(".n-menu").count() == 0, "登录页不显示侧边导航")
         ok(anon_page.locator(".retry-bar").count() == 0, "不是只画一条 401 错误条")
-        anon_page.locator("#login-open-id").fill(seed["pm_open_id"])
-        anon_page.locator('button:has-text("用飞书登录")').click()
+        # 密码错了要给提示，且停在登录页
+        anon_page.locator("#login-username").fill(accounts["pm"]["username"])
+        anon_page.locator("#login-password").fill("wrong-password")
+        anon_page.locator('.n-button:has-text("登录")').click()
+        anon_page.wait_for_timeout(1500)
+        ok(anon_page.locator(".login-error").count() == 1, "密码错时给提示")
+        ok("/login" in anon_page.url, "密码错时留在登录页")
+        # 正确密码 → 回到原页
+        anon_page.locator("#login-username").fill(accounts["pm"]["username"])
+        anon_page.locator("#login-password").fill(accounts["pm"]["password"])
+        anon_page.locator('.n-button:has-text("登录")').click()
         anon_page.wait_for_timeout(3000)
         ok(anon_page.url.endswith("/projects"), f"登录后回到原页（{anon_page.url}）")
         ok(anon_page.locator(".vxe-body--row").count() >= 2, "登录后能拉到项目数据")
@@ -85,6 +97,18 @@ def main() -> None:
         anon_page.wait_for_timeout(1500)
         ok("/login" in anon_page.url, "会话失效后重新拦回登录页")
         anon.close()
+
+        # 默认账号 admin/admin 必须能登录（用户明确要求）
+        admin_ctx = ctx.browser.new_context(viewport={"width": 1440, "height": 900})
+        admin_page = admin_ctx.new_page()
+        admin_page.goto(f"{UI}/login")
+        admin_page.wait_for_timeout(1200)
+        admin_page.locator("#login-username").fill(accounts["admin"]["username"])
+        admin_page.locator("#login-password").fill(accounts["admin"]["password"])
+        admin_page.locator('.n-button:has-text("登录")').click()
+        admin_page.wait_for_timeout(2500)
+        ok("/login" not in admin_page.url, f"默认账号 admin/admin 能登录（{admin_page.url}）")
+        admin_ctx.close()
 
         print("\n### 1. 设置页：身份 / 登录态 / 登出")
         as_user(pm, "/settings")
@@ -111,7 +135,7 @@ def main() -> None:
         page.locator('button:has-text("登出")').click()
         page.wait_for_timeout(2000)
         ok("/login" in page.url, f"登出后跳登录页（{page.url}）")
-        ok(page.locator("text=未登录").count() >= 1, "登出后显示未登录")
+        ok(page.locator("text=已登出").count() >= 1, "登出后有提示")
         ok("pmtool_session" not in [c["name"] for c in ctx.cookies()], "登出后 Cookie 已清")
 
         print("\n### 2. 项目列表：建项目 / 筛选 / 排序 / 行进详情")

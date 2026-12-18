@@ -2,11 +2,11 @@
   <div>
     <h2>设置</h2>
     <div class="note">
-      用户、通知订阅、飞书接入。登录走飞书 OAuth（后端已实现，本地 mock 可验证）。
+      用户、通知订阅、飞书接入。默认用账号密码登录（登录页），飞书 OAuth 作为备选。
     </div>
 
     <n-space vertical style="max-width: 520px">
-      <n-card title="飞书登录">
+      <n-card title="登录状态">
         <div class="note">
           登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
         </div>
@@ -38,6 +38,9 @@
             v-model:value="mockOpenId"
             placeholder="feishu_open_id，例如 ou_me_pm"
           />
+          <div class="note" style="margin-top: 4px">
+            仅本地开发用：直接指定身份，跳过密码。正式使用请走登录页的账号密码。
+          </div>
         </div>
       </n-card>
 

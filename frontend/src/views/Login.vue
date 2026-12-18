@@ -2,36 +2,46 @@
   <div class="login-page">
     <n-card title="研发过程管理" class="login-card">
       <div class="note">
-        用飞书账号登录。登录是白名单制：未在系统里录入过的成员会被拒绝。
+        用账号密码登录。账号由管理员开通，初始密码见交付说明。
       </div>
 
       <n-space vertical :size="12">
-        <div v-if="isMock">
-          <label class="field-label" for="login-open-id">
-            mock 模式：以谁的身份登录（须已在 users 表里）
-          </label>
+        <div>
+          <label class="field-label" for="login-username">账号</label>
           <n-input
-            :input-props="{ id: 'login-open-id' }"
-            v-model:value="mockOpenId"
-            placeholder="feishu_open_id，例如 ou_me_pm"
+            :input-props="{ id: 'login-username' }"
+            v-model:value="username"
+            placeholder="账号，例如 admin"
+            @keyup.enter="submit"
           />
         </div>
+
+        <div>
+          <label class="field-label" for="login-password">密码</label>
+          <n-input
+            type="password"
+            show-password-on="click"
+            :input-props="{ id: 'login-password' }"
+            v-model:value="password"
+            placeholder="密码"
+            @keyup.enter="submit"
+          />
+        </div>
+
+        <div v-if="error" class="login-error" role="alert">{{ error }}</div>
 
         <n-button
           type="primary"
           size="large"
           :loading="loggingIn"
           :disabled="loggingIn"
-          @click="startFeishuLogin"
+          @click="submit"
         >
-          用飞书登录
+          登录
         </n-button>
 
-        <div class="note" v-if="!me">
-          未登录。登录后会回到你刚才打开的页面。
-        </div>
-        <div class="note" v-else>
-          已登录：{{ me.name }}（{{ me.role }}）· 来源 {{ me.via }}
+        <div class="note">
+          默认账号 admin / admin。登录后进入你刚才打开的页面。
         </div>
       </n-space>
     </n-card>
@@ -47,10 +57,12 @@ import { notify } from '../feedback.js'
 
 const route = useRoute()
 const router = useRouter()
+const username = ref('')
+const password = ref('')
+const error = ref('')
 const loggingIn = ref(false)
-const mockOpenId = ref('')
-const isMock = ref(true)
-const me = ref(null)
+
+const TARGET_KEY = 'pmtool_login_redirect'
 
 /** 已登录的人不该停在登录页：直接送回原来要去的页面 */
 function targetPath() {
@@ -62,20 +74,13 @@ function targetPath() {
   return '/projects'
 }
 
-const TARGET_KEY = 'pmtool_login_redirect'
-
 onMounted(async () => {
-  // 登录回调 302 回来可能带 ?login=ok（LOGIN_SUCCESS_REDIRECT 指向设置页时走那边）
+  // 飞书 OAuth 回调回来可能带 ?login=ok（走的是另一条登录路径）
   const params = new URLSearchParams(window.location.search)
   if (params.get('login')) {
     window.history.replaceState({}, '', '/login')
   }
-  const [user, mode] = await Promise.all([
-    resolveAuth(true),
-    api.authMode().catch(() => ({ mock: true })),
-  ])
-  me.value = user
-  isMock.value = Boolean(mode?.mock)
+  const user = await resolveAuth(true)
   if (user) {
     setUser(user)
     notify.success(`已登录：${user.name}`)
@@ -83,20 +88,31 @@ onMounted(async () => {
   }
 })
 
-async function startFeishuLogin() {
+async function submit() {
   if (loggingIn.value) return
+  error.value = ''
+  if (!username.value.trim()) {
+    error.value = '请输入账号'
+    return
+  }
+  if (!password.value) {
+    error.value = '请输入密码'
+    return
+  }
   loggingIn.value = true
   try {
-    const q = mockOpenId.value
-      ? `?as_user=${encodeURIComponent(mockOpenId.value)}`
-      : ''
-    // 整页跳去飞书后路由 query 就丢了，先记在 sessionStorage 里
-    sessionStorage.setItem(TARGET_KEY, targetPath())
-    const { authorize_url } = await api.loginUrl(q)
-    window.location.href = authorize_url
+    await api.login(username.value.trim(), password.value)
+    // 凭证由服务端种成 httponly Cookie；本地不存 token
+    // （存进 localStorage 就等于绕过了 httponly 的保护，XSS 时可被读走）
+    const user = await resolveAuth(true)
+    setUser(user)
+    notify.success(`已登录：${user?.name || username.value}`)
+    router.replace(targetPath())
   } catch (e) {
+    error.value = e?.message || '登录失败'
+    password.value = ''
+  } finally {
     loggingIn.value = false
-    notify.error(e)
   }
 }
 </script>
@@ -110,5 +126,9 @@ async function startFeishuLogin() {
 .login-card {
   width: 100%;
   max-width: 420px;
+}
+.login-error {
+  color: #d03050;
+  font-size: 0.8125rem;
 }
 </style>
