@@ -44,6 +44,16 @@
         </div>
       </n-card>
 
+      <n-card title="纠错">
+        <div class="note">
+          改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。
+          原值不覆盖，另写新记录并留审计。理由必填，仅 lead 可用。
+        </div>
+        <n-button type="primary" style="margin-top: 8px" @click="goCorrections">
+          打开纠错页
+        </n-button>
+      </n-card>
+
       <n-card title="通知订阅">
         <div class="note">
           按「人 × 事件类型」订阅你要收到的通知，并查看通知的发送记录与失败原因。
@@ -100,6 +110,10 @@ function goUsers() {
 
 function goNotifications() {
   router.push('/notifications')
+}
+
+function goCorrections() {
+  router.push('/corrections')
 }
 
 async function saveUserId() {

@@ -57,6 +57,11 @@ const routes = [
   },
   { path: '/metrics', component: () => import('./views/Metrics.vue'), meta: { title: '度量' } },
   {
+    path: '/corrections',
+    component: () => import('./views/Corrections.vue'),
+    meta: { title: '纠错' },
+  },
+  {
     path: '/notifications',
     component: () => import('./views/Notifications.vue'),
     meta: { title: '通知' },

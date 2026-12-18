@@ -15,6 +15,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -90,7 +91,33 @@ def close_modals(page) -> None:
         page.wait_for_timeout(400)
 
 
+def reset_db() -> None:
+    """重建数据库 + 重启服务（用 ui_full 的种子：账号都有密码）。
+
+    ui_seed.py 的种子用户没有密码（只能飞书 mock 登录），本脚本要测
+    真实账号密码链路，所以必须用 ui_full 的种子。
+    """
+    import subprocess
+    import time
+    import urllib.error
+
+    subprocess.run(
+        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(30):
+        try:
+            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
+            return
+        except (urllib.error.URLError, OSError):
+            time.sleep(1)
+    raise RuntimeError("后端 18000 起不来")
+
+
 def main() -> int:
+    reset_db()
     seed_path = os.path.join(ROOT, "backups", "ui_full_seed.json")
     with open(seed_path) as f:
         seed = json.load(f)

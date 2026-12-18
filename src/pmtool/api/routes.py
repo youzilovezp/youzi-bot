@@ -16,10 +16,18 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from pmtool.models import DevAssignment, FollowUp, Project, TestRound, User
+from pmtool.models import (
+    DevAssignment,
+    FollowUp,
+    Project,
+    Rejection,
+    TestRound,
+    User,
+)
 from pmtool.services import audit as audit_svc
 from pmtool.services import commands as cmd
 from pmtool.services import permissions as perm
+from pmtool.services import names as names_svc
 from pmtool.state_machines import IllegalTransition
 
 router = APIRouter(prefix="/api", tags=["pmtool"])
@@ -274,6 +282,9 @@ def api_follow_ups(
     if status:
         q = q.filter(FollowUp.status == status)
     rows = q.order_by(FollowUp.created_at).all()
+    # 纠错界面要能看/改这些字段（业绩字段：责任归属、严重度、时间戳）
+    names = names_svc.user_name_map(session, [f.assignee_id for f in rows if f.assignee_id])
+    projects = names_svc.project_name_map(session, [f.project_id for f in rows])
     return [
         {
             "id": f.id,
@@ -282,7 +293,13 @@ def api_follow_ups(
             "status": f.status,
             "responsibility": f.responsibility,
             "assignee_id": f.assignee_id,
+            "assignee_name": names.get(f.assignee_id),
             "project_id": f.project_id,
+            "project_name": projects.get(f.project_id),
+            # 纠错要改的业绩字段（follow_up 级）
+            "origin_assignment_id": f.origin_assignment_id,
+            "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
+            "verified_at": f.verified_at.isoformat() if f.verified_at else None,
             # 派生值（不落库）
             "reopen_count": audit_svc.reopen_count(session, f.id),
         }
@@ -339,40 +356,6 @@ def api_audit(entity: str, entity_id: str, session: SessionDep, user: UserDep):
 @router.get("/health")
 def api_health():
     return {"status": "ok"}
-
-
-# ---------------------------------------------------------------------------
-# 纠错命令（仅 lead，必须留痕）
-# ---------------------------------------------------------------------------
-class CorrectFollowUpIn(BaseModel):
-    corrected_fields: dict = Field(default_factory=dict)
-    reason: str = Field(min_length=1)
-
-
-@router.post("/commands/correct-follow-up/{follow_up_id}")
-def api_correct_follow_up(
-    follow_up_id: str,
-    body: CorrectFollowUpIn,
-    session: SessionDep,
-    user: UserDep,
-):
-    """lead 纠错：不覆盖原值，新记录 + superseded_by + 理由。"""
-    try:
-        res = cmd.correct_follow_up(
-            session, user, follow_up_id, body.corrected_fields, body.reason
-        )
-    except perm.PermissionDenied as e:
-        raise HTTPException(status_code=403, detail=str(e)) from e
-    except cmd.NotFound as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    except cmd.CommandError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    return {
-        "follow_up_id": res.follow_up_id,
-        "superseded_by": res.superseded_by,
-        "previous_id": res.previous_id,
-        "corrected_fields": res.corrected_fields,
-    }
 
 
 @router.post("/commands/pass-round/{round_id}")
@@ -461,36 +444,3 @@ def api_milestone_transition(
     except IllegalTransition as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return {"milestone_id": res.milestone_id, "status": res.status, "event": res.event}
-
-
-# ---------------------------------------------------------------------------
-# 纠 rejected_at（在 rejections 表上，仅 lead）
-# ---------------------------------------------------------------------------
-class CorrectRejectionTimeIn(BaseModel):
-    rejected_at: datetime
-    reason: str = Field(min_length=1)
-
-
-@router.post("/commands/correct-rejection-time/{rejection_id}")
-def api_correct_rejection_time(
-    rejection_id: str,
-    body: CorrectRejectionTimeIn,
-    session: SessionDep,
-    user: UserDep,
-):
-    """lead 纠 rejection.rejected_at（带理由 + 审计）。"""
-    try:
-        res = cmd.correct_rejection_time(
-            session, user, rejection_id, body.rejected_at, body.reason
-        )
-    except perm.PermissionDenied as e:
-        raise HTTPException(status_code=403, detail=str(e)) from e
-    except cmd.NotFound as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    except cmd.CommandError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    return {
-        "rejection_id": res.rejection_id,
-        "old_rejected_at": res.old_rejected_at.isoformat() if res.old_rejected_at else None,
-        "new_rejected_at": res.new_rejected_at.isoformat(),
-    }

@@ -42,6 +42,7 @@ import { computed, defineComponent, h, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
 import { bindFeedback } from './feedback.js'
+import { currentUser } from './auth.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -49,15 +50,22 @@ const router = useRouter()
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))
 
-const menuOptions = [
-  { label: '项目', key: '/projects' },
-  { label: '验收', key: '/acceptance' },
-  { label: '快速跟进', key: '/follow-ups' },
-  { label: '度量', key: '/metrics' },
-  { label: '通知', key: '/notifications' },
-  { label: '人员', key: '/users' },
-  { label: '设置', key: '/settings' },
-]
+const menuOptions = computed(() => {
+  const items = [
+    { label: '项目', key: '/projects' },
+    { label: '验收', key: '/acceptance' },
+    { label: '快速跟进', key: '/follow-ups' },
+    { label: '度量', key: '/metrics' },
+    { label: '通知', key: '/notifications' },
+    { label: '人员', key: '/users' },
+    { label: '设置', key: '/settings' },
+  ]
+  // 纠错是 lead 专属：非 lead 连菜单入口都不该看到
+  if (currentUser.value?.role === 'lead') {
+    items.splice(4, 0, { label: '纠错', key: '/corrections' })
+  }
+  return items
+})
 
 const activeKey = computed(() => {
   const p = route.path
@@ -65,6 +73,7 @@ const activeKey = computed(() => {
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/follow-ups')) return '/follow-ups'
   if (p.startsWith('/metrics')) return '/metrics'
+  if (p.startsWith('/corrections')) return '/corrections'
   if (p.startsWith('/notifications')) return '/notifications'
   if (p.startsWith('/users')) return '/users'
   return '/settings'

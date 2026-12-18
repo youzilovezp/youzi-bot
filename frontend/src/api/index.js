@@ -196,6 +196,17 @@ export const api = {
   roundRuns: (roundId, opts = {}) => request(`/rounds/${roundId}/runs`, opts),
   projectTestCounts: (id, opts = {}) => request(`/projects/${id}/test-counts`, opts),
 
+  // lead 纠错（仅 lead，必须填理由）
+  correctFollowUp: (id, body) => post(`/commands/correct-follow-up/${id}`, body),
+  correctRejectionTime: (id, body) =>
+    post(`/commands/correct-rejection-time/${id}`, body),
+  rejections: (params = {}, opts = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    ).toString()
+    return request(`/rejections${q ? `?${q}` : ''}`, opts)
+  },
+
   // 通知订阅与发送记录
   notificationEventTypes: (opts = {}) => request('/notification/event-types', opts),
   notificationSubscriptions: (opts = {}) => request('/notification/subscriptions', opts),

@@ -185,7 +185,10 @@ def main() -> None:
 
         # 行进详情
         page.locator(".vxe-body--row").first.locator('button:has-text("详情")').click()
-        page.wait_for_timeout(1600)
+        # 等真的跳进详情页（固定 sleep 在 dev server 冷启动时会不够，
+        # 表现为「点详情没跳转」的偶发失败）
+        page.wait_for_url("**/projects/*", timeout=10000)
+        page.wait_for_timeout(800)
         ok("/projects/" in page.url and "tab=" in page.url or "/projects/" in page.url, "详情按钮进到项目详情")
         ok(page.locator(".n-breadcrumb").count() == 1, "详情页有面包屑")
         # 面包屑回列表

@@ -2,6 +2,11 @@
 
 测试库用 Alembic 迁移建表（不用 create_all），这样测试也覆盖真实迁移路径，
 并且包含迁移里创建的触发器（不可变时间戳）。
+
+库名可用 PMTOOL_TEST_DSN 覆盖（整条 DSN）。
+为什么需要覆盖：本机上可能有别的工具同时跑验证（它会建 pmtool_verify_x
+之类的库并清自己的 schema）。两个进程共用 pmtool_test 时会互相清库，
+表现为「单独跑全过、一起跑随机挂」——pytest 通过的结论就不可信了。
 """
 
 from __future__ import annotations
@@ -17,7 +22,10 @@ from sqlalchemy import text
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
+TEST_DSN = os.environ.get(
+    "PMTOOL_TEST_DSN",
+    "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test",
+)
 
 
 @pytest.fixture(scope="session")
