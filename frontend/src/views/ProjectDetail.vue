@@ -1,13 +1,12 @@
 <template>
   <div>
     <h2>项目详情</h2>
-    <div class="note">5 个 Tab：概览 / 需求文档 / 验收轮次 / 快速跟进 / 进展流水（06-ui-reference 第 2 节）</div>
+    <div class="note">4 个 Tab：概览 / 需求文档 / 验收轮次 / 进展流水（06-ui-reference 第 2 节）</div>
 
     <n-tabs type="line" :value="tab" @update:value="(v) => (tab = v)">
       <n-tab name="overview">概览</n-tab>
       <n-tab name="docs">需求文档</n-tab>
       <n-tab name="rounds">验收轮次</n-tab>
-      <n-tab name="followups">快速跟进</n-tab>
       <n-tab name="progress">进展流水</n-tab>
     </n-tabs>
 
@@ -28,31 +27,6 @@
                 @click="openReject(row)"
               >
                 判打回
-              </n-button>
-            </template>
-          </vxe-column>
-        </vxe-table>
-      </div>
-
-      <div v-else-if="tab === 'followups'">
-        <h3>快速跟进</h3>
-        <vxe-table border show-overflow="title" :data="followUps" height="360">
-          <vxe-column field="title" title="标题" min-width="200" />
-          <vxe-column field="severity" title="严重度" width="90" />
-          <vxe-column field="status" title="状态" width="100" />
-          <vxe-column field="responsibility" title="责任归属" width="100" />
-          <vxe-column field="reopen_count" title="被打回次数" width="110" />
-          <vxe-column title="操作" width="180">
-            <template #default="{ row }">
-              <n-button size="small" @click="resolve(row)">提交复验</n-button>
-              <n-button
-                v-if="row.status === '待确认'"
-                size="small"
-                type="primary"
-                @click="verify(row, true)"
-                style="margin-left: 6px"
-              >
-                通过
               </n-button>
             </template>
           </vxe-column>
@@ -127,7 +101,6 @@ const route = useRoute()
 const projectId = route.params.id
 const tab = ref('rounds')
 const rounds = ref([])
-const followUps = ref([])
 const rejectModal = ref(false)
 const currentRound = ref(null)
 
@@ -201,27 +174,8 @@ async function submitReject() {
   }
 }
 
-async function resolve(row) {
-  try {
-    await api.resolveFollowUp(row.id, {})
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
-  }
-}
-
-async function verify(row, passed) {
-  try {
-    await api.verifyFollowUp(row.id, { passed })
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
-  }
-}
-
 async function load() {
   rounds.value = await api.projectRounds(projectId)
-  followUps.value = await api.followUps({ project_id: projectId })
 }
 
 async function loadAssignees() {
