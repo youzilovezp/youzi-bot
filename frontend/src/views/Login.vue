@@ -33,6 +33,7 @@
         <n-button
           type="primary"
           size="large"
+          class="login-submit"
           :loading="loggingIn"
           :disabled="loggingIn"
           @click="submit"

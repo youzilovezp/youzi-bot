@@ -27,6 +27,7 @@ import {
   NBreadcrumb,
   NBreadcrumbItem,
   NAlert,
+  NCheckbox,
 } from 'naive-ui'
 
 const components = {
@@ -54,6 +55,7 @@ const components = {
   NBreadcrumb,
   NBreadcrumbItem,
   NAlert,
+  NCheckbox,
 }
 
 export default {

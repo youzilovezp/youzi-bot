@@ -182,6 +182,15 @@ export const api = {
   addBlocker: (projectId, body) => post(`/projects/${projectId}/blockers`, body),
   clearBlocker: (id) => post(`/blockers/${id}/clear`, {}),
 
+  // 人员管理（仅 lead）
+  adminUsers: (opts = {}) =>
+    request(`/admin/users${opts.includeInactive ? '?include_inactive=true' : ''}`),
+  createUser: (body) => post('/admin/users', body),
+  updateUser: (id, body) => post(`/admin/users/${id}/update`, body),
+  deactivateUser: (id) => post(`/admin/users/${id}/deactivate`, {}),
+  activateUser: (id) => post(`/admin/users/${id}/activate`, {}),
+  resetPassword: (id, body) => post(`/admin/users/${id}/password`, body),
+
   // 四个命令（业绩字段只能经这些写入）
   submitAcceptance: (body) => post('/commands/submit-acceptance', body),
   rejectRound: (roundId, body) =>

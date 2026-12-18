@@ -44,6 +44,16 @@
         </div>
       </n-card>
 
+      <n-card title="人员管理">
+        <div class="note">
+          建号、改角色、停用启用、重置密码。人员列表在独立页面，
+          只有 lead 能操作（角色是权限的根）。
+        </div>
+        <n-button type="primary" style="margin-top: 8px" @click="goUsers">
+          打开人员列表
+        </n-button>
+      </n-card>
+
       <n-card title="本地验证身份">
         <div class="note">无飞书凭据时用 X-User-Id 头切身份（仅本地验证）。</div>
         <n-space vertical>
@@ -74,6 +84,10 @@ const loggingIn = ref(false)
 const loggingOut = ref(false)
 const refreshing = ref(false)
 const savingId = ref(false)
+
+function goUsers() {
+  router.push('/users')
+}
 
 async function saveUserId() {
   if (savingId.value) return

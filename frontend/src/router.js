@@ -57,6 +57,11 @@ const routes = [
   },
   { path: '/metrics', component: () => import('./views/Metrics.vue'), meta: { title: '度量' } },
   {
+    path: '/users',
+    component: () => import('./views/Users.vue'),
+    meta: { title: '人员' },
+  },
+  {
     path: '/settings',
     component: () => import('./views/Settings.vue'),
     meta: { title: '设置' },
