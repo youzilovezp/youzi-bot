@@ -349,6 +349,7 @@ def api_correct_follow_up(
     return {
         "follow_up_id": res.follow_up_id,
         "superseded_by": res.superseded_by,
+        "previous_id": res.previous_id,
         "corrected_fields": res.corrected_fields,
     }
 

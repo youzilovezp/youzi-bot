@@ -454,61 +454,9 @@ class Attachment(Base):
 
 
 # ---------------------------------------------------------------------------
-# saved_view（保存视图：筛选/分组/排序的命名快照）
+# 辅助表（saved_views / user_sessions）拆到 models_ext.py，这里再导出
+# 必须在文件末尾导入（models_ext 依赖上面的 Base），否则循环导入
 # ---------------------------------------------------------------------------
-class SavedView(Base):
-    __tablename__ = "saved_views"
+from pmtool.models_ext import SavedView, UserSession  # noqa: E402,F401
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    owner_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    # 视图类型：follow_up / project / metric
-    scope: Mapped[str] = mapped_column(String(32), nullable=False)
-    # 查询条件（筛选 / 分组 / 排序 / 列），JSONB 保持可扩展
-    config: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    # 是否共享给同项目成员（默认私有）
-    shared: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-    __table_args__ = (
-        UniqueConstraint("owner_id", "name", name="uq_saved_view_owner_name"),
-        CheckConstraint(
-            "scope IN ('follow_up','project','metric')", name="ck_saved_view_scope"
-        ),
-        Index("ix_saved_view_owner", "owner_id"),
-    )
-
-
-# ---------------------------------------------------------------------------
-# session（登录会话：登录成功后签发的本系统自己的 token）
-# ---------------------------------------------------------------------------
-class UserSession(Base):
-    """登录会话。飞书 OAuth 回调成功后签发，前端/客户端凭此鉴权。
-
-    不持有飞书 token（不申请 offline_access），只是本系统自己的会话凭证。
-    """
-
-    __tablename__ = "user_sessions"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    # 会话 token = 随机串（cookie 或 Authorization: Bearer 都可携带）
-    token: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
-    user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False
-    )
-    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-
-    __table_args__ = (
-        Index("ix_user_session_token", "token"),
-        Index("ix_user_session_user", "user_id"),
-    )
+__all__ = [name for name in dir() if not name.startswith("_")]

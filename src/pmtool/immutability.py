@@ -69,4 +69,36 @@ __all__ = [
     "IMMUTABLE_TIMESTAMP_SQL",
     "IMMUTABLE_FOLLOWUP_TIMESTAMP_SQL",
     "DROP_IMMUTABLE_SQL",
+    "CHAIN_INTEGRITY_SQL",
+    "DROP_CHAIN_INTEGRITY_SQL",
 ]
+
+
+# ---------------------------------------------------------------------------
+# 纠错链完整性：superseded_by 一经写入不可改（防分叉）
+# ---------------------------------------------------------------------------
+CHAIN_INTEGRITY_SQL = """
+CREATE OR REPLACE FUNCTION pmtool_block_chain_fork()
+RETURNS trigger AS $$
+BEGIN
+    -- superseded_by 只能从 NULL 写成一个值（纠错），之后不可再改。
+    -- 否则「对已作废的行再纠一次」会覆盖旧指针 → 一条问题变成两条活跃记录，
+    -- 前一次 lead 裁决被静默撤销、reopen_count 重复计数（审计员实测的分叉）。
+    IF OLD.superseded_by IS NOT NULL AND NEW.superseded_by IS DISTINCT FROM OLD.superseded_by THEN
+        RAISE EXCEPTION 'superseded_by is immutable (follow-up % already superseded by %; correct follow-up % instead)',
+            OLD.id, OLD.superseded_by, OLD.superseded_by;
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_follow_ups_no_fork ON follow_ups;
+CREATE TRIGGER trg_follow_ups_no_fork
+    BEFORE UPDATE ON follow_ups
+    FOR EACH ROW EXECUTE FUNCTION pmtool_block_chain_fork();
+"""
+
+DROP_CHAIN_INTEGRITY_SQL = """
+DROP TRIGGER IF EXISTS trg_follow_ups_no_fork ON follow_ups;
+DROP FUNCTION IF EXISTS pmtool_block_chain_fork();
+"""

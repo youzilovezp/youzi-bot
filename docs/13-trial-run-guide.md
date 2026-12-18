@@ -234,11 +234,22 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 
 纠错不覆盖原值：新建一行 + 旧行标 `superseded_by` + 新行 `supersedes_id` 指回旧行。
 
+**只能对当前有效行纠错**（响应里的 `follow_up_id` 就是它）。
+对已经作废的行再纠会被 400 拒绝并告知当前有效行 id；
+连续纠第二次请用上一次响应返回的 `follow_up_id`，不要用最初那个 id。
+
 ```bash
 # 工单级纠错（责任归属 / severity / resolved_at / verified_at）
+# 响应：{"follow_up_id": <当前有效行>, "superseded_by": 同, "previous_id": <被取代的行>,
+#        "corrected_fields": [...]}
 curl -s -X POST http://localhost:18000/api/commands/correct-follow-up/<follow_up_id> \
   -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
   -d '{"corrected_fields":{"responsibility":"需求"},"reason":"裁决：需求缺口"}'
+
+# 再纠一次：拿上一步响应里的 follow_up_id
+curl -s -X POST http://localhost:18000/api/commands/correct-follow-up/<上一步返回的 follow_up_id> \
+  -H "Content-Type: application/json" -H "X-User-Id: $LEAD" \
+  -d '{"corrected_fields":{"severity":"P2"},"reason":"严重度下调"}'
 
 # rejected_at 在 rejections 表上，用单独的命令（不要把 rejected_at 传给上面那个）
 curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<rejection_id> \
@@ -250,15 +261,17 @@ curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<reje
 
 - 指标按**新记录**重算（`reopen_count` / 打回问题数 / 个人被打回次数都不会重复计数）；
 - `reopen_count` 与事件时间线**跨整条纠错链**（旧行上的历史事件仍可见）；
+- **链条不会分叉**：一条问题永远只有一行活跃记录（唯一 `superseded_by IS NULL`），
+  上一次 lead 裁决不会被后续纠错静默撤销（命令层 + DB 触发器双重保障）；
 - `status` / `result` **不能**经纠错改（只能走状态机命令）；
-- 手写 SQL 改 `rejected_at` 仍被不可变触发器拦住。
+- 手写 SQL 改 `rejected_at` / 改 `superseded_by` 仍被不可变触发器拦住。
 
 ---
 
 ## 6. 自测（想复跑一遍）
 
 ```bash
-# 后端单测（245 个）
+# 后端单测（250 个）
 .venv/bin/python -m pytest tests/ -q
 
 # 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）

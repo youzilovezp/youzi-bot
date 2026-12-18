@@ -392,3 +392,94 @@ def test_chained_corrections_still_traceable(db, world):
     chain = audit_svc.chain_ids(db, r2.superseded_by)
     assert len(chain) == 3
     assert audit_svc.reopen_count(db, r2.superseded_by) == 1
+
+
+# ---------------------------------------------------------------------------
+# 7. 纠错链不得分叉（审计员第五轮发现）
+# ---------------------------------------------------------------------------
+def test_correct_against_superseded_row_is_rejected(db, world):
+    """对已作废的行再纠必须被拒（否则链分叉、上次裁决被静默撤销）。"""
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+
+    with pytest.raises(cmd.CommandError) as exc:
+        cmd.correct_follow_up(db, world["lead"], fu.id, {"severity": "P2"}, "再纠一次")
+    # 报错要指出当前有效行
+    assert r1.superseded_by in str(exc.value)
+
+
+def test_correct_via_returned_id_keeps_one_live_row(db, world):
+    """按 API 返回的 follow_up_id 接着纠，链条仍是一条、不产生第二个活跃行。"""
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+    # 客户端拿响应里的 follow_up_id 再纠一次
+    r2 = cmd.correct_follow_up(db, world["lead"], r1.follow_up_id, {"severity": "P2"}, "严重度")
+    db.flush()
+
+    # 第一次纠错产生了新行（不是原行），第二次纠错又产生新行
+    assert r1.follow_up_id != fu.id
+    assert r2.follow_up_id != r1.follow_up_id
+    assert r1.previous_id == fu.id
+    assert r2.previous_id == r1.follow_up_id
+    # 只有一行是活跃的（superseded_by 为 None）
+    live = db.query(FollowUp).filter(
+        FollowUp.id.in_([fu.id, r1.follow_up_id, r2.follow_up_id]),
+        FollowUp.superseded_by.is_(None),
+    ).all()
+    assert len(live) == 1
+    # 上一个裁决（责任归属=需求）没被撤销
+    assert live[0].responsibility == "需求"
+    assert live[0].severity == "P2"
+
+
+def test_correct_against_superseded_row_does_not_break_metrics(db, world):
+    """分叉被拒后，打回责任计数 / reopen_count 仍是 1 份。"""
+    from pmtool.services import audit as audit_svc
+
+    fu = world["follow_up"]
+    audit_svc.add_event(db, fu.id, "复验不通过", actor_id=world["qa"].id)
+    db.flush()
+
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+    with pytest.raises(cmd.CommandError):
+        cmd.correct_follow_up(db, world["lead"], fu.id, {"severity": "P2"}, "再纠一次")
+    db.flush()
+
+    wide_start, wide_end = _dt(2000, 1, 1), _dt(2100, 1, 1)
+    n = metrics.reject_issue_counts(db, wide_start, wide_end)
+    # 分叉被拒后：该 rejection 只被计一次（原来会算成 2 条活跃记录 → 翻倍）
+    assert sum(n.values()) == 1, n
+    assert audit_svc.reopen_count(db, r1.follow_up_id) == 1
+
+
+def test_db_trigger_blocks_chain_fork(db, world):
+    """数据库层兜底：直接把 superseded_by 改到别处会被触发器拦住。"""
+    from sqlalchemy import text
+    from sqlalchemy.exc import DBAPIError
+
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+    # 手工试图把旧行的 superseded_by 改回指向别的行
+    with pytest.raises(DBAPIError) as exc:
+        db.execute(
+            text("UPDATE follow_ups SET superseded_by = :new WHERE id = :i"),
+            {"new": fu.id, "i": fu.id},
+        )
+    assert "immutable" in str(exc.value).lower()
+
+
+def test_audit_superseded_by_record_is_truthful(db, world):
+    """superseded_by 审计的 old_value 不能说谎（第二次纠错不该写 None）。"""
+    from pmtool.services import audit as audit_svc
+
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+    logs = [l for l in audit_svc.trail(db, "follow_up", fu.id) if l.field == "superseded_by"]
+    assert len(logs) == 1
+    assert logs[0].old_value is None
+    assert logs[0].new_value == r1.superseded_by
