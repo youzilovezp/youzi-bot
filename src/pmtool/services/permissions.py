@@ -111,6 +111,20 @@ def assert_can_correct_timestamps(user: User) -> None:
         raise PermissionDenied(f"用户 {user.name}({user.role}) 无权改时间戳")
 
 
+def assert_can_specify_timestamps(user: User, *values: object) -> None:
+    """命令里「显式指定业绩时间戳」的校验：只有 lead 可以（矩阵 1.1）。
+
+    resolved_at / verified_at 是修复时长 / 返工周期的输入，
+    研发或验收人自己传一个时间 = 伪造口径，所以一律拒。
+    没传值（命令自己取当前时间）不受影响。
+    """
+    if any(v is not None for v in values) and not can_correct_timestamps(user):
+        raise PermissionDenied(
+            f"用户 {user.name}({user.role}) 无权指定业绩时间戳"
+            "（resolved_at / verified_at 仅 lead 可纠错）"
+        )
+
+
 __all__ = [
     "PermissionDenied",
     "can_submit_acceptance",
@@ -123,6 +137,7 @@ __all__ = [
     "assert_can_submit",
     "assert_can_verdict",
     "assert_can_correct_timestamps",
+    "assert_can_specify_timestamps",
     "assert_can_set_responsibility_first",
     "assert_can_correct_responsibility",
     "assert_can_view_team_metrics",

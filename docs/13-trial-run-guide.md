@@ -213,6 +213,25 @@ curl -s "http://localhost:18000/api/metrics/team" -H "X-User-Id: $PM"
 curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: $DEV"
 ```
 
+### 4.8 看板拖拽改状态（浏览器操作）
+
+前端「快速跟进」→「看板视图」，把卡片拖到目标列就会调对应的状态机命令
+（**不是**直接改字段），成功后重新拉列表，失败时弹错并回滚视图：
+
+| 拖到哪一列 | 实际调的命令 |
+|---|---|
+| 待确认 | `POST /api/commands/resolve-follow-up/{id}` |
+| 已关闭 | `POST /api/commands/verify-follow-up/{id}`（`passed: true`）|
+| 处理中 | `POST /api/commands/verify-follow-up/{id}`（`passed: false`）|
+| 待处理 | 无对应命令（状态机不支持回退），提示后回滚 |
+
+非法转移（如「待处理」直接拖到「已关闭」）由服务端状态机拒绝（409），
+前端弹提示并回滚视图；数据库不会出现结果。已浏览器实测：
+拖到「待确认」后 `status=待确认`、`resolved_at` 写入、审计与事件均有落库。
+
+> 注：拖拽需要真实鼠标序列（Playwright 的 `dragTo` 对 SortableJS 不生效），
+> 手测时按住卡片拖到目标列再松手。
+
 ---
 
 ## 5. 权限速查（被拒返回 403）
@@ -224,11 +243,16 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 | 复验（follow_up） | ✗ | ✗ | ✔ | ✔ |
 | 纠错（改责任归属 / severity / resolved_at / verified_at） | ✗ | ✗ | ✗ | ✔ 且必填理由 |
 | 纠 rejected_at（在 rejections 表） | ✗ | ✗ | ✗ | ✔ 走 correct-rejection-time |
+| 指定 resolved_at / verified_at | ✗ | ✗ | ✗ | ✔ |
 | 看团队指标 | ✗ | ✔ | ✔ | ✔ |
 | 看个人事实清单 | ✔ 仅自己 | ✔ 所管项目 | ✔ | ✔ |
 
 **业绩字段没有通用更新路由**：`PUT/PATCH /api/follow-ups/...` 一律 404，
 只能走上面的命令；状态转移非法返回 409。
+
+**业绩时间戳不能自己传**：`resolve-follow-up` / `verify-follow-up` 的
+`resolved_at` / `verified_at` 只接受 lead；研发或验收人传了返回 403
+（否则修复时长 / 返工周期可被伪造）。不传时命令自己取当前时间。
 
 ### 5.1 纠错（lead）
 
@@ -272,7 +296,7 @@ curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<reje
 ## 6. 自测（想复跑一遍）
 
 ```bash
-# 后端单测（254 个）
+# 后端单测（257 个）
 .venv/bin/python -m pytest tests/ -q
 
 # 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）

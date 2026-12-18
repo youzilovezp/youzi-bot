@@ -13,3 +13,4 @@ frontend/dist/
 .serena/
 .env
 backups/
+.playwright-mcp/

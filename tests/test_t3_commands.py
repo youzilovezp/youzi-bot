@@ -215,10 +215,11 @@ def _make_pending_followup(db, world):
 
 
 def test_verify_passed_closes_follow_up(db, world):
+    """判通过 → 已关闭。时间戳由命令自己取当前时间（业绩字段不传参）。"""
     _, fu = _make_pending_followup(db, world)
-    now = datetime.now(timezone.utc)
-    res = cmd.verify_follow_up(db, world["qa"], fu.id, passed=True, resolved_at=now, verified_at=now)
+    res = cmd.verify_follow_up(db, world["qa"], fu.id, passed=True)
     db.flush()
+    assert db.get(FollowUp, fu.id).verified_at is not None
     assert res.status == "已关闭"
     assert res.reopened is False
     assert db.get(FollowUp, fu.id).status == "已关闭"
@@ -401,8 +402,8 @@ def test_resolve_follow_up_audits_resolved_at(db, world):
     )
     db.flush()
     fid = rej.follow_up_ids[0]
-    when = datetime(2026, 2, 18, tzinfo=timezone.utc)
-    cmd.resolve_follow_up(db, world["dev"], fid, resolved_at=when)
+    # 业绩时间戳不能由 dev 指定（矩阵 1.1）；命令自己取当前时间，仍必须落审计
+    cmd.resolve_follow_up(db, world["dev"], fid)
     db.flush()
 
     logs = audit_svc.trail(db, "follow_up", fid)
@@ -422,8 +423,8 @@ def test_verify_follow_up_audits_verified_at(db, world):
     fid = rej.follow_up_ids[0]
     cmd.resolve_follow_up(db, world["dev"], fid)
     db.flush()
-    when = datetime(2026, 2, 19, tzinfo=timezone.utc)
-    cmd.verify_follow_up(db, world["qa"], fid, passed=True, verified_at=when)
+    # 同上：qa 不得指定 verified_at
+    cmd.verify_follow_up(db, world["qa"], fid, passed=True)
     db.flush()
 
     logs = audit_svc.trail(db, "follow_up", fid)

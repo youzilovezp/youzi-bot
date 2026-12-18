@@ -27,7 +27,7 @@
     </div>
 
     <div v-else class="board">
-      <div v-for="col in columns" :key="col.key" class="col">
+      <div v-for="col in columns" :key="col.key" class="col" :data-col="col.key">
         <h3>{{ col.title }}</h3>
         <VueDraggable
           v-model="board[col.key]"
@@ -35,7 +35,13 @@
           :animation="150"
           @end="onDragEnd"
         >
-          <div v-for="item in board[col.key]" :key="item.id" class="card">
+          <div
+            v-for="item in board[col.key]"
+            :key="item.id"
+            class="card"
+            :data-fid="item.id"
+            :data-status="item.status"
+          >
             <n-tag size="small" :type="item.severity === 'P0' ? 'error' : 'default'">
               {{ item.severity }}
             </n-tag>
@@ -68,26 +74,42 @@ async function load() {
 }
 
 /**
- * 拖拽改状态必须走命令，不能直接改字段。
- * 这里只处理「待确认 -> 已关闭（通过）」与「提交复验（→待确认）」两条；
- * 其余转移服务端会 409 拒绝并回滚视图。
+ * 拖拽改状态必须走状态机命令，不能直接改字段。
+ *
+ * 不用库的私有事件字段（vue-draggable-plus 0.6 的事件只保证 `data` / `clonedData`，
+ * 早先读的 `__draggable_context` 根本不存在 → 回调每次都 early return，
+ * 看上去卡片换了列但库里的状态没变、也没跑命令）。
+ * 这里改用模板自己写的 data-* 属性，不依赖库内部结构。
  */
+const TRANSITIONS = {
+  // 目标列 -> 该命令。来源列不在这里限：不合法的一律交给服务端状态机拒（409），
+  // 前端只负责把服务端的拒绝提示出来并回滚视图。
+  待确认: async (fid) => api.resolveFollowUp(fid, {}),
+  已关闭: async (fid) => api.verifyFollowUp(fid, { passed: true }),
+  处理中: async (fid) => api.verifyFollowUp(fid, { passed: false }),
+}
+
 async function onDragEnd(e) {
-  const item = e.item.__draggable_context?.element
-  const from = e.from.__draggable_context?.element
-  if (!item) return
+  const fid = e.item?.dataset?.fid
+  const from = e.item?.dataset?.status
+  const to = e.to?.closest?.('[data-col]')?.dataset?.col
+  // 没拖到别的列（同列内排序）或没拿到上下文：不动库，只刷新
+  if (!fid || !to || to === from) {
+    await load()
+    return
+  }
+  const run = TRANSITIONS[to]
+  if (!run) {
+    // 待处理列没有对应命令（状态机不支持回到待处理），回滚视图
+    alert(`不支持把工单拖到「${to}」`)
+    await load()
+    return
+  }
   try {
-    if (item.status === '待处理' || item.status === '处理中') {
-      await api.resolveFollowUp(item.id, {})
-    } else if (item.status === '待确认') {
-      await api.verifyFollowUp(item.id, { passed: true })
-    } else {
-      // 已关闭是终态，不允许再拖（服务端也会拒）
-      await load()
-      return
-    }
+    await run(fid)
     await load()
   } catch (err) {
+    // 非法转移（如 待处理 直接拖到 已关闭）由服务端拒绝，回滚视图并提示
     alert(`状态转移被拒：${err.message || err}`)
     await load()
   }

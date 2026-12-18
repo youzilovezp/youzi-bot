@@ -333,3 +333,80 @@ def test_correct_follow_up_rejects_status_and_result(db, world):
     fu = db.get(FollowUp, fid)
     assert fu.status == "待处理"
     assert fu.superseded_by is None
+
+
+# ---------------------------------------------------------------------------
+# 动作 8：业绩时间戳只能由 lead 指定（矩阵 1.1「改 rejected_at / verified_at」）
+# ---------------------------------------------------------------------------
+def test_non_lead_cannot_specify_resolved_at(db, world):
+    """研发提交复验时不能自带 resolved_at（否则可伪造修复时长）。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["my_proj"].id, world["my_asg"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+
+    from datetime import datetime, timezone
+
+    fake = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    for actor_key in ("dev", "qa"):
+        with pytest.raises(perm.PermissionDenied):
+            cmd.resolve_follow_up(db, world[actor_key], fid, resolved_at=fake)
+
+    # 不传时间戳则正常，且时间由服务端自己取（不等于伪造的 2020）
+    res = cmd.resolve_follow_up(db, world["dev"], fid)
+    db.flush()
+    assert res.status == "待确认"
+    from pmtool.models import FollowUp
+
+    fu = db.get(FollowUp, fid)
+    assert fu.resolved_at is not None
+    assert fu.resolved_at.year != 2020
+
+
+def test_non_lead_cannot_specify_verified_at(db, world):
+    """验收人复验时不能自带 verified_at / resolved_at。"""
+    from datetime import datetime, timezone
+
+    rnd = cmd.submit_acceptance(db, world["dev"], world["my_proj"].id, world["my_asg"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+    cmd.resolve_follow_up(db, world["dev"], fid)
+    db.flush()
+
+    fake = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    with pytest.raises(perm.PermissionDenied):
+        cmd.verify_follow_up(db, world["qa"], fid, passed=True, verified_at=fake)
+    with pytest.raises(perm.PermissionDenied):
+        cmd.verify_follow_up(db, world["qa"], fid, passed=True, resolved_at=fake)
+
+    # 不传时间戳正常
+    res = cmd.verify_follow_up(db, world["qa"], fid, passed=True)
+    db.flush()
+    assert res.status == "已关闭"
+
+
+def test_lead_may_specify_timestamps(db, world):
+    """lead 可以指定（权限矩阵里 lead 是 ✔）。"""
+    from datetime import datetime, timezone
+
+    rnd = cmd.submit_acceptance(db, world["dev"], world["my_proj"].id, world["my_asg"].id)
+    db.flush()
+    rej = cmd.reject_round(
+        db, world["qa"], rnd.round_id,
+        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    )
+    db.flush()
+    fid = rej.follow_up_ids[0]
+    when = datetime(2026, 2, 18, tzinfo=timezone.utc)
+    res = cmd.resolve_follow_up(db, world["lead"], fid, resolved_at=when)
+    db.flush()
+    assert res.status == "待确认"

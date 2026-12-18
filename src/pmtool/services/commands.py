@@ -310,6 +310,9 @@ def resolve_follow_up(
             f"用户 {actor.name}({role}) 无权对该工单提交复验"
         )
 
+    # 业绩字段不得由非 lead 指定：resolved_at 是修复时长的输入（矩阵 1.1）
+    perm.assert_can_specify_timestamps(actor, resolved_at)
+
     if not follow_up_can_transition(fu.status, "待确认"):
         # 待处理时直接修完提交：先自动过一手「处理中」，每步都留审计
         if fu.status == "待处理" and follow_up_can_transition(fu.status, "处理中"):
@@ -369,6 +372,9 @@ def verify_follow_up(
 
     # 1. 权限：复验只有验收人 / lead；研发「登记修复」另走内部状态推进
     perm.assert_can_verdict(actor)
+
+    # 同上：业绩时间戳不能被非 lead 指定（否则修复时长 / 返工周期可伪造）
+    perm.assert_can_specify_timestamps(actor, resolved_at, verified_at)
 
     if fu.status != "待确认":
         raise IllegalTransition(f"工单状态为「{fu.status}」，只有「待确认」才能复验")
