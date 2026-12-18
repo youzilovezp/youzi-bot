@@ -158,6 +158,22 @@ def api_reject_round(
     }
 
 
+@router.post("/commands/start-follow-up/{follow_up_id}")
+def api_start_follow_up(follow_up_id: str, session: SessionDep, user: UserDep):
+    """开始处理（待处理 → 处理中）。看板把卡片拖到「处理中」时调它。"""
+    from pmtool.services.follow_up_start import start_follow_up
+
+    try:
+        res = start_follow_up(session, user, follow_up_id)
+    except cmd.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except IllegalTransition as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    return {"follow_up_id": res.follow_up_id, "status": res.status}
+
+
 @router.post("/commands/resolve-follow-up/{follow_up_id}")
 def api_resolve_follow_up(
     follow_up_id: str, body: ResolveFollowUpIn, session: SessionDep, user: UserDep
@@ -202,19 +218,15 @@ def api_verify_follow_up(
 # ---------------------------------------------------------------------------
 @router.get("/projects")
 def api_projects(session: SessionDep, user: UserDep):
-    from pmtool.services import progress as progress_svc
+    """项目列表：基础字段 + 派生健康度（docs/06 §3.1 的列）。
+
+    健康度（未关 P0-P1 / 逾期里程碑 / 停留天数）现算不落库，
+    与概览页同一口径（services/project_list.py）。
+    """
+    from pmtool.services import project_list as project_list_svc
 
     rows = session.query(Project).order_by(Project.name).all()
-    return [
-        {
-            "id": p.id,
-            "name": p.name,
-            "pm_id": p.pm_id,
-            # 阶段是派生只读（不落库、不允许手工改）
-            "stage": progress_svc.derive_project_stage(session, p.id),
-        }
-        for p in rows
-    ]
+    return [project_list_svc.project_summary(session, p) for p in rows]
 
 
 @router.get("/projects/{project_id}/rounds")
