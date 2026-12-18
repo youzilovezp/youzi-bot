@@ -1,0 +1,141 @@
+"""通知订阅与发送记录的 HTTP 端点。
+
+对应需求「通知订阅与发送记录」：
+    GET  /api/notification/event-types      可订阅的事件类型清单
+    GET  /api/notification/subscriptions    我的订阅状态
+    POST /api/notification/subscriptions    订阅 / 退订（批量）
+    GET  /api/notification/outbox           发送记录（含失败原因）
+    POST /api/notification/outbox/{id}/retry  重试一条失败的通知
+
+订阅粒度：人 × 事件类型。
+"""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from pmtool.api.routes import get_current_user, get_session
+from pmtool.models import NotificationOutbox, User
+from pmtool.services import notification_subscriptions as subs_svc
+
+router = APIRouter(prefix="/api/notification", tags=["notification"])
+
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
+UserDep = Annotated[User, Depends(get_current_user, scope="function")]
+
+
+class SubscriptionItem(BaseModel):
+    event_type: str
+    subscribed: bool
+
+
+class SetSubscriptionsIn(BaseModel):
+    items: list[SubscriptionItem] = Field(min_length=1, max_length=50)
+
+
+# ---------------------------------------------------------------------------
+# 事件类型清单
+# ---------------------------------------------------------------------------
+@router.get("/event-types")
+def api_event_types(session: SessionDep, user: UserDep):
+    """可订阅的事件类型（含中文名、说明、默认接收角色）。
+
+    带 my_state：当前登录的人对这个事件的订阅状态。
+    """
+    states = subs_svc.get_subscriptions(session, user.id)
+    return [
+        {
+            "key": e.key,
+            "label": e.label,
+            "description": e.description,
+            "default_roles": list(e.default_roles),
+            "my_state": states.get(e.key),
+        }
+        for e in subs_svc.EVENT_TYPES
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 我的订阅
+# ---------------------------------------------------------------------------
+@router.get("/subscriptions")
+def api_my_subscriptions(session: SessionDep, user: UserDep):
+    states = subs_svc.get_subscriptions(session, user.id)
+    return [
+        {
+            "event_type": e.key,
+            "label": e.label,
+            "subscribed": states.get(e.key) == "subscribed",
+            "state": states.get(e.key),
+        }
+        for e in subs_svc.EVENT_TYPES
+    ]
+
+
+@router.post("/subscriptions")
+def api_set_subscriptions(body: SetSubscriptionsIn, session: SessionDep, user: UserDep):
+    """批量订阅 / 退订。"""
+    try:
+        results = subs_svc.set_subscriptions_bulk(
+            session, user, [(i.event_type, i.subscribed) for i in body.items]
+        )
+    except subs_svc.SubscriptionError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return results
+
+
+# ---------------------------------------------------------------------------
+# 发送记录（outbox）
+# ---------------------------------------------------------------------------
+@router.get("/outbox")
+def api_outbox(
+    session: SessionDep,
+    user: UserDep,
+    status: str | None = None,
+    event_type: str | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+):
+    """通知发送记录：每条通知的状态、尝试次数、失败原因。"""
+    q = session.query(NotificationOutbox)
+    if status:
+        q = q.filter(NotificationOutbox.status == status)
+    if event_type:
+        q = q.filter(NotificationOutbox.event_type == event_type)
+    rows = q.order_by(NotificationOutbox.created_at.desc()).limit(limit).all()
+    return [
+        {
+            "id": o.id,
+            "event_type": o.event_type,
+            "idempotency_key": o.idempotency_key,
+            "status": o.status,
+            "attempts": o.attempts,
+            "created_at": o.created_at.isoformat() if o.created_at else None,
+            "sent_at": o.sent_at.isoformat() if o.sent_at else None,
+            "feishu_message_id": o.feishu_message_id,
+            "last_error": o.last_error,
+            "payload": o.payload,
+        }
+        for o in rows
+    ]
+
+
+@router.post("/outbox/{outbox_id}/retry")
+def api_retry_outbox(outbox_id: str, session: SessionDep, user: UserDep):
+    """把一条失败/跳过的通知重新置为「待发」，等待 worker 再发。
+
+    注意：这是**重试**，不是补发——幂等键不变，避免重复发送。
+    """
+    out = session.get(NotificationOutbox, outbox_id)
+    if out is None:
+        raise HTTPException(status_code=404, detail=f"通知记录不存在: {outbox_id}")
+    if out.status == "已发":
+        raise HTTPException(status_code=400, detail="这条已经发过了，重试没有意义")
+    out.status = "待发"
+    out.attempts = 0
+    out.last_error = None
+    session.flush()
+    return {"id": out.id, "status": out.status}

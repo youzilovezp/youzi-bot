@@ -196,6 +196,19 @@ export const api = {
   roundRuns: (roundId, opts = {}) => request(`/rounds/${roundId}/runs`, opts),
   projectTestCounts: (id, opts = {}) => request(`/projects/${id}/test-counts`, opts),
 
+  // 通知订阅与发送记录
+  notificationEventTypes: (opts = {}) => request('/notification/event-types', opts),
+  notificationSubscriptions: (opts = {}) => request('/notification/subscriptions', opts),
+  setNotificationSubscriptions: (items) =>
+    post('/notification/subscriptions', { items }),
+  notificationOutbox: (params = {}, opts = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    ).toString()
+    return request(`/notification/outbox${q ? `?${q}` : ''}`, opts)
+  },
+  retryNotification: (id) => post(`/notification/outbox/${id}/retry`, {}),
+
   // 四个命令（业绩字段只能经这些写入）
   submitAcceptance: (body) => post('/commands/submit-acceptance', body),
   rejectRound: (roundId, body) =>

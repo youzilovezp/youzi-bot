@@ -49,8 +49,14 @@ DEFAULT_ROUTES: dict[str, EventRoute] = {
     "round.submitted": EventRoute(roles=("qa", "lead")),
     # 判打回 → 通知责任研发（由 follow_up.assignee_id 决定）+ 项目 PM
     "round.rejected": EventRoute(roles=("lead",), include_pm=True),
+    # 判通过 → 通知研发与 PM
+    "round.passed": EventRoute(roles=("lead",), include_pm=True),
+    # 提交复验（待确认）→ 通知验收人
+    "follow_up.resolved": EventRoute(roles=("qa", "lead")),
     # 复验不通过 → 通知负责人
     "follow_up.verified": EventRoute(roles=("lead",)),
+    # 复验通过关闭 → 通知研发与 PM
+    "follow_up.closed": EventRoute(roles=("lead",), include_pm=True),
 }
 
 
@@ -66,35 +72,50 @@ def resolve_recipients(
     - 默认路由见 DEFAULT_ROUTES；调用方可传入自定义 routes 覆盖。
     - 「判打回」还要通知每条问题的 assignee（责任研发）。
     - 被指派者优先于角色广播；同一个用户只发一次。
+    - **显式订阅优先**（notification_subscriptions 表）：
+      用户显式订阅了某事件 → 一定收，即使默认路由不含他；
+      用户显式退订了某事件 → 不收，即使默认路由含他。
+      没有显式记录的人按默认路由走。
     """
     table = routes or DEFAULT_ROUTES
     route = table.get(event_type)
-    if route is None:
-        return []
-
+    # 没有默认路由的事件也可能有人显式订阅，所以不能提前返回
     recipients: dict[str, User] = {}
 
     def add(u: User | None) -> None:
         if u is not None and u.active:
             recipients[u.id] = u
 
-    for role in route.roles:
-        for u in session.query(User).filter(User.role == role, User.active.is_(True)):
-            add(u)
+    if route is not None:
+        for role in route.roles:
+            for u in session.query(User).filter(
+                User.role == role, User.active.is_(True)
+            ):
+                add(u)
 
-    if route.include_pm:
-        project_id = payload.get("project_id")
-        if project_id:
-            proj = session.get(Project, project_id)
-            if proj and proj.pm_id:
-                add(session.get(User, proj.pm_id))
+        if route.include_pm:
+            project_id = payload.get("project_id")
+            if project_id:
+                proj = session.get(Project, project_id)
+                if proj and proj.pm_id:
+                    add(session.get(User, proj.pm_id))
 
-    # 打回：每条问题的负责人也要收到
-    if event_type == "round.rejected":
-        for fid in payload.get("follow_up_ids", []) or []:
-            fu = session.get(FollowUp, fid)
-            if fu and fu.assignee_id:
-                add(session.get(User, fu.assignee_id))
+        # 打回：每条问题的负责人也要收到
+        if event_type == "round.rejected":
+            for fid in payload.get("follow_up_ids", []) or []:
+                fu = session.get(FollowUp, fid)
+                if fu and fu.assignee_id:
+                    add(session.get(User, fu.assignee_id))
+
+    # 显式订阅 / 退订覆盖默认路由
+    from pmtool.services import notification_subscriptions as subs_svc
+
+    decisions = subs_svc.subscription_decisions(session, event_type)
+    for uid, subscribed in decisions.items():
+        if subscribed:
+            add(session.get(User, uid))
+        else:
+            recipients.pop(uid, None)
 
     return list(recipients.values())
 

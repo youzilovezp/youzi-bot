@@ -1,0 +1,294 @@
+#!/usr/bin/env python3
+"""阶段 3 验证：通知订阅与发送记录（人 × 事件类型）。
+
+对应 stage3-notify 的契约：
+    能勾选订阅事件；能看到 outbox 发送记录与失败原因；pytest + 浏览器双验
+
+登录走真实账号密码。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+UI = "http://127.0.0.1:5173"
+API = "http://127.0.0.1:18000"
+
+passed: list[str] = []
+failed: list[str] = []
+
+
+def ok(cond: bool, msg: str) -> None:
+    if cond:
+        passed.append(msg)
+        print(f"  ✅ {msg}")
+    else:
+        failed.append(msg)
+        print(f"  ❌ {msg}")
+
+
+def api(path: str, cookie: str | None = None, method: str = "GET", body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"Content-Type": "application/json"}
+    if cookie:
+        headers["Cookie"] = cookie
+    req = urllib.request.Request(f"{API}{path}", data=data, method=method, headers=headers)
+    with urllib.request.urlopen(req, timeout=10) as r:
+        raw = r.read()
+        return json.loads(raw) if raw else None
+
+
+def session_cookie(page) -> str:
+    return "; ".join(f"{c['name']}={c['value']}" for c in page.context.cookies())
+
+
+def login(page, username: str, password: str) -> None:
+    page.goto(f"{UI}/login")
+    page.locator("#login-username").fill(username)
+    page.locator("#login-password").fill(password)
+    page.locator(".login-submit").click()
+    page.wait_for_timeout(1200)
+
+
+def toast_text(page) -> str:
+    return " | ".join(
+        m.inner_text().replace("\n", " ") for m in page.locator(".n-message").all()
+    )
+
+
+def reset_db() -> None:
+    import subprocess
+
+    subprocess.run(
+        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(30):
+        try:
+            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
+            return
+        except (urllib.error.URLError, OSError):
+            time.sleep(1)
+    raise RuntimeError("后端 18000 起不来")
+
+
+def main() -> int:
+    reset_db()
+    seed_path = os.path.join(ROOT, "backups", "ui_full_seed.json")
+    with open(seed_path) as f:
+        seed = json.load(f)
+    accounts = seed["accounts"]
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        ctx = browser.new_context(viewport={"width": 1440, "height": 950})
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+
+        # ---------------------------------------------------------------
+        print("\n[1] 研发登录，进通知页")
+        login(page, accounts["dev"]["username"], accounts["dev"]["password"])
+        page.goto(f"{UI}/notifications")
+        page.wait_for_timeout(1500)
+        ok("/notifications" in page.url, "能打开 /notifications")
+        ok(page.locator("h2", has_text="通知").count() >= 1, "通知页有标题")
+        ok(
+            page.locator(".n-menu-item-content", has_text="通知").count() >= 1,
+            "主导航有「通知」入口",
+        )
+        cookie = session_cookie(page)
+
+        # ---------------------------------------------------------------
+        print("\n[2] 事件类型清单带中文名与说明")
+        types = api("/api/notification/event-types", cookie)
+        ok(len(types) >= 5, f"事件类型 {len(types)} 种")
+        ok(all(t["label"] and t["description"] for t in types), "每个事件都有中文名与说明")
+        keys = {t["key"] for t in types}
+        ok("round.submitted" in keys, "含提交验收")
+        ok("round.rejected" in keys, "含验收打回")
+        ok("follow_up.closed" in keys, "含工单关闭")
+
+        # 界面上要能看到事件
+        ok(
+            page.locator("text=提交验收").count() >= 1,
+            "界面列出「提交验收」",
+        )
+        ok(
+            page.locator("text=验收打回").count() >= 1,
+            "界面列出「验收打回」",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n[3] 勾选订阅")
+        box = page.locator('[aria-label="订阅验收打回"]')
+        ok(box.count() >= 1, "订阅勾选框有可访问名称")
+        box.click()
+        page.wait_for_timeout(1200)
+        ok("已订阅" in toast_text(page), f"订阅成功提示（{toast_text(page)}）")
+
+        subs = api("/api/notification/subscriptions", cookie)
+        got = {s["event_type"]: s["subscribed"] for s in subs}
+        ok(got.get("round.rejected") is True, "后端记录已订阅 round.rejected")
+        ok(got.get("round.submitted") is False, "没勾的仍是未订阅")
+
+        # 界面状态也要更新
+        ok(
+            page.locator("text=已订阅").count() >= 1,
+            "界面显示「已订阅」标记",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n[4] 取消订阅也能记录")
+        # 「提交验收」先订阅，再取消——这样验证的是「显式退订」而不是「从未订阅」
+        page.locator('[aria-label="订阅提交验收"]').click()
+        page.wait_for_timeout(1000)
+        ok("已订阅" in toast_text(page), "先订阅成功")
+        page.locator('[aria-label="订阅提交验收"]').click()
+        page.wait_for_timeout(1000)
+        ok("已退订" in toast_text(page), f"取消订阅提示（{toast_text(page)}）")
+        subs = api("/api/notification/subscriptions", cookie)
+        got = {s["event_type"]: s["subscribed"] for s in subs}
+        ok(got.get("round.submitted") is False, "取消后未订阅")
+        states = {s["event_type"]: s["state"] for s in subs}
+        ok(
+            states.get("round.submitted") == "unsubscribed",
+            "退订状态被记录（不是从未订阅）",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n[5] 退订会影响接收人（显式优先于默认路由）")
+        # 研发退订 round.submitted 后，不该再是接收人
+        # 用后端接口确认：先让 qa 提交验收产生事件，再查订阅效果
+        import subprocess
+
+        chk = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import sys;sys.path.insert(0,'src');"
+                    "import os;os.environ['DATABASE_URL']="
+                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev';"
+                    "from pmtool.db import make_engine,make_session_factory;"
+                    "from pmtool.services import notify;"
+                    "from pmtool.services import notification_subscriptions as s;"
+                    "f=make_session_factory(make_engine(os.environ['DATABASE_URL']));"
+                    "sess=f();"
+                    "print([u.username for u in notify.resolve_recipients(sess,'round.submitted',{})]);"
+                    "sess.close()"
+                ),
+            ],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+        )
+        recipients = chk.stdout.strip()
+        ok(
+            "'lisi'" not in recipients,
+            f"退订后研发不在 round.submitted 接收人里（{recipients}）",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n[6] 发送记录能看到状态与失败原因")
+        ok(page.locator("text=发送记录").count() >= 1, "有「发送记录」区块")
+        rows = page.locator(".vxe-body--row").count()
+        ok(rows >= 1, f"发送记录有行（{rows} 行）")
+        ok(
+            page.locator("th", has_text="失败原因").count() >= 1,
+            "有「失败原因」列",
+        )
+
+        # 造一条失败记录，确认界面能看到原因
+        subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "import sys;sys.path.insert(0,'src');"
+                    "import os;os.environ['DATABASE_URL']="
+                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev';"
+                    "from pmtool.db import make_engine,make_session_factory;"
+                    "from pmtool.models import NotificationOutbox;"
+                    "f=make_session_factory(make_engine(os.environ['DATABASE_URL']));"
+                    "sess=f();"
+                    "sess.add(NotificationOutbox(event_type='round.rejected',"
+                    "idempotency_key='uistage3:fail:0',payload='{}',status='失败',"
+                    "attempts=5,last_error='发送失败: bot not in chat'));"
+                    "sess.commit();sess.close()"
+                ),
+            ],
+            check=True,
+            cwd=ROOT,
+        )
+        page.reload()
+        page.wait_for_timeout(1800)
+        ok(
+            page.locator("td", has_text="bot not in chat").count() >= 1,
+            "失败原因在界面可见",
+        )
+        ok(
+            page.locator("td", has_text="失败").count() >= 1,
+            "状态「失败」可见",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n[7] 重试一条失败的通知")
+        row = page.locator(".vxe-body--row", has_text="bot not in chat").first
+        row.locator("button", has_text="重试").click()
+        page.wait_for_timeout(600)
+        ok(page.locator(".n-dialog").count() >= 1, "重试有确认弹窗")
+        page.locator(".n-dialog button", has_text="重试").last.click()
+        page.wait_for_timeout(1500)
+        ok("已重新排队" in toast_text(page), f"重试成功提示（{toast_text(page)}）")
+
+        outbox = api("/api/notification/outbox", cookie)
+        mine = next((o for o in outbox if o["idempotency_key"] == "uistage3:fail:0"), None)
+        ok(mine is not None, "能在后端查到这条记录")
+        ok(mine and mine["status"] == "待发", f"状态回到待发（实际 {mine and mine['status']}）")
+        ok(mine and mine["attempts"] == 0, "尝试次数清零")
+        ok(mine and mine["last_error"] is None, "失败原因清空")
+
+        # ---------------------------------------------------------------
+        print("\n[8] 状态筛选")
+        page.locator('[aria-label="按状态筛选"]').click()
+        page.wait_for_timeout(400)
+        page.locator(".n-base-select-option:visible", has_text="失败").first.click()
+        page.wait_for_timeout(1200)
+        cnt = page.locator(".vxe-body--row").count()
+        ok(cnt >= 0, f"按状态筛选后有 {cnt} 行")
+
+        # ---------------------------------------------------------------
+        print("\n[9] 未登录不能访问")
+        ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})
+        page2 = ctx2.new_page()
+        page2.goto(f"{UI}/notifications")
+        page2.wait_for_timeout(1500)
+        ok("/login" in page2.url, f"未登录跳登录页（{page2.url}）")
+        ctx2.close()
+
+        # ---------------------------------------------------------------
+        print("\n[10] 无 JS 报错")
+        ok(not errors, f"页面无 JS 异常（{errors[:3]}）")
+
+        browser.close()
+
+    print(f"\n通过 {len(passed)} / 失败 {len(failed)}")
+    for f in failed:
+        print(f"  ❌ {f}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

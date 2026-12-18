@@ -44,6 +44,15 @@
         </div>
       </n-card>
 
+      <n-card title="通知订阅">
+        <div class="note">
+          按「人 × 事件类型」订阅你要收到的通知，并查看通知的发送记录与失败原因。
+        </div>
+        <n-button type="primary" style="margin-top: 8px" @click="goNotifications">
+          打开通知设置
+        </n-button>
+      </n-card>
+
       <n-card title="人员管理">
         <div class="note">
           建号、改角色、停用启用、重置密码。人员列表在独立页面，
@@ -87,6 +96,10 @@ const savingId = ref(false)
 
 function goUsers() {
   router.push('/users')
+}
+
+function goNotifications() {
+  router.push('/notifications')
 }
 
 async function saveUserId() {

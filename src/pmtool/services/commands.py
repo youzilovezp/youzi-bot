@@ -342,6 +342,13 @@ def resolve_follow_up(
     # 业绩字段审计：resolved_at 是业绩字段（审计员指出原实现未落审计）
     if fu.resolved_at != old_resolved:
         audit_svc.record_changes(session, "follow_up", fu.id, {"resolved_at": (old_resolved, fu.resolved_at)}, actor.id)
+    # 通知验收人：有人在等复验
+    _enqueue_notice(
+        session,
+        "follow_up.resolved",
+        fu.id,
+        payload=f'{{"follow_up_id":"{fu.id}","project_id":"{fu.project_id}"}}',
+    )
     return ResolveResult(follow_up_id=fu.id, status=fu.status)
 
 
@@ -410,7 +417,7 @@ def verify_follow_up(
         audit_svc.record_changes(session, "follow_up", fu.id, changes, actor.id)
     _enqueue_notice(
         session,
-        "follow_up.verified",
+        "follow_up.closed" if passed else "follow_up.verified",
         fu.id,
         payload=f'{{"follow_up_id":"{fu.id}","passed":{str(passed).lower()}}}',
     )
@@ -457,6 +464,12 @@ def pass_round(
     rnd.result = "通过"
     audit_svc.record(
         session, audit_svc.AuditEntry("test_round", rnd.id, "result", old, "通过", actor.id)
+    )
+    _enqueue_notice(
+        session,
+        "round.passed",
+        rnd.id,
+        payload=f'{{"round_id":"{rnd.id}","project_id":"{rnd.project_id}","round_no":{rnd.round_no}}}',
     )
     return PassResult(round_id=rnd.id, round_no=rnd.round_no, result=rnd.result)
 

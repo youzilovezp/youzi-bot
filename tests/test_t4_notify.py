@@ -89,11 +89,14 @@ def test_commands_generate_distinct_keys_for_repeated_events(db, world):
 
     outs = db.execute(
         select(NotificationOutbox).where(
-            NotificationOutbox.event_type == "follow_up.verified"
+            NotificationOutbox.event_type.in_(["follow_up.verified", "follow_up.closed"])
         )
     ).scalars().all()
     keys = [o.idempotency_key for o in outs]
-    assert len(keys) == len(set(keys)) == 2
+    # 复验不通过 → follow_up.verified；复验通过 → follow_up.closed（分开的事件类型）
+    assert len(outs) == 2
+    assert len(keys) == len(set(keys)), "幂等键不能冲突"
+    assert {o.event_type for o in outs} == {"follow_up.verified", "follow_up.closed"}
 
 
 # ---------------------------------------------------------------------------

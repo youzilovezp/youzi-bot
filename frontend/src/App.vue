@@ -54,6 +54,7 @@ const menuOptions = [
   { label: '验收', key: '/acceptance' },
   { label: '快速跟进', key: '/follow-ups' },
   { label: '度量', key: '/metrics' },
+  { label: '通知', key: '/notifications' },
   { label: '人员', key: '/users' },
   { label: '设置', key: '/settings' },
 ]
@@ -64,6 +65,7 @@ const activeKey = computed(() => {
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/follow-ups')) return '/follow-ups'
   if (p.startsWith('/metrics')) return '/metrics'
+  if (p.startsWith('/notifications')) return '/notifications'
   if (p.startsWith('/users')) return '/users'
   return '/settings'
 })
