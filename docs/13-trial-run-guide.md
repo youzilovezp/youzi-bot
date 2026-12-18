@@ -220,10 +220,18 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 
 | 拖到哪一列 | 实际调的命令 |
 |---|---|
-| 待确认 | `POST /api/commands/resolve-follow-up/{id}` |
-| 已关闭 | `POST /api/commands/verify-follow-up/{id}`（`passed: true`）|
-| 处理中 | `POST /api/commands/verify-follow-up/{id}`（`passed: false`）|
+| 待确认（仅从「处理中」） | `POST /api/commands/resolve-follow-up/{id}` |
+| 已关闭（仅从「待确认」） | `POST /api/commands/verify-follow-up/{id}`（`passed: true`）|
+| 处理中（仅从「待处理」） | `POST /api/commands/start-follow-up/{id}` |
+| 处理中（仅从「待确认」） | `POST /api/commands/verify-follow-up/{id}`（`passed: false`）|
 | 待处理 | 无对应命令（状态机不支持回退），提示后回滚 |
+
+> 修正（2026-12-18）：以前「处理中」一律映射到 `verify-follow-up(passed:false)`，
+> 而那条命令只接受「待确认」来源，导致「待处理 → 处理中」在界面上必被 409 拒。
+> 现在新增并提交了 `start-follow-up` 命令（待处理 → 处理中，权限与 resolve 一致：
+> 被指派的研发 / 验收人 / lead），看板与表格视图都能走通。
+> 状态机只有合法边可选：「改状态…」菜单只列出当前状态可达的目标列，
+> 键盘用户不靠拖拽也能改状态。
 
 非法转移（如「待处理」直接拖到「已关闭」）由服务端状态机拒绝（409），
 前端弹提示并回滚视图；数据库不会出现结果。已浏览器实测：
