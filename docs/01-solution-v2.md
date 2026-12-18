@@ -176,29 +176,30 @@ N2 = 年 20–60 项目 / 并发 5–15、N4 峰值 < 200 条/日、N5 = 单项�
 
 按 1.1 矩阵；业绩关键字段独立授权；审计覆盖所有业绩字段与状态转移。
 
-### 2.9 登录（v2.3 补，V2 验证后定稿）
+### 2.9 登录（v2.4 改：账号密码优先，飞书 OAuth 降为备选）
 
-**飞书 OAuth 扫码登录 + 白名单建号制**。详见 `09-v2-feishu-oauth.md`。
+**默认登录方式是账号密码**（`POST /api/auth/login` → 账号 + 密码），
+迁移建一个默认管理员 `admin/admin`（首次登录后应改掉）。
+
+理由：`users` 表原本没有密码字段，账号密码这条链路是从零建的；而飞书 OAuth
+需要飞书应用凭据（`FEISHU_APP_ID` / `FEISHU_APP_SECRET`）+ 提审，本机与
+内网部署常常拿不到，登录体验反而更差。
 
 ```
-用户点「飞书登录」
-  → 重定向到 accounts.feishu.cn/open-apis/authen/v1/authorize（带 state）
-  → 用户授权（飞书客户端内免确认）
-  → 回调带 code（5 分钟有效、一次性）
-  → 后端用官方 SDK authen.v1 换 token → 调 user_info 拿 open_id + name + avatar
-  → 按 open_id 查 user 表：存在则登录，不存在则拒绝（白名单制）
-  → 签发本系统自己的 session/JWT（不持有飞书 token）
+用户打开 /login
+  → 输入账号 + 密码
+  → 服务端查 users.username，校验 PBKDF2 哈希
+  → 成功：签发本系统 session token（种 pmtool_session Cookie，httponly）
+  → 失败：401「账号或密码不正确」（账号不存在与密码错提示一致）
 ```
 
-- **实现**：`larksuite/oapi-sdk-python` v1.9.0 的 `authen.v1`（access_token / user_info），
-  **不引入 `httpx-oauth`，不自写 provider**。
-- **权限**：`user_info` 接口**无权限要求**，直接返回 `open_id`，所以登录
-  **不需要申请通讯录权限**。
-- **不申请 `offline_access`**：本期不持有飞书 token，无 refresh 负担。
-- **建号策略**：白名单制（PM 预先录入 open_id）。团队 5–15 人，录入成本低；
-  自动建号会失控。
-- **四个必踩的坑**：重定向 URL 必须先在后台安全设置登记；code 5 分钟一次性；
-  `state` 必须校验（防 CSRF）；token 有效期按响应实际值，不要硬编码。
+- **密码存储**：`services/passwords.py`，PBKDF2-HMAC-SHA256（20 万次迭代 +
+  每用户随机 salt），`hmac.compare_digest` 常量时间比较。**不存明文**。
+- **不泄露账号是否存在**：账号不存在时也会算一次哈希，两条路径耗时接近。
+- **建号制**：仍无注册入口，由 PM 预录（迁移脚本 + `docs/13` §2 给了命令）。
+- **飞书 OAuth 保留为备选**（免密接入时用），实现与验证见
+  `09-v2-feishu-oauth.md`；`feishu_open_id` 从「登录凭据」变为
+  「通知接收人映射」（见 2.7）。
 - **登录只解决「谁进来」**，不解决「谁能看什么」——权限仍按 1.1 矩阵。
 
 ---

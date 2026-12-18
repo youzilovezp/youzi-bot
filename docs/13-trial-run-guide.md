@@ -29,24 +29,27 @@ docker compose ps           # 三个容器都要 healthy
 
 ---
 
-## 2. 白名单建号（第一步必做）
+## 2. 建号（第一步必做）
 
-**登录是白名单制**：只有 `users` 表里预录过的飞书 `open_id` 才能登录。
-本期没有「注册」入口，由 PM 预录。两种方式：
+**默认登录方式是账号密码**（登录页输入账号 + 密码）。
 
-**方式 A：本地试运行（无飞书凭据，用 mock）**
+迁移 `b5c8d1f2a7e4` 会建一个默认管理员：**账号 `admin`，密码 `admin`**。
+首次登录后请立刻改掉。
+
+其余成员由 PM 预先建号（没有注册入口）：
 
 ```bash
 docker compose exec -T backend python -c "
 import sys; sys.path.insert(0,'/app/src')
 from pmtool.db import make_engine, make_session_factory
 from pmtool.models import User
+from pmtool.services.passwords import hash_password
 S = make_session_factory(make_engine()); s = S()
 s.add_all([
-    User(feishu_open_id='ou_me_pm',  name='张敏', role='pm'),
-    User(feishu_open_id='ou_me_dev', name='李四', role='dev'),
-    User(feishu_open_id='ou_me_qa',  name='王芳', role='qa'),
-    User(feishu_open_id='ou_me_lead',name='李总', role='lead'),
+    User(name='张敏', role='pm',  username='zhangmin', password_hash=hash_password('pm123456')),
+    User(name='李四', role='dev', username='lisi',     password_hash=hash_password('dev123456')),
+    User(name='王芳', role='qa',  username='wangfang', password_hash=hash_password('qa123456')),
+    User(name='李总', role='lead',username='lizong',  password_hash=hash_password('lead123456')),
 ])
 s.commit(); print('ok')
 "
@@ -56,36 +59,57 @@ s.commit(); print('ok')
 
 ```bash
 docker compose exec -T db psql -U postgres -d pmtool \
-  -c "select id, name, role, feishu_open_id from users;"
+  -c "select id, name, role, username from users;"
 ```
 
-**方式 B：接真实飞书（提审通过后）**
-
-1. `.env` 里把 `FEISHU_MOCK=0`，填 `FEISHU_APP_ID` / `FEISHU_APP_SECRET`；
-2. 飞书后台「安全设置 → 重定向 URL」登记 `http://<你的域名>/api/auth/feishu/callback`；
-3. 按上面方式把成员的**真实 `open_id`** 录进 `users`；
-4. 登录入口 `GET /api/auth/feishu/login` 拿 `authorize_url` 跳转即可。
+> 密码只存 PBKDF2-HMAC-SHA256 派生值（`services/passwords.py`），
+> 不存明文。`feishu_open_id` 仍可填，用于**通知接收人映射**（与登录无关）。
 
 ---
 
 ## 3. 登录与会话
 
-**已实现的登录流程**（飞书 OAuth + 本系统会话）：
+### 3.1 账号密码（默认方式）
+
+登录页输入账号 + 密码：
+
+```
+POST /api/auth/login  {"username": "admin", "password": "admin"}
+```
+
+- 成功：签发本系统 session token，种 `pmtool_session` Cookie（httponly +
+  samesite=lax，有效期默认 12 小时）；
+- 失败：401，提示「账号或密码不正确」。**账号不存在与密码错的提示完全一样**，
+  避免被枚举出有效账号；
+- 停用（`active=false`）的账号不能登录。
+
+密码校验：`services/passwords.py`，PBKDF2-HMAC-SHA256（20 万次迭代 +
+每用户随机 salt），`hmac.compare_digest` 常量时间比较。库被 dump 也不等于明文密码。
+
+### 3.2 会话通用机制
+
+两种登录方式签发的是同一套会话：
+
+1. 后续请求靠 Cookie（前端 `credentials: 'include'`）或
+   `Authorization: Bearer <token>`；
+2. `GET /api/auth/me` 查当前登录人；`POST /api/auth/logout` 吊销会话。
+
+会话有效期默认 12 小时（`SESSION_TTL_HOURS`）。
+
+### 3.3 飞书 OAuth（备选）
+
+需要飞书应用凭据；没配凭据时用不了。当账号密码不够用（如要免密）再接。
 
 1. `GET /api/auth/feishu/login` → 拿 `authorize_url`、`state`、`redirect_uri`；
 2. 浏览器整页跳 `authorize_url` → 飞书授权后回调
    `GET /api/auth/feishu/callback?code=&state=`；
 3. 后端用官方 SDK `authen.v1`（client 已开 `enable_set_token`）换 token 并取
    `user_info`，白名单查到用户后**签发本系统 session token**（种 `pmtool_session`
-   Cookie，并 302 回 `/settings?login=ok`）；
-4. 后续请求靠 Cookie（前端 `credentials: 'include'`）或
-   `Authorization: Bearer <token>`；
-5. `GET /api/auth/me` 查当前登录人；`POST /api/auth/logout` 吊销会话。
+   Cookie，并 302 回 `/settings?login=ok`）。
 
-**不持有飞书 token**（不申请 `offline_access`）；会话有效期默认 12 小时
-（`SESSION_TTL_HOURS`）。
+**不持有飞书 token**（不申请 `offline_access`）。
 
-### 3.1 本地 mock 登录（无飞书凭据）
+### 3.4 本地 mock 登录（无飞书凭据时验证飞书链路）
 
 mock 模式（默认 `FEISHU_MOCK=1`）下 code 是一次性随机串，所以要用
 `?as_user=<feishu_open_id>` 指定以谁的身份登录（该 open_id 需已在 `users` 表）：
@@ -106,7 +130,7 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 
 页面「设置」页有「用飞书登录」按钮（带 mock open_id 输入框）。
 
-### 3.2 接真实飞书（提审通过后）
+### 3.5 接真实飞书（提审通过后）
 
 `.env` 里 `FEISHU_MOCK=0` + 填 `FEISHU_APP_ID` / `FEISHU_APP_SECRET`；
 重定向 URL 必须是**绝对地址**且已在飞书后台登记，用
