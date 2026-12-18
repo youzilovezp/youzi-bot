@@ -7,46 +7,135 @@
     </div>
 
     <n-space style="margin-bottom: 12px">
-      <n-button :type="view === 'table' ? 'primary' : 'default'" @click="view = 'table'">
+      <n-button :type="view === 'table' ? 'primary' : 'default'" @click="setView('table')">
         表格视图
       </n-button>
-      <n-button :type="view === 'board' ? 'primary' : 'default'" @click="view = 'board'">
+      <n-button :type="view === 'board' ? 'primary' : 'default'" @click="setView('board')">
         看板视图
       </n-button>
-      <n-button @click="load">刷新</n-button>
+      <n-button :loading="loading" @click="reload">刷新</n-button>
     </n-space>
 
+    <div v-if="error" class="retry-bar" role="alert">
+      <span>加载失败：{{ errorText(error) }}</span>
+      <span v-if="stale" class="note" style="margin: 0">（当前显示的是上一次的数据）</span>
+      <n-button size="small" @click="reload">重试</n-button>
+    </div>
+
     <div v-if="view === 'table'">
-      <vxe-table border show-overflow="title" :data="rows" height="480">
+      <vxe-table
+        border
+        show-overflow="title"
+        :data="rows"
+        height="480"
+        :empty-text="emptyText"
+      >
         <vxe-column field="title" title="标题" min-width="220" />
         <vxe-column field="severity" title="严重度" width="90" />
         <vxe-column field="status" title="状态" width="110" />
         <vxe-column field="responsibility" title="责任归属" width="110" />
         <vxe-column field="reopen_count" title="被打回次数（派生）" width="150" />
+        <vxe-column title="操作" width="220">
+          <template #default="{ row }">
+            <div class="action-cell">
+              <n-button
+                v-if="row.status === '待处理'"
+                size="small"
+                :loading="busyId === row.id"
+                :disabled="busyId === row.id"
+                @click="start(row)"
+              >
+                开始处理
+              </n-button>
+              <n-button
+                v-if="row.status === '处理中'"
+                size="small"
+                :loading="busyId === row.id"
+                :disabled="busyId === row.id"
+                @click="resolve(row)"
+              >
+                提交复验
+              </n-button>
+              <template v-if="row.status === '待确认'">
+                <n-button
+                  size="small"
+                  type="primary"
+                  :loading="busyId === row.id"
+                  :disabled="busyId === row.id"
+                  @click="verify(row, true)"
+                >
+                  通过
+                </n-button>
+                <n-button
+                  size="small"
+                  :disabled="busyId === row.id"
+                  @click="verify(row, false)"
+                >
+                  不通过
+                </n-button>
+              </template>
+            </div>
+          </template>
+        </vxe-column>
       </vxe-table>
     </div>
 
     <div v-else class="board">
-      <div v-for="col in columns" :key="col.key" class="col" :data-col="col.key">
-        <h3>{{ col.title }}</h3>
+      <div
+        v-for="col in columns"
+        :key="col.key"
+        class="col"
+        :data-col="col.key"
+        :aria-label="`${col.key}列`"
+      >
+        <h3>
+          {{ col.title }}
+          <span class="count">{{ board[col.key].length }}</span>
+        </h3>
         <VueDraggable
           v-model="board[col.key]"
           class="list"
           group="followup"
           :animation="150"
+          :delay="180"
+          :delay-on-touch-only="true"
+          :touch-start-threshold="5"
+          :fallback-tolerance="6"
+          ghost-class="card-ghost"
+          chosen-class="card-chosen"
+          @start="onDragStart"
           @end="onDragEnd"
         >
           <div
             v-for="item in board[col.key]"
             :key="item.id"
             class="card"
+            :class="{ 'card-pending': pendingIds.includes(item.id) }"
             :data-fid="item.id"
             :data-status="item.status"
+            :aria-busy="pendingIds.includes(item.id) ? 'true' : undefined"
           >
-            <n-tag size="small" :type="item.severity === 'P0' ? 'error' : 'default'">
-              {{ item.severity }}
-            </n-tag>
-            {{ item.title }}
+            <div class="card-head">
+              <n-tag size="small" :type="item.severity === 'P0' ? 'error' : 'default'">
+                {{ item.severity }}
+              </n-tag>
+              <span class="card-title">{{ item.title }}</span>
+            </div>
+            <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
+            <div class="card-actions">
+              <n-dropdown
+                :options="nextOptions(item)"
+                trigger="click"
+                @select="(target) => move(item, target)"
+              >
+                <n-button size="small" quaternary :disabled="!nextOptions(item).length">
+                  改状态…
+                </n-button>
+              </n-dropdown>
+              <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
+                提交中…
+              </span>
+            </div>
           </div>
         </VueDraggable>
       </div>
@@ -55,12 +144,22 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
 import api from '../api/index.js'
+import { useAsyncList } from '../composables/useAsyncList.js'
+import { errorText, notify } from '../feedback.js'
 
-const view = ref('table')
-const rows = ref([])
+const route = useRoute()
+const router = useRouter()
+
+/** 视图选择写 URL：刷新 / 后退保持同一个视图 */
+const view = computed({
+  get: () => (route.query.view === 'board' ? 'board' : 'table'),
+  set: (v) => router.replace({ query: { ...route.query, view: v } }),
+})
+
 const columns = [
   { key: '待处理', title: '待处理' },
   { key: '处理中', title: '处理中' },
@@ -69,35 +168,123 @@ const columns = [
 ]
 const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
 
-async function load() {
-  rows.value = await api.followUps()
-  for (const c of columns) board[c.key] = rows.value.filter((r) => r.status === c.key)
-}
+const { data, loading, error, stale, run } = useAsyncList((signal) =>
+  api.followUps({}, { signal })
+)
+const rows = computed(() => data.value || [])
+
+/** 正在提交的工单 id（卡片上加 pending 态，按钮禁用） */
+const pendingIds = ref([])
+const busyId = ref(null)
+/** 拖拽起点（用于 Esc 取消时放回原位；
+ * SortableJS 没有公开的 cancel API，只能自己记原父节点 + 标记取消后回滚） */
+const dragging = ref(false)
+let dragOrigin = null
+let dragCancelled = false
+
+const emptyText = computed(() => {
+  if (loading.value) return '加载中…'
+  if (error.value) return '加载失败，请点上方「重试」'
+  return '还没有工单。验收判打回时会自动生成。'
+})
 
 /**
- * 拖拽改状态必须走状态机命令，不能直接改字段。
+ * 状态机投影（对齐 src/pmtool/state_machines.py FOLLOW_UP_TRANSITIONS）：
+ *   待处理 → 处理中            start_follow_up
+ *   处理中 → 待确认            resolve_follow_up
+ *   待确认 → 已关闭（通过）     verify_follow_up(passed=true)
+ *   待确认 → 处理中（不通过）   verify_follow_up(passed=false)
+ *   已关闭 → 无
  *
- * 不用库的私有事件字段（vue-draggable-plus 0.6 的事件只保证 `data` / `clonedData`，
- * 早先读的 `__draggable_context` 根本不存在 → 回调每次都 early return，
- * 看上去卡片换了列但库里的状态没变、也没跑命令）。
- * 这里改用模板自己写的 data-* 属性，不依赖库内部结构。
+ * 之前这里把「处理中」一律映射到 verify(passed=false)，服务端只接受
+ * 「待确认」来源，于是状态机第一步在界面上永远 409。
  */
 const TRANSITIONS = {
-  // 目标列 -> 该命令。来源列不在这里限：不合法的一律交给服务端状态机拒（409），
-  // 前端只负责把服务端的拒绝提示出来并回滚视图。
-  待确认: async (fid) => api.resolveFollowUp(fid, {}),
-  已关闭: async (fid) => api.verifyFollowUp(fid, { passed: true }),
-  处理中: async (fid) => api.verifyFollowUp(fid, { passed: false }),
+  待处理: { 处理中: (id) => api.startFollowUp(id) },
+  处理中: { 待确认: (id) => api.resolveFollowUp(id, {}) },
+  待确认: {
+    已关闭: (id) => api.verifyFollowUp(id, { passed: true }),
+    处理中: (id) => api.verifyFollowUp(id, { passed: false }),
+  },
+  已关闭: {},
+}
+
+/** 这张卡片能去的下一列（菜单与合法性校验共用一份表） */
+function nextOptions(item) {
+  const targets = Object.keys(TRANSITIONS[item.status] || {})
+  return targets.map((t) => ({ label: `改为「${t}」`, key: t }))
+}
+
+function setView(v) {
+  view.value = v
+}
+
+function reload() {
+  run()
+}
+
+function syncBoard() {
+  const list = data.value || []
+  for (const c of columns) {
+    board[c.key] = list.filter((r) => r.status === c.key).map((r) => ({ ...r }))
+  }
+}
+
+async function applyCommand(id, from, to, runCommand) {
+  if (pendingIds.value.includes(id)) return
+  pendingIds.value = [...pendingIds.value, id]
+  busyId.value = id
+  // 乐观：先在本地挪卡片（空间连续性——卡片立刻在新列，不用等网络）
+  const item = board[from]?.find((r) => r.id === id)
+  if (item) {
+    board[from] = board[from].filter((r) => r.id !== id)
+    board[to] = [...board[to], { ...item, status: to }]
+  }
+  try {
+    await runCommand(id)
+    await run()
+  } catch (e) {
+    // 回滚：服务端拒绝（非法转移 / 越权）时以服务端数据为准重排卡片
+    syncBoard()
+    notify.error(e)
+  } finally {
+    pendingIds.value = pendingIds.value.filter((x) => x !== id)
+    busyId.value = null
+  }
+}
+
+function move(item, target) {
+  if (!item) return
+  const from = item.status
+  const runCommand = TRANSITIONS[from]?.[target]
+  if (!runCommand) {
+    notify.warning(`状态机不支持把「${from}」改成「${target}」`)
+    reload()
+    return
+  }
+  if (from === target) return
+  applyCommand(item.id, from, target, runCommand)
+}
+
+async function start(row) {
+  await applyCommand(row.id, row.status, '处理中', (id) => api.startFollowUp(id))
+}
+
+async function resolve(row) {
+  await applyCommand(row.id, row.status, '待确认', (id) => api.resolveFollowUp(id, {}))
+}
+
+async function verify(row, passed) {
+  const to = passed ? '已关闭' : '处理中'
+  await applyCommand(row.id, row.status, to, (id) =>
+    api.verifyFollowUp(id, { passed })
+  )
 }
 
 /**
- * 拖拽落点应该看「鼠标在哪一列」，而不是 SortableJS 的 `e.to`。
- *
- * 原因：`e.to` 是它判定的可拖放列表元素。列表高度只有卡片高度（空列甚至是 0），
- * 而视觉上用户拖到的是整列（min-height 320px），于是：
- *   - 拖到空列中部 → 落不到列表上，SortableJS 直接回弹（静默无反应）；
- *   - 拖到列交界处 → 它把卡片塞进相邻列，于是发出了错但合法的命令（200）。
- * 改成按指针坐标找列，命中区 = 整列，与用户看到的一致。
+ * 拖拽落点按「指针在哪一列」判定，不看 SortableJS 的 e.to。
+ * 原因（详见 docs/13 §4.8）：列表元素只有卡片高，视觉上是整列；
+ * 指针坐标的命中区与用户看到的一致，空列也能落。
  */
 function columnAtPoint(x, y) {
   const cols = document.querySelectorAll('[data-col]')
@@ -110,61 +297,98 @@ function columnAtPoint(x, y) {
   return null
 }
 
+function onDragStart(e) {
+  dragging.value = true
+  dragOrigin = e?.item?.parentNode || null
+  dragCancelled = false
+}
+
 async function onDragEnd(e) {
+  dragging.value = false
+  if (dragCancelled) {
+    // Esc 取消：把被移走的节点放回原列，再以服务端数据重排
+    const item = e.item
+    if (item && dragOrigin) dragOrigin.appendChild(item)
+    dragCancelled = false
+    dragOrigin = null
+    await run()
+    return
+  }
+  dragOrigin = null
   const fid = e.item?.dataset?.fid
   const from = e.item?.dataset?.status
   if (!fid) {
-    await load()
+    await run()
     return
   }
-  // 指针对准的列优先；拿不到坐标时退回 DOM 结构（卡片所在列）
   const ev = e.originalEvent
   const byPointer =
-    ev && typeof ev.clientX === 'number'
-      ? columnAtPoint(ev.clientX, ev.clientY)
-      : null
+    ev && typeof ev.clientX === 'number' ? columnAtPoint(ev.clientX, ev.clientY) : null
   const to = byPointer || e.to?.closest?.('[data-col]')?.dataset?.col
-  // 没拖到别的列（同列内排序 / 松手仍在原列）：不动库，只刷视图
+  // 同列内排序 / 松手仍在原列：不动库，只刷视图（列表顺序以服务端排序为准）
   if (!to || to === from) {
-    await load()
+    await run()
     return
   }
-  const run = TRANSITIONS[to]
-  if (!run) {
-    // 待处理列没有对应命令（状态机不支持回到待处理），回滚视图
-    alert(`不支持把工单拖到「${to}」`)
-    await load()
+  const runCommand = TRANSITIONS[from]?.[to]
+  if (!runCommand) {
+    notify.warning(`状态机不支持把「${from}」拖到「${to}」，已回滚`)
+    await run()
     return
   }
-  try {
-    await run(fid)
-    await load()
-  } catch (err) {
-    // 非法转移（如 待处理 直接拖到 已关闭）由服务端拒绝，回滚视图并提示
-    alert(`状态转移被拒：${err.message || err}`)
-    await load()
-  }
+  await applyCommand(fid, from, to, runCommand)
 }
 
-onMounted(load)
+/** Esc 取消正在进行的拖拽：松手时回滚，不向服务端发命令 */
+function onKeydown(e) {
+  if (e.key !== 'Escape' || !dragging.value) return
+  dragCancelled = true
+  notify.info('已取消拖拽，松手后回滚')
+}
+
+function onMountedKeydowns() {
+  window.addEventListener('keydown', onKeydown)
+}
+
+watch(data, syncBoard)
+watch(error, (e) => {
+  if (e) notify.error(e)
+})
+
+onMounted(() => {
+  run()
+  onMountedKeydowns()
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+})
 </script>
 
 <style scoped>
 .board {
   display: flex;
   gap: 12px;
+  align-items: stretch;
 }
 .col {
   flex: 1;
-  background: #fff;
-  border: 1px solid #e5e5e5;
+  background: var(--pm-surface);
+  border: 1px solid var(--pm-border);
   border-radius: 6px;
   padding: 8px;
   min-height: 320px;
 }
 .col h3 {
-  font-size: 13px;
+  font-size: 0.8125rem;
   margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.count {
+  font-weight: 400;
+  color: var(--pm-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 /* 列表撑满整列：可拖放面积 = 用户看到的那一列（否则空列只有 0 高度，拖上去没反应） */
 .list {
@@ -176,8 +400,38 @@ onMounted(load)
   border-radius: 4px;
   padding: 8px;
   margin-bottom: 6px;
-  background: #fafafa;
+  background: var(--pm-surface-alt);
   cursor: grab;
-  font-size: 13px;
+  font-size: 0.8125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.card-title {
+  flex: 1;
+  word-break: break-word;
+}
+.card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.card-chosen {
+  cursor: grabbing;
+  border-color: var(--pm-accent);
+}
+.card-ghost {
+  opacity: 0.45;
+}
+/* 乐观更新中的卡片：降低对比度 + 禁止再拖 */
+.card-pending {
+  opacity: 0.6;
+  pointer-events: none;
 }
 </style>

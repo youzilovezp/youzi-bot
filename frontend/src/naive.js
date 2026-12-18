@@ -5,13 +5,13 @@
 import {
   NConfigProvider,
   NMessageProvider,
+  NDialogProvider,
   NButton,
   NModal,
   NCard,
   NSpace,
   NTag,
   NInput,
-  NDataTable,
   NSelect,
   NLayout,
   NLayoutSider,
@@ -23,18 +23,22 @@ import {
   NTimeline,
   NTimelineItem,
   NEmpty,
+  NDropdown,
+  NBreadcrumb,
+  NBreadcrumbItem,
+  NAlert,
 } from 'naive-ui'
 
 const components = {
   NConfigProvider,
   NMessageProvider,
+  NDialogProvider,
   NButton,
   NModal,
   NCard,
   NSpace,
   NTag,
   NInput,
-  NDataTable,
   NSelect,
   NLayout,
   NLayoutSider,
@@ -46,6 +50,10 @@ const components = {
   NTimeline,
   NTimelineItem,
   NEmpty,
+  NDropdown,
+  NBreadcrumb,
+  NBreadcrumbItem,
+  NAlert,
 }
 
 export default {

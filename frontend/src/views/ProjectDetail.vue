@@ -1,181 +1,320 @@
 <template>
   <div>
-    <h2>项目详情</h2>
-    <div class="note">4 个 Tab：概览 / 需求文档 / 验收轮次 / 进展流水（06-ui-reference 第 2 节）</div>
+    <!-- 面包屑 + 项目名：原来只写「项目详情」，用户看不出这是哪个项目（评估鸿沟） -->
+    <n-breadcrumb style="margin-bottom: 8px">
+      <n-breadcrumb-item @click="goProjects" style="cursor: pointer">项目</n-breadcrumb-item>
+      <n-breadcrumb-item>{{ projectName || projectId }}</n-breadcrumb-item>
+    </n-breadcrumb>
 
-    <n-tabs type="line" :value="tab" @update:value="(v) => (tab = v)">
+    <h2>{{ projectName || '项目详情' }}</h2>
+    <div class="note">
+      5 个 Tab：概览 / 需求文档 / 验收轮次 / 快速跟进 / 进展流水（06-ui-reference 第 2 节）。
+      切 Tab 不重拉数据，也不重置滚动位置。
+    </div>
+
+    <n-tabs :value="tab" @update:value="setTab">
       <n-tab name="overview">概览</n-tab>
       <n-tab name="docs">需求文档</n-tab>
       <n-tab name="rounds">验收轮次</n-tab>
+      <n-tab name="followups">快速跟进</n-tab>
       <n-tab name="progress">进展流水</n-tab>
     </n-tabs>
 
-    <div style="margin-top: 16px">
-      <div v-if="tab === 'rounds'">
+    <div style="margin-top: 16px" :data-tab="tab">
+      <div v-if="visited.rounds" v-show="tab === 'rounds'">
         <h3>验收轮次</h3>
-        <vxe-table border show-overflow="title" :data="rounds" height="300">
+        <div v-if="roundsError" class="retry-bar" role="alert">
+          <span>加载失败：{{ errorText(roundsError) }}</span>
+          <n-button size="small" @click="roundsState.run()">重试</n-button>
+        </div>
+        <vxe-table
+          ref="roundsTable"
+          border
+          show-overflow="title"
+          :data="rounds"
+          height="300"
+          :empty-text="roundsEmpty"
+        >
           <vxe-column field="round_no" title="轮次" width="80" />
           <vxe-column field="result" title="结论" width="100" />
           <vxe-column field="doc_version" title="依据文档版本" width="140" />
-          <vxe-column field="submitted_at" title="提交时间" min-width="200" />
-          <vxe-column title="操作" width="140">
+          <vxe-column
+            field="submitted_at"
+            title="提交时间"
+            min-width="200"
+            :formatter="({ cellValue }) => formatDateTime(cellValue)"
+          />
+          <vxe-column title="操作" width="180">
             <template #default="{ row }">
-              <n-button
-                v-if="row.result === '待验收'"
-                size="small"
-                type="primary"
-                @click="openReject(row)"
-              >
-                判打回
-              </n-button>
+              <div class="action-cell">
+                <template v-if="row.result === '待验收'">
+                  <n-button size="small" @click="openReject(row)">判打回</n-button>
+                  <n-button
+                    size="small"
+                    type="primary"
+                    :loading="busyRoundId === row.id"
+                    :disabled="busyRoundId === row.id"
+                    @click="onPass(row)"
+                  >
+                    判通过
+                  </n-button>
+                </template>
+                <span v-else class="note" style="margin: 0">终态</span>
+              </div>
             </template>
           </vxe-column>
         </vxe-table>
       </div>
 
-      <div v-else-if="tab === 'overview'">
-        <OverviewTab :project-id="projectId" ref="overviewRef" @changed="load" />
+      <div v-if="visited.followups" v-show="tab === 'followups'">
+        <h3>快速跟进</h3>
+        <div v-if="followUpsError" class="retry-bar" role="alert">
+          <span>加载失败：{{ errorText(followUpsError) }}</span>
+          <n-button size="small" @click="followUpsState.run()">重试</n-button>
+        </div>
+        <vxe-table
+          ref="followUpsTable"
+          border
+          show-overflow="title"
+          :data="followUps"
+          height="360"
+          :empty-text="followUpsEmpty"
+        >
+          <vxe-column field="title" title="标题" min-width="200" />
+          <vxe-column field="severity" title="严重度" width="90" />
+          <vxe-column field="status" title="状态" width="100" />
+          <vxe-column field="responsibility" title="责任归属" width="100" />
+          <vxe-column field="reopen_count" title="被打回次数" width="110" />
+          <vxe-column title="操作" width="240">
+            <template #default="{ row }">
+              <div class="action-cell">
+                <n-button
+                  v-if="row.status === '待处理'"
+                  size="small"
+                  :loading="busyFollowUpId === row.id"
+                  :disabled="busyFollowUpId === row.id"
+                  @click="startFollowUp(row)"
+                >
+                  开始处理
+                </n-button>
+                <n-button
+                  v-if="row.status === '处理中'"
+                  size="small"
+                  :loading="busyFollowUpId === row.id"
+                  :disabled="busyFollowUpId === row.id"
+                  @click="resolve(row)"
+                >
+                  提交复验
+                </n-button>
+                <template v-if="row.status === '待确认'">
+                  <n-button
+                    size="small"
+                    type="primary"
+                    :loading="busyFollowUpId === row.id"
+                    :disabled="busyFollowUpId === row.id"
+                    @click="verify(row, true)"
+                  >
+                    通过
+                  </n-button>
+                  <n-button
+                    size="small"
+                    :disabled="busyFollowUpId === row.id"
+                    @click="verify(row, false)"
+                  >
+                    不通过
+                  </n-button>
+                </template>
+              </div>
+            </template>
+          </vxe-column>
+        </vxe-table>
       </div>
 
-      <div v-else-if="tab === 'docs'">
-        <DocsTab :project-id="projectId" ref="docsRef" />
+      <!-- 首次切到该 Tab 才挂载，之后一直留着（v-show）：
+           切回去不重新拉数据、不丢滚动位置与表单草稿 -->
+      <div v-if="visited.overview" v-show="tab === 'overview'">
+        <OverviewTab :project-id="projectId" @changed="load" />
       </div>
 
-      <div v-else>
-        <ProgressTab :project-id="projectId" ref="progressRef" />
+      <div v-if="visited.docs" v-show="tab === 'docs'">
+        <DocsTab :project-id="projectId" />
+      </div>
+
+      <div v-if="visited.progress" v-show="tab === 'progress'">
+        <ProgressTab :project-id="projectId" />
       </div>
     </div>
 
-    <!-- 判打回：原子表单（一轮一结论 + n 条问题，每条带责任归属与严重度） -->
-    <n-modal v-model:show="rejectModal">
-      <n-card title="判打回" style="width: 640px">
-        <div class="note">
-          提交后原子写入：rejection（结论）+ n 条 follow_up（问题级责任）+ 通知。
-          本操作会通知责任研发。
-        </div>
-        <n-input v-model:value="rejectForm.summary" placeholder="打回摘要" />
-        <div v-for="(issue, i) in rejectForm.issues" :key="i" style="margin-top: 8px">
-          <n-space>
-            <n-input v-model:value="issue.title" placeholder="问题标题" style="width: 240px" />
-            <n-select
-              v-model:value="issue.severity"
-              :options="severityOptions"
-              style="width: 90px"
-            />
-            <n-select
-              v-model:value="issue.responsibility"
-              :options="responsibilityOptions"
-              style="width: 110px"
-            />
-            <n-select
-              v-model:value="issue.assignee_id"
-              :options="assigneeOptions"
-              placeholder="负责人"
-              clearable
-              style="width: 130px"
-            />
-          </n-space>
-        </div>
-        <div class="note" style="margin-top: 10px">
-          本操作会通知：{{ notifyTargets }}
-        </div>
-        <n-space style="margin-top: 12px">
-          <n-button @click="addIssue">+ 加一条问题</n-button>
-          <n-button type="primary" @click="submitReject">提交打回</n-button>
-          <n-button @click="rejectModal = false">取消</n-button>
-        </n-space>
-      </n-card>
-    </n-modal>
+    <RejectRoundModal
+      v-model:show="rejectModal"
+      :round="currentRound"
+      :assignee-options="assigneeOptions"
+      @submitted="reloadAfterVerdict"
+    />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
+import { useAsyncList } from '../composables/useAsyncList.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
+import { confirm, errorText, notify } from '../feedback.js'
+import { formatDateTime } from '../utils/format.js'
 import OverviewTab from './tabs/OverviewTab.vue'
 import DocsTab from './tabs/DocsTab.vue'
 import ProgressTab from './tabs/ProgressTab.vue'
+import RejectRoundModal from '../components/RejectRoundModal.vue'
 
 const route = useRoute()
-const projectId = route.params.id
-const tab = ref('rounds')
-const rounds = ref([])
-const rejectModal = ref(false)
-const currentRound = ref(null)
+const router = useRouter()
+const projectId = computed(() => route.params.id)
 
-const severityOptions = ['P0', 'P1', 'P2', 'P3'].map((v) => ({ label: v, value: v }))
-const responsibilityOptions = ['研发', '需求', '环境', '第三方'].map((v) => ({
-  label: v,
-  value: v,
-}))
-// 负责人下拉候选：全部研发（打回时可能指给非接手人）
-const assigneeOptions = ref([])
-const overviewRef = ref(null)
-const docsRef = ref(null)
-const progressRef = ref(null)
-
-const rejectForm = reactive({
-  summary: '',
-  issues: [{ title: '', severity: 'P2', responsibility: '研发', assignee_id: null }],
+/** Tab 写 URL query（?tab=docs）：刷新 / 返回 / 分享链接都能回到同一个 Tab */
+const tab = computed({
+  get: () => {
+    const t = route.query.tab
+    return ['overview', 'docs', 'rounds', 'followups', 'progress'].includes(t)
+      ? t
+      : 'rounds'
+  },
+  set: (v) => router.replace({ query: { ...route.query, tab: v } }),
 })
 
-function emptyIssue() {
-  return { title: '', severity: 'P2', responsibility: '研发', assignee_id: null }
+function setTab(v) {
+  visited[v] = true
+  tab.value = v
 }
 
-// 「本操作会通知 XX」：选了负责人就点名，没选则说明按项目归属通知
-// （06-ui-reference §3.5 要求判打回表单明确告知通知对象）
-const notifyTargets = computed(() => {
-  const names = rejectForm.issues
-    .map((i) => i.assignee_id)
-    .filter(Boolean)
-    .map((id) => {
-      const opt = assigneeOptions.value.find((o) => o.value === id)
-      return opt ? opt.label : id
-    })
-  const uniq = [...new Set(names)]
-  return uniq.length ? uniq.join('、') : '该项目的接手研发（未指定负责人时按项目归属通知）'
+/** 记录哪些 Tab 已经打开过（首次打开才挂载，之后用 v-show 保留状态） */
+const visited = ref({
+  overview: false,
+  docs: false,
+  rounds: true,
+  followups: false,
+  progress: false,
+})
+// 直接带 ?tab=xxx 进来时，把当前 Tab 标为已访问
+visited.value[tab.value] = true
+
+const projectName = ref('')
+const rejectModal = ref(false)
+const currentRound = ref(null)
+const assigneeOptions = ref([])
+const busyRoundId = ref(null)
+const busyFollowUpId = ref(null)
+
+const roundsState = useAsyncList((signal) =>
+  api.projectRounds(projectId.value, { signal })
+)
+const followUpsState = useAsyncList((signal) =>
+  api.followUps({ project_id: projectId.value }, { signal })
+)
+
+const rounds = computed(() => roundsState.data.value || [])
+const followUps = computed(() => followUpsState.data.value || [])
+// 刷新后保住表格滚动位置（行原地更新，不跳回顶部）
+const { tableRef: roundsTable } = useTableScroll(rounds)
+const { tableRef: followUpsTable } = useTableScroll(followUps)
+const roundsError = computed(() => roundsState.error.value)
+const followUpsError = computed(() => followUpsState.error.value)
+
+const roundsEmpty = computed(() => {
+  if (roundsState.loading.value) return '加载中…'
+  return '还没有验收轮次。研发在概览 Tab 指派后提交验收，就会出现在这里。'
+})
+const followUpsEmpty = computed(() => {
+  if (followUpsState.loading.value) return '加载中…'
+  return '这个项目还没有跟进工单。验收判打回时会自动生成。'
 })
 
-function addIssue() {
-  rejectForm.issues.push(emptyIssue())
+function goProjects() {
+  router.push('/projects')
 }
 
 function openReject(row) {
   currentRound.value = row
-  rejectForm.summary = ''
-  rejectForm.issues = [emptyIssue()]
   rejectModal.value = true
 }
 
-async function submitReject() {
-  const issues = rejectForm.issues
-    .filter((i) => i.title.trim())
-    .map((i) => ({
-      title: i.title.trim(),
-      severity: i.severity,
-      responsibility: i.responsibility,
-      assignee_id: i.assignee_id || null,
-    }))
-  if (!issues.length) {
-    alert('至少填一条问题')
-    return
-  }
+async function onPass(row) {
+  if (busyRoundId.value) return
+  const ok = await confirm({
+    title: '确认判通过？',
+    content: `第 ${row.round_no} 轮通过后不可再打回。`,
+    positiveText: '判通过',
+    type: 'info',
+  })
+  if (!ok) return
+  busyRoundId.value = row.id
   try {
-    await api.rejectRound(currentRound.value.id, {
-      issues,
-      summary: rejectForm.summary || null,
-    })
-    rejectModal.value = false
-    await load()
+    await api.passRound(row.id)
+    notify.success(`第 ${row.round_no} 轮已判通过`)
+    reloadAfterVerdict()
   } catch (e) {
-    alert(String(e.message || e))
+    notify.error(e)
+  } finally {
+    busyRoundId.value = null
+  }
+}
+
+async function startFollowUp(row) {
+  await runFollowUp(row, '处理中', () => api.startFollowUp(row.id))
+}
+
+async function resolve(row) {
+  await runFollowUp(row, '待确认', () => api.resolveFollowUp(row.id, {}))
+}
+
+async function verify(row, passed) {
+  const to = passed ? '已关闭' : '处理中'
+  await runFollowUp(row, to, () => api.verifyFollowUp(row.id, { passed }))
+}
+
+async function runFollowUp(row, target, fn) {
+  if (busyFollowUpId.value) return
+  busyFollowUpId.value = row.id
+  try {
+    await fn()
+    notify.success(`已更新为「${target}」`)
+    load()
+  } catch (e) {
+    // 非法转移（如 待处理 → 已关闭）由服务端 409 拒绝，这里只提示并回滚视图
+    notify.error(e)
+  } finally {
+    busyFollowUpId.value = null
   }
 }
 
 async function load() {
-  rounds.value = await api.projectRounds(projectId)
+  await Promise.all([roundsState.run(), followUpsState.run()])
+}
+
+/** 判打回 / 判通过后：轮次必刷，工单在已打开过时才刷 */
+function reloadAfterVerdict() {
+  roundsState.run()
+  if (visited.value.followups) followUpsState.run()
+}
+
+// 监听 params.id：从项目 A 跳到项目 B 时重拉（Tab 的 visited 保持，数据按新 id 请求）
+watch(projectId, (id, old) => {
+  if (id === old) return
+  reloadAfterVerdict()
+  loadProjectName()
+})
+
+/** 项目名用于标题与面包屑（顺带把 title 设成「项目名 · 项目详情」） */
+async function loadProjectName() {
+  try {
+    const overview = await api.projectOverview(projectId.value)
+    projectName.value = overview?.project?.name || ''
+    document.title = projectName.value
+      ? `${projectName.value} · 研发过程管理`
+      : '项目详情 · 研发过程管理'
+  } catch {
+    /* 概览接口失败不影响其他 Tab */
+  }
 }
 
 async function loadAssignees() {
@@ -183,12 +322,22 @@ async function loadAssignees() {
     const devs = await api.users('dev')
     assigneeOptions.value = devs.map((u) => ({ label: u.name, value: u.id }))
   } catch (e) {
-    console.error(e)
+    // 负责人下拉拿不到不影响判打回，只是不显示选择器
+    console.warn('负责人候选加载失败', e)
   }
 }
 
+// 路由参数变化（从项目 A 跳到项目 B）时全部重拉
+watch(tab, (v) => {
+  visited.value[v] = true
+  // 首次打开 Tab 才拉数据（避免没看过的 Tab 先打一次空请求）
+  if (v === 'followups' && !followUpsState.data.value) followUpsState.run()
+})
+
 onMounted(() => {
-  load()
+  roundsState.run()
+  if (tab.value === 'followups') followUpsState.run()
+  loadProjectName()
   loadAssignees()
 })
 </script>

@@ -13,134 +13,151 @@
       <n-button :type="filter === 'all' ? 'primary' : 'default'" @click="setFilter('all')">
         全部轮次
       </n-button>
-      <n-button @click="load">刷新</n-button>
+      <n-button :loading="loading" @click="reload">刷新</n-button>
     </n-space>
 
+    <!-- 接口失败：保留上一次数据 + 可重试入口（原来是 console.error 吞掉，列表变空） -->
+    <div v-if="error" class="retry-bar" role="alert">
+      <span>加载失败：{{ errorText(error) }}</span>
+      <span v-if="stale" class="note" style="margin: 0">（当前显示的是上一次的数据）</span>
+      <n-button size="small" @click="reload">重试</n-button>
+    </div>
+
     <n-spin :show="loading">
-      <vxe-table border show-overflow="title" :data="rows" height="480">
-      <vxe-column field="round_no" title="轮次" width="80" />
-      <vxe-column field="project_name" title="项目" min-width="200" />
-      <vxe-column field="doc_version" title="依据文档版本" width="130" />
-      <vxe-column field="submitted_at" title="提交时间" min-width="190" />
-      <vxe-column field="result" title="结论" width="100" />
-      <vxe-column title="操作" width="200">
-        <template #default="{ row }">
-          <template v-if="row.result === '待验收'">
-            <n-button size="small" @click="openReject(row)">判打回</n-button>
-            <n-button
-              size="small"
-              type="primary"
-              style="margin-left: 6px"
-              @click="onPass(row)"
-            >
-              判通过
-            </n-button>
+      <vxe-table
+        border
+        show-overflow="title"
+        :data="rows"
+        height="480"
+        :empty-text="emptyText"
+        @cell-click="onCellClick"
+      >
+        <vxe-column field="round_no" title="轮次" width="80" />
+        <vxe-column field="project_name" title="项目" min-width="200" />
+        <vxe-column field="doc_version" title="依据文档版本" width="130" />
+        <vxe-column
+          field="submitted_at"
+          title="提交时间"
+          min-width="190"
+          :formatter="({ cellValue }) => formatDateTime(cellValue)"
+        />
+        <vxe-column field="result" title="结论" width="100" />
+        <vxe-column title="操作" width="220">
+          <template #default="{ row }">
+            <div class="action-cell">
+              <template v-if="row.result === '待验收'">
+                <n-button
+                  size="small"
+                  :disabled="busyId === row.id"
+                  @click.stop="openReject(row)"
+                >
+                  判打回
+                </n-button>
+                <n-button
+                  size="small"
+                  type="primary"
+                  :loading="busyId === row.id"
+                  :disabled="busyId === row.id"
+                  @click.stop="onPass(row)"
+                >
+                  判通过
+                </n-button>
+              </template>
+              <span v-else class="note" style="margin: 0">终态</span>
+            </div>
           </template>
-          <span v-else class="note">终态</span>
-        </template>
-      </vxe-column>
-    </vxe-table>
+        </vxe-column>
+      </vxe-table>
     </n-spin>
 
-    <!-- 判打回原子表单 -->
-    <n-modal v-model:show="rejectModal">
-      <n-card title="判打回" style="width: 680px">
-        <div class="note">一轮一结论 + n 条问题（责任归属在问题级）。</div>
-        <n-input v-model:value="rejectForm.summary" placeholder="打回摘要" />
-        <div v-for="(issue, i) in rejectForm.issues" :key="i" style="margin-top: 8px">
-          <n-space>
-            <n-input v-model:value="issue.title" placeholder="问题标题" style="width: 260px" />
-            <n-select
-              v-model:value="issue.severity"
-              :options="severityOptions"
-              style="width: 100px"
-            />
-            <n-select
-              v-model:value="issue.responsibility"
-              :options="responsibilityOptions"
-              style="width: 130px"
-            />
-          </n-space>
-        </div>
-        <n-space style="margin-top: 12px">
-          <n-button @click="addIssue">+ 加一条问题</n-button>
-          <n-button type="primary" @click="submitReject">提交打回</n-button>
-          <n-button @click="rejectModal = false">取消</n-button>
-        </n-space>
-      </n-card>
-    </n-modal>
+    <RejectRoundModal
+      v-model:show="rejectModal"
+      :round="currentRound"
+      @submitted="reload"
+    />
   </div>
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
+import { useAsyncList } from '../composables/useAsyncList.js'
+import { confirm, errorText, notify } from '../feedback.js'
+import { formatDateTime } from '../utils/format.js'
+import RejectRoundModal from '../components/RejectRoundModal.vue'
 
-const filter = ref('pending')
-const rows = ref([])
-const loading = ref(false)
+const route = useRoute()
+const router = useRouter()
+
+/** 筛选写进 URL query：刷新 / 后退 / 分享链接都能回到同一个态 */
+const filter = computed({
+  get: () => (route.query.filter === 'all' ? 'all' : 'pending'),
+  set: (v) => router.replace({ query: { ...route.query, filter: v } }),
+})
+
+const { data, loading, error, stale, run } = useAsyncList((signal) =>
+  api.rounds(filter.value, { signal })
+)
+const rows = computed(() => data.value || [])
+
 const rejectModal = ref(false)
 const currentRound = ref(null)
+const busyId = ref(null)
 
-const severityOptions = ['P0', 'P1', 'P2', 'P3'].map((v) => ({ label: v, value: v }))
-const responsibilityOptions = ['研发', '需求', '环境', '第三方'].map((v) => ({
-  label: v,
-  value: v,
-}))
-const rejectForm = reactive({
-  summary: '',
-  issues: [{ title: '', severity: 'P2', responsibility: '研发' }],
+const emptyText = computed(() => {
+  if (loading.value) return '加载中…'
+  if (error.value) return '加载失败，请点上方「重试」'
+  return filter.value === 'pending'
+    ? '没有待验收的轮次。研发提交验收后会出现在这里。'
+    : '还没有任何验收轮次。项目详情页 → 概览 → 指派研发后可提交验收。'
 })
+
+function reload() {
+  run()
+}
 
 function setFilter(v) {
   filter.value = v
-  load()
-}
-
-function addIssue() {
-  rejectForm.issues.push({ title: '', severity: 'P2', responsibility: '研发' })
 }
 
 function openReject(row) {
   currentRound.value = row
-  rejectForm.summary = ''
-  rejectForm.issues = [{ title: '', severity: 'P2', responsibility: '研发' }]
   rejectModal.value = true
 }
 
-async function submitReject() {
-  try {
-    await api.rejectRound(currentRound.value.id, {
-      issues: rejectForm.issues.filter((i) => i.title.trim()),
-      summary: rejectForm.summary || null,
-    })
-    rejectModal.value = false
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
-  }
+/** 行点击进入项目详情（08 §3.1 约定；点操作按钮时为 stop 后的单独路径） */
+function onCellClick({ row, column }) {
+  if (column?.title === '操作') return
+  router.push(`/projects/${row.project_id}`)
 }
 
 async function onPass(row) {
-  if (!confirm(`确认判通过第 ${row.round_no} 轮？通过后不可再打回。`)) return
+  if (busyId.value) return
+  const ok = await confirm({
+    title: '确认判通过？',
+    content: `第 ${row.round_no} 轮通过后不可再打回。`,
+    positiveText: '判通过',
+    type: 'info',
+  })
+  if (!ok) return
+  busyId.value = row.id
   try {
     await api.passRound(row.id)
-    await load()
+    notify.success(`第 ${row.round_no} 轮已判通过`)
+    reload()
   } catch (e) {
-    alert(String(e.message || e))
-  }
-}
-
-async function load() {
-  loading.value = true
-  try {
-    rows.value = await api.rounds(filter.value)
-  } catch (e) {
-    console.error(e)
+    notify.error(e)
   } finally {
-    loading.value = false
+    busyId.value = null
   }
 }
 
-onMounted(load)
+// 筛选变化就重拉（useAsyncList 会取消上一笔，旧的晚到响应被丢弃）
+watch(filter, () => run(), { immediate: false })
+watch(error, (e) => {
+  if (e) notify.error(e)
+})
+
+onMounted(() => run())
 </script>

@@ -11,21 +11,32 @@
           登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
         </div>
         <n-space style="margin-top: 8px">
-          <n-button type="primary" @click="startFeishuLogin">用飞书登录</n-button>
-          <n-button v-if="me" @click="logout">登出</n-button>
-          <n-button @click="refreshMe">刷新登录态</n-button>
+          <n-button
+            type="primary"
+            :loading="loggingIn"
+            :disabled="loggingIn"
+            @click="startFeishuLogin"
+          >
+            用飞书登录
+          </n-button>
+          <n-button v-if="me" :loading="loggingOut" :disabled="loggingOut" @click="logout">
+            登出
+          </n-button>
+          <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
         </n-space>
         <div v-if="me" class="note" style="margin-top: 8px">
           已登录：{{ me.name }}（{{ me.role }}）· 来源 {{ me.via }}
         </div>
         <div v-else class="note" style="margin-top: 8px">未登录</div>
 
-        <div v-if="isMock" class="note" style="margin-top: 8px">
-          mock 模式：可填「以谁的身份登录」的 open_id（须已在 users 表里）。
+        <div v-if="isMock" style="margin-top: 8px">
+          <label class="field-label" for="mock-open-id">
+            mock 模式：以谁的身份登录（须已在 users 表里）
+          </label>
           <n-input
+            :input-props="{ id: 'mock-open-id' }"
             v-model:value="mockOpenId"
             placeholder="feishu_open_id，例如 ou_me_pm"
-            style="margin-top: 6px"
           />
         </div>
       </n-card>
@@ -33,8 +44,11 @@
       <n-card title="本地验证身份">
         <div class="note">无飞书凭据时用 X-User-Id 头切身份（仅本地验证）。</div>
         <n-space vertical>
-          <n-input v-model:value="userId" placeholder="当前用户 ID" />
-          <n-button @click="saveUserId">保存</n-button>
+          <div>
+            <label class="field-label" for="local-user-id">当前用户 ID</label>
+            <n-input :input-props="{ id: 'local-user-id' }" v-model:value="userId" placeholder="用户 ID" />
+          </div>
+          <n-button :loading="savingId" :disabled="savingId" @click="saveUserId">保存</n-button>
         </n-space>
       </n-card>
     </n-space>
@@ -44,43 +58,66 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import api from '../api/index.js'
+import { notify } from '../feedback.js'
 
 const userId = ref(localStorage.getItem('pmtool_user_id') || '')
 const me = ref(null)
 const mockOpenId = ref('')
 const isMock = ref(true)
+const loggingIn = ref(false)
+const loggingOut = ref(false)
+const refreshing = ref(false)
+const savingId = ref(false)
 
-function saveUserId() {
-  localStorage.setItem('pmtool_user_id', userId.value)
-  refreshMe()
+async function saveUserId() {
+  if (savingId.value) return
+  savingId.value = true
+  localStorage.setItem('pmtool_user_id', userId.value.trim())
+  try {
+    await refreshMe()
+    notify.success(userId.value.trim() ? '已切换身份' : '已清空身份')
+  } finally {
+    savingId.value = false
+  }
 }
 
 /** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程） */
 async function startFeishuLogin() {
+  if (loggingIn.value) return
+  loggingIn.value = true
   try {
     const q = mockOpenId.value ? `?as_user=${encodeURIComponent(mockOpenId.value)}` : ''
     const { authorize_url } = await api.loginUrl(q)
     window.location.href = authorize_url
   } catch (e) {
-    alert(`发起登录失败：${e.message || e}`)
+    notify.error(e)
+    loggingIn.value = false
   }
 }
 
 async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
   try {
     await api.logout()
   } catch {
-    /* 忽略 */
+    /* 登出接口失败也把本地态清掉，不然用户会卡在「已登录」 */
+  } finally {
+    me.value = null
+    loggingOut.value = false
   }
-  me.value = null
-  alert('已登出')
+  notify.success('已登出')
 }
 
 async function refreshMe() {
+  if (refreshing.value) return
+  refreshing.value = true
   try {
     me.value = await api.me()
   } catch {
     me.value = null
+  } finally {
+    refreshing.value = false
   }
 }
 
@@ -91,5 +128,6 @@ onMounted(async () => {
     window.history.replaceState({}, '', '/settings')
   }
   await refreshMe()
+  if (me.value) notify.success(`已登录：${me.value.name}`)
 })
 </script>

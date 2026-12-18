@@ -1,15 +1,32 @@
 <template>
   <n-config-provider>
     <n-message-provider>
-      <n-layout has-sider style="height: 100vh">
-        <n-layout-sider width="200" bordered>
-          <div class="brand">研发过程管理</div>
-          <n-menu :options="menuOptions" :value="activeKey" @update:value="onMenu" />
-        </n-layout-sider>
-        <n-layout-content content-style="padding: 16px; overflow: auto">
-          <router-view />
-        </n-layout-content>
-      </n-layout>
+      <n-dialog-provider>
+        <!-- 把 provider 句柄绑到 feedback.js，任何地方 import 即用 -->
+        <FeedbackBridge />
+        <a class="skip-link" href="#main-content" @click.prevent="focusMain">
+          跳到主内容
+        </a>
+        <n-layout has-sider style="height: 100vh">
+          <n-layout-sider width="200" bordered>
+            <div class="brand">研发过程管理</div>
+            <n-menu
+              :options="menuOptions"
+              :value="activeKey"
+              aria-label="主导航"
+              @update:value="onMenu"
+            />
+          </n-layout-sider>
+          <n-layout-content
+            data-scroll-container
+            content-style="padding: 16px; overflow: auto"
+          >
+            <main id="main-content" data-main tabindex="-1" class="main-content">
+              <router-view />
+            </main>
+          </n-layout-content>
+        </n-layout>
+      </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
 </template>
@@ -20,8 +37,10 @@
  * 项目 / 验收 / 快速跟进 / 度量 / 设置
  * 注：验收入口聚合在项目详情里，这里保留独立入口便于「待我验收」筛选。
  */
-import { computed, h } from 'vue'
+import { computed, defineComponent, h, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useMessage, useDialog } from 'naive-ui'
+import { bindFeedback } from './feedback.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -46,21 +65,43 @@ const activeKey = computed(() => {
 function onMenu(key) {
   router.push(key)
 }
+
+function focusMain() {
+  document.querySelector('main[data-main]')?.focus()
+}
+
+/** 在 provider 之内挂一次，把 message/dialog 句柄交给非组件代码用 */
+const FeedbackBridge = defineComponent({
+  name: 'FeedbackBridge',
+  setup() {
+    bindFeedback({ message: useMessage(), dialog: useDialog() })
+    return () => null
+  },
+})
+
+// 路由切换后把标题改成「页面名 · 研发过程管理」，用户和读屏都能确认自己在哪
+watch(
+  () => route.meta?.title,
+  (title) => {
+    const base = '研发过程管理'
+    document.title = title ? `${title} · ${base}` : base
+  },
+  { immediate: true }
+)
 </script>
 
 <style>
-body {
-  margin: 0;
-  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-}
 .brand {
   padding: 14px 16px;
   font-weight: 600;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--pm-border);
+}
+.main-content {
+  outline: none;
 }
 .note {
-  font-size: 12px;
-  color: #888;
+  font-size: 0.8125rem;
+  color: var(--pm-text-muted);
   margin-bottom: 8px;
 }
 </style>

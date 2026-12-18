@@ -1,13 +1,113 @@
+/**
+ * 路由与导航连续性。
+ *
+ * 滚动位置：内容滚动区在 App.vue 的 n-layout-content（不是 window），
+ * 所以 scrollBehavior 拿不到它；这里用路由钩子把「每个 path 上次的 scrollTop」
+ * 记在内存里，返回时还原（列表 → 详情 → 返回，具体行还在原位）。
+ * 刷新页面后会丢（sessionStorage 里存着最近一次位置，切路由时写）。
+ */
+
 import { createRouter, createWebHistory } from 'vue-router'
+
+const SCROLL_KEY = 'pmtool_scroll_positions'
+
+function readPositions() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}')
+  } catch {
+    return {}
+  }
+}
+
+function writePositions(map) {
+  try {
+    sessionStorage.setItem(SCROLL_KEY, JSON.stringify(map))
+  } catch {
+    /* 隐私模式 / 配额满：忽略 */
+  }
+}
 
 const routes = [
   { path: '/', redirect: '/projects' },
-  { path: '/projects', component: () => import('./views/Projects.vue') },
-  { path: '/projects/:id', component: () => import('./views/ProjectDetail.vue') },
-  { path: '/acceptance', component: () => import('./views/Acceptance.vue') },
-  { path: '/follow-ups', component: () => import('./views/FollowUps.vue') },
-  { path: '/metrics', component: () => import('./views/Metrics.vue') },
-  { path: '/settings', component: () => import('./views/Settings.vue') },
+  {
+    path: '/projects',
+    component: () => import('./views/Projects.vue'),
+    meta: { title: '项目' },
+  },
+  {
+    path: '/projects/:id',
+    component: () => import('./views/ProjectDetail.vue'),
+    meta: { title: '项目详情' },
+  },
+  {
+    path: '/acceptance',
+    component: () => import('./views/Acceptance.vue'),
+    meta: { title: '验收' },
+  },
+  {
+    path: '/follow-ups',
+    component: () => import('./views/FollowUps.vue'),
+    meta: { title: '快速跟进' },
+  },
+  { path: '/metrics', component: () => import('./views/Metrics.vue'), meta: { title: '度量' } },
+  {
+    path: '/settings',
+    component: () => import('./views/Settings.vue'),
+    meta: { title: '设置' },
+  },
 ]
 
-export default createRouter({ history: createWebHistory(), routes })
+const router = createRouter({ history: createWebHistory(), routes })
+
+/** 内容滚动容器：n-layout-content 的内层 `.n-layout-scroll-container`
+ *  才是真正带 overflow:auto 的那个（data-scroll-container 在它的父元素上）。 */
+function scrollContainer() {
+  return (
+    document.querySelector('[data-scroll-container] .n-layout-scroll-container') ||
+    document.querySelector('[data-scroll-container]')
+  )
+}
+
+function saveScroll(path) {
+  const el = scrollContainer()
+  if (!el) return
+  const map = readPositions()
+  map[path] = el.scrollTop
+  writePositions(map)
+}
+
+// 离开前记下当前位置（to 是详情、from 是列表时，记的是列表的位置）
+router.beforeEach((to, from) => {
+  if (from.path && from.path !== to.path) saveScroll(from.path)
+})
+
+// 进入后还原：子组件的首屏数据是异步的，还原那一刻容器高度可能还是 0
+// （滚不动）。所以这里轮询几帧，直到能滚到目标位置或超时。
+router.afterEach((to) => {
+  const el = scrollContainer()
+  if (el) {
+    const saved = readPositions()[to.path]
+    const target = typeof saved === 'number' ? saved : 0
+    let tries = 0
+    const tryRestore = () => {
+      if (target === 0) {
+        el.scrollTop = 0
+        return
+      }
+      const max = el.scrollHeight - el.clientHeight
+      if (max >= target - 1 || tries++ >= 20) {
+        el.scrollTop = Math.min(target, Math.max(max, 0))
+        return
+      }
+      requestAnimationFrame(tryRestore)
+    }
+    requestAnimationFrame(() => requestAnimationFrame(tryRestore))
+  }
+  // 焦点管理：路由切换后把焦点移回主内容起点，屏幕阅读器能读到新页面标题
+  requestAnimationFrame(() => {
+    const main = document.querySelector('main[data-main]')
+    if (main) main.focus({ preventScroll: true })
+  })
+})
+
+export default router

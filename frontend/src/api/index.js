@@ -20,16 +20,26 @@ async function request(path, options = {}) {
   const userHeaders = token
     ? { Authorization: `Bearer ${token}` }
     : { 'X-User-Id': currentUserId() }
-  const res = await fetch(`${BASE}${path}`, {
-    ...options,
-    // 带上 Cookie（飞书登录后后端种的 pmtool_session）
-    credentials: 'include',
-    headers: {
-      'Content-Type': 'application/json',
-      ...userHeaders,
-      ...(options.headers || {}),
-    },
-  })
+  const { signal, ...rest } = options
+  let res
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...rest,
+      signal,
+      // 带上 Cookie（飞书登录后后端种的 pmtool_session）
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...userHeaders,
+        ...(rest.headers || {}),
+      },
+    })
+  } catch (e) {
+    // AbortError 是我们主动取消（切筛选 / 离开页面），原样抛出交给调用方忽略
+    if (e && e.name === 'AbortError') throw e
+    // 网络层失败：不要把 "Failed to fetch" 直接扔给用户
+    throw new Error('网络连接失败，请检查网络后重试')
+  }
   if (!res.ok) {
     let detail = res.statusText
     try {
@@ -38,9 +48,42 @@ async function request(path, options = {}) {
     } catch {
       /* 忽略解析失败 */
     }
-    throw new Error(`${res.status} ${detail}`)
+    const err = new Error(`${res.status} ${detail}`)
+    err.status = res.status
+    throw err
   }
   return res.status === 204 ? null : res.json()
+}
+
+/**
+ * 写请求的在途去重（前端幂等兜底）。
+ *
+ * 后端命令有状态机守卫（重复提交会 409），但台账类接口（建项目 / 登记文档 /
+ * 记进展）没有幂等键。按钮连点两次就会产生两条记录。这里把「同一个 method + path
+ * + body 且还没返回」的请求合并成一个 Promise，第二次拿到的是同一笔结果。
+ * 只去重在途的，不缓存已完成的（业务上可能确实要连建两条同名数据）。
+ */
+const inFlightWrites = new Map()
+
+function writeOnce(key, run) {
+  if (inFlightWrites.has(key)) return inFlightWrites.get(key)
+  const p = run().finally(() => {
+    inFlightWrites.delete(key)
+  })
+  inFlightWrites.set(key, p)
+  return p
+}
+
+/** 所有写接口走这里：方法 + 路径 + body 作为去重键。 */
+function post(path, body) {
+  const payload = body === undefined ? '{}' : JSON.stringify(body)
+  return writeOnce(`POST ${path} ${payload}`, () =>
+    request(path, { method: 'POST', body: payload })
+  )
+}
+
+function del(path) {
+  return writeOnce(`DELETE ${path}`, () => request(path, { method: 'DELETE' }))
 }
 
 /**
@@ -73,95 +116,66 @@ export const api = {
 
   // 项目阶段（派生只读）
   projectStage: (id) => request(`/projects/${id}/stage`),
-  milestone: (id, target) =>
-    request(`/commands/milestone/${id}`, {
-      method: 'POST',
-      body: JSON.stringify({ target }),
-    }),
+  milestone: (id, target) => post(`/commands/milestone/${id}`, { target }),
 
-  projects: () => request('/projects'),
-  projectRounds: (id) => request(`/projects/${id}/rounds`),
-  rounds: (filter = 'all') => request(`/rounds?filter=${filter}`),
-  followUps: (params = {}) => {
-    const q = new URLSearchParams(params).toString()
-    return request(`/follow-ups${q ? `?${q}` : ''}`)
+  // 读接口都接一个可选的 signal：切筛选/离开页面时取消上一笔（见 useAsyncList）
+  projects: (opts = {}) => request('/projects', opts),
+  projectRounds: (id, opts = {}) => request(`/projects/${id}/rounds`, opts),
+  rounds: (filter = 'all', opts = {}) =>
+    request(`/rounds?filter=${filter}`, opts),
+  followUps: (params = {}, opts = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    ).toString()
+    return request(`/follow-ups${q ? `?${q}` : ''}`, opts)
   },
   followUpEvents: (id) => request(`/follow-ups/${id}/events`),
   audit: (entity, entityId) =>
     request(`/audit?entity=${entity}&entity_id=${entityId}`),
 
   // 看板（T5）
-  teamMetrics: (start, end) => {
+  teamMetrics: (start, end, opts = {}) => {
     const q = new URLSearchParams()
     if (start) q.set('start', start)
     if (end) q.set('end', end)
     const qs = q.toString()
-    return request(`/metrics/team${qs ? `?${qs}` : ''}`)
+    return request(`/metrics/team${qs ? `?${qs}` : ''}`, opts)
   },
-  personalFacts: (userId, start, end) => {
+  personalFacts: (userId, start, end, opts = {}) => {
     const q = new URLSearchParams()
     if (start) q.set('start', start)
     if (end) q.set('end', end)
     const qs = q.toString()
-    return request(`/metrics/personal/${userId}${qs ? `?${qs}` : ''}`)
+    return request(`/metrics/personal/${userId}${qs ? `?${qs}` : ''}`, opts)
   },
-  savedViews: (scope) =>
-    request(`/saved-views${scope ? `?scope=${scope}` : ''}`),
-  createSavedView: (body) =>
-    request('/saved-views', { method: 'POST', body: JSON.stringify(body) }),
-  deleteSavedView: (id) => request(`/saved-views/${id}`, { method: 'DELETE' }),
+  savedViews: (scope, opts = {}) =>
+    request(`/saved-views${scope ? `?scope=${scope}` : ''}`, opts),
+  createSavedView: (body) => post('/saved-views', body),
+  deleteSavedView: (id) => del(`/saved-views/${id}`),
 
   // 项目台账（建项目 / 指派 / 里程碑 / 文档 / 流水 / 阻塞）
   users: (role) => request(`/users${role ? `?role=${role}` : ''}`),
-  createProject: (body) =>
-    request('/projects', { method: 'POST', body: JSON.stringify(body) }),
-  projectOverview: (id) => request(`/projects/${id}/overview`),
-  projectDocs: (id) => request(`/projects/${id}/docs`),
-  addDoc: (id, body) =>
-    request(`/projects/${id}/docs`, { method: 'POST', body: JSON.stringify(body) }),
-  projectProgress: (id) => request(`/projects/${id}/progress`),
-  addProgress: (id, body) =>
-    request(`/projects/${id}/progress`, { method: 'POST', body: JSON.stringify(body) }),
-  assignDev: (projectId, body) =>
-    request(`/projects/${projectId}/assignments`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  endAssignment: (id) =>
-    request(`/assignments/${id}/end`, { method: 'POST', body: '{}' }),
-  addMilestone: (projectId, body) =>
-    request(`/projects/${projectId}/milestones`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  addBlocker: (projectId, body) =>
-    request(`/projects/${projectId}/blockers`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  clearBlocker: (id) =>
-    request(`/blockers/${id}/clear`, { method: 'POST', body: '{}' }),
+  createProject: (body) => post('/projects', body),
+  projectOverview: (id, opts = {}) => request(`/projects/${id}/overview`, opts),
+  projectDocs: (id, opts = {}) => request(`/projects/${id}/docs`, opts),
+  addDoc: (id, body) => post(`/projects/${id}/docs`, body),
+  projectProgress: (id, opts = {}) => request(`/projects/${id}/progress`, opts),
+  addProgress: (id, body) => post(`/projects/${id}/progress`, body),
+  assignDev: (projectId, body) => post(`/projects/${projectId}/assignments`, body),
+  endAssignment: (id) => post(`/assignments/${id}/end`, {}),
+  addMilestone: (projectId, body) => post(`/projects/${projectId}/milestones`, body),
+  addBlocker: (projectId, body) => post(`/projects/${projectId}/blockers`, body),
+  clearBlocker: (id) => post(`/blockers/${id}/clear`, {}),
 
-  // 三个命令（业绩字段只能经这些写入）
-  submitAcceptance: (body) =>
-    request('/commands/submit-acceptance', { method: 'POST', body: JSON.stringify(body) }),
+  // 四个命令（业绩字段只能经这些写入）
+  submitAcceptance: (body) => post('/commands/submit-acceptance', body),
   rejectRound: (roundId, body) =>
-    request(`/commands/reject-round?round_id=${roundId}`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  passRound: (roundId) =>
-    request(`/commands/pass-round/${roundId}`, { method: 'POST', body: '{}' }),
-  resolveFollowUp: (id, body = {}) =>
-    request(`/commands/resolve-follow-up/${id}`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
-  verifyFollowUp: (id, body) =>
-    request(`/commands/verify-follow-up/${id}`, {
-      method: 'POST',
-      body: JSON.stringify(body),
-    }),
+    post(`/commands/reject-round?round_id=${roundId}`, body),
+  passRound: (roundId) => post(`/commands/pass-round/${roundId}`, {}),
+  /** 待处理 → 处理中（看板把卡片拖到「处理中」时调它） */
+  startFollowUp: (id) => post(`/commands/start-follow-up/${id}`, {}),
+  resolveFollowUp: (id, body = {}) => post(`/commands/resolve-follow-up/${id}`, body),
+  verifyFollowUp: (id, body) => post(`/commands/verify-follow-up/${id}`, body),
 }
 
 export default api

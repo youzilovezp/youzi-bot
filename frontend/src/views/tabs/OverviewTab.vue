@@ -5,117 +5,248 @@
 
     <n-space style="margin-bottom: 12px" align="center">
       <n-tag type="info" size="large">当前阶段：{{ data.stage }}</n-tag>
-      <span class="note">阶段由轮次与里程碑派生，不手工维护</span>
+      <span class="note" style="margin: 0">阶段由轮次与里程碑派生，不手工维护</span>
     </n-space>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
     <n-space style="margin-bottom: 16px">
-      <n-card size="small" title="未关闭 P0/P1" style="width: 150px">
-        <span style="font-size: 22px">{{ data.health.open_high_severity }}</span>
+      <n-card size="small" title="未关闭 P0/P1" style="width: 160px">
+        <span class="stat-value">{{ data.health.open_high_severity }}</span>
       </n-card>
-      <n-card size="small" title="逾期里程碑" style="width: 150px">
-        <span style="font-size: 22px">{{ data.health.overdue_milestones }}</span>
+      <n-card size="small" title="逾期里程碑" style="width: 160px">
+        <span class="stat-value">{{ data.health.overdue_milestones }}</span>
       </n-card>
-      <n-card size="small" title="停留天数" style="width: 150px">
-        <span style="font-size: 22px">{{ data.health.stay_days ?? '—' }}</span>
+      <n-card size="small" title="停留天数" style="width: 160px">
+        <span class="stat-value">{{ data.health.stay_days ?? '—' }}</span>
       </n-card>
     </n-space>
 
     <h4>里程碑</h4>
-    <n-space style="margin-bottom: 8px">
-      <n-input v-model:value="msForm.name" placeholder="里程碑名" style="width: 200px" />
-      <n-input v-model:value="msForm.planned_at" placeholder="计划日期 YYYY-MM-DD" style="width: 190px" />
-      <n-button type="primary" @click="submitMilestone">加里程碑</n-button>
-    </n-space>
-    <vxe-table border show-overflow="title" :data="data.milestones" height="220">
+    <div class="inline-form">
+      <div>
+        <label class="field-label" for="ms-name">里程碑名</label>
+        <n-input
+          :input-props="{ id: 'ms-name' }"
+          v-model:value="msForm.name"
+          placeholder="如：接口联调完成"
+          style="width: 220px"
+          maxlength="200"
+        />
+      </div>
+      <div>
+        <label class="field-label" for="ms-date">计划日期</label>
+        <n-input
+          :input-props="{ id: 'ms-date' }"
+          v-model:value="msForm.planned_at"
+          placeholder="YYYY-MM-DD"
+          style="width: 170px"
+        />
+      </div>
+      <n-button
+        type="primary"
+        :loading="busy === 'milestone'"
+        :disabled="busy === 'milestone'"
+        @click="submitMilestone"
+      >
+        加里程碑
+      </n-button>
+    </div>
+    <vxe-table
+      border
+      show-overflow="title"
+      :data="data.milestones"
+      height="220"
+      empty-text="还没有里程碑。填上面的表单加第一个。"
+    >
       <vxe-column field="name" title="名称" min-width="180" />
       <vxe-column field="status" title="状态" width="100" />
-      <vxe-column field="planned_at" title="计划" width="130" />
-      <vxe-column field="actual_at" title="实际" width="130" />
+      <vxe-column
+        field="planned_at"
+        title="计划"
+        width="130"
+        :formatter="({ cellValue }) => formatDate(cellValue)"
+      />
+      <vxe-column
+        field="actual_at"
+        title="实际"
+        width="130"
+        :formatter="({ cellValue }) => formatDate(cellValue)"
+      />
       <vxe-column title="操作" width="130">
         <template #default="{ row }">
-          <n-button
-            v-if="row.status === '未开始'"
-            size="small"
-            @click="moveMilestone(row, '进行中')"
-          >
-            开始
-          </n-button>
-          <n-button
-            v-else-if="row.status === '进行中'"
-            size="small"
-            type="primary"
-            @click="moveMilestone(row, '已完成')"
-          >
-            完成
-          </n-button>
+          <div class="action-cell">
+            <n-button
+              v-if="row.status === '未开始'"
+              size="small"
+              :disabled="busyId === row.id"
+              @click="moveMilestone(row, '进行中')"
+            >
+              开始
+            </n-button>
+            <n-button
+              v-else-if="row.status === '进行中'"
+              size="small"
+              type="primary"
+              :disabled="busyId === row.id"
+              @click="moveMilestone(row, '已完成')"
+            >
+              完成
+            </n-button>
+          </div>
         </template>
       </vxe-column>
     </vxe-table>
 
     <h4 style="margin-top: 16px">阻塞项</h4>
-    <n-space style="margin-bottom: 8px">
-      <n-input v-model:value="blkForm.title" placeholder="阻塞描述" style="width: 240px" />
-      <n-select
-        v-model:value="blkForm.level"
-        :options="levelOptions"
-        style="width: 100px"
-      />
-      <n-button type="primary" @click="submitBlocker">登记阻塞</n-button>
-    </n-space>
-    <vxe-table border show-overflow="title" :data="data.blockers" height="200">
+    <div class="inline-form">
+      <div style="flex: 1; min-width: 220px">
+        <label class="field-label" for="blk-title">阻塞描述</label>
+        <n-input
+          :input-props="{ id: 'blk-title' }"
+          v-model:value="blkForm.title"
+          placeholder="卡在哪里"
+          maxlength="200"
+        />
+      </div>
+      <div>
+        <span class="field-label">级别</span>
+        <n-select
+          aria-label="级别"
+          v-model:value="blkForm.level"
+          :options="levelOptions"
+          style="width: 100px"
+        />
+      </div>
+      <n-button
+        type="primary"
+        :loading="busy === 'blocker'"
+        :disabled="busy === 'blocker'"
+        @click="submitBlocker"
+      >
+        登记阻塞
+      </n-button>
+    </div>
+    <vxe-table
+      border
+      show-overflow="title"
+      :data="data.blockers"
+      height="200"
+      empty-text="没有登记阻塞项。"
+    >
       <vxe-column field="title" title="描述" min-width="200" />
       <vxe-column field="level" title="级别" width="80" />
       <vxe-column field="owner_name" title="负责人" width="110" />
-      <vxe-column field="raised_at" title="登记时间" width="200" />
+      <vxe-column
+        field="raised_at"
+        title="登记时间"
+        width="200"
+        :formatter="({ cellValue }) => formatDateTime(cellValue)"
+      />
       <vxe-column title="操作" width="110">
         <template #default="{ row }">
-          <n-button
-            v-if="!row.cleared_at"
-            size="small"
-            @click="clearBlocker(row)"
-          >
-            解除
-          </n-button>
-          <span v-else class="note">已解除</span>
+          <div class="action-cell">
+            <n-button
+              v-if="!row.cleared_at"
+              size="small"
+              :disabled="busyId === row.id"
+              @click="clearBlocker(row)"
+            >
+              解除
+            </n-button>
+            <span v-else class="note" style="margin: 0">已解除</span>
+          </div>
         </template>
       </vxe-column>
     </vxe-table>
 
     <h4 style="margin-top: 16px">接手记录</h4>
-    <n-space style="margin-bottom: 8px">
-      <n-select
-        v-model:value="asgForm.dev_id"
-        :options="devOptions"
-        placeholder="选研发"
-        style="width: 180px"
-      />
-      <n-select v-model:value="asgForm.role" :options="roleOptions" style="width: 110px" />
-      <n-button type="primary" @click="submitAssignment">指派</n-button>
-    </n-space>
-    <vxe-table border show-overflow="title" :data="data.assignments" height="180">
+    <div class="inline-form">
+      <div>
+        <span class="field-label">研发</span>
+        <n-select
+          aria-label="研发"
+          v-model:value="asgForm.dev_id"
+          :options="devOptions"
+          placeholder="选研发"
+          style="width: 180px"
+        />
+      </div>
+      <div>
+        <span class="field-label">角色</span>
+        <n-select
+          aria-label="角色"
+          v-model:value="asgForm.role"
+          :options="roleOptions"
+          style="width: 110px"
+        />
+      </div>
+      <n-button
+        type="primary"
+        :loading="busy === 'assignment'"
+        :disabled="busy === 'assignment'"
+        @click="submitAssignment"
+      >
+        指派
+      </n-button>
+    </div>
+    <vxe-table
+      border
+      show-overflow="title"
+      :data="data.assignments"
+      height="180"
+      empty-text="还没有指派。选一个研发点「指派」，接手后他才能提交验收。"
+    >
       <vxe-column field="dev_name" title="研发" width="120" />
       <vxe-column field="role" title="角色" width="90" />
-      <vxe-column field="assigned_at" title="接手时间" min-width="180" />
-      <vxe-column field="ended_at" title="结束时间" min-width="180" />
+      <vxe-column
+        field="assigned_at"
+        title="接手时间"
+        min-width="180"
+        :formatter="({ cellValue }) => formatDateTime(cellValue)"
+      />
+      <vxe-column
+        field="ended_at"
+        title="结束时间"
+        min-width="180"
+        :formatter="({ cellValue }) => formatDateTime(cellValue)"
+      />
       <vxe-column title="操作" width="110">
         <template #default="{ row }">
-          <n-button v-if="row.in_hand" size="small" @click="endAsg(row)">结束</n-button>
-          <span v-else class="note">已结束</span>
+          <div class="action-cell">
+            <n-button
+              v-if="row.in_hand"
+              size="small"
+              :disabled="busyId === row.id"
+              @click="endAsg(row)"
+            >
+              结束
+            </n-button>
+            <span v-else class="note" style="margin: 0">已结束</span>
+          </div>
         </template>
       </vxe-column>
     </vxe-table>
   </div>
+
+  <!-- 失败：保留上一次数据 + 可重试入口（原来是 alert 后界面不动） -->
+  <div v-else-if="loadError" class="retry-bar" role="alert">
+    <span>概览加载失败：{{ errorText(loadError) }}</span>
+    <n-button size="small" @click="load">重试</n-button>
+  </div>
+  <div v-else class="note">加载中…</div>
 </template>
 
 <script setup>
 import { reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
+import { errorText, notify } from '../../feedback.js'
+import { formatDate, formatDateTime } from '../../utils/format.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
 const data = ref(null)
+const loadError = ref(null)
 const devOptions = ref([])
 const levelOptions = ['高', '中', '低'].map((v) => ({ label: v, value: v }))
 const roleOptions = ['主责', '协作'].map((v) => ({ label: v, value: v }))
@@ -124,82 +255,143 @@ const msForm = reactive({ name: '', planned_at: '' })
 const blkForm = reactive({ title: '', level: '中' })
 const asgForm = reactive({ dev_id: null, role: '主责' })
 
+/** 正在进行的写操作（按钮防重入：'milestone' | 'blocker' | 'assignment'） */
+const busy = ref(null)
+/** 正在处理的行 id（行内操作防重入） */
+const busyId = ref(null)
+
+let seq = 0
 async function load() {
-  data.value = await api.projectOverview(props.projectId)
+  const mine = ++seq
+  try {
+    const res = await api.projectOverview(props.projectId)
+    if (mine !== seq) return
+    data.value = res
+    loadError.value = null
+  } catch (e) {
+    if (mine !== seq) return
+    loadError.value = e
+    notify.error(e)
+  }
 }
 
 async function loadDevs() {
-  devOptions.value = (await api.users('dev')).map((u) => ({ label: u.name, value: u.id }))
+  try {
+    devOptions.value = (await api.users('dev')).map((u) => ({
+      label: u.name,
+      value: u.id,
+    }))
+  } catch (e) {
+    // 下拉候选拉不到不影响看概览
+    console.warn('研发候选加载失败', e)
+  }
+}
+
+/** 写操作的统一外壳：防重入 + 成功提示 + 失败提示 */
+async function runWrite(kind, fn, successMessage) {
+  if (busy.value || busyId.value) return
+  busy.value = kind
+  try {
+    await fn()
+    notify.success(successMessage)
+    await load()
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    busy.value = null
+  }
+}
+
+async function runRowWrite(row, fn, successMessage) {
+  if (busy.value || busyId.value) return
+  busyId.value = row.id
+  try {
+    await fn()
+    notify.success(successMessage)
+    await load()
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    busyId.value = null
+  }
 }
 
 async function submitMilestone() {
-  if (!msForm.name.trim()) return
-  try {
-    await api.addMilestone(props.projectId, {
-      name: msForm.name,
-      planned_at: msForm.planned_at || null,
-    })
-    msForm.name = ''
-    msForm.planned_at = ''
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
+  if (!msForm.name.trim()) {
+    notify.warning('里程碑名不能为空')
+    return
   }
+  await runWrite(
+    'milestone',
+    async () => {
+      await api.addMilestone(props.projectId, {
+        name: msForm.name.trim(),
+        planned_at: msForm.planned_at || null,
+      })
+      msForm.name = ''
+      msForm.planned_at = ''
+    },
+    '里程碑已添加'
+  )
 }
 
 async function moveMilestone(row, target) {
-  try {
-    await api.milestone(row.id, target)
-    await load()
-    emit('changed')
-  } catch (e) {
-    alert(String(e.message || e))
-  }
+  await runRowWrite(
+    row,
+    () => api.milestone(row.id, target),
+    `里程碑已更新为「${target}」`
+  )
+  emit('changed')
 }
 
 async function submitBlocker() {
-  if (!blkForm.title.trim()) return
-  try {
-    await api.addBlocker(props.projectId, { title: blkForm.title, level: blkForm.level })
-    blkForm.title = ''
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
+  if (!blkForm.title.trim()) {
+    notify.warning('阻塞描述不能为空')
+    return
   }
+  await runWrite(
+    'blocker',
+    async () => {
+      await api.addBlocker(props.projectId, {
+        title: blkForm.title.trim(),
+        level: blkForm.level,
+      })
+      blkForm.title = ''
+    },
+    '阻塞项已登记'
+  )
 }
 
 async function clearBlocker(row) {
-  try {
-    await api.clearBlocker(row.id)
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
-  }
+  await runRowWrite(row, () => api.clearBlocker(row.id), '阻塞项已解除')
 }
 
 async function submitAssignment() {
-  if (!asgForm.dev_id) return
-  try {
-    await api.assignDev(props.projectId, { dev_id: asgForm.dev_id, role: asgForm.role })
-    asgForm.dev_id = null
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
+  if (!asgForm.dev_id) {
+    notify.warning('先选一个研发')
+    return
   }
+  await runWrite(
+    'assignment',
+    async () => {
+      await api.assignDev(props.projectId, {
+        dev_id: asgForm.dev_id,
+        role: asgForm.role,
+      })
+      asgForm.dev_id = null
+    },
+    '已指派'
+  )
 }
 
 async function endAsg(row) {
-  try {
-    await api.endAssignment(row.id)
-    await load()
-  } catch (e) {
-    alert(String(e.message || e))
-  }
+  await runRowWrite(row, () => api.endAssignment(row.id), '接手已结束')
 }
 
 watch(
   () => props.projectId,
   () => {
+    data.value = null
     load()
     loadDevs()
   },
@@ -208,3 +400,13 @@ watch(
 
 defineExpose({ load })
 </script>
+
+<style scoped>
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+  margin-bottom: 8px;
+}
+</style>
