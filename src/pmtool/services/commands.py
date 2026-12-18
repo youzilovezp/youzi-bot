@@ -1,11 +1,10 @@
-"""三个原子命令：submit_acceptance / reject_round / verify_follow_up。
+"""原子命令：submit_acceptance / reject_round / verify_follow_up / resolve / pass。
 
-对应 docs/01-solution-v2.md 4.2（深模块）：
-    对外只暴露三个命令，隐藏状态机、审计、通知、事件写入。
-    调用方不需要知道 13 张表的 CRUD。
-    业绩字段（responsibility / rejected_at / verified_at）只能由这些命令或 lead 纠错写入。
+对应 docs/01-solution-v2.md 4.2（深模块）：对外只暴露命令，隐藏状态机、审计、
+通知、事件写入；调用方不需要知道 13 张表的 CRUD。
+业绩字段（responsibility / rejected_at / verified_at）只能由命令或 lead 纠错写入。
 
-每个命令做四件事（顺序固定）：
+每个命令四件事（顺序固定）：
     1. 权限校验（services/permissions.py）
     2. 状态机校验（state_machines.py）
     3. 写领域数据 + 审计 + 事件
@@ -161,6 +160,18 @@ class IssueInput:
     assignee_id: str | None = None
     verifier_id: str | None = None
 
+    def __post_init__(self) -> None:
+        """建单前就挡掉非法值（否则撑到数据库 → DataError → 500）。"""
+        object.__setattr__(self, "title", (self.title or "").strip())
+        if not self.title:
+            raise CommandError("问题标题不能为空")
+        if len(self.title) > 200:
+            raise CommandError(f"问题标题过长（{len(self.title)} 字，上限 200）")
+        if self.responsibility not in ("研发", "需求", "环境", "第三方"):
+            raise CommandError(f"责任归属非法: {self.responsibility}")
+        if self.severity not in ("P0", "P1", "P2", "P3"):
+            raise CommandError(f"严重度非法: {self.severity}")
+
 
 @dataclass(frozen=True)
 class RejectResult:
@@ -211,12 +222,10 @@ def reject_round(
     session.flush()
 
     # 4. 写 n 条 follow_up，责任归属 + 引入人落在每条问题级
+    if reason_category and len(reason_category) > 64:
+        raise CommandError(f"打回原因分类过长（{len(reason_category)} 字，上限 64）")
     follow_up_ids: list[str] = []
     for issue in issues:
-        if issue.responsibility not in ("研发", "需求", "环境", "第三方"):
-            raise CommandError(f"责任归属非法: {issue.responsibility}")
-        if issue.severity not in ("P0", "P1", "P2", "P3"):
-            raise CommandError(f"严重度非法: {issue.severity}")
         fu = FollowUp(
             title=issue.title,
             detail=issue.detail,
@@ -295,8 +304,8 @@ def resolve_follow_up(
 ) -> ResolveResult:
     """研发修复完成 → 待确认（提交复验）。
 
-    为什么需要这个命令：待确认是一个状态转移，必须留审计（T2 要求在审计里）。
-    权限：只有被指派的研发、验收人、lead 可以做。
+    为什么需要这个命令：待确认是一个状态转移，必须留审计（T2）。
+    权限：被指派的研发 / 验收人 / lead。
     """
     fu = session.get(FollowUp, follow_up_id)
     if fu is None:
@@ -306,9 +315,7 @@ def resolve_follow_up(
     # 权限：被指派的研发 / 验收人 / lead
     role = actor.role
     if role not in ("qa", "lead") and fu.assignee_id != actor.id:
-        raise perm.PermissionDenied(
-            f"用户 {actor.name}({role}) 无权对该工单提交复验"
-        )
+        raise perm.PermissionDenied(f"用户 {actor.name}({role}) 无权对该工单提交复验")
 
     # 业绩字段不得由非 lead 指定：resolved_at 是修复时长的输入（矩阵 1.1）
     perm.assert_can_specify_timestamps(actor, resolved_at)
@@ -318,9 +325,7 @@ def resolve_follow_up(
         if fu.status == "待处理" and follow_up_can_transition(fu.status, "处理中"):
             fu.status = "处理中"
             audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
-            audit_svc.record_transition(
-                session, "follow_up", fu.id, "待处理", "处理中", actor.id
-            )
+            audit_svc.record_transition(session, "follow_up", fu.id, "待处理", "处理中", actor.id)
         else:
             raise IllegalTransition(f"「{fu.status}」不能转到「待确认」")
 
@@ -336,13 +341,7 @@ def resolve_follow_up(
     audit_svc.record_transition(session, "follow_up", fu.id, old_status, "待确认", actor.id)
     # 业绩字段审计：resolved_at 是业绩字段（审计员指出原实现未落审计）
     if fu.resolved_at != old_resolved:
-        audit_svc.record_changes(
-            session,
-            "follow_up",
-            fu.id,
-            {"resolved_at": (old_resolved, fu.resolved_at)},
-            actor.id,
-        )
+        audit_svc.record_changes(session, "follow_up", fu.id, {"resolved_at": (old_resolved, fu.resolved_at)}, actor.id)
     return ResolveResult(follow_up_id=fu.id, status=fu.status)
 
 
@@ -409,7 +408,6 @@ def verify_follow_up(
         changes["verified_at"] = (old_verified, fu.verified_at)
     if changes:
         audit_svc.record_changes(session, "follow_up", fu.id, changes, actor.id)
-
     _enqueue_notice(
         session,
         "follow_up.verified",

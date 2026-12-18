@@ -34,13 +34,34 @@ async function request(path, options = {}) {
     let detail = res.statusText
     try {
       const body = await res.json()
-      detail = body.detail || detail
+      detail = formatDetail(body.detail) || detail
     } catch {
       /* 忽略解析失败 */
     }
     throw new Error(`${res.status} ${detail}`)
   }
   return res.status === 204 ? null : res.json()
+}
+
+/**
+ * FastAPI 的错误 detail 有两种形状：
+ *   - 字符串：业务错误（`{"detail":"工单不存在"}`）
+ *   - 数组：422 校验错误（`[{loc:[...], msg:"..."}]`）
+ * 直接拼成字符串会让用户看到「422 [object Object]」（功能测试发现），
+ * 这里把数组拆成人看得懂的「字段: 原因」形式。
+ */
+function formatDetail(detail) {
+  if (!detail) return ''
+  if (typeof detail === 'string') return detail
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d) => {
+        const loc = Array.isArray(d.loc) ? d.loc.filter((x) => x !== 'body').join('.') : ''
+        return loc ? `${loc}: ${d.msg}` : d.msg
+      })
+      .join('；')
+  }
+  return JSON.stringify(detail)
 }
 
 export const api = {

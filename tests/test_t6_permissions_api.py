@@ -246,3 +246,43 @@ def test_operations_on_superseded_follow_up_are_4xx(client):
         f"/api/commands/resolve-follow-up/{live_id}", headers=_h(w["dev"]), json={}
     )
     assert r5.status_code == 200, r5.text
+
+
+# ---------------------------------------------------------------------------
+# 边界：非法输入必须是 4xx，不能是 500（功能测试发现）
+# ---------------------------------------------------------------------------
+def test_reject_round_long_title_is_4xx_not_500(client):
+    """标题超过 varchar(200) 时给 4xx；原先直接撑到数据库 → DataError → 500。"""
+    c, w = client
+    rid = _submit(c, w)
+
+    r = c.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers=_h(w["qa"]),
+        json={"issues": [{"title": "A" * 300}]},
+    )
+    assert r.status_code == 400, f"应 400，实际 {r.status_code}: {r.text[:200]}"
+    assert "过长" in r.json()["detail"]
+
+    # 事务没写脏：轮次还是待验收，没产生 rejection/follow_up
+    from sqlalchemy import text
+
+    with c.app.state.session_factory() as s:
+        assert s.execute(
+            text("select result from test_rounds where id = :i"), {"i": rid}
+        ).scalar() == "待验收"
+        assert s.execute(
+            text("select count(*) from rejections where test_round_id = :i"), {"i": rid}
+        ).scalar() == 0
+
+
+def test_reject_round_blank_title_is_400(client):
+    """空标题 / 只有空白的标题 → 400。"""
+    c, w = client
+    rid = _submit(c, w)
+    r = c.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers=_h(w["qa"]),
+        json={"issues": [{"title": "   "}]},
+    )
+    assert r.status_code == 400, r.text[:200]
