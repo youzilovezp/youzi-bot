@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""全功能回归种子：把四种角色、四类工单状态、里程碑/阻塞/文档/流水都铺满。
+
+给 scripts/ui_full_regression.py 用（每个功能点都要有数据可点）。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import uuid
+from datetime import datetime, timedelta, timezone
+
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+sys.path.insert(0, os.path.join(ROOT, "src"))
+
+DSN = os.environ.get(
+    "DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:55432/pmtool_dev"
+)
+
+from pmtool.db import make_engine, make_session_factory  # noqa: E402
+from pmtool.models import (  # noqa: E402
+    Blocker,
+    DevAssignment,
+    FollowUp,
+    FollowUpEvent,
+    Milestone,
+    ProgressEntry,
+    Project,
+    Rejection,
+    RequirementDoc,
+    TestRound,
+    User,
+)
+from pmtool.services import commands as cmd  # noqa: E402
+from pmtool.services import progress as progress_svc  # noqa: E402
+from pmtool.services import ledger as ledger_svc  # noqa: E402
+
+
+def main() -> None:
+    factory = make_session_factory(make_engine(DSN))
+    s = factory()
+    tag = uuid.uuid4().hex[:6]
+
+    pm = User(feishu_open_id=f"ou_full_pm_{tag}", name="张敏", role="pm")
+    dev = User(feishu_open_id=f"ou_full_dev_{tag}", name="李四", role="dev")
+    dev2 = User(feishu_open_id=f"ou_full_dev2_{tag}", name="王五", role="dev")
+    qa = User(feishu_open_id=f"ou_full_qa_{tag}", name="王芳", role="qa")
+    lead = User(feishu_open_id=f"ou_full_lead_{tag}", name="李总", role="lead")
+    s.add_all([pm, dev, dev2, qa, lead])
+    s.flush()
+
+    # 两个项目：主项目铺满状态，第二个用来验证列表多行/筛选/排序
+    proj = Project(name=f"全功能主项目 {tag}", description="回归用", pm_id=pm.id)
+    proj2 = Project(name=f"第二个项目 {tag}", description="筛选排序用", pm_id=pm.id)
+    s.add_all([proj, proj2])
+    s.flush()
+
+    asg = DevAssignment(project_id=proj.id, dev_id=dev.id, role="主责")
+    s.add(asg)
+    s.flush()
+    asg2 = DevAssignment(project_id=proj2.id, dev_id=dev.id, role="主责")
+    s.add(asg2)
+    s.flush()
+
+    # 里程碑：一个逾期（进行中）、一个已完成、一个未开始
+    today = datetime.now(timezone.utc).date()
+    ms_overdue = Milestone(
+        project_id=proj.id, name="接口联调", planned_at=today - timedelta(days=3), status="进行中"
+    )
+    ms_todo = Milestone(
+        project_id=proj.id, name="UAT 通过", planned_at=today + timedelta(days=10), status="未开始"
+    )
+    ms_done = Milestone(
+        project_id=proj.id, name="需求冻结", planned_at=today - timedelta(days=30),
+        actual_at=today - timedelta(days=28), status="已完成",
+    )
+    s.add_all([ms_overdue, ms_todo, ms_done])
+    s.flush()
+
+    # 阻塞项：一个未解除、一个已解除
+    blk_open = Blocker(project_id=proj.id, title="测试环境没准备好", level="高", owner_id=dev.id)
+    blk_done = Blocker(
+        project_id=proj.id, title="依赖的第三方接口限流", level="中", cleared_at=datetime.now(timezone.utc)
+    )
+    s.add_all([blk_open, blk_done])
+    s.flush()
+
+    # 需求文档
+    s.add(
+        RequirementDoc(
+            project_id=proj.id, title="需求规格 v1", url="https://example.com/doc",
+            version="v1.0", owner_id=pm.id,
+        )
+    )
+    # 进展流水
+    s.add(ProgressEntry(project_id=proj.id, author_id=dev.id, body="完成登录模块开发"))
+    s.add(ProgressEntry(project_id=proj.id, author_id=pm.id, body="确认了验收标准"))
+    s.flush()
+
+    # 第一轮：打过回 → 产生工单（供看板/表格四种状态）
+    r_rejected = cmd.submit_acceptance(s, dev, proj.id, asg.id, doc_version="v1.0")
+    cmd.reject_round(
+        s,
+        qa,
+        r_rejected.round_id,
+        [
+            cmd.IssueInput(
+                title="登录态失效后仍显示已登录",
+                severity="P0",
+                responsibility="研发",
+                assignee_id=dev.id,
+            ),
+            cmd.IssueInput(
+                title="列表分页文案写错",
+                severity="P2",
+                responsibility="研发",
+                assignee_id=dev.id,
+            ),
+        ],
+        summary="首轮验收不通过",
+    )
+    s.flush()
+    # 第二轮：待验收（同一项目同时只允许一轮待验收）
+    r_pending = cmd.submit_acceptance(s, dev, proj.id, asg.id, doc_version="v1.1")
+
+    fus = s.query(FollowUp).filter(FollowUp.project_id == proj.id).all()
+    f_pending = next(f for f in fus if f.title.startswith("登录态"))
+    f_inprog = next(f for f in fus if f.title.startswith("列表分页"))
+
+    # 推一条到「处理中」、一条到「待确认」，再补一条「已关闭」
+    from pmtool.services.follow_up_start import start_follow_up
+
+    start_follow_up(s, dev, f_inprog.id)  # 待处理 → 处理中
+    # 再建一条走完整链路到 已关闭
+    extra = FollowUp(
+        title="按钮排版错位",
+        project_id=proj.id,
+        severity="P1",
+        responsibility="研发",
+        status="待确认",
+        assignee_id=dev.id,
+        origin_assignment_id=asg.id,
+    )
+    s.add(extra)
+    s.flush()
+    cmd.verify_follow_up(s, qa, extra.id, passed=True)  # 待确认 → 已关闭
+
+    s.commit()
+    out = {
+        "pm_open_id": pm.feishu_open_id,
+        "pm": pm.id,
+        "dev": dev.id,
+        "dev2": dev2.id,
+        "qa": qa.id,
+        "lead": lead.id,
+        "project": proj.id,
+        "project2": proj2.id,
+        "assignment": asg.id,
+        "round_pending": r_pending.round_id,
+        "round_rejected": r_rejected.round_id,
+        "followups": {
+            "pending": f_pending.id,
+            "in_progress": f_inprog.id,
+            "closed": extra.id,
+        },
+    }
+    with open(os.path.join(ROOT, "backups", "ui_full_seed.json"), "w") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

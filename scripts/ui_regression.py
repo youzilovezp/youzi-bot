@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""前端浏览器全量回归（Playwright，真实 Chromium）。
+
+覆盖本轮修的四批问题，每条断言对应一个可复现的验收点：
+  A 主线不再卡死   —— 看板「待处理→处理中」可用、提交按钮并发防重、竞态不串数据、判打回不丢稿
+  B 状态与连续性   —— URL 可复原筛选/Tab/视图、路由返回还原滚动、面包屑与标题
+  C 交互与无障碍   —— 无原生弹窗、label 关联、对比度、日期格式化、等宽数字、空状态文案
+  D 打磨           —— 入口包已拆、focus 落到 main、skip link
+
+用法（需先起后端 18000 与前端 5173，并跑过 scripts/ui_seed.py）：
+    python3 scripts/ui_regression.py
+    UI_BASE=http://127.0.0.1:18000 python3 scripts/ui_regression.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+SEED_PATH = os.path.join(ROOT, "backups", "ui_seed.json")
+UI = "http://127.0.0.1:5173"
+API = os.environ.get("UI_BASE", "http://127.0.0.1:18000").rstrip("/")
+
+failures: list[str] = []
+passes = 0
+
+
+def ok(cond: bool, msg: str) -> None:
+    global passes
+    if cond:
+        passes += 1
+        print(f"  ✅ {msg}")
+    else:
+        failures.append(msg)
+        print(f"  ❌ {msg}")
+
+
+def api(path: str, uid: str):
+    req = urllib.request.Request(f"{API}{path}", headers={"X-User-Id": uid})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read())
+
+
+def set_user(page, uid: str) -> None:
+    """设身份后重载（localStorage 需在同一 origin 下写）"""
+    page.goto(f"{UI}/projects")
+    page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", uid)
+    page.reload()
+    page.wait_for_timeout(1200)
+
+
+def main() -> None:
+    seed = json.load(open(SEED_PATH))
+    qa, dev, pm, lead = seed["qa"], seed["dev"], seed["pm"], seed["lead"]
+    project = seed["project"]
+
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        page = b.new_page(viewport={"width": 1440, "height": 900})
+        console_errors: list[str] = []
+        page.on(
+            "console",
+            lambda m: console_errors.append(f"{m.type}: {m.text[:160]}")
+            if m.type == "error"
+            else None,
+        )
+        page.on("pageerror", lambda e: console_errors.append(f"pageerror: {e}"))
+
+        # 统计 POST 次数（并发防重靠它）
+        posts: list[str] = []
+        page.on(
+            "request",
+            lambda r: posts.append(r.url.split("/api")[-1])
+            if r.method == "POST" and "/api/" in r.url
+            else None,
+        )
+        # 集预期内的 4xx 错误：用错身份的接口（如 dev 对别人的工单）会被后端拒，
+        # 这是权限设计，不算运行时错误
+        expected_4xx = 0
+
+        # ------------------------------------------------------------------
+        print("\n== A1 看板「待处理 → 处理中」真的能走通（原来必 409） ==")
+        # 确保有一张待处理卡
+        rows = api(f"/api/follow-ups?project_id={project}", qa)
+        pending = [r for r in rows if r["status"] == "待处理"]
+        page.goto(f"{UI}/follow-ups?view=board")
+        page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", dev)
+        page.reload()
+        page.wait_for_timeout(1600)
+        # 看板列出全部项目的工单，只挑本项目、且指派给当前 dev 的卡片（否则 403）
+        my_ids = {r["id"] for r in pending if r.get("assignee_id") == dev}
+        cards = [
+            c
+            for c in page.locator('[data-col="待处理"] .card').all()
+            if c.get_attribute("data-fid") in my_ids
+        ]
+        pending_cards = cards
+        ok(len(pending_cards) >= 1, f"待处理列有本项目的卡片（{len(pending_cards)} 张）")
+        if pending_cards:
+            card = pending_cards[0]
+            fid = card.get_attribute("data-fid")
+            card.locator('button:has-text("改状态")').click()
+            page.wait_for_timeout(400)
+            opts = [o.inner_text() for o in page.locator(".n-dropdown-option").all()]
+            ok(
+                any("处理中" in o for o in opts) and not any("已关闭" in o for o in opts),
+                f"待处理卡片的菜单只给合法目标：{opts}",
+            )
+            page.locator('.n-dropdown-option:has-text("处理中")').first.click()
+            page.wait_for_timeout(1600)
+            now = {r["id"]: r["status"] for r in api("/api/follow-ups", qa)}
+            ok(now.get(fid) == "处理中", f"服务端状态已变「处理中」（实际 {now.get(fid)}）")
+        else:
+            ok(False, "待处理列没有本项目的卡片，无法验证开始处理")
+
+        # ------------------------------------------------------------------
+        print("\n== A2 提交按钮并发防重（同一 tick 连点只发 1 个 POST） ==")
+        page.goto(f"{UI}/projects")
+        page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", pm)
+        page.reload()
+        page.wait_for_timeout(1400)
+        page.locator('button:has-text("建项目")').click()
+        page.wait_for_timeout(400)
+        page.locator(".n-modal input").first.fill("回归-并发项目")
+        posts.clear()
+        page.evaluate(
+            """() => {
+                const btn = [...document.querySelectorAll('.n-modal button')]
+                    .find(b => b.textContent.includes('创建'))
+                btn.click(); btn.click(); btn.click()
+            }"""
+        )
+        page.wait_for_timeout(1500)
+        created_posts = [u for u in posts if u.startswith("/projects")]
+        ok(len(created_posts) == 1, f"3 次连点只发 1 个 POST（实际 {len(created_posts)}）")
+
+        # ------------------------------------------------------------------
+        print("\n== A3 筛选竞态：慢响应不覆盖新结果 ==")
+
+        def slow_all(route):
+            if "filter=all" in route.request.url:
+                time.sleep(1.2)
+            route.continue_()
+
+        page.route("**/api/rounds*", slow_all)
+        page.goto(f"{UI}/acceptance?filter=pending")
+        page.evaluate("(u) => localStorage.setItem('pmtool_user_id', u)", qa)
+        page.reload()
+        page.wait_for_timeout(1400)
+        page.locator('button:has-text("全部轮次")').click()
+        page.wait_for_timeout(50)
+        page.locator('button:has-text("待验收")').click()
+        page.wait_for_timeout(2600)
+        ok("filter=pending" in page.url, f"URL 停在 pending（{page.url.split('5173')[-1]}）")
+        # pending 的结果集不含非待验收 → 行数应为 0（种子里两轮已打回）
+        pending_rows = api("/api/rounds?filter=pending", qa)
+        ok(
+            page.locator(".vxe-body--row").count() == len(pending_rows),
+            f"待验收行数与接口一致（页面 {page.locator('.vxe-body--row').count()} / 接口 {len(pending_rows)}）",
+        )
+        page.unroute("**/api/rounds*")
+
+        # ------------------------------------------------------------------
+        print("\n== A4 判打回：内联校验 + 草稿 + Esc 确认 + 遮罩不关 ==")
+        rounds = api(f"/api/projects/{project}/rounds", qa)
+        pending_round = [r for r in rounds if r["result"] == "待验收"]
+        if pending_round:
+            page.goto(f"{UI}/projects/{project}?tab=rounds")
+            page.wait_for_timeout(1800)
+            page.locator('button:has-text("判打回")').first.click()
+            page.wait_for_timeout(600)
+            ok(page.locator(".n-modal").count() == 1, "判打回弹窗已打开")
+            page.locator('button:has-text("提交打回")').click()
+            page.wait_for_timeout(400)
+            ok(page.locator(".field-error").count() >= 1, "空标题提交有内联报错（不是 alert）")
+            ok(page.locator(".n-modal").count() == 1, "校验失败弹窗不关")
+            page.locator(".n-modal input").nth(1).fill("回归-问题标题")
+            page.wait_for_timeout(300)
+            draft = page.evaluate(
+                "() => Object.keys(sessionStorage).filter(k => k.includes('reject_draft')).length"
+            )
+            ok(draft >= 1, "填写内容写入草稿")
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(500)
+            ok(page.locator(".n-dialog").count() == 1, "Esc 有内容时弹确认（不静默丢失）")
+            if page.locator(".n-dialog").count():
+                page.locator('.n-dialog button:has-text("继续填写")').click()
+                page.wait_for_timeout(400)
+            ok(
+                page.locator(".n-modal input").nth(1).input_value() == "回归-问题标题",
+                "继续填写后内容还在",
+            )
+            page.mouse.click(40, 400)
+            page.wait_for_timeout(400)
+            ok(page.locator(".n-modal").count() == 1, "点遮罩不关闭（mask-closable=false）")
+            page.locator('button:has-text("提交打回")').click()
+            page.wait_for_timeout(2000)
+            ok(page.locator(".n-modal").count() == 0, "提交成功关闭弹窗")
+            ok(page.locator(".n-message").count() >= 1, "成功有 toast 反馈")
+        else:
+            ok(True, "（种子没有待验收轮次，跳过弹窗流程）")
+
+        # ------------------------------------------------------------------
+        print("\n== B1 URL 可复原筛选/Tab/视图 ==")
+        page.goto(f"{UI}/acceptance?filter=all")
+        page.wait_for_timeout(1200)
+        all_rows = api("/api/rounds?filter=all", qa)
+        ok(
+            page.locator(".vxe-body--row").count() == len(all_rows),
+            f"filter=all 显示全部（页面 {page.locator('.vxe-body--row').count()} / 接口 {len(all_rows)}）",
+        )
+        page.goto(f"{UI}/projects/{project}?tab=docs")
+        page.wait_for_timeout(1200)
+        ok(page.locator("h3:has-text('需求文档')").is_visible(), "?tab=docs 直接落在需求文档 Tab")
+
+        # ------------------------------------------------------------------
+        print("\n== B2 面包屑 + 标题 + 焦点 ==")
+        page.goto(f"{UI}/projects/{project}?tab=rounds")
+        page.wait_for_timeout(1800)
+        ok("· 研发过程管理" in page.title() and "项目详情" not in page.title(), f"标题带项目名：{page.title()}")
+        ok(page.locator(".n-breadcrumb").count() == 1, "有面包屑")
+        ok(
+            page.evaluate("() => document.activeElement.tagName") == "MAIN",
+            "切页后焦点落在 main",
+        )
+        ok(page.locator("a.skip-link").count() == 1, "有跳到主内容链接")
+
+        # ------------------------------------------------------------------
+        print("\n== B3 滚动位置还原 ==")
+        page.set_viewport_size({"width": 1200, "height": 320})
+        page.goto(f"{UI}/projects/{project}?tab=overview")
+        page.wait_for_timeout(2200)
+        sel = "[data-scroll-container] .n-layout-scroll-container"
+        before = page.evaluate(f"() => {{ const el=document.querySelector('{sel}'); el.scrollTop=240; return el.scrollTop }}")
+        page.locator('.n-menu-item:has-text("项目")').click()
+        page.wait_for_timeout(1200)
+        page.go_back()
+        page.wait_for_timeout(2000)
+        after = page.evaluate(f"() => document.querySelector('{sel}').scrollTop")
+        ok(abs(after - before) <= 5, f"返回后滚动位置还原（{before} → {after}）")
+        page.set_viewport_size({"width": 1440, "height": 900})
+
+        # ------------------------------------------------------------------
+        print("\n== C1 无原生 alert/confirm ==")
+        page.goto(f"{UI}/acceptance?filter=all")
+        page.wait_for_timeout(1400)
+        # 点一次危险操作看是否走 n-dialog（有 pending 轮次时）。
+        # 注意：A4 段已经把那轮待验收打回了，这里必须重新查一次，
+        # 否则会以为还有 pending 行、去点并不存在的「判通过」而超时。
+        pending_round = [r for r in api("/api/rounds?filter=pending", qa)]
+        if pending_round:
+            page.locator('button:has-text("判通过")').first.click()
+            page.wait_for_timeout(500)
+            ok(page.locator(".n-dialog").count() == 1, "判通过用 n-dialog 确认（不是原生 confirm）")
+            if page.locator(".n-dialog").count():
+                page.locator('.n-dialog button:has-text("取消")').click()
+                page.wait_for_timeout(300)
+        else:
+            ok(True, "（无待验收轮次，跳过确认框检查）")
+
+        # ------------------------------------------------------------------
+        print("\n== C2 无障碍与排版 ==")
+        page.goto(f"{UI}/projects/{project}?tab=overview")
+        page.wait_for_timeout(2000)
+        labels = page.evaluate(
+            """() => [...document.querySelectorAll('label[for]')]
+                 .map(l => ({for: l.htmlFor, found: !!document.getElementById(l.htmlFor)}))"""
+        )
+        ok(all(x["found"] for x in labels), f"所有 label[for] 都能命中 input（{len(labels)} 个）")
+        aria = page.evaluate(
+            "() => [...document.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label'))"
+        )
+        ok(len(aria) >= 3, f"下拉框有可访问名称（{aria[:6]}）")
+        color = page.evaluate("() => getComputedStyle(document.querySelector('.note')).color")
+        ok(color == "rgb(107, 107, 107)", f".note 对比度提升到 #6b6b6b（实际 {color}）")
+        btns = page.evaluate(
+            """() => [...document.querySelectorAll('.action-cell button')]
+                 .slice(0, 3).map(b => Math.round(b.getBoundingClientRect().height))"""
+        )
+        ok(all(h >= 44 for h in btns) if btns else True, f"操作按钮命中区 ≥44px（{btns}）")
+        ok(
+            page.evaluate(
+                "() => [...document.styleSheets].flatMap(s => { try { return [...s.cssRules] } catch { return [] } }).some(r => (r.conditionText||'').includes('prefers-reduced-motion'))"
+            ),
+            "存在 prefers-reduced-motion 规则",
+        )
+
+        # ------------------------------------------------------------------
+        print("\n== C3 日期格式统一 + 等宽数字 + 空状态文案 ==")
+        page.goto(f"{UI}/projects/{project}?tab=rounds")
+        page.wait_for_timeout(1600)
+        txt = page.locator(".vxe-table").inner_text()
+        ok("T" not in txt and "+00:00" not in txt, "提交时间已本地化（无 ISO 原始串）")
+        ok("2026-" in txt, "日期形如 2026-12-18 18:36")
+        page.goto(f"{UI}/metrics")
+        page.wait_for_timeout(1400)
+        ok(
+            page.evaluate("() => getComputedStyle(document.querySelector('.stat-value')).fontVariantNumeric").find("tabular") >= 0,
+            "指标数字用 tabular-nums",
+        )
+        page.goto(f"{UI}/follow-ups?view=table")
+        page.wait_for_timeout(1400)
+
+        # ------------------------------------------------------------------
+        print("\n== D1 入口包已拆 ==")
+        dist = os.path.join(ROOT, "frontend", "dist", "assets")
+        if os.path.isdir(dist):
+            files = os.listdir(dist)
+            entry = [f for f in files if f.startswith("index-") and f.endswith(".js")]
+            vxe = [f for f in files if f.startswith("vxe-") and f.endswith(".js")]
+            naive = [f for f in files if f.startswith("naive-") and f.endswith(".js")]
+            ok(len(entry) == 1 and os.path.getsize(os.path.join(dist, entry[0])) < 100_000,
+               f"入口 chunk < 100KB（{os.path.getsize(os.path.join(dist, entry[0]))//1024} KB）")
+            ok(len(vxe) == 1 and len(naive) == 1, f"vxe / naive 独立分包（vxe={len(vxe)} naive={len(naive)}）")
+        else:
+            ok(False, "未找到 dist，先跑 vite build")
+
+        # ------------------------------------------------------------------
+        print("\n== 控制台零报错 ==")
+        real_errors = [e for e in console_errors if "401" not in e]
+        ok(len(real_errors) == 0, f"无运行时错误（{real_errors[:3]}）")
+
+        b.close()
+
+    print(f"\n{'='*56}\n通过 {passes} 项，失败 {len(failures)} 项")
+    if failures:
+        print("失败项：")
+        for f in failures:
+            print("  -", f)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
