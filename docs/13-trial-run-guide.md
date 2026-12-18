@@ -229,8 +229,31 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "X-User-Id: 
 前端弹提示并回滚视图；数据库不会出现结果。已浏览器实测：
 拖到「待确认」后 `status=待确认`、`resolved_at` 写入、审计与事件均有落库。
 
+**目标列的判定看的是鼠标落在哪一列（整列都是命中区）**，不看 SortableJS
+自己判定的可拖放列表元素。后者高度只有卡片高（空列甚至是 0），会导致
+两种坏情况：拖到空列中部直接回弹（静默无反应）、拖到列交界处被塞进相邻列
+而发出错但合法的命令。现在列表容器撑满整列（`.list` min-height），
+并按指针坐标找列；已实测四个列、每个 5 个纵向落点（40/80/120/170/250px）
+发出的是同一列对应的命令，不再串列。
+
 > 注：拖拽需要真实鼠标序列（Playwright 的 `dragTo` 对 SortableJS 不生效），
 > 手测时按住卡片拖到目标列再松手。
+
+### 4.9 看个人事实清单的数据范围（PM）
+
+权限矩阵 1.1 的「PM ✔ 所管项目」不只是「能不能看」的门禁，也是 payload 的过滤范围：
+研发同时接了多个 PM 的项目时，PM 只能看到**自己管的那些项目**的接手记录、
+轮次与打回事实（`facts` / `rejected_items` 都过滤）。
+
+```bash
+curl -s "http://localhost:18000/api/metrics/personal/<研发id>" \
+  -H "X-User-Id: $PM_ID"
+```
+
+- PM 与该研发**无任何共管项目** → 403；
+- 有共管项目 → 200，但只包含 PM 自己管的项目（已实测：两个 PM 共事同一个研发时，
+  各自只能看到自己的项目名与打回，互不泄露）；
+- lead / qa / 研发自己 → 不限项目。
 
 ---
 
@@ -296,7 +319,7 @@ curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<reje
 ## 6. 自测（想复跑一遍）
 
 ```bash
-# 后端单测（257 个）
+# 后端单测（259 个）
 .venv/bin/python -m pytest tests/ -q
 
 # 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）

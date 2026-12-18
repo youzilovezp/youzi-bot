@@ -16,7 +16,8 @@
       <n-button @click="load">刷新</n-button>
     </n-space>
 
-    <vxe-table border show-overflow="title" :data="rows" height="480" :loading="loading">
+    <n-spin :show="loading">
+      <vxe-table border show-overflow="title" :data="rows" height="480">
       <vxe-column field="round_no" title="轮次" width="80" />
       <vxe-column field="project_name" title="项目" min-width="200" />
       <vxe-column field="doc_version" title="依据文档版本" width="130" />
@@ -39,6 +40,7 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </n-spin>
 
     <!-- 判打回原子表单 -->
     <n-modal v-model:show="rejectModal">

@@ -19,6 +19,7 @@ import {
   NMenu,
   NTab,
   NTabs,
+  NSpin,
 } from 'naive-ui'
 
 const components = {
@@ -38,6 +39,7 @@ const components = {
   NMenu,
   NTab,
   NTabs,
+  NSpin,
 }
 
 export default {

@@ -74,26 +74,45 @@ def api_personal_facts(
     start: str | None = None,
     end: str | None = None,
 ):
-    """个人层事实清单：dev 只能看自己，pm 看所管项目的人，qa/lead 可看。"""
+    """个人层事实清单：dev 只能看自己，pm 看所管项目的人，qa/lead 可看。
+
+    注意 PM 的「所管项目」不只是「能否看」的门禁，也是 payload 的过滤范围：
+    研发同时接了多个 PM 的项目时，PM 甲只能看到自己管的那些项目的轮次与打回
+    （审计员实测：只做门禁不做过滤 → 乙的机密项目从这份清单泄出）。
+    """
     target = session.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=404, detail="用户不存在")
-    # PM 能看的人 = 他管的项目里的 dev
+    # PM 能看的人 = 他管的项目里的 dev；同时能看的项目 = 他管的那些项目
     pm_project_ids: set[str] | None = None
+    scope_project_ids: set[str] | None = None
     if user.role == "pm":
         from pmtool.models import DevAssignment, Project
 
-        rows = session.execute(
-            select(DevAssignment.project_id)
-            .join(Project, DevAssignment.project_id == Project.id)
-            .where(Project.pm_id == user.id, DevAssignment.dev_id == user_id)
-        ).scalars().all()
-        pm_project_ids = set(rows)
+        all_managed = set(
+            session.execute(
+                select(Project.id).where(Project.pm_id == user.id)
+            ).scalars().all()
+        )
+        shared = set(
+            session.execute(
+                select(DevAssignment.project_id).where(
+                    DevAssignment.dev_id == user_id,
+                    DevAssignment.project_id.in_(all_managed),
+                )
+            ).scalars().all()
+        )
+        # 门禁：有共管项目才能看（否则 403）
+        pm_project_ids = shared
+        # 数据范围：一律只回他自己管的项目，多个 PM 的项目不会串到
+        scope_project_ids = all_managed
     if not perm.can_view_personal_facts(user, target, pm_project_ids):
         raise HTTPException(status_code=403, detail="无权查看该成员的业绩事实清单")
     s, e = _parse_window(start, end)
     try:
-        return metrics_svc.personal_facts(session, user_id, s, e)
+        return metrics_svc.personal_facts(
+            session, user_id, s, e, project_ids=scope_project_ids
+        )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

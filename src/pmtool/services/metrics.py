@@ -169,26 +169,40 @@ def team_metrics(session: Session, start: datetime, end: datetime) -> dict:
 # ---------------------------------------------------------------------------
 # 个人层：只出事实清单，不出比率、不排名
 # ---------------------------------------------------------------------------
-def personal_facts(session: Session, dev_id: str, start: datetime, end: datetime) -> dict:
+def personal_facts(
+    session: Session,
+    dev_id: str,
+    start: datetime,
+    end: datetime,
+    project_ids: set[str] | None = None,
+) -> dict:
     """个人层事实清单。
 
     绝不返回比率字段（无 rate / ratio / percent / rank）；只给原始计数与事实行。
     归属看 origin_assignment_id：转手接手人不背前任的打回。
+
+    project_ids：数据范围过滤（权限矩阵 1.1）。PM 只能看「所管项目」里的业绩，
+    PM 甲管两个项目、与研发共事甲项目时，不得从这份清单里看到乙项目的轮次与打回
+    （审计员实测：payload 未过滤 → 乙的机密项目被泄露）。
+    None = 不限（lead / qa / 自己看自己）。
     """
     user = session.get(User, dev_id)
     if user is None:
         raise ValueError(f"用户不存在: {dev_id}")
 
-    # 期内接手记录
-    assignments = session.execute(
-        select(DevAssignment)
-        .where(
+    if project_ids is not None and not project_ids:
+        # 没有任何可见项目（如 PM 与此人无共管项目）：直接空清单，不泄任何行
+        assignments = []
+    else:
+        # 期内接手记录
+        stmt = select(DevAssignment).where(
             DevAssignment.dev_id == dev_id,
             DevAssignment.assigned_at >= start,
             DevAssignment.assigned_at < end,
         )
-        .order_by(DevAssignment.assigned_at)
-    ).scalars().all()
+        if project_ids is not None:
+            stmt = stmt.where(DevAssignment.project_id.in_(project_ids))
+        assignments = session.execute(stmt.order_by(DevAssignment.assigned_at)).scalars().all()
 
     my_assignment_ids = [a.id for a in assignments]
 

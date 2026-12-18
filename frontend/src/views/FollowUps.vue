@@ -31,6 +31,7 @@
         <h3>{{ col.title }}</h3>
         <VueDraggable
           v-model="board[col.key]"
+          class="list"
           group="followup"
           :animation="150"
           @end="onDragEnd"
@@ -89,12 +90,42 @@ const TRANSITIONS = {
   处理中: async (fid) => api.verifyFollowUp(fid, { passed: false }),
 }
 
+/**
+ * 拖拽落点应该看「鼠标在哪一列」，而不是 SortableJS 的 `e.to`。
+ *
+ * 原因：`e.to` 是它判定的可拖放列表元素。列表高度只有卡片高度（空列甚至是 0），
+ * 而视觉上用户拖到的是整列（min-height 320px），于是：
+ *   - 拖到空列中部 → 落不到列表上，SortableJS 直接回弹（静默无反应）；
+ *   - 拖到列交界处 → 它把卡片塞进相邻列，于是发出了错但合法的命令（200）。
+ * 改成按指针坐标找列，命中区 = 整列，与用户看到的一致。
+ */
+function columnAtPoint(x, y) {
+  const cols = document.querySelectorAll('[data-col]')
+  for (const el of cols) {
+    const r = el.getBoundingClientRect()
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      return el.dataset.col
+    }
+  }
+  return null
+}
+
 async function onDragEnd(e) {
   const fid = e.item?.dataset?.fid
   const from = e.item?.dataset?.status
-  const to = e.to?.closest?.('[data-col]')?.dataset?.col
-  // 没拖到别的列（同列内排序）或没拿到上下文：不动库，只刷新
-  if (!fid || !to || to === from) {
+  if (!fid) {
+    await load()
+    return
+  }
+  // 指针对准的列优先；拿不到坐标时退回 DOM 结构（卡片所在列）
+  const ev = e.originalEvent
+  const byPointer =
+    ev && typeof ev.clientX === 'number'
+      ? columnAtPoint(ev.clientX, ev.clientY)
+      : null
+  const to = byPointer || e.to?.closest?.('[data-col]')?.dataset?.col
+  // 没拖到别的列（同列内排序 / 松手仍在原列）：不动库，只刷视图
+  if (!to || to === from) {
     await load()
     return
   }
@@ -134,6 +165,11 @@ onMounted(load)
 .col h3 {
   font-size: 13px;
   margin: 0 0 8px;
+}
+/* 列表撑满整列：可拖放面积 = 用户看到的那一列（否则空列只有 0 高度，拖上去没反应） */
+.list {
+  min-height: 260px;
+  height: calc(100% - 28px);
 }
 .card {
   border: 1px solid #ddd;

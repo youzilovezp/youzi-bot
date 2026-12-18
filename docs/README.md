@@ -46,7 +46,7 @@
 | T5 看板 v1 | 三指标 + 个人事实清单（无比率）+ 保存视图 | `tests/test_t5_*.py` |
 | T6 权限矩阵 | 6 动作×4 角色逐格越权被拒 | `tests/test_t6_*.py` |
 | T7 部署备份 | `docker compose` + `scripts/backup.sh` / `restore.sh` | `docs/12-deploy-backup.md` |
-| T8 自测交付 | `scripts/e2e_selftest.py` + 试运行说明 | 257 pytest + vite build + e2e |
+| T8 自测交付 | `scripts/e2e_selftest.py` + 试运行说明 | 259 pytest + vite build + e2e |
 
 **代码结构**：`src/pmtool/{models,db,state_machines,immutability}.py` +
 `services/{commands,permissions,audit,metrics,notify,feishu_auth,outbox_worker}.py` +

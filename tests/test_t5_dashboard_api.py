@@ -183,3 +183,85 @@ def test_saved_view_scope_validated(client):
         json={"name": "非法 scope", "scope": "hack", "config": {}},
     )
     assert r.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# PM 的数据范围：只能看「所管项目」里的业绩（矩阵 1.1 的「看谁」+ 范围）
+# ---------------------------------------------------------------------------
+def test_personal_facts_pm_sees_only_managed_projects(client, engine):
+    """研发同时接了两个 PM 的项目时，PM 甲不得从清单里看到乙的项目。
+
+    审计员实测的泄露路径：只做「有无共管项目」的门禁、不过滤 payload，
+    于是乙的机密项目名称、轮次、打回问题全部出现在甲的响应里。
+    """
+    from datetime import datetime, timezone
+
+    c, w = client
+    from pmtool.db import make_session_factory
+    from pmtool.models import DevAssignment, Project, TestRound, User
+
+    factory = make_session_factory(engine)
+    s = factory()
+    other_pm = User(feishu_open_id=f"ou_pm2_{uuid.uuid4().hex[:6]}", name="别的 PM", role="pm")
+    s.add(other_pm)
+    s.flush()
+    secret_proj = Project(name="乙的机密项目", pm_id=other_pm.id)
+    s.add(secret_proj)
+    s.flush()
+    # 同一个 dev 也接了这个机密项目的活
+    s.add(
+        DevAssignment(
+            project_id=secret_proj.id,
+            dev_id=w["dev"].id,
+            role="主责",
+            assigned_at=datetime(2026, 2, 1, tzinfo=timezone.utc),
+        )
+    )
+    # 我方项目也有一个接手记录（否则门禁不过）
+    s.add(
+        DevAssignment(
+            project_id=w["project"].id,
+            dev_id=w["dev"].id,
+            role="主责",
+            assigned_at=datetime(2026, 2, 1, tzinfo=timezone.utc),
+        )
+    )
+    s.commit()
+    s.close()
+
+    r = c.get(
+        f"/api/metrics/personal/{w['dev'].id}",
+        headers={"X-User-Id": w["pm"].id},
+        params={"start": "2026-01-01T00:00:00Z", "end": "2026-12-31T00:00:00Z"},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    names = [f["project_name"] for f in body["facts"]]
+    assert "乙的机密项目" not in names, f"PM 甲看到了别人管的项目: {names}"
+    assert "看板测试项目" in names, names
+    # 事实行里也不能出现那个项目 id
+    assert all(f["project_id"] != secret_proj.id for f in body["facts"])
+
+
+def test_personal_facts_pm_without_shared_project_403(client, engine):
+    """PM 与某研发没有任何共管项目 → 403（门禁不变）。"""
+    from pmtool.db import make_session_factory
+    from pmtool.models import Project, User
+
+    c, w = client
+    factory = make_session_factory(engine)
+    s = factory()
+    outsider = User(
+        feishu_open_id=f"ou_pm3_{uuid.uuid4().hex[:6]}", name="无共管 PM", role="pm"
+    )
+    s.add(outsider)
+    s.flush()
+    s.add(Project(name="他自己管的项目", pm_id=outsider.id))
+    s.commit()
+    s.close()
+
+    r = c.get(
+        f"/api/metrics/personal/{w['dev'].id}",
+        headers={"X-User-Id": outsider.id},
+    )
+    assert r.status_code == 403, r.text

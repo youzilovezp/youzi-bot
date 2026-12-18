@@ -8,7 +8,8 @@
     </n-space>
 
     <!-- vxe-table 主界面。注意 show-overflow="title"，不注册 VxeTooltip -->
-    <vxe-table border show-overflow="title" :data="rows" :height="420" :loading="loading">
+    <n-spin :show="loading">
+      <vxe-table border show-overflow="title" :data="rows" :height="420">
       <vxe-column field="name" title="项目名" min-width="200" />
       <vxe-column field="pm_id" title="PM" width="120" />
       <vxe-column field="id" title="ID" width="260" />
@@ -18,6 +19,7 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </n-spin>
   </div>
 </template>
 
