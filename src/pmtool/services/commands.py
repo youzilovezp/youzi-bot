@@ -301,6 +301,7 @@ def resolve_follow_up(
     fu = session.get(FollowUp, follow_up_id)
     if fu is None:
         raise NotFound(f"工单不存在: {follow_up_id}")
+    _reject_superseded(session, fu)
 
     # 权限：被指派的研发 / 验收人 / lead
     role = actor.role
@@ -364,6 +365,7 @@ def verify_follow_up(
     fu = session.get(FollowUp, follow_up_id)
     if fu is None:
         raise NotFound(f"工单不存在: {follow_up_id}")
+    _reject_superseded(session, fu)
 
     # 1. 权限：复验只有验收人 / lead；研发「登记修复」另走内部状态推进
     perm.assert_can_verdict(actor)
@@ -465,6 +467,7 @@ from pmtool.services.commands_correction import (  # noqa: E402
     RejectionTimeResult,
     correct_follow_up,
     correct_rejection_time,
+    reject_superseded as _reject_superseded,
 )
 
 __all__ = [

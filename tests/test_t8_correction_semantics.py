@@ -483,3 +483,38 @@ def test_audit_superseded_by_record_is_truthful(db, world):
     assert len(logs) == 1
     assert logs[0].old_value is None
     assert logs[0].new_value == r1.superseded_by
+
+
+def test_resolve_against_superseded_row_is_rejected(db, world):
+    """对已作废的行提交复验必须被拒（否则状态写到历史行、活跃行不动）。"""
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+
+    with pytest.raises(cmd.CommandError) as exc:
+        cmd.resolve_follow_up(db, world["dev"], fu.id)
+    assert r1.follow_up_id in str(exc.value)
+    # 活跃行状态没被动过
+    live = db.get(FollowUp, r1.follow_up_id)
+    assert live.status == "待处理"
+
+
+def test_verify_against_superseded_row_is_rejected(db, world):
+    """对已作废的行复验也必须被拒。"""
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+
+    with pytest.raises(cmd.CommandError):
+        cmd.verify_follow_up(db, world["qa"], fu.id, passed=True)
+
+
+def test_resolve_on_live_row_still_works_after_correction(db, world):
+    """正常路径不受影响：纠错后对当前有效行提交复验仍能走通。"""
+    fu = world["follow_up"]
+    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    db.flush()
+    res = cmd.resolve_follow_up(db, world["dev"], r1.follow_up_id)
+    db.flush()
+    assert res.status == "待确认"
+    assert db.get(FollowUp, r1.follow_up_id).status == "待确认"

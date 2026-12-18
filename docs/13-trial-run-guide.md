@@ -264,6 +264,7 @@ curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<reje
 - **链条不会分叉**：一条问题永远只有一行活跃记录（唯一 `superseded_by IS NULL`），
   上一次 lead 裁决不会被后续纠错静默撤销（命令层 + DB 触发器双重保障）；
 - `status` / `result` **不能**经纠错改（只能走状态机命令）；
+- 对**已作废的行**做任何操作（再纠 / 提交复验 / 复验）都返回 400 并指出当前有效行；
 - 手写 SQL 改 `rejected_at` / 改 `superseded_by` 仍被不可变触发器拦住。
 
 ---
@@ -271,7 +272,7 @@ curl -s -X POST http://localhost:18000/api/commands/correct-rejection-time/<reje
 ## 6. 自测（想复跑一遍）
 
 ```bash
-# 后端单测（250 个）
+# 后端单测（254 个）
 .venv/bin/python -m pytest tests/ -q
 
 # 端到端自测（对运行中的 compose 服务，自动造种子，可重复跑）

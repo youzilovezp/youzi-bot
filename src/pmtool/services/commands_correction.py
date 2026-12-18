@@ -179,10 +179,25 @@ def correct_rejection_time(
         rejection_id=rej.id, old_rejected_at=old, new_rejected_at=rejected_at
     )
 
+def reject_superseded(session: Session, fu: FollowUp) -> None:
+    """已作废（被纠错取代）的行不能再推进状态 / 再被纠错。
+
+    否则状态会写到历史行上、可见的活跃行不动；纠错则会让链条分叉
+    （审计员实测：一条问题变两条活跃记录、上次 lead 裁决被静默撤销）。
+    报错里给出当前有效行，避免调用方拿着旧 id 反复试。
+    """
+    if fu.superseded_by is None:
+        return
+    live = _live_follow_up_id(session, fu.id)
+    raise CommandError(
+        f"工单 {fu.id} 已被纠错作废（现在有效的是 {live}）；"
+        f"请对 {live} 操作，不要对历史行操作"
+    )
 
 __all__ = [
     "CorrectResult",
     "RejectionTimeResult",
     "correct_follow_up",
     "correct_rejection_time",
+    "reject_superseded",
 ]

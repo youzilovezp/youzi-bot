@@ -197,3 +197,52 @@ def test_metrics_personal_dev_on_other_403(client):
         f"/api/metrics/personal/{w['dev2'].id}", headers=_h(w["dev"])
     )
     assert r.status_code == 403
+
+
+# ---------------------------------------------------------------------------
+# 对已作废的行操作：必须 4xx（曾经漏成 500）
+# ---------------------------------------------------------------------------
+def test_operations_on_superseded_follow_up_are_4xx(client):
+    c, w = client
+    rid = _submit(c, w)
+    rej = c.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers=_h(w["qa"]),
+        json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+    ).json()
+    fid = rej["follow_up_ids"][0]
+
+    # lead 纠错 → 产生新行，旧的 fid 变成已作废
+    ok = c.post(
+        f"/api/commands/correct-follow-up/{fid}",
+        headers=_h(w["lead"]),
+        json={"corrected_fields": {"responsibility": "需求"}, "reason": "裁决"},
+    )
+    assert ok.status_code == 200
+    live_id = ok.json()["follow_up_id"]
+
+    # 对已作废的行再纠 / 提交复验 / 复验 → 全部 400（不是 500）
+    r2 = c.post(
+        f"/api/commands/correct-follow-up/{fid}",
+        headers=_h(w["lead"]),
+        json={"corrected_fields": {"severity": "P2"}, "reason": "再纠一次"},
+    )
+    assert r2.status_code == 400, r2.text
+    assert live_id in r2.json()["detail"]
+
+    r3 = c.post(
+        f"/api/commands/resolve-follow-up/{fid}", headers=_h(w["dev"]), json={}
+    )
+    assert r3.status_code == 400, r3.text
+    r4 = c.post(
+        f"/api/commands/verify-follow-up/{fid}",
+        headers=_h(w["qa"]),
+        json={"passed": True},
+    )
+    assert r4.status_code == 400, r4.text
+
+    # 对当前有效行操作正常
+    r5 = c.post(
+        f"/api/commands/resolve-follow-up/{live_id}", headers=_h(w["dev"]), json={}
+    )
+    assert r5.status_code == 200, r5.text

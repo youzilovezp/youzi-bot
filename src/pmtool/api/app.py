@@ -41,6 +41,22 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         outbox_worker.shutdown()
 
     app = FastAPI(title="pmtool", version="0.1.0", lifespan=lifespan)
+    # 命令层的业务错误统一转 400（各路由不必逐个 catch，也不会漏成 500）
+    from fastapi.responses import JSONResponse
+
+    from pmtool.services.commands import CommandError
+
+    @app.exception_handler(CommandError)
+    async def _command_error_handler(request: Request, exc: CommandError):
+        return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+    # 状态转移非法（含对已作废行操作）统一 409
+    from pmtool.state_machines import IllegalTransition
+
+    @app.exception_handler(IllegalTransition)
+    async def _illegal_transition_handler(request: Request, exc: IllegalTransition):
+        return JSONResponse(status_code=409, content={"detail": str(exc)})
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=os.environ.get("CORS_ORIGINS", "http://localhost:5173").split(","),
