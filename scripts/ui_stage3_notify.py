@@ -18,6 +18,15 @@ import urllib.request
 
 from playwright.sync_api import sync_playwright
 
+
+def seed_path() -> str:
+    """种子文件路径（可用 PMTOOL_SEED_FILE 覆盖，便于隔离验证）。"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.environ.get(
+        "PMTOOL_SEED_FILE", os.path.join(root, "backups", "ui_full_seed.json")
+    )
+
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 UI = "http://127.0.0.1:5173"
@@ -85,8 +94,8 @@ def reset_db() -> None:
 
 def main() -> int:
     reset_db()
-    seed_path = os.path.join(ROOT, "backups", "ui_full_seed.json")
-    with open(seed_path) as f:
+    seed_file = seed_path()
+    with open(seed_file) as f:
         seed = json.load(f)
     accounts = seed["accounts"]
 
@@ -180,7 +189,8 @@ def main() -> int:
                 (
                     "import sys;sys.path.insert(0,'src');"
                     "import os;os.environ['DATABASE_URL']="
-                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev';"
+                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/'"
+                    "+os.environ.get('PMTOOL_DB_NAME','pmtool_dev');"
                     "from pmtool.db import make_engine,make_session_factory;"
                     "from pmtool.services import notify;"
                     "from pmtool.services import notification_subscriptions as s;"
@@ -218,7 +228,8 @@ def main() -> int:
                 (
                     "import sys;sys.path.insert(0,'src');"
                     "import os;os.environ['DATABASE_URL']="
-                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev';"
+                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/'"
+                    "+os.environ.get('PMTOOL_DB_NAME','pmtool_dev');"
                     "from pmtool.db import make_engine,make_session_factory;"
                     "from pmtool.models import NotificationOutbox;"
                     "f=make_session_factory(make_engine(os.environ['DATABASE_URL']));"

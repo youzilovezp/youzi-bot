@@ -52,7 +52,9 @@
 
       <!-- 新值 -->
       <div v-if="picked.responsibility" class="field-row">
-        <label class="field-label" for="correct-responsibility">新的责任归属</label>
+        <!-- n-select 没有原生 input id，label[for] 会指向不存在的元素；
+             改用 span + aria-label（可访问名由 aria-label 提供） -->
+        <span class="field-label">新的责任归属</span>
         <n-select
           v-model:value="values.responsibility"
           :options="responsibilityOptions"
@@ -62,7 +64,7 @@
       </div>
 
       <div v-if="picked.severity" class="field-row">
-        <label class="field-label" for="correct-severity">新的严重度</label>
+        <span class="field-label">新的严重度</span>
         <n-select
           v-model:value="values.severity"
           :options="severityOptions"

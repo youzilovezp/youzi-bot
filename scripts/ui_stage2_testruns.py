@@ -22,6 +22,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+
+def seed_path() -> str:
+    """种子文件路径（可用 PMTOOL_SEED_FILE 覆盖，便于隔离验证）。"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.environ.get(
+        "PMTOOL_SEED_FILE", os.path.join(root, "backups", "ui_full_seed.json")
+    )
+
+
 UI = "http://127.0.0.1:5173"
 API = "http://127.0.0.1:18000"
 
@@ -122,9 +131,9 @@ def reset_db() -> None:
 
 
 def main() -> int:
-    seed_path = os.path.join(ROOT, "backups", "ui_full_seed.json")
+    seed_file = seed_path()
     reset_db()
-    with open(seed_path) as f:
+    with open(seed_file) as f:
         seed = json.load(f)
     accounts = seed["accounts"]
     project_id = seed["project"]

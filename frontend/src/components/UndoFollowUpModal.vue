@@ -1,0 +1,127 @@
+<template>
+  <!-- 撤销上一次状态变更（看板移动要可逆）。
+
+       为什么必须填理由：撤销会把工单退回上一个状态，工单状态是业绩口径
+       （修复时长、返工周期等指标）的输入。没有理由的改写等于悄悄改数据。
+       撤销会留审计（谁、何时、从哪到哪、为什么），并在工单时间线上留一条
+       「撤销」事件。 -->
+  <n-modal :show="show" :mask-closable="false" @update:show="onUpdateShow">
+    <n-card title="撤销上一次移动" style="width: min(520px, 94vw)">
+      <div class="note">
+        把工单退回上一次移动前的状态。撤销会留审计并在时间线上留一条「撤销」事件。
+      </div>
+
+      <div v-if="target" class="note" style="margin: 6px 0">
+        <strong>{{ target.title }}</strong>
+      </div>
+
+      <div v-if="target" class="undo-flow">
+        <n-tag size="small" type="default">{{ target.undo_target_status }}</n-tag>
+        <span class="arrow">← 撤销 ←</span>
+        <n-tag size="small" type="warning">{{ target.status }}</n-tag>
+      </div>
+
+      <div v-if="target?.undo_actor_name" class="note" style="margin: 2px 0 0">
+        上一次移动由 <strong>{{ target.undo_actor_name }}</strong> 执行
+      </div>
+
+      <div class="field-row">
+        <label class="field-label" for="undo-reason">撤销理由（必填）</label>
+        <n-input
+          type="textarea"
+          :input-props="{ id: 'undo-reason' }"
+          v-model:value="reason"
+          placeholder="写清为什么撤，例如：拖错了列"
+          :autosize="{ minRows: 2, maxRows: 5 }"
+        />
+      </div>
+
+      <div v-if="error" class="field-error" role="alert">{{ error }}</div>
+      <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
+
+      <n-space style="margin-top: 12px">
+        <n-button
+          type="primary"
+          :loading="submitting"
+          :disabled="submitting"
+          @click="submit"
+        >
+          确认撤销
+        </n-button>
+        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
+      </n-space>
+    </n-card>
+  </n-modal>
+</template>
+
+<script setup>
+import { ref, watch } from 'vue'
+import api from '../api/index.js'
+import { errorText, notify } from '../feedback.js'
+
+const props = defineProps({
+  show: { type: Boolean, default: false },
+  target: { type: Object, default: null },
+})
+const emit = defineEmits(['update:show', 'undone'])
+
+const reason = ref('')
+const error = ref('')
+const submitting = ref(false)
+const liveMessage = ref('')
+
+function onUpdateShow(v) {
+  emit('update:show', v)
+}
+
+watch(
+  () => [props.show, props.target],
+  () => {
+    if (!props.show) return
+    reason.value = ''
+    error.value = ''
+    liveMessage.value = ''
+  },
+  { immediate: true }
+)
+
+async function submit() {
+  if (submitting.value) return
+  error.value = ''
+  if (!reason.value.trim()) {
+    error.value = '必须填写撤销理由'
+    liveMessage.value = '撤销理由必填'
+    return
+  }
+  submitting.value = true
+  try {
+    const res = await api.undoFollowUp(props.target.id, {
+      reason: reason.value.trim(),
+    })
+    notify.success(`已撤销，工单退回「${res.status}」`)
+    emit('update:show', false)
+    emit('undone')
+  } catch (e) {
+    error.value = errorText(e)
+    liveMessage.value = error.value
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<style scoped>
+.field-row {
+  margin: 10px 0;
+}
+.undo-flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+.arrow {
+  color: var(--pm-text-muted, #6b7280);
+  font-size: 0.8125rem;
+}
+</style>

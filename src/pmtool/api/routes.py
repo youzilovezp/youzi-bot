@@ -280,26 +280,40 @@ def api_follow_ups(
     # 纠错界面要能看/改这些字段（业绩字段：责任归属、严重度、时间戳）
     names = names_svc.user_name_map(session, [f.assignee_id for f in rows if f.assignee_id])
     projects = names_svc.project_name_map(session, [f.project_id for f in rows])
-    return [
-        {
-            "id": f.id,
-            "title": f.title,
-            "severity": f.severity,
-            "status": f.status,
-            "responsibility": f.responsibility,
-            "assignee_id": f.assignee_id,
-            "assignee_name": names.get(f.assignee_id),
-            "project_id": f.project_id,
-            "project_name": projects.get(f.project_id),
-            # 纠错要改的业绩字段（follow_up 级）
-            "origin_assignment_id": f.origin_assignment_id,
-            "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
-            "verified_at": f.verified_at.isoformat() if f.verified_at else None,
-            # 派生值（不落库）
-            "reopen_count": audit_svc.reopen_count(session, f.id),
-        }
-        for f in rows
-    ]
+    # 撤销信息：看板移动要可逆，界面要知道能不能撤、能撤到哪
+    from pmtool.services import commands_undo as undo_svc
+
+    out = []
+    for f in rows:
+        tgt = undo_svc.undo_target(session, f.id)
+        # can_undo 不用再查一遍：tgt 已经在手里，
+        # 权限判定就是「是上次操作者本人，或 lead」
+        can_undo = bool(tgt) and (user.role == "lead" or tgt.actor_id == user.id)
+        out.append(
+            {
+                "id": f.id,
+                "title": f.title,
+                "severity": f.severity,
+                "status": f.status,
+                "responsibility": f.responsibility,
+                "assignee_id": f.assignee_id,
+                "assignee_name": names.get(f.assignee_id),
+                "project_id": f.project_id,
+                "project_name": projects.get(f.project_id),
+                # 纠错要改的业绩字段（follow_up 级）
+                "origin_assignment_id": f.origin_assignment_id,
+                "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
+                "verified_at": f.verified_at.isoformat() if f.verified_at else None,
+                # 派生值（不落库）
+                "reopen_count": audit_svc.reopen_count(session, f.id),
+                # 撤销（看板移动可逆）
+                "can_undo": can_undo,
+                "undo_target_status": tgt.from_status if tgt else None,
+                "undo_actor_name": tgt.actor_name if tgt else None,
+                "undo_at": tgt.at.isoformat() if tgt else None,
+            }
+        )
+    return out
 
 
 @router.get("/follow-ups/{follow_up_id}/events")

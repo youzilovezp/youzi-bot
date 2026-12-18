@@ -23,7 +23,10 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-SEED_PATH = os.path.join(ROOT, "backups", "ui_seed.json")
+# 种子文件路径可覆盖（PMTOOL_SEED_FILE）：隔离验证不能读共享那份
+SEED_PATH = os.environ.get(
+    "PMTOOL_SEED_FILE", os.path.join(ROOT, "backups", "ui_seed.json")
+)
 UI = "http://127.0.0.1:5173"
 API = os.environ.get("UI_BASE", "http://127.0.0.1:18000").rstrip("/")
 

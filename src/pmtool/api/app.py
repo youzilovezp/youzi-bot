@@ -15,6 +15,7 @@ from pmtool.api.routes_corrections import router as corrections_router
 from pmtool.api.routes_ledger import router as ledger_router
 from pmtool.api.routes_notifications import router as notifications_router
 from pmtool.api.routes_test_runs import router as test_runs_router
+from pmtool.api.routes_undo import router as undo_router
 from pmtool.api.routes_users import router as users_router
 from pmtool.db import make_engine, make_session_factory
 from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
@@ -104,6 +105,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
     app.include_router(test_runs_router)
     app.include_router(notifications_router)
     app.include_router(corrections_router)
+    app.include_router(undo_router)
 
     # ------------------------------------------------------------------
     # 飞书 OAuth 登录

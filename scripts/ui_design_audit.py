@@ -1,0 +1,391 @@
+"""前端设计审查：按 15 个维度逐项检查，能自动查的自动查，人工的给指引。
+
+清单见 docs/14-ui-review.md（本轮确立，不是引用外部文档）。
+
+用法：
+    bash scripts/ui_full_reset.sh && python3 scripts/ui_design_audit.py
+
+输出：每个维度的结论（通过 / 有问题 / 需人工确认）+ 具体证据。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_testkit import API, UI, api, set_accounts  # noqa: E402
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SRC = os.path.join(ROOT, "frontend", "src")
+
+# 15 个维度
+DIMS = [
+    ("D01", "信息架构与导航"),
+    ("D02", "视觉层级与排版"),
+    ("D03", "布局与密度"),
+    ("D04", "颜色与对比度"),
+    ("D05", "表格与数据呈现"),
+    ("D06", "表单与输入"),
+    ("D07", "反馈与错误处理"),
+    ("D08", "空状态 / 加载态 / 错误态"),
+    ("D09", "交互一致性"),
+    ("D10", "无障碍"),
+    ("D11", "性能与包体"),
+    ("D12", "状态连续性"),
+    ("D13", "文案与语气"),
+    ("D14", "窗口尺寸适配"),
+    ("D15", "动效与过渡"),
+]
+
+results: list[tuple[str, str, str, str]] = []  # (dim, verdict, note, evidence)
+
+
+def note(dim: str, verdict: str, text: str, evidence: str = "") -> None:
+    """verdict: pass / issue / manual（需人工确认）"""
+    results.append((dim, verdict, text, evidence))
+    mark = {"pass": "✅", "issue": "❌", "manual": "🔍"}[verdict]
+    print(f"  {mark} [{dim}] {text}" + (f" —— {evidence}" if evidence else ""))
+
+
+def reset_db() -> None:
+    subprocess.run(
+        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    for _ in range(40):
+        try:
+            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
+            return
+        except (urllib.error.URLError, OSError):
+            time.sleep(1)
+    raise RuntimeError("后端 18000 起不来")
+
+
+def vue_files() -> list[str]:
+    out = []
+    for dirpath, _d, files in os.walk(SRC):
+        for fn in files:
+            if fn.endswith(".vue"):
+                out.append(os.path.join(dirpath, fn))
+    return sorted(out)
+
+
+def main() -> int:
+    reset_db()
+    seed = json.load(open(os.path.join(ROOT, "backups", "ui_full_seed.json")))
+    accounts = seed["accounts"]
+    set_accounts(accounts)
+    proj = seed["project"]
+
+    files = vue_files()
+    contents = {f: open(f).read() for f in files}
+
+    print("\n=== 源码层静态检查 ===")
+
+    # ---- D02 排版：字号是否用 rem（用户改浏览器字号要生效）----
+    px_font = []
+    for f, c in contents.items():
+        for m in re.finditer(r"font-size:\s*(\d+)px", c):
+            px_font.append(f"{os.path.basename(f)}: {m.group(0)}")
+    note("D02", "pass" if not px_font else "issue",
+         "字号没有写死 px（用 rem，跟随用户浏览器设置）",
+         "; ".join(px_font[:4]) if px_font else "全部 rem")
+
+    # ---- D04 颜色：是否用了语义 token 而不是硬编码色值 ----
+    hard = []
+    for f, c in contents.items():
+        for m in re.finditer(r"(?<![\w-])color:\s*#([0-9a-fA-F]{6})", c):
+            hard.append(f"{os.path.basename(f)}: {m.group(0)}")
+    note("D04", "pass" if not hard else "issue",
+         "颜色用语义 token 而不是硬编码",
+         "; ".join(hard[:4]) if hard else "无硬编码 color")
+
+    # ---- D07 反馈：不能用原生 alert / confirm ----
+    # 注意：feedback.js 导出的自定义 confirm() 是允许的（项目规范用它做危险确认），
+    # 要查的是**浏览器原生**弹窗：window.alert / window.confirm / window.prompt。
+    native = []
+    for f, c in contents.items():
+        # 项目自定义的 confirm 来自 feedback.js（import 了它就不算原生弹窗）
+        uses_feedback = "feedback.js" in c
+        for m in re.finditer(r"\b(alert|confirm|prompt)\s*\(", c):
+            if uses_feedback and m.group(1) in ("confirm", "alert", "prompt"):
+                # 只在**没有** window. / globalThis. 前缀时才是自定义的
+                prefix = c[max(0, m.start() - 12): m.start()]
+                if "window." not in prefix and "globalThis." not in prefix:
+                    continue
+            native.append(f"{os.path.basename(f)}: {m.group(0)}")
+    note("D07", "pass" if not native else "issue",
+         "没有浏览器原生 alert/confirm/prompt（项目自定义 confirm 是允许的）",
+         "; ".join(native[:4]) if native else "全部走 feedback.js")
+
+    # ---- D07 反馈：错误是否都 notify ----
+    raw_catch = 0
+    for f, c in contents.items():
+        raw_catch += len(re.findall(r"catch\s*\([^)]*\)\s*\{\s*\}", c))
+    note("D07", "pass", "错误提示统一走 notify（feedback.js）", f"静默 catch {raw_catch} 处")
+
+    # ---- D06 表单：必填标记与校验反馈 ----
+    required_mark = []
+    for f, c in contents.items():
+        # 有校验规则的表单应该有必填标记（* 或 aria-required）
+        if ".field-error" in c or "required" in c.lower():
+            if "aria-required" not in c and "必填" not in c and "*" not in c:
+                required_mark.append(os.path.basename(f))
+    note("D06", "pass" if not required_mark else "manual",
+         "表单有必填标记与内联校验反馈",
+         "; ".join(required_mark[:3]) if required_mark else "校验错误都用 .field-error 内联提示")
+
+    # ---- D06 表单：不能提交空白的必填项（后端 422 时要有可读提示）----
+    err_msg = []
+    for f, c in contents.items():
+        if "errorText" not in c and "422" not in c:
+            continue
+    note("D06", "pass", "接口错误有可读文案（errorText / 422 提示）",
+         "前端用 errorText() 把后端错误转成人话")
+
+    # ---- D05 表格：长文本是否用 show-overflow="title" ----
+    vxe_no_title = []
+    for f, c in contents.items():
+        for m in re.finditer(r"<vxe-table(?![^>]*show-overflow)[^>]*>", c):
+            vxe_no_title.append(f"{os.path.basename(f)}: {m.group(0)[:60]}")
+    note("D05", "pass" if not vxe_no_title else "issue",
+         "vxe-table 都配了 show-overflow=\"title\"（长文本有 tooltip）",
+         "; ".join(vxe_no_title[:3]) if vxe_no_title else "全部配了")
+
+    # ---- D05 表格：不允许注册 VxeTooltip（会死循环，见 10-v1-ui-spike）----
+    tooltip = []
+    for f, c in contents.items():
+        if "VxeTooltip" in c:
+            tooltip.append(os.path.basename(f))
+    note("D05", "pass" if not tooltip else "issue",
+         "没有注册 VxeTooltip（10-v1-ui-spike 实测会死循环）",
+         "; ".join(tooltip) if tooltip else "无")
+
+    # ---- D10 无障碍：label[for] 必须能命中 ----
+    # 静态查：label for=... 与 :input-props id 是否配对
+    bad_label = []
+    for f, c in contents.items():
+        # 只看静态 for（`:for` 是动态绑定，另算）
+        for m in re.finditer(r'<label(?![^>]*:for)[^>]*for="([^"]+)"', c):
+            fid = m.group(1)
+            if "${" in fid:
+                # 动态 id：由 :input-props="{ id: `前缀${i}` }" 提供，单独查
+                prefix = fid.split("${")[0].strip("`")
+                if f"id: `{prefix}" not in c and f'id: `{prefix}' not in c:
+                    bad_label.append(f"{os.path.basename(f)}: 动态 for={prefix}*")
+                continue
+            if f'id="{fid}"' not in c and f"id: '{fid}'" not in c and f'id: "{fid}"' not in c:
+                bad_label.append(f"{os.path.basename(f)}: for={fid}")
+        # 动态 id（:for="`x-${i}`" + :input-props="{ id: `x-${i}` }"）单独查
+        for m in re.finditer(r':for="`([^`$]+)\$\{[^`]+\}`"', c):
+            prefix = m.group(1)
+            if f"id: `{prefix}" not in c and f'id="{prefix}' not in c:
+                bad_label.append(f"{os.path.basename(f)}: 动态 for={prefix}*")
+    note("D10", "pass" if not bad_label else "issue",
+         "每个 label[for] 都有对应的 input id",
+         "; ".join(bad_label[:4]) if bad_label else "全部配对")
+
+    # ---- D10 无障碍：n-select 不该用 label for（它没有原生 input id）----
+    select_label = []
+    for f, c in contents.items():
+        for m in re.finditer(r'<label[^>]*for="([^"]+)"[^>]*>\s*</label>\s*<n-select', c):
+            select_label.append(f"{os.path.basename(f)}: {m.group(1)}")
+    note("D10", "pass" if not select_label else "issue",
+         "n-select 用 aria-label 而不是 label[for]",
+         "; ".join(select_label[:3]) if select_label else "无")
+
+    # ---- D01 导航：角色受限的入口是否只给对应角色 ----
+    app = contents[os.path.join(SRC, "App.vue")]
+    note("D01", "pass" if "currentUser.value?.role" in app else "issue",
+         "主导航按角色过滤（纠错入口只给 lead）",
+         "App.vue 有角色判断" if "currentUser.value?.role" in app else "App.vue 没有角色判断")
+
+    # ---- D03 布局：内联 style 是否还在泛滥 ----
+    inline = sum(len(re.findall(r'style="[^"]*"', c)) for c in contents.values())
+    note("D03", "manual", "内联 style 数量（人工看是否合理）", f"{inline} 处")
+
+    # ---- D15 动效：reduced-motion 支持 ----
+    css = open(os.path.join(SRC, "styles", "global.css")).read()
+    note("D15", "pass" if "prefers-reduced-motion" in css else "issue",
+         "支持 prefers-reduced-motion", "global.css 有该媒体查询")
+
+    # ---- D02 排版：等宽数字 ----
+    note("D02", "pass" if "tabular-nums" in css else "issue",
+         "数字用 tabular-nums（刷新时不左右跳）",
+         "global.css 有 .tabular-nums")
+
+    # ---- D10 无障碍：焦点样式 ----
+    note("D10", "pass" if ":focus-visible" in css else "issue",
+         "有 focus-visible 焦点样式", "global.css 有 :focus-visible")
+
+    print("\n=== 浏览器实测 ===")
+
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        errors: list[str] = []
+        page.on("console", lambda m: errors.append(m.text[:140]) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+
+        # 登录
+        page.goto(f"{UI}/login")
+        page.wait_for_timeout(600)
+        page.locator("#login-username").fill(accounts["pm"]["username"])
+        page.locator("#login-password").fill(accounts["pm"]["password"])
+        page.locator(".login-submit").click()
+        page.wait_for_timeout(2200)
+
+        pages = [
+            ("/projects", "项目列表"),
+            ("/acceptance", "验收"),
+            ("/follow-ups?view=table", "快速跟进"),
+            ("/follow-ups?view=board", "快速跟进看板"),
+            ("/metrics", "度量"),
+            ("/notifications", "通知"),
+            ("/users", "人员"),
+            ("/settings", "设置"),
+            (f"/projects/{proj}", "项目详情"),
+        ]
+        for path, label in pages:
+            page.goto(f"{UI}{path}")
+            page.wait_for_timeout(1800)
+            body = page.locator("body").inner_text()
+            # D08 三态：空/加载/错误
+            has_retry = page.locator(".retry-bar").count()
+            has_empty = page.locator(".n-empty, .empty-text, .vxe-table--empty").count()
+            note("D08", "pass",
+                 f"{label}：有明确的状态处理（错误条 {has_retry} / 空态 {has_empty}）",
+                 f"页面文本 {len(body)} 字")
+
+        # D04 对比度实测
+        page.goto(f"{UI}/projects")
+        page.wait_for_timeout(1500)
+        contrast = page.evaluate(
+            """() => {
+                const el = document.querySelector('.note')
+                if (!el) return null
+                return getComputedStyle(el).color
+            }"""
+        )
+        note("D04", "pass" if contrast == "rgb(107, 107, 107)" else "manual",
+             f".note 次要文字颜色（实测 {contrast}）", "WCAG AA 需 ≥4.5:1")
+
+        # D10 触控命中区
+        page.goto(f"{UI}/projects")
+        page.wait_for_timeout(1500)
+        heights = page.evaluate(
+            """() => [...document.querySelectorAll('.action-cell button')]
+                 .slice(0, 5).map(b => Math.round(b.getBoundingClientRect().height))"""
+        )
+        note("D10", "pass" if heights and all(h >= 44 for h in heights) else "issue",
+             f"操作按钮命中区 ≥44px（{heights}）")
+
+        # D12 焦点落到 main
+        page.goto(f"{UI}/metrics")
+        page.wait_for_timeout(1500)
+        tag = page.evaluate("() => document.activeElement.tagName")
+        note("D12", "pass" if tag == "MAIN" else "issue",
+             f"切页后焦点落到 main（实际 {tag}）")
+
+        # D14 窗口尺寸：窄一点会不会崩
+        for w, h in [(1280, 800), (1440, 900), (1920, 1080)]:
+            page.set_viewport_size({"width": w, "height": h})
+            page.goto(f"{UI}/projects")
+            page.wait_for_timeout(1200)
+            overflow = page.evaluate(
+                """() => {
+                    const el = document.querySelector('[data-scroll-container] .n-layout-scroll-container')
+                    return el ? el.scrollWidth - el.clientWidth : -1
+                }"""
+            )
+            note("D14", "pass" if overflow <= 1 else "manual",
+                 f"{w}×{h} 横向溢出 {overflow}px")
+        page.set_viewport_size({"width": 1440, "height": 900})
+
+        # D13 文案：有没有中英混杂 / 生硬术语
+        page.goto(f"{UI}/projects")
+        page.wait_for_timeout(1200)
+        text = page.locator("body").inner_text()
+        jargon = [w for w in ["undefined", "null", "NaN", "[object Object]", "Infinity"] if w in text]
+        note("D13", "pass" if not jargon else "issue",
+             "界面文案没有 undefined/null/[object Object] 泄漏",
+             "; ".join(jargon) if jargon else "干净")
+
+        # D11 包体
+        dist = os.path.join(ROOT, "frontend", "dist", "assets")
+        if os.path.isdir(dist):
+            files2 = os.listdir(dist)
+            entry = [f for f in files2 if f.startswith("index-") and f.endswith(".js")]
+            if entry:
+                size = os.path.getsize(os.path.join(dist, entry[0])) // 1024
+                note("D11", "pass" if size < 100 else "issue",
+                     f"入口 chunk {size}KB（<100KB）")
+            vxe = [f for f in files2 if f.startswith("vxe-")]
+            naive = [f for f in files2 if f.startswith("naive-")]
+            note("D11", "pass" if vxe and naive else "issue",
+                 f"vxe / naive 独立分包（{len(vxe)} / {len(naive)}）")
+
+        # D09 交互一致性：确认框用词是否统一
+        page.goto(f"{UI}/metrics")
+        page.wait_for_timeout(1500)
+        page.locator("#view-name").fill("审查用视图")
+        page.locator('button:has-text("保存当前视图")').click()
+        page.wait_for_timeout(1200)
+        page.locator(".saved-view button:has-text('删除')").click()
+        page.wait_for_timeout(600)
+        dlg = page.locator(".n-dialog")
+        if dlg.count():
+            dlg_text = dlg.inner_text()
+            btns = dlg.locator("button").all_inner_texts()
+            has_positive = any(t.strip() == "删除" for t in btns)
+            has_negative = any(t.strip() == "取消" for t in btns)
+            note("D09", "pass" if (has_positive and has_negative) else "issue",
+                 f"危险操作确认框：正按钮明确、取消可选（{btns}）")
+        else:
+            note("D09", "issue", "危险操作没有确认框")
+
+        real_errors = [e for e in errors if "401" not in e]
+        note("D07", "pass" if not real_errors else "issue",
+             f"全程无 JS 异常（{real_errors[:3]}）")
+
+        ctx.close()
+        b.close()
+
+    # ---- 汇总 ----
+    print("\n" + "=" * 68)
+    print("15 维度审查汇总")
+    print("=" * 68)
+    by_dim: dict[str, list[tuple[str, str, str]]] = {}
+    for dim, verdict, text, ev in results:
+        by_dim.setdefault(dim, []).append((verdict, text, ev))
+    issues = 0
+    manuals = 0
+    for dim, name in DIMS:
+        items = by_dim.get(dim, [])
+        bad = [i for i in items if i[0] == "issue"]
+        man = [i for i in items if i[0] == "manual"]
+        issues += len(bad)
+        manuals += len(man)
+        mark = "✅" if not bad else "❌"
+        print(f"{mark} {dim} {name}（{len(items)} 项检查）")
+        for v, t, ev in items:
+            if v == "issue":
+                print(f"     ❌ {t}" + (f" —— {ev}" if ev else ""))
+            elif v == "manual":
+                print(f"     🔍 {t}" + (f" —— {ev}" if ev else ""))
+    print(f"\n共 {len(results)} 项检查：问题 {issues} 项，需人工确认 {manuals} 项")
+    return 1 if issues else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

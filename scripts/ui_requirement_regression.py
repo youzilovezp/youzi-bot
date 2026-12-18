@@ -31,6 +31,7 @@ from ui_testkit import (  # noqa: E402
     failed,
     ok,
     passed,
+    seed_path,
     set_accounts,
     switch_to,
     toast_text,
@@ -97,7 +98,7 @@ def reset_db() -> None:
 
 def main() -> int:
     reset_db()
-    seed = json.load(open(os.path.join(ROOT, "backups", "ui_full_seed.json")))
+    seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
     proj = seed["project"]

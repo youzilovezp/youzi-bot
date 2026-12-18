@@ -129,7 +129,7 @@ async function submit() {
   max-width: 420px;
 }
 .login-error {
-  color: #d03050;
+  color: var(--pm-danger);
   font-size: 0.8125rem;
 }
 </style>

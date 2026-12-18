@@ -226,6 +226,8 @@ export const api = {
   startFollowUp: (id) => post(`/commands/start-follow-up/${id}`, {}),
   resolveFollowUp: (id, body = {}) => post(`/commands/resolve-follow-up/${id}`, body),
   verifyFollowUp: (id, body) => post(`/commands/verify-follow-up/${id}`, body),
+  // 看板移动可逆：撤销上一次状态变更（理由必填，服务端会留审计）
+  undoFollowUp: (id, body) => post(`/commands/undo-follow-up/${id}`, body),
 }
 
 export default api

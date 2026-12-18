@@ -35,7 +35,11 @@ from ui_testkit import (  # noqa: E402
 )
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-SEED = os.path.join(ROOT, "backups", "ui_full_seed.json")
+# 种子文件可覆盖：隔离验证跑在自己的库里，种子 id 与共享库不同，
+# 用同一个文件会和别处正在跑的验证互相覆盖（后跑的覆盖先跑的）。
+SEED = os.environ.get(
+    "PMTOOL_SEED_FILE", os.path.join(ROOT, "backups", "ui_full_seed.json")
+)
 
 
 def main() -> None:

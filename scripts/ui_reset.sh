@@ -8,19 +8,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PG=lumen-rag-postgres
-DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
+# 库名与种子文件可覆盖：本机可能同时有别的验证在跑，共用同一个库会互相清
+# （表现为「刚跑完就找不到数据」）。
+DB_NAME="${PMTOOL_DB_NAME:-pmtool_dev}"
+SEED_FILE="${PMTOOL_SEED_FILE:-$(pwd)/backups/ui_seed.json}"
+DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${DB_NAME}"
 
-echo "== 1/5 重建 pmtool_dev =="
+echo "== 1/5 重建 ${DB_NAME} =="
 pkill -f "uvicorn pmtool.api.app" 2>/dev/null || true
 sleep 1
-docker exec "$PG" psql -U postgres -q -c "DROP DATABASE IF EXISTS pmtool_dev WITH (FORCE)" >/dev/null
-docker exec "$PG" psql -U postgres -q -c "CREATE DATABASE pmtool_dev" >/dev/null
+docker exec "$PG" psql -U postgres -q -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE)" >/dev/null
+docker exec "$PG" psql -U postgres -q -c "CREATE DATABASE ${DB_NAME}" >/dev/null
 
 echo "== 2/5 迁移 =="
 DATABASE_URL="$DSN" .venv/bin/python -m alembic upgrade head >/dev/null
 
 echo "== 3/5 种子 =="
-DATABASE_URL="$DSN" .venv/bin/python scripts/ui_seed.py >/dev/null
+DATABASE_URL="$DSN" PMTOOL_SEED_FILE="$SEED_FILE" .venv/bin/python scripts/ui_seed.py >/dev/null
 
 echo "== 4/5 起后端 18000 =="
 sleep 1
@@ -28,9 +32,10 @@ sleep 1
 # 并把 stdio 全部重定向，否则后台进程继承管道会让脚本迟迟不返回。
 .venv/bin/python - <<'PY'
 import os, subprocess
+db_name = os.environ.get("PMTOOL_DB_NAME", "pmtool_dev")
 env = dict(os.environ)
 env.update({
-    "DATABASE_URL": "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev",
+    "DATABASE_URL": f"postgresql+psycopg://postgres:postgres@127.0.0.1:5433/{db_name}",
     "OUTBOX_AUTOSTART": "0",
     "FEISHU_MOCK": "1",
     "LOGIN_SUCCESS_REDIRECT": "http://127.0.0.1:5173/settings?login=ok",

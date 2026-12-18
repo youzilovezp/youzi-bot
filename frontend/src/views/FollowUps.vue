@@ -35,7 +35,7 @@
         <vxe-column field="status" title="状态" width="110" />
         <vxe-column field="responsibility" title="责任归属" width="110" />
         <vxe-column field="reopen_count" title="被打回次数（派生）" width="150" />
-        <vxe-column title="操作" width="220">
+        <vxe-column title="操作" width="260">
           <template #default="{ row }">
             <div class="action-cell">
               <n-button
@@ -74,6 +74,7 @@
                   不通过
                 </n-button>
               </template>
+              <UndoButton :item="row" :disabled="busyId === row.id" @undo="openUndo(row)" />
             </div>
           </template>
         </vxe-column>
@@ -132,6 +133,12 @@
                   改状态…
                 </n-button>
               </n-dropdown>
+              <UndoButton
+                :item="item"
+                quaternary
+                :disabled="busyId === item.id"
+                @undo="openUndo(item)"
+              />
               <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
                 提交中…
               </span>
@@ -140,6 +147,8 @@
         </VueDraggable>
       </div>
     </div>
+
+    <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
   </div>
 </template>
 
@@ -150,6 +159,9 @@ import { VueDraggable } from 'vue-draggable-plus'
 import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { errorText, notify } from '../feedback.js'
+import UndoButton from '../components/UndoButton.vue'
+import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
+import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -176,6 +188,8 @@ const rows = computed(() => data.value || [])
 /** 正在提交的工单 id（卡片上加 pending 态，按钮禁用） */
 const pendingIds = ref([])
 const busyId = ref(null)
+/** 撤销弹窗（看板移动要可逆） */
+const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => run())
 /** 拖拽起点（用于 Esc 取消时放回原位；
  * SortableJS 没有公开的 cancel API，只能自己记原父节点 + 标记取消后回滚） */
 const dragging = ref(false)

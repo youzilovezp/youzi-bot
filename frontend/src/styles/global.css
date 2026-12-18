@@ -14,6 +14,8 @@
   --pm-surface: #ffffff;
   --pm-surface-alt: #fafafa;
   --pm-accent: #2080f0;
+  /* 错误色：之前三处 .field-error 各写一遍 #d03050，改成 token 后全局一致 */
+  --pm-danger: #d03050;
 
   /* 间距（4px 基准） */
   --pm-gap-xs: 0.25rem;

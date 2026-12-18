@@ -20,6 +20,8 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_testkit import seed_path  # noqa: E402
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
@@ -118,8 +120,8 @@ def reset_db() -> None:
 
 def main() -> int:
     reset_db()
-    seed_path = os.path.join(ROOT, "backups", "ui_full_seed.json")
-    with open(seed_path) as f:
+    seed_file = seed_path()
+    with open(seed_file) as f:
         seed = json.load(f)
     accounts = seed["accounts"]
 

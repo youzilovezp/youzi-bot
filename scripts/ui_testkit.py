@@ -49,6 +49,19 @@ def set_accounts(accounts: dict) -> None:
     _tokens.clear()
 
 
+def seed_path() -> str:
+    """种子文件路径。
+
+    默认 `backups/ui_full_seed.json`；用 `PMTOOL_SEED_FILE` 覆盖——
+    本机可能有别的验证同时跑，共用同一个种子文件会互相踩
+    （表现为「刚跑完就找不到数据」「open_id 不在白名单」）。
+    """
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    return os.environ.get(
+        "PMTOOL_SEED_FILE", os.path.join(root, "backups", "ui_full_seed.json")
+    )
+
+
 def load_accounts(seed_file: str | None = None) -> dict:
     """读种子里的账号表（username / password）。
 
@@ -56,8 +69,7 @@ def load_accounts(seed_file: str | None = None) -> dict:
     """
     if seed_file is None and _default_accounts is not None:
         return _default_accounts
-    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    path = seed_file or os.path.join(root, "backups", "ui_full_seed.json")
+    path = seed_file or seed_path()
     with open(path) as f:
         return json.load(f)["accounts"]
 

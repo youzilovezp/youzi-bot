@@ -132,7 +132,12 @@ def main() -> None:
         },
     }
     print(json.dumps(out, ensure_ascii=False, indent=1))
-    with open(os.path.join(ROOT, "backups", "ui_seed.json"), "w") as f:
+    # 种子文件路径可覆盖：隔离验证跑在自己的库/id 上，不能覆盖共享的那份
+    seed_path = os.environ.get(
+        "PMTOOL_SEED_FILE", os.path.join(ROOT, "backups", "ui_seed.json")
+    )
+    os.makedirs(os.path.dirname(seed_path), exist_ok=True)
+    with open(seed_path, "w") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
 
 

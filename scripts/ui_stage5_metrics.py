@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-from ui_testkit import API, UI, api, failed, ok, passed, set_accounts  # noqa: E402
+from ui_testkit import API, UI, api, failed, ok, passed, seed_path, set_accounts  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
@@ -129,7 +129,7 @@ def seed_abc(who_pm: str, who_dev: str, who_qa: str, dev_uid: str) -> dict:
 
 def main() -> int:
     reset_db()
-    seed = json.load(open(os.path.join(ROOT, "backups", "ui_full_seed.json")))
+    seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
     dev_uid = seed["dev"]

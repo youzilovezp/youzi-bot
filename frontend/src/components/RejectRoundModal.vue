@@ -274,7 +274,7 @@ function onUpdateShow(v) {
   margin: 10px 0 0;
 }
 .field-error {
-  color: #d03050;
+  color: var(--pm-danger);
   font-size: 0.8125rem;
   margin-top: 0.25rem;
 }
