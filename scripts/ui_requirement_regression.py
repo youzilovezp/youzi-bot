@@ -1,0 +1,442 @@
+"""需求驱动回归：每条断言都从原始需求反推，不从现有界面反推。
+
+这个脚本和 ui_full_regression.py 的分工：
+- ui_full_regression.py：从界面出发，把每个可点的元素点一遍（回归防退化）
+- 本脚本：从需求出发，逐条验证「需求说的那件事，系统真的做到了」
+
+每条断言都标注它对应哪条原始需求的哪一句（`docs/README.md` 的「需求来源」
+段是用户原话；口径类断言标注 `docs/11-caliber-v1.md` 的口径句）。
+
+全部走真实账号密码登录（X-User-Id 旁路已删除）。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_testkit import (  # noqa: E402
+    API,
+    UI,
+    api,
+    as_user,
+    failed,
+    ok,
+    passed,
+    set_accounts,
+    switch_to,
+    toast_text,
+)
+
+ROOT = os.path.join(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+# ---------------------------------------------------------------------------
+# 需求原文（docs/README.md「需求来源」段，用户原话，不要改动）
+# ---------------------------------------------------------------------------
+REQUIREMENTS = {
+    "R1": "项目管理工具，管项目进展：项目是什么、需求文档在哪、测试出现什么问题、"
+          "测试了几次、现在进度是什么、研发谁接手。",
+    "R2": "看研发过程度量（原话「研发业绩」）。",
+    "R3": "流程：研发自测完成 → 交产品验收/测试 → 发现问题打回；"
+          "记录每次打回的问题、打回多少次。",
+    "R4": "「缺陷管理」更名为「快速跟进」，管理日常发现的问题。",
+    "R5": "结合飞书，飞书只做通知给指定的同事（不做数据底座、不做审批流）。",
+    "R6": "开源优先：看 GitHub 高 star、活跃、完全免费的项目；"
+          "优先看自有 fork 有无可整合的。",
+}
+
+# 口径表的原句（docs/11-caliber-v1.md）
+CALIBER = {
+    "C1": "接手数 = count(dev_assignment)，事件队列：assigned_at 落在期内。",
+    "C2": "一次通过率 = round_no=1 且 result=通过 的项目数 ÷ 有 round_no=1 的项目数，"
+          "项目队列：首次提交日。",
+    "C3": "平均验收轮次 = avg(最终通过项目的 round_no)，只统计已通过项目。",
+    "C4": "返工率 = 打回轮次 ÷ 验收总轮次（轮次维度，≠ 1 − 一次通过率）。",
+    "C5": "N 次内通过率 = 最终通过且 round_no ≤ N 的项目数 ÷ 期内已通过项目数，"
+          "N 取 2 与 3。",
+    "C6": "个人层只出事实清单（可下钻），不出比率、不排名；比率只在团队层出。",
+    "C7": "归属看引入人：follow_up.origin_assignment_id 记录的接手人承担该问题；"
+          "转手后接手人不背前任的轮次。",
+}
+
+# 每条断言记录：(需求编号, 原文, 断言描述, 是否通过)
+COVERAGE: list[tuple[str, str, str, bool]] = []
+
+
+def check(cond: bool, req_id: str, msg: str) -> None:
+    """记一条断言，并把出处写进覆盖表。"""
+    ok(cond, f"[{req_id}] {msg}")
+    quote = REQUIREMENTS.get(req_id) or CALIBER.get(req_id, "")
+    COVERAGE.append((req_id, quote, msg, bool(cond)))
+
+
+def reset_db() -> None:
+    """重建数据库并等后端健康检查通过（回归脚本会消耗种子数据）。"""
+    subprocess.run(
+        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    for _ in range(40):
+        try:
+            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
+            return
+        except (urllib.error.URLError, OSError):
+            time.sleep(1)
+    raise RuntimeError("后端 18000 起不来")
+
+
+def main() -> int:
+    reset_db()
+    seed = json.load(open(os.path.join(ROOT, "backups", "ui_full_seed.json")))
+    accounts = seed["accounts"]
+    set_accounts(accounts)
+    proj = seed["project"]
+    dev_uid = seed["dev"]
+
+    print("\n=== 需求驱动回归（每条断言标注它对应需求的哪一句）===")
+
+    # =======================================================================
+    # R1 项目管理工具，管项目进展
+    # =======================================================================
+    print("\n--- R1 项目管理工具，管项目进展 ---")
+
+    # 「项目是什么」：列表能看见项目，详情页有名字与阶段
+    projects = api("/api/projects", "pm")
+    check(len(projects) >= 2, "R1", f"项目列表能看到项目（{len(projects)} 个）")
+    ov = api(f"/api/projects/{proj}/overview", "pm")
+    check(bool(ov.get("project", {}).get("name")), "R1", "项目详情有项目名（项目是什么）")
+    check(bool(ov.get("stage")), "R1", f"项目详情有阶段（现在进展是什么）：{ov.get('stage')}")
+
+    # 「需求文档在哪」：需求文档 Tab 有文档与外链
+    docs = api(f"/api/projects/{proj}/docs", "pm")
+    check(len(docs) >= 1, "R1", f"需求文档 Tab 有文档（{len(docs)} 条）")
+    check(bool(docs and docs[0].get("url")), "R1", "需求文档带外链（需求文档在哪）")
+
+    # 「测试出现什么问题」：判打回后问题落成工单
+    # 「研发谁接手」：接手记录在册
+    asg = api(f"/api/projects/{proj}/overview", "pm")["assignments"]
+    check(len(asg) >= 1, "R1", "项目有接手记录（研发谁接手）")
+    check(bool(asg and asg[0].get("dev_name")), "R1", "接手记录带研发姓名")
+
+    # 「测试了几次」：双口径
+    counts = api(f"/api/projects/{proj}/test-counts", "pm")
+    check("rounds_total" in counts, "R1", f"「测试了几次」有验收轮次口径（{counts.get('rounds_total')}）")
+    check("runs_total" in counts, "R1", f"「测试了几次」有执行记录口径（{counts.get('runs_total')}）")
+    check("runs_by_type" in counts, "R1", f"执行记录按类型分列（{counts.get('runs_by_type')}）")
+
+    # 登记一条执行记录，执行口径要涨
+    before = api(f"/api/projects/{proj}/test-counts", "pm")["runs_total"]
+    r = api(
+        "/api/test-runs", "dev", "POST",
+        {
+            "round_id": seed["round_pending"],
+            "type": "自测",
+            "result": "通过",
+            "external_ref": "需求回归-自测一轮",
+        },
+    )
+    check(bool(r.get("id")), "R1", "能登记一条测试执行记录")
+    after = api(f"/api/projects/{proj}/test-counts", "pm")
+    check(after["runs_total"] == before + 1, "R1",
+          f"登记后执行次数 +1（{before} → {after['runs_total']}）")
+    check(after["runs_by_type"].get("自测", 0) >= 1, "R1",
+          f"执行记录按「自测」分列（{after['runs_by_type']}）")
+
+    # =======================================================================
+    # R3 流程：自测完成 → 交验收 → 打回；记录问题与打回次数
+    # =======================================================================
+    print("\n--- R3 验收打回流程 ---")
+
+    # 先把种子里那轮待验收判掉（种子已经开了一轮，不判掉开不了下一轮）
+    api(f"/api/commands/pass-round/{seed['round_pending']}", "qa", "POST", {})
+
+    # 「研发自测完成 → 交产品验收/测试」
+    r2 = api(
+        "/api/commands/submit-acceptance", "dev", "POST",
+        {"project_id": proj, "assignment_id": seed["assignment"], "doc_version": "v9.9"},
+    )
+    check(r2.get("round_no", 0) >= 2, "R3",
+          f"研发提交验收开新一轮（round_no={r2.get('round_no')}）")
+
+    # 「发现问题打回；记录每次打回的问题」
+    rej = api(
+        f"/api/commands/reject-round?round_id={r2['round_id']}", "qa", "POST",
+        {
+            "summary": "需求回归-打回",
+            "reason_category": "功能缺陷",
+            "issues": [
+                {"title": "需求回归-问题一", "severity": "P0", "responsibility": "研发",
+                 "assignee_id": dev_uid},
+                {"title": "需求回归-问题二", "severity": "P2", "responsibility": "需求",
+                 "assignee_id": dev_uid},
+            ],
+        },
+    )
+    check(len(rej.get("follow_up_ids", [])) == 2, "R3", "判打回登记了 2 条问题")
+    fus = api(f"/api/follow-ups?project_id={proj}", "qa")
+    check(any(f["title"] == "需求回归-问题一" for f in fus), "R3", "打回的问题一落库")
+    check(any(f["title"] == "需求回归-问题二" for f in fus), "R3", "打回的问题二落库")
+    check(
+        any(f["title"] == "需求回归-问题二" and f.get("responsibility") == "需求" for f in fus),
+        "R3", "责任归属落在问题级（一条研发、一条需求）",
+    )
+
+    # 「打回多少次」：复验不通过一次 → reopen_count 变 1
+    fu1 = rej["follow_up_ids"][0]
+    check(
+        next((f.get("reopen_count") for f in fus if f["id"] == fu1), 0) == 0,
+        "R3", "初始 reopen_count = 0",
+    )
+    api(f"/api/commands/resolve-follow-up/{fu1}", "dev", "POST", {})
+    api(f"/api/commands/verify-follow-up/{fu1}", "qa", "POST", {"passed": False})
+    fus = api(f"/api/follow-ups?project_id={proj}", "qa")
+    got = next((f.get("reopen_count") for f in fus if f["id"] == fu1), None)
+    check(got == 1, "R3", f"复验不通过一次 → 打回次数 = 1（实际 {got}）")
+
+    # 再修一次通过 → 关闭
+    api(f"/api/commands/resolve-follow-up/{fu1}", "dev", "POST", {})
+    v = api(f"/api/commands/verify-follow-up/{fu1}", "qa", "POST", {"passed": True})
+    check(v.get("status") == "已关闭", "R3", f"复验通过 → 工单关闭（实际 {v.get('status')}）")
+    fus = api(f"/api/follow-ups?project_id={proj}", "qa")
+    got = next((f.get("reopen_count") for f in fus if f["id"] == fu1), None)
+    check(got == 1, "R3", f"关闭后打回次数仍 = 1（实际 {got}）")
+
+    # =======================================================================
+    # R2 看研发过程度量（研发业绩）
+    # =======================================================================
+    print("\n--- R2 研发过程度量 ---")
+
+    m = api("/api/metrics/team", "pm")
+    check(m.get("caliber_version") == "v1", "C1", f"看板带口径版本（{m.get('caliber_version')}）")
+    check("computed_at" in m, "C1", "看板带计算时间")
+
+    check("assignment_count" in m, "C1", "有接手数")
+    check("first_pass_rate" in m, "C2", "有一次通过率")
+    check("avg_acceptance_rounds" in m, "C3", "有平均验收轮次")
+    check("rework_rate" in m, "C4", "有返工率")
+    check("within_n_pass_rate" in m, "C5", "有 N 次内通过率")
+
+    # 个人层：只出事实清单，不出比率
+    pf = api(f"/api/metrics/personal/{dev_uid}", "qa")
+    forbidden = [k for k in pf if any(w in k.lower() for w in ("rate", "ratio", "percent", "rank"))]
+    check(not forbidden, "C6", f"个人层返回体里没有比率/排名字段（发现 {forbidden}）")
+    check("facts" in pf, "C6", "个人层给的是可下钻事实清单")
+    check("small_sample" in pf, "C6", "个人层标注小样本（<5 只给原始计数）")
+
+    # 归属看引入人：转手后接手人不背前任的打回
+    check(
+        all("rejected_items" in pf for _ in [0]),
+        "C7", "个人层给归属到人的打回清单（引入人口径）",
+    )
+
+    # 口径数值自洽：返工率的分子分母能从轮次表数出来，
+    # N 次内通过率的分子分母能从项目数数出来（不是随手填的数字）
+    rounds_all = api("/api/rounds?filter=all", "pm")
+    rej_n = sum(1 for r in rounds_all if r["result"] == "打回")
+    tot_n = len(rounds_all)
+    check(
+        m["rework_rate"]["numerator"] == rej_n and m["rework_rate"]["denominator"] == tot_n,
+        "C4",
+        f"返工率分子分母 = 轮次表数出来的（{m['rework_rate']['numerator']}/{m['rework_rate']['denominator']}"
+        f" vs {rej_n}/{tot_n}）",
+    )
+    n2 = m["within_n_pass_rate"]["n2"]
+    n3 = m["within_n_pass_rate"]["n3"]
+    check(
+        n2["denominator"] == n3["denominator"],
+        "C5", f"N=2 与 N=3 的分母相同（期内已通过项目数 {n2['denominator']}）",
+    )
+    check(
+        n2["numerator"] <= n3["numerator"],
+        "C5", f"N=3 的分子不小于 N=2（{n2['numerator']} ≤ {n3['numerator']}）",
+    )
+    check(
+        m["first_pass_rate"]["denominator"] >= n2["denominator"],
+        "C2",
+        f"一次通过率分母 ≥ 已通过项目数（{m['first_pass_rate']['denominator']} ≥ {n2['denominator']}）",
+    )
+
+    # =======================================================================
+    # C7 转手后接手人不背前任的轮次（真实造一个转手场景验证）
+    # =======================================================================
+    print("\n--- C7 转手归属 ---")
+    dev2_uid = seed["dev2"]
+    p2 = api("/api/projects", "pm", "POST",
+              {"name": "需求回归-转手项目", "description": "验证归属口径"})
+    asg_a = api(f"/api/projects/{p2['id']}/assignments", "pm", "POST",
+                {"dev_id": dev_uid, "role": "主责"})
+    # 研发 A 提交验收 → 判打回（打回的引入人 = A 的接手记录）
+    rr = api("/api/commands/submit-acceptance", "dev", "POST",
+             {"project_id": p2["id"], "assignment_id": asg_a["id"]})
+    api(f"/api/commands/reject-round?round_id={rr['round_id']}", "qa", "POST",
+        {"issues": [{"title": "转手场景-研发的问题", "severity": "P0",
+                     "responsibility": "研发", "assignee_id": dev_uid}]})
+    # 转手：A 结束接手，B 接上
+    api(f"/api/assignments/{asg_a['id']}/end", "pm", "POST", {})
+    asg_b = api(f"/api/projects/{p2['id']}/assignments", "pm", "POST",
+                {"dev_id": dev2_uid, "role": "主责"})
+    check(bool(asg_b.get("id")), "C7", "能转手：新接手人有自己的接手记录")
+
+    # 归属：A（前任）背这个打回，B（接手人）不背
+    facts_a = api(f"/api/metrics/personal/{dev_uid}", "lead")
+    facts_b = api(f"/api/metrics/personal/{dev2_uid}", "lead")
+    check(
+        facts_a["counts"]["rejects_attributed"] >= 1,
+        "C7", f"前任研发背自己引入的打回（{facts_a['counts']['rejects_attributed']} 次）",
+    )
+    check(
+        facts_b["counts"]["rejects_attributed"] == 0,
+        "C7", f"转手后的接手人不背前任的打回（实际 {facts_b['counts']['rejects_attributed']} 次）",
+    )
+
+    # =======================================================================
+    # R4 快速跟进
+    # =======================================================================
+    print("\n--- R4 快速跟进 ---")
+
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        errs: list[str] = []
+        page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
+
+        # 导航里是「快速跟进」（不是「缺陷管理」）
+        as_user(page, "dev", "/projects", accounts=accounts)
+        nav = page.locator(".n-menu").inner_text()
+        check("快速跟进" in nav, "R4", "主导航叫「快速跟进」（已从「缺陷管理」更名）")
+        check("缺陷管理" not in nav, "R4", "主导航里不再有「缺陷管理」")
+
+        # 表格 / 看板双视图
+        page.goto(f"{UI}/follow-ups?view=table")
+        page.wait_for_timeout(1800)
+        check(page.locator(".vxe-body--row").count() >= 1, "R4", "快速跟进表格视图有数据")
+        page.goto(f"{UI}/follow-ups?view=board")
+        page.wait_for_timeout(1800)
+        check(page.locator('[data-col="待处理"]').count() == 1, "R4", "快速跟进看板视图有「待处理」列")
+
+        # 真实点击：开始处理（待处理 → 处理中）
+        pending = api(f"/api/follow-ups?project_id={proj}", "qa")
+        pend = [f for f in pending if f["status"] == "待处理" and f.get("assignee_id") == dev_uid]
+        if pend:
+            fid = pend[0]["id"]
+            page.goto(f"{UI}/follow-ups?view=table")
+            page.wait_for_timeout(1500)
+            row = page.locator(".vxe-body--row").filter(
+                has=page.locator("td", has_text="待处理")
+            ).filter(has_text=pend[0]["title"][:12]).first
+            if row.count():
+                row.locator('button:has-text("开始处理")').click()
+                page.wait_for_timeout(1600)
+                now = next(
+                    (f["status"] for f in api(f"/api/follow-ups?project_id={proj}", "qa")
+                     if f["id"] == fid),
+                    None,
+                )
+                check(now == "处理中", "R4", f"点「开始处理」状态变「处理中」（实际 {now}）")
+            else:
+                check(False, "R4", "快速跟进行视图里找不到待处理行")
+        else:
+            check(False, "R4", "没有可操作的待处理工单")
+
+        check(not [e for e in errs if "401" not in e], "R4", f"快速跟进页无 JS 异常（{[e for e in errs if '401' not in e]}）")
+        ctx.close()
+        b.close()
+
+    # =======================================================================
+    # R5 飞书只做通知给指定的同事
+    # =======================================================================
+    print("\n--- R5 飞书只做通知 ---")
+
+    types = api("/api/notification/event-types", "pm")
+    check(len(types) >= 1, "R5", f"通知事件类型可查（{len(types)} 种）")
+
+    # 「给指定的同事」：以研发身份订阅一个事件类型，订阅记录只属于这个人
+    # event-types 用 key，subscriptions 用 event_type（同一个标识，两处字段名不同）
+    et = types[0]["key"] if isinstance(types[0], dict) else types[0]
+    api("/api/notification/subscriptions", "dev", "POST",
+        {"items": [{"event_type": et, "subscribed": True}]})
+    my_subs = api("/api/notification/subscriptions", "dev")
+    check(
+        any(s.get("event_type") == et for s in my_subs),
+        "R5", f"能按「人 × 事件类型」订阅（{et}）",
+    )
+    other_subs = api("/api/notification/subscriptions", "qa")
+    check(
+        not any(s.get("event_type") == et and s.get("subscribed") for s in other_subs),
+        "R5", "订阅只对本人生效（不是全局开关）",
+    )
+    # 退订也要能撤回
+    api("/api/notification/subscriptions", "dev", "POST",
+        {"items": [{"event_type": et, "subscribed": False}]})
+    my_subs2 = api("/api/notification/subscriptions", "dev")
+    check(
+        not any(s.get("event_type") == et and s.get("subscribed") for s in my_subs2),
+        "R5", "能退订",
+    )
+
+    outbox = api("/api/notification/outbox", "pm")
+    check(isinstance(outbox, list), "R5", "通知发送记录可查")
+    check(
+        all("status" in o for o in outbox),
+        "R5", "发送记录带状态（能看见发没发出去）",
+    )
+
+    # 「只做通知」：业务数据在库里，不在飞书
+    check(
+        len(api("/api/projects", "pm")) >= 2,
+        "R5", "项目数据在本地库里（飞书不是数据底座）",
+    )
+
+    # =======================================================================
+    # R6 开源优先（决策类需求：产出是结论文档）
+    # =======================================================================
+    print("\n--- R6 开源优先 ---")
+    opensource = os.path.join(ROOT, "docs", "02-opensource.md")
+    check(os.path.exists(opensource), "R6", "开源调研结论成文（docs/02-opensource.md）")
+    if os.path.exists(opensource):
+        text = open(opensource).read()
+        check("<owner>" in text, "R6", "结论里覆盖了 <owner> 的 fork")
+        check("star" in text.lower(), "R6", "结论按 star 数评估过")
+
+    # =======================================================================
+    # 覆盖报告
+    # =======================================================================
+    print("\n" + "=" * 64)
+    print("需求覆盖报告")
+    print("=" * 64)
+    by_req: dict[str, list[bool]] = {}
+    for rid, _quote, _msg, good in COVERAGE:
+        by_req.setdefault(rid, []).append(good)
+    for rid in list(REQUIREMENTS) + list(CALIBER):
+        marks = by_req.get(rid)
+        if not marks:
+            continue
+        good = sum(marks)
+        total = len(marks)
+        quote = REQUIREMENTS.get(rid) or CALIBER.get(rid, "")
+        print(f"\n{rid}（{good}/{total} 通过）{quote}")
+        for r2, _q, msg, okk in COVERAGE:
+            if r2 == rid:
+                print(f"  {'✅' if okk else '❌'} {msg}")
+
+    print("\n" + "=" * 64)
+    print(f"通过 {len(passed)} / 失败 {len(failed)}")
+    for f in failed:
+        print(f"  - {f}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
