@@ -1,0 +1,386 @@
+"""项目台账服务：建项目、指派研发、里程碑、需求文档、进展流水、阻塞项。
+
+对应 docs/01-solution-v2.md 1.1 的「能改什么」一列：
+    PM：project / requirement_doc / milestone / dev_assignment
+    lead：以上全部
+
+为什么单独一个模块（不塞进 commands.py）：
+    这些是**台账维护**（低频、非业绩字段），与「验收打回命令」性质不同。
+    业绩字段（responsibility / rejected_at / verified_at）仍然只能走
+    services/commands.py 的原子命令，这个模块**完全不碰**那些字段。
+
+所有写操作都留审计（audit_logs）。项目阶段仍由轮次派生，这里**不写 status**
+（docs/01 3.1：阶段状态唯一权威是轮次，不落库、不允许手工维护）。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+
+from sqlalchemy.orm import Session
+
+from pmtool.models import (
+    Blocker,
+    DevAssignment,
+    Milestone,
+    ProgressEntry,
+    Project,
+    RequirementDoc,
+    User,
+)
+from pmtool.services import audit as audit_svc
+from pmtool.services import permissions as perm
+
+
+class LedgerError(Exception):
+    """台账操作错误（API 层转 400）。"""
+
+
+class LedgerNotFound(LedgerError):
+    """对象不存在（API 层转 404）。"""
+
+
+# ---------------------------------------------------------------------------
+# 权限：台账维护只有 PM（所管项目）与 lead
+# ---------------------------------------------------------------------------
+def assert_can_maintain(session: Session, actor: User, project_id: str) -> Project:
+    """校验「能否维护这个项目的台账」。返回项目对象。
+
+    规则（矩阵 1.1）：PM 只能维护自己管的项目；lead 全部可以。
+    研发 / 验收人不能改台账（越权 403）。
+    """
+    project = session.get(Project, project_id)
+    if project is None:
+        raise LedgerNotFound(f"项目不存在: {project_id}")
+
+    role = actor.role
+    if role == "lead":
+        return project
+    if role == "pm" and project.pm_id == actor.id:
+        return project
+    raise perm.PermissionDenied(
+        f"用户 {actor.name}({role}) 无权维护项目「{project.name}」的台账"
+        "（仅该项目的 PM 或 lead）"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 建项目
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ProjectResult:
+    id: str
+    name: str
+    pm_id: str | None
+
+
+def create_project(
+    session: Session,
+    actor: User,
+    name: str,
+    description: str | None = None,
+    pm_id: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> ProjectResult:
+    """建项目。只有 PM / lead 能建（矩阵 1.1「维护项目台账」）。"""
+    if actor.role not in ("pm", "lead"):
+        raise perm.PermissionDenied(
+            f"用户 {actor.name}({actor.role}) 无权建项目（仅 PM / lead）"
+        )
+
+    name = (name or "").strip()
+    if not name:
+        raise LedgerError("项目名不能为空")
+    if len(name) > 200:
+        raise LedgerError(f"项目名过长（{len(name)} 字，上限 200）")
+
+    # PM 建项目时默认自己是 PM；lead 可以指定 PM
+    owner_id = pm_id or (actor.id if actor.role == "pm" else None)
+    if owner_id is not None:
+        owner = session.get(User, owner_id)
+        if owner is None:
+            raise LedgerError(f"PM 不存在: {owner_id}")
+        if owner.role != "pm":
+            raise LedgerError(f"指定的 PM 角色不对: {owner.name}({owner.role})")
+
+    proj = Project(
+        name=name,
+        description=description,
+        pm_id=owner_id,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    session.add(proj)
+    session.flush()
+
+    audit_svc.record_changes(
+        session,
+        "project",
+        proj.id,
+        {
+            "name": (None, proj.name),
+            "pm_id": (None, proj.pm_id),
+        },
+        actor.id,
+    )
+    return ProjectResult(id=proj.id, name=proj.name, pm_id=proj.pm_id)
+
+
+# ---------------------------------------------------------------------------
+# 指派研发（dev_assignment 是业绩归属单元，必须有）
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class AssignmentResult:
+    id: str
+    project_id: str
+    dev_id: str
+    role: str
+
+
+def assign_dev(
+    session: Session,
+    actor: User,
+    project_id: str,
+    dev_id: str,
+    role: str = "主责",
+    assigned_at: datetime | None = None,
+) -> AssignmentResult:
+    """指派研发（新建 dev_assignment）。PM 所管项目 / lead。
+
+    注意：dev_assignment 是业绩归属单元，`origin_assignment_id` 指向它，
+    所以这里**不覆盖**已有接手记录（转手 = 先结束旧记录再建新的）。
+    """
+    assert_can_maintain(session, actor, project_id)
+
+    if role not in ("主责", "协作"):
+        raise LedgerError(f"接手角色非法: {role}（只能 主责 / 协作）")
+
+    dev = session.get(User, dev_id)
+    if dev is None:
+        raise LedgerError(f"成员不存在: {dev_id}")
+    if dev.role != "dev":
+        raise LedgerError(f"被指派人角色不对: {dev.name}({dev.role})，只能指派研发")
+
+    # 同一项目同一人已有在办的接手记录 → 拒（避免同一人两条在办记录把归属搞乱）
+    existing = (
+        session.query(DevAssignment)
+        .filter(
+            DevAssignment.project_id == project_id,
+            DevAssignment.dev_id == dev_id,
+            DevAssignment.ended_at.is_(None),
+        )
+        .first()
+    )
+    if existing is not None:
+        raise LedgerError(
+            f"「{dev.name}」在此项目已有在办的接手记录（{existing.role}），无需重复指派"
+        )
+
+    asg = DevAssignment(
+        project_id=project_id,
+        dev_id=dev_id,
+        role=role,
+        assigned_at=assigned_at or datetime.now(timezone.utc),
+    )
+    session.add(asg)
+    session.flush()
+
+    audit_svc.record_changes(
+        session,
+        "dev_assignment",
+        asg.id,
+        {
+            "project_id": (None, asg.project_id),
+            "dev_id": (None, asg.dev_id),
+            "role": (None, asg.role),
+        },
+        actor.id,
+    )
+    return AssignmentResult(
+        id=asg.id, project_id=asg.project_id, dev_id=asg.dev_id, role=asg.role
+    )
+
+
+def end_assignment(
+    session: Session, actor: User, assignment_id: str
+) -> AssignmentResult:
+    """结束接手记录（转手第一步）。PM 所管项目 / lead。
+
+    结束之后接手人不再背后续轮次（新的 origin_assignment_id 指向新记录）。
+    """
+    asg = session.get(DevAssignment, assignment_id)
+    if asg is None:
+        raise LedgerNotFound(f"接手记录不存在: {assignment_id}")
+    assert_can_maintain(session, actor, asg.project_id)
+
+    if asg.ended_at is not None:
+        raise LedgerError("该接手记录已结束")
+
+    asg.ended_at = datetime.now(timezone.utc)
+    session.flush()
+    audit_svc.record_changes(
+        session, "dev_assignment", asg.id, {"ended_at": (None, asg.ended_at)}, actor.id
+    )
+    return AssignmentResult(
+        id=asg.id, project_id=asg.project_id, dev_id=asg.dev_id, role=asg.role
+    )
+
+
+# ---------------------------------------------------------------------------
+# 里程碑 / 需求文档 / 进展流水 / 阻塞项（台账维护，非业绩字段）
+# ---------------------------------------------------------------------------
+def add_milestone(
+    session: Session,
+    actor: User,
+    project_id: str,
+    name: str,
+    planned_at: date | None = None,
+) -> Milestone:
+    """新建里程碑（初始状态「未开始」）。状态转移仍走 transition_milestone。"""
+    assert_can_maintain(session, actor, project_id)
+
+    name = (name or "").strip()
+    if not name:
+        raise LedgerError("里程碑名不能为空")
+    if len(name) > 200:
+        raise LedgerError(f"里程碑名过长（{len(name)} 字，上限 200）")
+
+    ms = Milestone(project_id=project_id, name=name, planned_at=planned_at, status="未开始")
+    session.add(ms)
+    session.flush()
+    audit_svc.record_changes(
+        session,
+        "milestone",
+        ms.id,
+        {"name": (None, ms.name), "status": (None, ms.status)},
+        actor.id,
+    )
+    return ms
+
+
+def add_requirement_doc(
+    session: Session,
+    actor: User,
+    project_id: str,
+    title: str,
+    url: str,
+    version: str | None = None,
+    owner_id: str | None = None,
+) -> RequirementDoc:
+    """登记需求文档索引（正文在外部系统，这里只存 url + version）。"""
+    assert_can_maintain(session, actor, project_id)
+
+    title = (title or "").strip()
+    url = (url or "").strip()
+    if not title:
+        raise LedgerError("文档标题不能为空")
+    if len(title) > 200:
+        raise LedgerError(f"文档标题过长（{len(title)} 字，上限 200）")
+    if not url:
+        raise LedgerError("文档链接不能为空")
+    if len(url) > 500:
+        raise LedgerError(f"文档链接过长（{len(url)} 字，上限 500）")
+    if version and len(version) > 64:
+        raise LedgerError(f"文档版本过长（{len(version)} 字，上限 64）")
+
+    doc = RequirementDoc(
+        project_id=project_id,
+        title=title,
+        url=url,
+        version=version,
+        owner_id=owner_id,
+    )
+    session.add(doc)
+    session.flush()
+    audit_svc.record_changes(
+        session,
+        "requirement_doc",
+        doc.id,
+        {"title": (None, doc.title), "url": (None, doc.url), "version": (None, doc.version)},
+        actor.id,
+    )
+    return doc
+
+
+def add_progress_entry(
+    session: Session, actor: User, project_id: str, body: str
+) -> ProgressEntry:
+    """写一条进展流水。只增不改（没有 update / delete 入口）。"""
+    assert_can_maintain(session, actor, project_id)
+
+    body = (body or "").strip()
+    if not body:
+        raise LedgerError("进展内容不能为空")
+
+    entry = ProgressEntry(project_id=project_id, author_id=actor.id, body=body)
+    session.add(entry)
+    session.flush()
+    audit_svc.record_changes(
+        session, "progress_entry", entry.id, {"body": (None, entry.body)}, actor.id
+    )
+    return entry
+
+
+def add_blocker(
+    session: Session,
+    actor: User,
+    project_id: str,
+    title: str,
+    level: str = "中",
+    owner_id: str | None = None,
+) -> Blocker:
+    """登记阻塞项。"""
+    assert_can_maintain(session, actor, project_id)
+
+    title = (title or "").strip()
+    if not title:
+        raise LedgerError("阻塞项标题不能为空")
+    if len(title) > 200:
+        raise LedgerError(f"阻塞项标题过长（{len(title)} 字，上限 200）")
+    if level not in ("高", "中", "低"):
+        raise LedgerError(f"阻塞级别非法: {level}（只能 高 / 中 / 低）")
+
+    blk = Blocker(project_id=project_id, title=title, level=level, owner_id=owner_id)
+    session.add(blk)
+    session.flush()
+    audit_svc.record_changes(
+        session, "blocker", blk.id, {"title": (None, blk.title), "level": (None, blk.level)}, actor.id
+    )
+    return blk
+
+
+def clear_blocker(session: Session, actor: User, blocker_id: str) -> Blocker:
+    """解除阻塞项（写 cleared_at；不删记录）。"""
+    blk = session.get(Blocker, blocker_id)
+    if blk is None:
+        raise LedgerNotFound(f"阻塞项不存在: {blocker_id}")
+    assert_can_maintain(session, actor, blk.project_id)
+
+    if blk.cleared_at is not None:
+        raise LedgerError("该阻塞项已解除")
+
+    blk.cleared_at = datetime.now(timezone.utc)
+    session.flush()
+    audit_svc.record_changes(
+        session, "blocker", blk.id, {"cleared_at": (None, blk.cleared_at)}, actor.id
+    )
+    return blk
+
+
+__all__ = [
+    "LedgerError",
+    "LedgerNotFound",
+    "ProjectResult",
+    "AssignmentResult",
+    "assert_can_maintain",
+    "create_project",
+    "assign_dev",
+    "end_assignment",
+    "add_milestone",
+    "add_requirement_doc",
+    "add_progress_entry",
+    "add_blocker",
+    "clear_blocker",
+]

@@ -20,6 +20,9 @@ import {
   NTab,
   NTabs,
   NSpin,
+  NTimeline,
+  NTimelineItem,
+  NEmpty,
 } from 'naive-ui'
 
 const components = {
@@ -40,6 +43,9 @@ const components = {
   NTab,
   NTabs,
   NSpin,
+  NTimeline,
+  NTimelineItem,
+  NEmpty,
 }
 
 export default {

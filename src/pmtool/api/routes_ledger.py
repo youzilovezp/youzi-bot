@@ -1,0 +1,456 @@
+"""项目台账的 HTTP 端点：建项目、指派研发、里程碑、需求文档、进展流水、阻塞项。
+
+对应 docs/01-solution-v2.md 1.1 的「能改什么」：
+    PM：project / requirement_doc / milestone / dev_assignment
+    lead：以上全部
+
+与 routes.py 的分工：
+    routes.py  → 验收打回命令（业绩字段，走状态机）
+    routes_ledger.py → 台账维护（非业绩字段；**不碰** responsibility /
+                       rejected_at / verified_at，也不写 project.status）
+
+项目阶段仍由轮次派生（GET /api/projects/{id}/stage），这里只读不写。
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from pmtool.api.routes import get_current_user, get_session
+from pmtool.models import (
+    Blocker,
+    DevAssignment,
+    Milestone,
+    ProgressEntry,
+    Project,
+    RequirementDoc,
+    User,
+)
+from pmtool.services import ledger as ledger_svc
+from pmtool.services import permissions as perm
+from pmtool.services import progress as progress_svc
+
+router = APIRouter(prefix="/api", tags=["ledger"])
+
+# 与 routes.py 一致：scope="function" 保证 commit 在响应发出前完成
+SessionDep = Annotated[Session, Depends(get_session, scope="function")]
+UserDep = Annotated[User, Depends(get_current_user, scope="function")]
+
+
+def _is_pm_of(session: Session, user: User, project_id: str) -> bool:
+    if user.role == "lead":
+        return True
+    if user.role != "pm":
+        return False
+    proj = session.get(Project, project_id)
+    return bool(proj and proj.pm_id == user.id)
+
+
+# ---------------------------------------------------------------------------
+# 请求模型
+# ---------------------------------------------------------------------------
+class CreateProjectIn(BaseModel):
+    name: str
+    description: str | None = None
+    pm_id: str | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+
+
+class AssignDevIn(BaseModel):
+    dev_id: str
+    role: str = "主责"
+    assigned_at: datetime | None = None
+
+
+class MilestoneIn(BaseModel):
+    name: str
+    planned_at: date | None = None
+
+
+class RequirementDocIn(BaseModel):
+    title: str
+    url: str
+    version: str | None = None
+    owner_id: str | None = None
+
+
+class ProgressEntryIn(BaseModel):
+    body: str = Field(min_length=1)
+
+
+class BlockerIn(BaseModel):
+    title: str
+    level: str = "中"
+    owner_id: str | None = None
+
+
+# ---------------------------------------------------------------------------
+# 项目：建 / 列表 / 概览
+# ---------------------------------------------------------------------------
+@router.post("/projects", status_code=201)
+def api_create_project(body: CreateProjectIn, session: SessionDep, user: UserDep):
+    """建项目（PM / lead）。阶段是派生值，这里不写。"""
+    try:
+        res = ledger_svc.create_project(
+            session,
+            user,
+            body.name,
+            description=body.description,
+            pm_id=body.pm_id,
+            start_date=body.start_date,
+            end_date=body.end_date,
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": res.id, "name": res.name, "pm_id": res.pm_id}
+
+
+@router.get("/projects/{project_id}/overview")
+def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
+    """项目概览 Tab：阶段（派生）、里程碑、阻塞项、健康度信号。
+
+    健康度信号按 docs/06 §3.1 做成可排序的数值列（不是颜色块）：
+      - 未关 P0-P1 数
+      - 逾期里程碑数
+      - 停留天数（距最近一次轮次 / 进展更新）
+    """
+    proj = session.get(Project, project_id)
+    if proj is None:
+        raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+
+    ms_rows = (
+        session.query(Milestone)
+        .filter(Milestone.project_id == project_id)
+        .order_by(Milestone.planned_at, Milestone.name)
+        .all()
+    )
+    blk_rows = (
+        session.query(Blocker)
+        .filter(Blocker.project_id == project_id)
+        .order_by(Blocker.raised_at)
+        .all()
+    )
+    asg_rows = (
+        session.query(DevAssignment)
+        .filter(DevAssignment.project_id == project_id)
+        .order_by(DevAssignment.assigned_at)
+        .all()
+    )
+
+    from pmtool.models import FollowUp, TestRound
+
+    open_high = (
+        session.query(FollowUp)
+        .filter(
+            FollowUp.project_id == project_id,
+            FollowUp.severity.in_(("P0", "P1")),
+            FollowUp.status != "已关闭",
+            FollowUp.superseded_by.is_(None),
+        )
+        .count()
+    )
+    rounds = (
+        session.query(TestRound)
+        .filter(TestRound.project_id == project_id)
+        .order_by(TestRound.round_no)
+        .all()
+    )
+    today = date.today()
+    overdue = sum(
+        1
+        for m in ms_rows
+        if m.status != "已完成" and m.planned_at is not None and m.planned_at < today
+    )
+
+    # 停留天数：最近一次轮次提交 / 进展更新，谁新算谁
+    stamps: list[datetime] = []
+    if rounds and rounds[-1].submitted_at:
+        stamps.append(rounds[-1].submitted_at)
+    last_entry = (
+        session.query(ProgressEntry)
+        .filter(ProgressEntry.project_id == project_id)
+        .order_by(ProgressEntry.created_at.desc())
+        .first()
+    )
+    if last_entry is not None:
+        stamps.append(last_entry.created_at)
+    if not stamps and proj.created_at:
+        stamps.append(proj.created_at)
+    stay_days = (
+        (datetime.now(stamps[-1].tzinfo) - max(stamps)).days if stamps else None
+    )
+
+    def _uname(uid: str | None) -> str | None:
+        if not uid:
+            return None
+        u = session.get(User, uid)
+        return u.name if u else None
+
+    return {
+        "project": {
+            "id": proj.id,
+            "name": proj.name,
+            "description": proj.description,
+            "pm_id": proj.pm_id,
+            "pm_name": _uname(proj.pm_id),
+            "start_date": proj.start_date.isoformat() if proj.start_date else None,
+            "end_date": proj.end_date.isoformat() if proj.end_date else None,
+        },
+        # 阶段永远派生（docs/01 3.1），不落库、不能手工改
+        "stage": progress_svc.derive_project_stage(session, project_id),
+        "milestones": [
+            {
+                "id": m.id,
+                "name": m.name,
+                "status": m.status,
+                "planned_at": m.planned_at.isoformat() if m.planned_at else None,
+                "actual_at": m.actual_at.isoformat() if m.actual_at else None,
+            }
+            for m in ms_rows
+        ],
+        "blockers": [
+            {
+                "id": b.id,
+                "title": b.title,
+                "level": b.level,
+                "owner_id": b.owner_id,
+                "owner_name": _uname(b.owner_id),
+                "raised_at": b.raised_at.isoformat() if b.raised_at else None,
+                "cleared_at": b.cleared_at.isoformat() if b.cleared_at else None,
+            }
+            for b in blk_rows
+        ],
+        "assignments": [
+            {
+                "id": a.id,
+                "dev_id": a.dev_id,
+                "dev_name": _uname(a.dev_id),
+                "role": a.role,
+                "assigned_at": a.assigned_at.isoformat() if a.assigned_at else None,
+                "ended_at": a.ended_at.isoformat() if a.ended_at else None,
+                "in_hand": a.ended_at is None,
+            }
+            for a in asg_rows
+        ],
+        "health": {
+            "open_high_severity": open_high,
+            "overdue_milestones": overdue,
+            "stay_days": stay_days,
+        },
+    }
+
+
+# ---------------------------------------------------------------------------
+# 指派研发
+# ---------------------------------------------------------------------------
+@router.post("/projects/{project_id}/assignments", status_code=201)
+def api_assign_dev(
+    project_id: str, body: AssignDevIn, session: SessionDep, user: UserDep
+):
+    """指派研发（PM 所管项目 / lead）。"""
+    try:
+        res = ledger_svc.assign_dev(
+            session,
+            user,
+            project_id,
+            body.dev_id,
+            role=body.role,
+            assigned_at=body.assigned_at,
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "id": res.id,
+        "project_id": res.project_id,
+        "dev_id": res.dev_id,
+        "role": res.role,
+    }
+
+
+@router.post("/assignments/{assignment_id}/end")
+def api_end_assignment(
+    assignment_id: str, session: SessionDep, user: UserDep
+):
+    """结束接手记录（转手第一步；之后新建记录，归属就归新人）。"""
+    try:
+        res = ledger_svc.end_assignment(session, user, assignment_id)
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": res.id, "project_id": res.project_id, "dev_id": res.dev_id}
+
+
+# ---------------------------------------------------------------------------
+# 里程碑 / 需求文档 / 进展流水 / 阻塞项
+# ---------------------------------------------------------------------------
+@router.post("/projects/{project_id}/milestones", status_code=201)
+def api_add_milestone(
+    project_id: str, body: MilestoneIn, session: SessionDep, user: UserDep
+):
+    try:
+        ms = ledger_svc.add_milestone(
+            session, user, project_id, body.name, planned_at=body.planned_at
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": ms.id, "name": ms.name, "status": ms.status}
+
+
+@router.get("/projects/{project_id}/docs")
+def api_project_docs(project_id: str, session: SessionDep, user: UserDep):
+    """需求文档索引（正文在外部系统，这里只存 url + version）。"""
+    rows = (
+        session.query(RequirementDoc)
+        .filter(RequirementDoc.project_id == project_id)
+        .order_by(RequirementDoc.updated_at.desc())
+        .all()
+    )
+
+    def _uname(uid: str | None) -> str | None:
+        if not uid:
+            return None
+        u = session.get(User, uid)
+        return u.name if u else None
+
+    return [
+        {
+            "id": d.id,
+            "title": d.title,
+            "url": d.url,
+            "version": d.version,
+            "owner_id": d.owner_id,
+            "owner_name": _uname(d.owner_id),
+            "updated_at": d.updated_at.isoformat() if d.updated_at else None,
+        }
+        for d in rows
+    ]
+
+
+@router.post("/projects/{project_id}/docs", status_code=201)
+def api_add_doc(
+    project_id: str, body: RequirementDocIn, session: SessionDep, user: UserDep
+):
+    try:
+        doc = ledger_svc.add_requirement_doc(
+            session,
+            user,
+            project_id,
+            body.title,
+            body.url,
+            version=body.version,
+            owner_id=body.owner_id,
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": doc.id, "title": doc.title, "version": doc.version}
+
+
+@router.get("/projects/{project_id}/progress")
+def api_project_progress(project_id: str, session: SessionDep, user: UserDep):
+    """进展流水（只增不改的时间线）。"""
+    rows = (
+        session.query(ProgressEntry)
+        .filter(ProgressEntry.project_id == project_id)
+        .order_by(ProgressEntry.created_at.desc())
+        .all()
+    )
+    out = []
+    for e in rows:
+        author = session.get(User, e.author_id) if e.author_id else None
+        out.append(
+            {
+                "id": e.id,
+                "body": e.body,
+                "author_id": e.author_id,
+                "author_name": author.name if author else None,
+                "created_at": e.created_at.isoformat() if e.created_at else None,
+            }
+        )
+    return out
+
+
+@router.post("/projects/{project_id}/progress", status_code=201)
+def api_add_progress(
+    project_id: str, body: ProgressEntryIn, session: SessionDep, user: UserDep
+):
+    try:
+        entry = ledger_svc.add_progress_entry(session, user, project_id, body.body)
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": entry.id, "body": entry.body}
+
+
+@router.post("/projects/{project_id}/blockers", status_code=201)
+def api_add_blocker(
+    project_id: str, body: BlockerIn, session: SessionDep, user: UserDep
+):
+    try:
+        blk = ledger_svc.add_blocker(
+            session, user, project_id, body.title, level=body.level, owner_id=body.owner_id
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": blk.id, "title": blk.title, "level": blk.level}
+
+
+@router.post("/blockers/{blocker_id}/clear")
+def api_clear_blocker(blocker_id: str, session: SessionDep, user: UserDep):
+    try:
+        blk = ledger_svc.clear_blocker(session, user, blocker_id)
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"id": blk.id, "cleared_at": blk.cleared_at.isoformat() if blk.cleared_at else None}
+
+
+# ---------------------------------------------------------------------------
+# 成员列表（前端下拉用：指派研发 / 选 PM / 负责人）
+# ---------------------------------------------------------------------------
+@router.get("/users")
+def api_users(session: SessionDep, user: UserDep, role: str | None = None):
+    """成员列表。指派研发、选 PM、判打回选负责人都要用到。
+
+    只给「id / name / role / active」——不含任何业绩或隐私字段。
+    """
+    stmt = select(User).where(User.active.is_(True))
+    if role:
+        stmt = stmt.where(User.role == role)
+    rows = session.execute(stmt.order_by(User.role, User.name)).scalars().all()
+    return [
+        {"id": u.id, "name": u.name, "role": u.role} for u in rows
+    ]

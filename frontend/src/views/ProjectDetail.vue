@@ -60,21 +60,15 @@
       </div>
 
       <div v-else-if="tab === 'overview'">
-        <h3>概览</h3>
-        <p class="note">
-          阶段由里程碑与轮次派生（不手工维护）；健康度信号 = 停留时长 / 未关闭 P0-P1 /
-          逾期数（T5 之后接入）。
-        </p>
+        <OverviewTab :project-id="projectId" ref="overviewRef" @changed="load" />
       </div>
 
       <div v-else-if="tab === 'docs'">
-        <h3>需求文档</h3>
-        <p class="note">需求文档索引 + 验收时版本快照。</p>
+        <DocsTab :project-id="projectId" ref="docsRef" />
       </div>
 
       <div v-else>
-        <h3>进展流水</h3>
-        <p class="note">只增不改的时间线。</p>
+        <ProgressTab :project-id="projectId" ref="progressRef" />
       </div>
     </div>
 
@@ -88,18 +82,28 @@
         <n-input v-model:value="rejectForm.summary" placeholder="打回摘要" />
         <div v-for="(issue, i) in rejectForm.issues" :key="i" style="margin-top: 8px">
           <n-space>
-            <n-input v-model:value="issue.title" placeholder="问题标题" style="width: 260px" />
+            <n-input v-model:value="issue.title" placeholder="问题标题" style="width: 240px" />
             <n-select
               v-model:value="issue.severity"
               :options="severityOptions"
-              style="width: 100px"
+              style="width: 90px"
             />
             <n-select
               v-model:value="issue.responsibility"
               :options="responsibilityOptions"
-              style="width: 120px"
+              style="width: 110px"
+            />
+            <n-select
+              v-model:value="issue.assignee_id"
+              :options="assigneeOptions"
+              placeholder="负责人"
+              clearable
+              style="width: 130px"
             />
           </n-space>
+        </div>
+        <div class="note" style="margin-top: 10px">
+          本操作会通知：{{ notifyTargets }}
         </div>
         <n-space style="margin-top: 12px">
           <n-button @click="addIssue">+ 加一条问题</n-button>
@@ -112,9 +116,12 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '../api/index.js'
+import OverviewTab from './tabs/OverviewTab.vue'
+import DocsTab from './tabs/DocsTab.vue'
+import ProgressTab from './tabs/ProgressTab.vue'
 
 const route = useRoute()
 const projectId = route.params.id
@@ -129,27 +136,62 @@ const responsibilityOptions = ['研发', '需求', '环境', '第三方'].map((v
   label: v,
   value: v,
 }))
+// 负责人下拉候选：全部研发（打回时可能指给非接手人）
+const assigneeOptions = ref([])
+const overviewRef = ref(null)
+const docsRef = ref(null)
+const progressRef = ref(null)
 
 const rejectForm = reactive({
   summary: '',
-  issues: [{ title: '', severity: 'P2', responsibility: '研发' }],
+  issues: [{ title: '', severity: 'P2', responsibility: '研发', assignee_id: null }],
+})
+
+function emptyIssue() {
+  return { title: '', severity: 'P2', responsibility: '研发', assignee_id: null }
+}
+
+// 「本操作会通知 XX」：选了负责人就点名，没选则说明按项目归属通知
+// （06-ui-reference §3.5 要求判打回表单明确告知通知对象）
+const notifyTargets = computed(() => {
+  const names = rejectForm.issues
+    .map((i) => i.assignee_id)
+    .filter(Boolean)
+    .map((id) => {
+      const opt = assigneeOptions.value.find((o) => o.value === id)
+      return opt ? opt.label : id
+    })
+  const uniq = [...new Set(names)]
+  return uniq.length ? uniq.join('、') : '该项目的接手研发（未指定负责人时按项目归属通知）'
 })
 
 function addIssue() {
-  rejectForm.issues.push({ title: '', severity: 'P2', responsibility: '研发' })
+  rejectForm.issues.push(emptyIssue())
 }
 
 function openReject(row) {
   currentRound.value = row
   rejectForm.summary = ''
-  rejectForm.issues = [{ title: '', severity: 'P2', responsibility: '研发' }]
+  rejectForm.issues = [emptyIssue()]
   rejectModal.value = true
 }
 
 async function submitReject() {
+  const issues = rejectForm.issues
+    .filter((i) => i.title.trim())
+    .map((i) => ({
+      title: i.title.trim(),
+      severity: i.severity,
+      responsibility: i.responsibility,
+      assignee_id: i.assignee_id || null,
+    }))
+  if (!issues.length) {
+    alert('至少填一条问题')
+    return
+  }
   try {
     await api.rejectRound(currentRound.value.id, {
-      issues: rejectForm.issues.filter((i) => i.title.trim()),
+      issues,
       summary: rejectForm.summary || null,
     })
     rejectModal.value = false
@@ -182,5 +224,17 @@ async function load() {
   followUps.value = await api.followUps({ project_id: projectId })
 }
 
-onMounted(load)
+async function loadAssignees() {
+  try {
+    const devs = await api.users('dev')
+    assigneeOptions.value = devs.map((u) => ({ label: u.name, value: u.id }))
+  } catch (e) {
+    console.error(e)
+  }
+}
+
+onMounted(() => {
+  load()
+  loadAssignees()
+})
 </script>

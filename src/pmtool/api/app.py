@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from pmtool.api.routes import get_current_user, get_session, router as pm_router
 from pmtool.api.routes_dashboard import router as dashboard_router
+from pmtool.api.routes_ledger import router as ledger_router
 from pmtool.db import make_engine, make_session_factory
 from pmtool.models import User
 from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
@@ -74,6 +75,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
 
     app.include_router(pm_router)
     app.include_router(dashboard_router)
+    app.include_router(ledger_router)
 
     # ------------------------------------------------------------------
     # 飞书 OAuth 登录

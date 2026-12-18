@@ -111,6 +111,37 @@ export const api = {
     request('/saved-views', { method: 'POST', body: JSON.stringify(body) }),
   deleteSavedView: (id) => request(`/saved-views/${id}`, { method: 'DELETE' }),
 
+  // 项目台账（建项目 / 指派 / 里程碑 / 文档 / 流水 / 阻塞）
+  users: (role) => request(`/users${role ? `?role=${role}` : ''}`),
+  createProject: (body) =>
+    request('/projects', { method: 'POST', body: JSON.stringify(body) }),
+  projectOverview: (id) => request(`/projects/${id}/overview`),
+  projectDocs: (id) => request(`/projects/${id}/docs`),
+  addDoc: (id, body) =>
+    request(`/projects/${id}/docs`, { method: 'POST', body: JSON.stringify(body) }),
+  projectProgress: (id) => request(`/projects/${id}/progress`),
+  addProgress: (id, body) =>
+    request(`/projects/${id}/progress`, { method: 'POST', body: JSON.stringify(body) }),
+  assignDev: (projectId, body) =>
+    request(`/projects/${projectId}/assignments`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  endAssignment: (id) =>
+    request(`/assignments/${id}/end`, { method: 'POST', body: '{}' }),
+  addMilestone: (projectId, body) =>
+    request(`/projects/${projectId}/milestones`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  addBlocker: (projectId, body) =>
+    request(`/projects/${projectId}/blockers`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  clearBlocker: (id) =>
+    request(`/blockers/${id}/clear`, { method: 'POST', body: '{}' }),
+
   // 三个命令（业绩字段只能经这些写入）
   submitAcceptance: (body) =>
     request('/commands/submit-acceptance', { method: 'POST', body: JSON.stringify(body) }),
