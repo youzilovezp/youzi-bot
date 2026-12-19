@@ -3,7 +3,21 @@
 清单见 docs/14-ui-review.md（本轮确立，不是引用外部文档）。
 
 用法：
-    bash scripts/ui_full_reset.sh && python3 scripts/ui_design_audit.py
+    # 静态检查 + 浏览器实测，需要一套「已起好、已播种」的服务
+    bash scripts/ui_verify_isolated.sh ui_design_audit.py
+
+    # 或用标准栈（自己保证服务在跑、数据是播种过的）
+    python3 scripts/ui_design_audit.py
+
+**这个脚本不重建库、不起服务。**
+早先它开头会调 ui_full_reset.sh 重建库并在 18000/5173 上起一套，
+于是「跑个审查」会顶掉别人（或自己）正在用的标准栈 ——
+表现是审查跑完标准栈的前端指向了别处、页面 404。
+重建库是 ui_full_reset.sh 的事，审查只负责看。
+
+要一份干净又隔离的服务，用隔离启动器（冷端口 + 按端口隔离的库）：
+
+    bash scripts/ui_verify_isolated.sh ui_design_audit.py
 
 输出：每个维度的结论（通过 / 有问题 / 需人工确认）+ 具体证据。
 """
@@ -13,7 +27,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 import urllib.error
@@ -22,7 +35,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import API, UI, api, set_accounts  # noqa: E402
+from ui_testkit import API, UI, api, seed_path, set_accounts  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(ROOT, "frontend", "src")
@@ -56,18 +69,24 @@ def note(dim: str, verdict: str, text: str, evidence: str = "") -> None:
     print(f"  {mark} [{dim}] {text}" + (f"：{evidence}" if evidence else ""))
 
 
-def reset_db() -> None:
-    subprocess.run(
-        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
-        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+def wait_for_stack() -> None:
+    """等服务就绪；**不重建库、不起服务**。
+
+    早先这里是调 ui_full_reset.sh 重建库并在 18000/5173 起一套，
+    副作用太大：跑个审查会顶掉正在用的标准栈（表现为审查跑完
+    标准栈前端指向别处、页面 404）。审查只负责看，服务由调用方准备好：
+    要隔离环境就用 scripts/ui_verify_isolated.sh。
+    """
     for _ in range(40):
         try:
             urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
             return
         except (urllib.error.URLError, OSError):
             time.sleep(1)
-    raise RuntimeError("后端 18000 起不来")
+    raise RuntimeError(
+        f"后端 {API} 起不来。先起好服务再跑审查："
+        "bash scripts/ui_verify_isolated.sh ui_design_audit.py"
+    )
 
 
 def vue_files() -> list[str]:
@@ -80,8 +99,10 @@ def vue_files() -> list[str]:
 
 
 def main() -> int:
-    reset_db()
-    seed = json.load(open(os.path.join(ROOT, "backups", "ui_full_seed.json")))
+    wait_for_stack()
+    # 种子路径跟端口/库走（PMTOOL_SEED_FILE）：隔离验证的种子在别处，
+    # 读共享那份会拿到别人的 id，表现为「页面空白」「查不到数据」。
+    seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
     proj = seed["project"]

@@ -9,6 +9,7 @@
 
 ```bash
 # 1. 静态审查 + 浏览器实测（脚本默认两步都跑：先扫源码，再开 Chromium）
+#    审查脚本**不重建库、不起服务**，要一套已起好、已播种的服务
 python3 scripts/ui_design_audit.py
 
 # 2. 回归（撤销功能 + 看板卡片 + 全量）
@@ -16,6 +17,10 @@ python3 scripts/ui_stage8b_undo.py     # 18/18
 python3 scripts/ui_board_card_test.py  # 70/70
 python3 scripts/ui_full_regression.py   # 104/104
 ```
+
+> 审查脚本早先开头会调 `ui_full_reset.sh` 重建库、并在 18000/5173 上起一套，
+> 于是「跑个审查」会顶掉正在用的标准栈（表现是审查跑完标准栈前端指向别处、
+> 页面 404）。现在改成只**等**服务就绪，服务由调用方准备。
 
 隔离提示：本机有别的验证进程同时在跑，共用 `pmtool_dev` 会互相清库
 （表现为「刚跑完就找不到数据」「open_id 不在白名单」）。
