@@ -2,15 +2,21 @@
  * 路由与导航连续性。
  *
  * 滚动位置：内容滚动区在 App.vue 的 n-layout-content（不是 window），
- * 所以 scrollBehavior 拿不到它；这里用路由钩子把「每个 path 上次的 scrollTop」
- * 记在内存里，返回时还原（列表 → 详情 → 返回，具体行还在原位）。
- * 刷新页面后会丢（sessionStorage 里存着最近一次位置，切路由时写）。
+ * 所以 scrollBehavior 拿不到它；这里用路由钩子把「每个 fullPath 上次的
+ * scrollTop」记在 sessionStorage 里，返回时还原（列表 → 详情 → 返回，
+ * 具体行还在原位）。
+ *
+ * 键是 fullPath 而不是 path：同一个 path 下不同 query 是不同的视图
+ * （/projects 与 /projects?stage=验收中 显示两份不同内容），位置不能混。
+ * 刷新页面后会丢 —— sessionStorage 只记着最近一次的位置。
  */
 
 import { createRouter, createWebHistory } from 'vue-router'
 import { resolveAuth } from './auth.js'
 
-const SCROLL_KEY = 'pmtool_scroll_positions'
+// 键带版本号：旧版按 path 存（不带 query），那些旧键会把同 path
+// 不同 query 的位置混在一起。换个键名，旧数据自然作废。
+const SCROLL_KEY = 'pmtool_scroll_positions_v2'
 
 function readPositions() {
   try {
@@ -89,17 +95,29 @@ function scrollContainer() {
   )
 }
 
-function saveScroll(path) {
+/**
+ * 记下当前滚动位置。
+ *
+ * 键是 fullPath（含 query），不是 path：
+ * 同一个 path 下不同 query 是不同的视图 —— /projects 与
+ * /projects?stage=验收中 显示的是两份内容，位置不能混。
+ * 之前用 path 做键，用户在 /projects 滚到 800px，改成
+ * /projects?stage=验收中（path 没变），afterEach 会把那个
+ * 800px 盖到新视图上，而新视图可能只有 3 行。
+ */
+function saveScroll(key) {
   const el = scrollContainer()
   if (!el) return
   const map = readPositions()
-  map[path] = el.scrollTop
+  map[key] = el.scrollTop
   writePositions(map)
 }
 
 // 离开前记下当前位置（to 是详情、from 是列表时，记的是列表的位置）
 router.beforeEach(async (to, from) => {
-  if (from.path && from.path !== to.path) saveScroll(from.path)
+  // 换 query 也算换了视图：筛选换了就该记新位置。
+  // 但 from 在首次导航时是空的，那时不记。
+  if (from.fullPath) saveScroll(from.fullPath)
 
   // 登录守卫：业务页面先问一次 /api/auth/me，未登录送登录页（带上原地址）。
   // 在此之前页面会把 401 当普通接口错误直接画出来（人工复查指出），
@@ -116,7 +134,10 @@ router.beforeEach(async (to, from) => {
 router.afterEach((to, from) => {
   const el = scrollContainer()
   if (el) {
-    const saved = readPositions()[to.path]
+    // 键是 fullPath：/projects 与 /projects?stage=验收中 是两个视图，
+    // 各自记各自的位置。同一个视图回来时还原它自己的位置；
+    // 从没访问过的视图没有记录，就是 0（从顶部开始）。
+    const saved = readPositions()[to.fullPath]
     const target = typeof saved === 'number' ? saved : 0
     let tries = 0
     const tryRestore = () => {

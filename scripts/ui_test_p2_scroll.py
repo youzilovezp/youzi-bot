@@ -1,0 +1,391 @@
+"""C1（表格滚动锚定）与 C2（路由滚动位置按 fullPath）的回归。
+
+C1 要验的：
+  1. 同一个表格内刷新 —— vxe 原生还原，位置与视口顶行都不变
+  2. 离开路由再回来（表格组件重建）—— 位置要恢复（改之前会丢）
+  3. 切 Tab 再切回来 —— 位置要恢复
+
+C2 要验的：
+  1. sessionStorage 的键是 fullPath（含 query），不是 path
+  2. 同一 path 换 query，页面滚动位置不被上一次访问同 path 的旧值盖掉
+  3. 换 path 再回来，页面滚动位置正常还原
+"""
+
+import os
+import sys
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_testkit import expand_password_form  # noqa: E402
+
+UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
+TABLE_SCROLLER = ".vxe-table--body-inner-wrapper"
+FAILS = []
+PASSES = []
+
+
+def ok(cond, name, detail=""):
+    (PASSES if cond else FAILS).append(name)
+    mark = "✅" if cond else "❌"
+    print(f"  {mark} {name}" + (f"（{detail}）" if detail else ""), flush=True)
+
+
+def table_scroll(pg):
+    return pg.evaluate(
+        """(s)=>{const e=document.querySelector(s);
+           if(!e) return null;
+           return {scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};}""",
+        TABLE_SCROLLER,
+    )
+
+
+def tallest_table_scroll(pg):
+    """详情页有多个表，取内容最高的那张（工单表行数最多）。"""
+    return pg.evaluate(
+        """(s)=>{
+          const els=[...document.querySelectorAll(s)];
+          let best=null;
+          for(const e of els){
+            if(!best || e.scrollHeight>best.scrollHeight){
+              best={scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,
+                    clientHeight:e.clientHeight};
+            }
+          }
+          return best;
+        }""",
+        TABLE_SCROLLER,
+    )
+
+
+def scroll_tallest(pg, frac=0.5):
+    pg.evaluate(
+        """(a)=>{const els=[...document.querySelectorAll(a.s)];
+           let best=null;
+           for(const e of els){ if(!best||e.scrollHeight>best.scrollHeight) best=e; }
+           if(best) best.scrollTop=Math.floor((best.scrollHeight-best.clientHeight)*a.f);}""",
+        {"s": TABLE_SCROLLER, "f": frac},
+    )
+    pg.wait_for_timeout(700)
+
+
+def top_row_text(pg):
+    return pg.evaluate(
+        """(s)=>{
+          const e=document.querySelector(s);
+          if(!e) return null;
+          const top=e.getBoundingClientRect().top;
+          const rows=[...document.querySelectorAll('.vxe-body--row')];
+          let best=null,bestD=Infinity;
+          for(const r of rows){
+            const rect=r.getBoundingClientRect();
+            if(rect.height===0) continue;
+            const d=rect.top-top;
+            if(d>=-2&&d<bestD){bestD=d;best=r;}
+          }
+          return best?best.innerText.replace(/\\s+/g,' ').trim():null;
+        }""",
+        TABLE_SCROLLER,
+    )
+
+
+def page_scroll(pg):
+    return pg.evaluate(
+        """()=>{
+          const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container')
+                 ||document.querySelector('[data-scroll-container]');
+          if(!e) return null;
+          return {scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};
+        }"""
+    )
+
+
+def scroll_to(pg, frac=0.6):
+    pg.evaluate(
+        """(a)=>{const e=document.querySelector(a.s);
+           if(e) e.scrollTop=Math.floor((e.scrollHeight-e.clientHeight)*a.f);}""",
+        {"s": TABLE_SCROLLER, "f": frac},
+    )
+    pg.wait_for_timeout(700)
+
+
+SCROLL_KEY = "pmtool_scroll_positions_v2"
+
+
+def read_map(pg):
+    return pg.evaluate(
+        """(k)=>{try{return JSON.parse(sessionStorage.getItem(k)||'{}');}catch(e){return {}}}""",
+        SCROLL_KEY,
+    )
+
+
+def main():
+    with sync_playwright() as pw:
+        br = pw.chromium.launch()
+        pg = br.new_page(viewport={"width": 1440, "height": 900})
+        pg.goto(f"{UI}/login")
+        pg.wait_for_timeout(1200)
+        expand_password_form(pg)
+        pg.fill("#login-username", "admin")
+        pg.fill("#login-password", "admin")
+        pg.click("#login-password-submit")
+        pg.wait_for_timeout(2500)
+        # 关掉浏览器自己的滚动恢复：pg.goto 是整页刷新，
+        # history.scrollRestoration 默认 auto，浏览器会把上次的
+        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
+        pg.evaluate("()=>{history.scrollRestoration='manual';}")
+
+        # ================= C1 =================
+        print("C1 表格滚动锚定", flush=True)
+        pg.goto(f"{UI}/follow-ups?view=table", wait_until="networkidle")
+        pg.wait_for_timeout(2500)
+        pg.wait_for_function(
+            "()=>document.querySelectorAll('.vxe-body--row').length>=5", timeout=10000
+        )
+
+        # C1-1 刷新不丢
+        scroll_to(pg, 0.6)
+        before = table_scroll(pg)
+        top_before = top_row_text(pg)
+        pg.locator("button:has-text('刷新')").first.click()
+        pg.wait_for_timeout(2500)
+        after = table_scroll(pg)
+        top_after = top_row_text(pg)
+        ok(
+            before["scrollTop"] == after["scrollTop"] and top_before == top_after,
+            "刷新后滚动位置与视口顶行都不变",
+            f"{before['scrollTop']}->{after['scrollTop']}",
+        )
+
+        # C1-2 离开路由再回来（组件重建）
+        scroll_to(pg, 0.6)
+        before = table_scroll(pg)
+        top_before = top_row_text(pg)
+        pg.locator(".n-menu-item-content", has_text="项目").first.click()
+        pg.wait_for_timeout(2000)
+        pg.locator(".n-menu-item-content", has_text="快速跟进").first.click()
+        pg.wait_for_timeout(1800)
+        pg.locator("button:has-text('表格视图')").first.click()
+        pg.wait_for_timeout(2500)
+        pg.wait_for_function(
+            "()=>document.querySelectorAll('.vxe-body--row').length>=5", timeout=10000
+        )
+        after = table_scroll(pg)
+        top_after = top_row_text(pg)
+        ok(
+            before["scrollTop"] == after["scrollTop"] and top_before == top_after,
+            "离开路由再回来后表格滚动位置恢复",
+            f"{before['scrollTop']}->{after['scrollTop']}",
+        )
+
+        # C1-3 切 Tab 再切回来（详情页）
+        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        pg.wait_for_timeout(2500)
+        pg.evaluate(
+            """()=>{const rows=[...document.querySelectorAll('.vxe-body--row')];
+               for(const r of rows){
+                 const t=r.innerText.replace(/\\s+/g,' ').trim();
+                 if(t.includes('滚动锚定主项目')){const c=r.querySelector('.vxe-cell'); if(c) c.click(); return;}
+               }}"""
+        )
+        pg.wait_for_timeout(3000)
+        pg.locator(".n-tabs-tab", has_text="快速跟进").first.click()
+        pg.wait_for_timeout(2000)
+        # 工单表是懒加载的：切到 tab 才会去取那批工单，要等行出来
+        try:
+            pg.wait_for_function(
+                """()=>{const els=[...document.querySelectorAll('.vxe-table--body-inner-wrapper')];
+                   return els.some(e=>e.querySelectorAll('.vxe-body--row').length>5);}""",
+                timeout=10000,
+            )
+        except Exception:
+            pass
+        st = tallest_table_scroll(pg)
+        if not st or st["scrollHeight"] <= st["clientHeight"] + 20:
+            print("  ⚠ 详情页工单表不够高，跳过切 tab 检查", flush=True)
+        else:
+            scroll_tallest(pg, 0.5)
+            b = tallest_table_scroll(pg)
+            pg.locator(".n-tabs-tab", has_text="概览").first.click()
+            pg.wait_for_timeout(1500)
+            pg.locator(".n-tabs-tab", has_text="快速跟进").first.click()
+            pg.wait_for_timeout(2500)
+            a = tallest_table_scroll(pg)
+            ok(
+                b["scrollTop"] == a["scrollTop"],
+                "详情页切 tab 再切回来后表格滚动位置恢复",
+                f"{b['scrollTop']}->{a['scrollTop']}",
+            )
+
+        # ================= C2 =================
+        print("C2 路由滚动位置按 fullPath", flush=True)
+        pg.set_viewport_size({"width": 1440, "height": 420})
+        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        pg.wait_for_timeout(2500)
+
+        # 清掉之前用例留下的位置，从干净状态开始
+        pg.evaluate("(k)=>sessionStorage.removeItem(k)", SCROLL_KEY)
+        # 关掉浏览器自己的滚动恢复：pg.goto 是整页刷新，
+        # history.scrollRestoration 默认 auto，浏览器会把上次的
+        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
+        pg.evaluate("()=>{history.scrollRestoration='manual';}")
+
+        # 造一个带 query 的位置，确认键是 fullPath
+        pg.goto(f"{UI}/projects?stage=%E9%AA%8C%E6%94%B6%E4%B8%AD", wait_until="networkidle")
+        pg.wait_for_timeout(2000)
+        pg.evaluate(
+            """()=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+               if(e) e.scrollTop=20;}"""
+        )
+        pg.wait_for_timeout(600)
+        # 离开 → 存位置
+        pg.locator(".n-menu-item-content", has_text="验收").first.click()
+        pg.wait_for_timeout(2500)
+        m = read_map(pg)
+        keys = list(m.keys())
+        ok(
+            any("?" in k for k in keys),
+            "sessionStorage 的键含 query（fullPath）",
+            f"keys={keys[:6]}",
+        )
+        ok(
+            SCROLL_KEY in pg.evaluate("()=>Object.keys(sessionStorage)"),
+            "用的是带版本号的存储键（旧 path 键不再被读）",
+            f"SCROLL_KEY={SCROLL_KEY}",
+        )
+
+        # 同 path 的两个 query 必须各自还原自己的位置。
+        #
+        # 三个坑：
+        # 1. 不能用 pg.goto 做检查：那是整页刷新，浏览器自己会恢复
+        #    滚动位置（history.scrollRestoration 默认 auto），量到的
+        #    不是路由代码的行为。要用页内导航。
+        # 2. 不能用 Playwright 的 .click()：筛选器在页面顶部，
+        #    scrollTop 一大它就在视口外了。Playwright 会先把它滚进
+        #    视口，页面滚动就被工具自己弄没了 —— 量到的是测试工具的
+        #    行为，不是应用的行为。用原生 el.click()，它不滚。
+        #    所以滚动量要小到选框仍在视口内。
+        # 3. 起始 URL 必须干净：之前用例可能已经选了筛选，
+        #    /projects 会带着 stage 参数，测的就不是「无 query 的视图」。
+        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        pg.wait_for_timeout(2500)
+
+        pending_scroll = [0]
+
+        def set_page_scroll(v):
+            """设页面滚动位置，并等它真的生效。
+
+            设完要确认一下：之前有一版因为设完立刻就导航，
+            浏览器还没把值落下去，存下来的是 0。
+            """
+            pending_scroll[0] = v
+            for _ in range(10):
+                pg.evaluate(
+                    """(v)=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+                       if(e) e.scrollTop=v;}""",
+                    v,
+                )
+                pg.wait_for_timeout(150)
+                actual = pg.evaluate(
+                    "()=>document.querySelector('[data-scroll-container] .n-layout-scroll-container')?.scrollTop"
+                )
+                if actual == v:
+                    return True
+            return False
+
+        def pick_stage(text):
+            """选阶段。
+
+            下拉是 teleport 到 body 的弹层，选项不在滚动容器里，
+            所以选项用 Playwright 的真实点击不会碰到滚动容器。
+
+            但打开下拉的那一下点的是页面顶部的 select —— Playwright
+            会把它滚进视口，页面滚动就没了。所以顺序是：
+            先打开下拉（此时滚动会被工具动，不 care），
+            再设滚动位置，最后点选项（选项在弹层里，不影响页面滚动）。
+            """
+            pg.locator("[aria-label='按阶段筛选'] .n-base-selection").first.click()
+            pg.wait_for_timeout(800)
+            opt = pg.locator(f".n-base-select-option:has-text('{text}')").first
+            if not opt.count():
+                return False
+            # 选之前把页面滚动设回去（打开下拉时可能被工具动过）
+            set_page_scroll(pending_scroll[0])
+            pg.wait_for_timeout(300)
+            opt.click()
+            pg.wait_for_timeout(2500)
+            return True
+
+        # 1) 在 /projects（无 query）滚到 20，然后改筛选 → beforeEach
+        #    会把 20 存到 '/projects' 这个键上
+        set_page_scroll(20)
+        picked = pick_stage("验收中")
+        ok(picked, "阶段筛选可选中「验收中」")
+        ok("stage=" in pg.url, "筛选写进了 URL", pg.url)
+
+        # 2) 现在在 /projects?stage=验收中，滚到 60，然后离开 → 存到该 query 的键上
+        set_page_scroll(60)
+        pg.locator(".n-menu-item-content", has_text="验收").first.click()
+        pg.wait_for_timeout(2500)
+        m = read_map(pg)
+        ok(
+            m.get("/projects") == 20,
+            "无 query 的视图记了自己的位置",
+            f"/projects={m.get('/projects')}",
+        )
+        q_key = [k for k in m if k.startswith("/projects?")]
+        ok(
+            len(q_key) == 1 and m[q_key[0]] == 60,
+            "带 query 的视图记了自己的位置（同一个 path，不同键）",
+            f"{q_key}={m.get(q_key[0]) if q_key else None}",
+        )
+
+        # 3) 回 /projects（无 query）→ 必须还原 20，不是 60
+        pg.locator(".n-menu-item-content", has_text="项目").first.click()
+        pg.wait_for_timeout(2500)
+        back = page_scroll(pg)["scrollTop"]
+        ok(
+            back == 20,
+            "回无 query 的视图，还原的是它自己存的 20",
+            f"落到了 {back}（另一个视图存的是 60）",
+        )
+
+        # 4) 再进带 query 的视图 → 必须还原 60，不是 20
+        pick_stage("验收中")
+        q_back = page_scroll(pg)["scrollTop"]
+        ok(
+            q_back == 60,
+            "回带 query 的视图，还原的是它自己存的 60",
+            f"落到了 {q_back}（另一个视图存的是 20）",
+        )
+
+        # 换 path 再回来，位置正常还原
+        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        pg.wait_for_timeout(2000)
+        pg.evaluate(
+            """()=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+               if(e) e.scrollTop=Math.floor((e.scrollHeight-e.clientHeight)*0.6);}"""
+        )
+        pg.wait_for_timeout(700)
+        p_mid = page_scroll(pg)["scrollTop"]
+        pg.locator(".n-menu-item-content", has_text="验收").first.click()
+        pg.wait_for_timeout(2500)
+        pg.go_back(wait_until="networkidle")
+        pg.wait_for_timeout(2500)
+        p_back = page_scroll(pg)["scrollTop"]
+        ok(
+            p_back == p_mid,
+            "换 path 再回来后页面滚动位置还原",
+            f"{p_mid}->{p_back}",
+        )
+
+        br.close()
+
+    print(f"\n通过 {len(PASSES)} 项，失败 {len(FAILS)} 项", flush=True)
+    if FAILS:
+        print("失败：", FAILS, flush=True)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

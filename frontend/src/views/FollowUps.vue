@@ -24,6 +24,7 @@
 
     <div v-if="view === 'table'">
       <vxe-table
+        ref="followUpsTableView"
         border
         show-overflow="title"
         :data="rows"
@@ -177,6 +178,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
 import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
 import { errorText, notify } from '../feedback.js'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
@@ -212,6 +214,8 @@ const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.followUps({}, { signal })
 )
 const rows = computed(() => data.value || [])
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置
+const { tableRef: followUpsTableView } = useTableScroll(rows, 'follow-ups-table')
 
 /** 正在提交的工单 id（卡片上加 pending 态，按钮禁用） */
 const pendingIds = ref([])

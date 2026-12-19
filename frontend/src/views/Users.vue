@@ -18,6 +18,7 @@
     </n-space>
 
     <vxe-table
+      ref="usersTable"
       border
       show-overflow="title"
       :data="rows"
@@ -173,9 +174,12 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 
 const rows = ref([])
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置
+const { tableRef: usersTable } = useTableScroll(rows, 'users')
 const loading = ref(false)
 const loadError = ref(null)
 const showInactive = ref(false)

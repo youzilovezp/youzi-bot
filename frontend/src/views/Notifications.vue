@@ -68,6 +68,7 @@
       </n-space>
 
       <vxe-table
+        ref="outboxTable"
         border
         show-overflow="title"
         :data="outbox"
@@ -137,6 +138,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import api from '../api/index.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 
@@ -146,6 +148,8 @@ const subsLoading = ref(false)
 const subsError = ref(null)
 
 const outbox = ref([])
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置
+const { tableRef: outboxTable } = useTableScroll(outbox, 'notifications-outbox')
 const outboxLoading = ref(false)
 const outboxError = ref(null)
 const statusFilter = ref(null)

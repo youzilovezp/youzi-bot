@@ -198,6 +198,23 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
   （变异验证过：改回表格默认则该断言失败）。
 - 筛选条件同样进 URL。
 - 乐观更新失败时以服务端数据重排，不留半截状态。
+- **滚动位置按 fullPath 记**（2026-12-20 修）。同一个 path 下不同 query 是不同的视图
+  （`/projects` 与 `/projects?stage=验收中` 显示两份内容），位置不能混。
+  之前按 `path` 记，用户在 `/projects` 滚到 150，改成 `/projects?stage=验收中` 后
+  那个 150 会盖到新视图上，而新视图可能只有几行。
+  存储键带版本号（`pmtool_scroll_positions_v2`），旧键不再被读。
+- **表格滚动位置跨组件重建保留**（2026-12-20 修）。`useTableScroll` 记下位置，
+  组件重建（离开路由再回来、v-if 切换视图）时还原。
+  键带业务标识（项目详情页带 `project_id`），不同项目的表位置不串。
+  三种情况都验过：刷新数据不变、离开路由再回来还原、切 tab 再切回来还原。
+  断言在 `scripts/ui_test_p2_scroll.py`。
+
+  一件容易搞错的事：**同一个表格内**数据换一批时，位置本来就不会丢 ——
+  vxe-table 4.24 自己在 `props.data` 变化时用内部的 `lastScrollTop` 调
+  `restoreScrollLocation()`（`es/table/src/table.js:3870` → `es/table/src/util.js:581`），
+  而 `scrollToTopOnChange` 不在 vxe 的默认配置里，所以默认就是还原。
+  实测：滚到 1176 → 刷新 → 还是 1176，视口顶行不变。
+  真正会丢的是**组件重建**（新实例，`lastScrollTop` 归零）。
 
 ### D13 文案与语气（通过）
 

@@ -191,6 +191,7 @@
       </div>
       <vxe-table
         v-if="personal"
+        ref="metricsFactsTable"
         border
         show-overflow="title"
         :data="personal.facts"
@@ -218,6 +219,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime, formatNumber, formatPercent } from '../utils/format.js'
 
@@ -268,6 +270,12 @@ const windowText = computed(() => {
 const savedViews = ref([])
 const viewName = ref('')
 const personal = ref(null)
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置。
+// 表格的数据是 personal.facts，所以盯 personal（换了个人，事实清单也换了）。
+const { tableRef: metricsFactsTable } = useTableScroll(
+  computed(() => personal.value?.facts),
+  'metrics-facts'
+)
 const personalError = ref(null)
 const loading = ref(false)
 const loadingPersonal = ref(false)

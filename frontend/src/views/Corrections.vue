@@ -33,6 +33,7 @@
             </div>
 
             <vxe-table
+              ref="correctionsFollowUpsTable"
               border
               show-overflow="title"
               :data="followUps"
@@ -90,6 +91,7 @@
             </div>
 
             <vxe-table
+              ref="correctionsRejectionsTable"
               border
               show-overflow="title"
               :data="rejections"
@@ -141,6 +143,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import api from '../api/index.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
 import { currentUser } from '../auth.js'
 import { errorText } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
@@ -157,6 +160,9 @@ const followUpModal = ref(false)
 const followUpTarget = ref(null)
 
 const rejections = ref([])
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置
+const { tableRef: correctionsFollowUpsTable } = useTableScroll(followUps, 'corrections-followups')
+const { tableRef: correctionsRejectionsTable } = useTableScroll(rejections, 'corrections-rejections')
 const loadingRejections = ref(false)
 const rejectionsError = ref(null)
 const rejectionModal = ref(false)

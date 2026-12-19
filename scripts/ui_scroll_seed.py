@@ -1,0 +1,135 @@
+"""播种：造够多的行，让表格能滚动，滚动锚定才测得出来。
+
+ui_full_seed 造的行数太少（工单 2 条），表格内容不够高，
+滚不动就没法测「刷新后位置保住了吗」。
+
+这个脚本只管一件事：多造行。账号与 ui_full_seed 保持一致，
+这样回归脚本用同样的 admin/admin 也能登录。
+"""
+
+import os
+import sys
+import uuid
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
+
+from pmtool.db import make_engine, make_session_factory  # noqa: E402
+from pmtool.models import (  # noqa: E402
+    DevAssignment,
+    FollowUp,
+    Milestone,
+    Project,
+    TestRound,
+    User,
+)
+from pmtool.services.passwords import hash_password  # noqa: E402
+
+DSN = os.environ.get("PMTOOL_TEST_DSN") or os.environ.get("DATABASE_URL")
+
+COUNT = int(os.environ.get("PMTOOL_SCROLL_ROWS", "60"))
+PROJECT_COUNT = int(os.environ.get("PMTOOL_SCROLL_PROJECTS", "40"))
+
+
+def main() -> None:
+    factory = make_session_factory(make_engine(DSN))
+    s = factory()
+    tag = uuid.uuid4().hex[:6]
+
+    pm = User(feishu_open_id=f"ou_scroll_pm_{tag}", name="张敏", role="pm",
+              username="zhangmin", password_hash=hash_password("pm123456"))
+    dev = User(feishu_open_id=f"ou_scroll_dev_{tag}", name="李四", role="dev",
+               username="lisi", password_hash=hash_password("dev123456"))
+    qa = User(feishu_open_id=f"ou_scroll_qa_{tag}", name="王芳", role="qa",
+              username="wangfang", password_hash=hash_password("qa123456"))
+    lead = User(feishu_open_id=f"ou_scroll_lead_{tag}", name="李总", role="lead",
+                username="lizong", password_hash=hash_password("lead123456"))
+    s.add_all([pm, dev, qa, lead])
+    s.flush()
+
+    # 项目也要多：项目台账表按项目列，一两个项目撑不起可滚动高度
+    projects = [
+        Project(name=f"滚动锚定主项目 {tag}", description="造多行测滚动", pm_id=pm.id),
+        Project(name=f"第二个项目 {tag}", description="筛选排序用", pm_id=pm.id),
+    ]
+    for i in range(PROJECT_COUNT):
+        projects.append(
+            Project(
+                name=f"批量项目 {i + 1:03d} {tag}",
+                description="撑高项目台账",
+                pm_id=pm.id if i % 2 else dev.id,
+            )
+        )
+    s.add_all(projects)
+    s.flush()
+
+    proj = projects[0]
+    proj2 = projects[1]
+
+    s.add(DevAssignment(project_id=proj.id, dev_id=dev.id, role="主责"))
+    s.add(DevAssignment(project_id=proj2.id, dev_id=dev.id, role="主责"))
+    s.flush()
+
+    # 阶段由「轮次 + 里程碑」派生（progress.derive_project_stage）：
+    # 有待验收轮次 → 验收中；最近一轮打回 → 返工中；通过且有已完成里程碑 → 已验收。
+    # 没有轮次的话所有项目都是「研发中」，阶段筛选就永远筛不出东西。
+    today = datetime.now(timezone.utc).date()
+    milestone_states = ["进行中", "未开始", "已完成"]
+    for i, p in enumerate(projects):
+        s.add(
+            Milestone(
+                project_id=p.id,
+                name=f"里程碑 {i + 1}",
+                planned_at=today - timedelta(days=i % 10),
+                status=milestone_states[i % 3],
+            )
+        )
+    s.flush()
+
+    # 每种阶段造几个项目，阶段筛选才有东西可筛
+    round_results = [("待验收", 1), ("打回", 2), ("通过", 3)]
+    for i, p in enumerate(projects):
+        asg = DevAssignment(project_id=p.id, dev_id=dev.id, role="主责")
+        s.add(asg)
+        s.flush()
+        result, round_no = round_results[i % 3]
+        s.add(
+            TestRound(
+                project_id=p.id,
+                assignment_id=asg.id,
+                round_no=round_no,
+                tester_id=qa.id,
+                result=result,
+                doc_version="v1",
+            )
+        )
+    s.flush()
+
+    # 状态轮着来，四个列都有行
+    statuses = ["待处理", "处理中", "待确认", "已关闭"]
+    severities = ["P0", "P1", "P2", "P3"]
+    rows = []
+    # 工单主要挂在 proj/proj2 上：项目详情页按项目过滤，
+    # 挂到第三个项目以后详情页的工单表就是空的，测不了。
+    for i in range(COUNT):
+        rows.append(
+            FollowUp(
+                title=f"滚动锚定测试工单第 {i + 1} 号",
+                detail="用来把表格撑到能滚动的高度",
+                source=["验收打回", "日常", "线上", "客户"][i % 4],
+                project_id=proj.id if i % 2 else proj2.id,
+                severity=severities[i % 4],
+                priority=severities[i % 4],
+                status=statuses[i % 4],
+                assignee_id=dev.id if i % 2 else qa.id,
+                responsibility=["研发", "需求", "环境", "第三方"][i % 4],
+                created_at=datetime.now(timezone.utc) - timedelta(days=i),
+            )
+        )
+    s.add_all(rows)
+    s.commit()
+    print(f"滚动锚定种子完成：{COUNT} 条工单，两个项目")
+
+
+if __name__ == "__main__":
+    main()

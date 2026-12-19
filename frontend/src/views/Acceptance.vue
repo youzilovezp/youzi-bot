@@ -25,6 +25,7 @@
 
     <n-spin :show="loading">
       <vxe-table
+        ref="acceptanceTable"
         border
         show-overflow="title"
         :data="rows"
@@ -84,6 +85,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
+import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
@@ -101,6 +103,8 @@ const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.rounds(filter.value, { signal })
 )
 const rows = computed(() => data.value || [])
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置
+const { tableRef: acceptanceTable } = useTableScroll(rows, 'acceptance')
 
 const rejectModal = ref(false)
 const currentRound = ref(null)

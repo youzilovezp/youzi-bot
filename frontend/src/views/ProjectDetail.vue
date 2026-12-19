@@ -243,9 +243,16 @@ const followUpsState = useAsyncList((signal) =>
 
 const rounds = computed(() => roundsState.data.value || [])
 const followUps = computed(() => followUpsState.data.value || [])
-// 刷新后保住表格滚动位置（行原地更新，不跳回顶部）
-const { tableRef: roundsTable } = useTableScroll(rounds)
-const { tableRef: followUpsTable } = useTableScroll(followUps)
+// 表格滚动位置：组件重建（离开页面再回来）时恢复。
+// 键要带 project_id —— 不同项目是不同的表，位置不能串。
+const { tableRef: roundsTable } = useTableScroll(
+  rounds,
+  computed(() => `project-detail-rounds:${projectId.value}`)
+)
+const { tableRef: followUpsTable } = useTableScroll(
+  followUps,
+  computed(() => `project-detail-followups:${projectId.value}`)
+)
 const roundsError = computed(() => roundsState.error.value)
 const followUpsError = computed(() => followUpsState.error.value)
 

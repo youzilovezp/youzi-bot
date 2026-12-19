@@ -37,6 +37,7 @@
     </div>
 
     <vxe-table
+      ref="docsTable"
       border
       show-overflow="title"
       :data="docs"
@@ -66,12 +67,15 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
+import { useTableScroll } from '../../composables/useTableScroll.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDateTime } from '../../utils/format.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 
 const docs = ref([])
+// 表格滚动位置：离开页面再回来时恢复到上次看的位置
+const { tableRef: docsTable } = useTableScroll(docs, 'project-docs')
 const loadError = ref(null)
 const loading = ref(false)
 const submitting = ref(false)
