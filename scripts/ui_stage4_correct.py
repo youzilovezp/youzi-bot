@@ -33,8 +33,10 @@ def seed_path() -> str:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-UI = "http://127.0.0.1:5173"
-API = "http://127.0.0.1:18000"
+# 端口可覆盖：本机可能有别的验证占着 18000/5173，抢端口会让它把自己的后端
+# 顶掉（表现为 401 / 「open_id 不在白名单」）。
+UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
+API = os.environ.get("PMTOOL_API", "http://127.0.0.1:18000")
 
 passed: list[str] = []
 failed: list[str] = []

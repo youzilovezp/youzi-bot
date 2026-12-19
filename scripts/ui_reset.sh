@@ -10,12 +10,36 @@ cd "$(dirname "$0")/.."
 PG=lumen-rag-postgres
 # 库名与种子文件可覆盖：本机可能同时有别的验证在跑，共用同一个库会互相清
 # （表现为「刚跑完就找不到数据」）。
-DB_NAME="${PMTOOL_DB_NAME:-pmtool_dev}"
+#
+# 库名优先取 PMTOOL_DB_NAME；没给就从 DATABASE_URL 的末段解析。
+DB_NAME="${PMTOOL_DB_NAME:-}"
+if [ -z "$DB_NAME" ]; then
+  _db_url="${DATABASE_URL:-}"
+  _db_url="${_db_url%%\?*}"   # 去查询串
+  _db_url="${_db_url%/}"        # 去结尾斜杠
+  DB_NAME="${_db_url##*/}"      # 取末段（库名）
+fi
+[ -n "$DB_NAME" ] || DB_NAME=pmtool_dev
 SEED_FILE="${PMTOOL_SEED_FILE:-$(pwd)/backups/ui_seed.json}"
 DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${DB_NAME}"
+# 端口也可覆盖：本机可能有别的验证占着 18000/5173，抢端口会让它把自己的后端
+# 顶掉（表现为 401、「种子和库里的 open_id 对不上」「mock 登录说不在白名单」）。
+API_PORT="${PMTOOL_API_PORT:-18000}"
+UI_PORT="${PMTOOL_UI_PORT:-5173}"
+# 解析出来的库名/端口要给下面起后端的 heredoc 用（它读不到 shell 变量）。
+export DB_NAME API_PORT UI_PORT
 
 echo "== 1/5 重建 ${DB_NAME} =="
-pkill -f "uvicorn pmtool.api.app" 2>/dev/null || true
+# 先停**本端口**的后端，否则旧连接会让 DROP DATABASE 报「being accessed by other users」。
+# 按监听端口杀，不按命令行匹配：隔离验证起的后端命令行里刻意不含
+# "uvicorn pmtool.api.app"，pkill -f 匹配不到，旧进程活下来就会和新起的抢端口。
+kill_port() {
+  local pids
+  pids=$(lsof -tiTCP:"$1" -sTCP:LISTEN -P 2>/dev/null || true)
+  [ -n "$pids" ] && kill $pids 2>/dev/null || true
+}
+kill_port "$API_PORT"
+kill_port "$UI_PORT"
 sleep 1
 docker exec "$PG" psql -U postgres -q -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE)" >/dev/null
 docker exec "$PG" psql -U postgres -q -c "CREATE DATABASE ${DB_NAME}" >/dev/null
@@ -26,46 +50,56 @@ DATABASE_URL="$DSN" .venv/bin/python -m alembic upgrade head >/dev/null
 echo "== 3/5 种子 =="
 DATABASE_URL="$DSN" PMTOOL_SEED_FILE="$SEED_FILE" .venv/bin/python scripts/ui_seed.py >/dev/null
 
-echo "== 4/5 起后端 18000 =="
+echo "== 4/5 起后端 ${API_PORT} =="
 sleep 1
 # macOS 没有 setsid：用 start_new_session 让子进程脱离调用方会话，
 # 并把 stdio 全部重定向，否则后台进程继承管道会让脚本迟迟不返回。
 .venv/bin/python - <<'PY'
 import os, subprocess
-db_name = os.environ.get("PMTOOL_DB_NAME", "pmtool_dev")
+# 库名/端口由 shell 解析好传进来（这个 heredoc 读不到上面的 shell 变量）。
+db_name = os.environ["DB_NAME"]
+api_port = os.environ["API_PORT"]
+ui_port = os.environ["UI_PORT"]
 env = dict(os.environ)
 env.update({
     "DATABASE_URL": f"postgresql+psycopg://postgres:postgres@127.0.0.1:5433/{db_name}",
     "OUTBOX_AUTOSTART": "0",
     "FEISHU_MOCK": "1",
-    "LOGIN_SUCCESS_REDIRECT": "http://127.0.0.1:5173/settings?login=ok",
+    "LOGIN_SUCCESS_REDIRECT": f"http://127.0.0.1:{ui_port}/settings?login=ok",
 })
 with open("/tmp/pmtool-backend.log", "wb") as log:
     subprocess.Popen(
         [".venv/bin/python", "-m", "uvicorn", "pmtool.api.app:app",
-         "--host", "127.0.0.1", "--port", "18000", "--app-dir", "src"],
+         "--host", "127.0.0.1", "--port", api_port, "--app-dir", "src"],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env=env, start_new_session=True,
     )
 PY
 
-echo "== 5/5 起前端 5173 =="
-pkill -f "vite --host" 2>/dev/null || true
+echo "== 5/5 起前端 ${UI_PORT} =="
+# 端口上的旧进程上面已经杀过了，这里不用再按命令行 pkill。
 sleep 1
 .venv/bin/python - <<'PY'
-import subprocess
+import os, subprocess
+api_port = os.environ["API_PORT"]
+ui_port = os.environ["UI_PORT"]
+# vite 的 command-lock 插件把锁写在 node_modules/.vite 里：
+# 隔离验证常与主项目共用同一个 node_modules，会撞锁起不来。
+# 用自定义端口时允许绕过（两个实例本来就该各跑各的）。
+bypass = ["--bypass-lock"] if ui_port != "5173" else []
 with open("/tmp/pmtool-vite.log", "wb") as log:
     subprocess.Popen(
-        ["npx", "vite", "--host", "127.0.0.1", "--port", "5173"],
+        ["npx", "vite", "--host", "127.0.0.1", "--port", ui_port, "--strictPort"] + bypass,
         cwd="frontend", stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+        env={**os.environ, "VITE_API_TARGET": f"http://127.0.0.1:{api_port}"},
         start_new_session=True,
     )
 PY
 
 for i in $(seq 1 25); do
-  if curl -s -m 1 http://127.0.0.1:18000/api/health >/dev/null 2>&1 \
-     && curl -s -o /dev/null -m 1 http://127.0.0.1:5173/; then
-    echo "就绪：后端 18000 / 前端 5173"
+  if curl -s -m 1 "http://127.0.0.1:${API_PORT}/api/health" >/dev/null 2>&1 \
+     && curl -s -o /dev/null -m 1 "http://127.0.0.1:${UI_PORT}/"; then
+    echo "就绪：后端 ${API_PORT} / 前端 ${UI_PORT}"
     exit 0
   fi
   sleep 1
