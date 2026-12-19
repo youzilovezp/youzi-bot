@@ -234,9 +234,18 @@ def main() -> None:
         print("\n### 3. 项目详情 5 个 Tab")
         page.goto(f"{UI}/projects/{proj}")
         page.wait_for_timeout(1800)
+        # tab 也是异步渲染的，等它出来再逐个查、逐个点。
+        # 固定 sleep 不够：整套回归跑到这一步时前后台都忙，
+        # 1800ms 偶尔只有部分 tab 渲染出来（跟「工单表有行」同一个坑）。
+        try:
+            page.wait_for_selector(".n-tabs-tab", timeout=15000)
+        except Exception:
+            pass
         for tab in ["概览", "需求文档", "验收轮次", "快速跟进", "进展流水"]:
             item = page.locator(f".n-tabs-tab:has-text('{tab}')")
             ok(item.count() == 1, f"Tab「{tab}」存在")
+            if item.count() == 0:
+                continue
             item.click()
             page.wait_for_timeout(900)
             ok(page.url.find("tab=") >= 0, f"切到「{tab}」后 URL 带 tab 参数")
