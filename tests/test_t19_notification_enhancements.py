@@ -443,6 +443,27 @@ def test_availability_hint_warns_bot_is_false_negative():
     assert "假阴性" in msg
 
 
+def test_dispatch_records_feishu_message_id(db, world):
+    """发成功后要记下飞书的 message_id（出问题能拿它去飞书后台查）。"""
+    out = NotificationOutbox(
+        event_type="round.submitted",
+        idempotency_key="record-message-id-1",
+        payload=json.dumps({"project_id": world["project"].id, "round_no": 1}),
+    )
+    db.add(out)
+    db.flush()
+    _isolate_pending(db, out.id)
+
+    n = notify.MockNotifier()
+    notify.dispatch_outbox(db, n)
+    db.flush()
+
+    db.refresh(out)
+    assert out.status == "已发"
+    assert out.feishu_message_id, "发成功了却没记 message_id"
+    assert "mock-msg-" in out.feishu_message_id
+
+
 def test_payload_events_have_default_hint():
     """不是按角色广播的事件要说明默认通知谁。"""
     for key in ("dev.assigned", "blocker.added", "blocker.cleared"):

@@ -602,9 +602,16 @@ def dispatch_outbox(
                 report.deferred += 1
                 continue
             try:
-                notifier.send_to_user(user.feishu_open_id, title, body)
+                message_id = notifier.send_to_user(user.feishu_open_id, title, body)
                 delivered += 1
                 report.sent += 1
+                # 记下飞书的 message_id：出问题时能直接拿它去飞书后台查这条消息
+                if message_id:
+                    out.feishu_message_id = (
+                        f"{user.name}:{message_id}"
+                        if out.feishu_message_id
+                        else message_id
+                    )
             except Exception as exc:  # 断网 / 限频 / 机器人被移出群
                 row_failed = True
                 out.last_error = str(exc)[:500]
