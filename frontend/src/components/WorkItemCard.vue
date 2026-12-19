@@ -6,6 +6,7 @@
          - 标题：14px/22 500
          - meta 行：优先级条 / 状态虚线圈 / 日历 + 日期 / 负责人头像
        状态与严重度只由小圆点承载，颜色不铺面（画布规则：唯一强调色只给主操作）。
+       负责人头像只用首字，不铺底色（底色分不清人，还会暗示「颜色 = 身份」）。
        责任归属（研发/需求/环境/第三方）没有对应图形语义，不硬凑图标。 -->
   <div
     class="wi-card card"
@@ -20,7 +21,7 @@
     @keydown.space.prevent="emit('open', item)"
   >
     <div class="wi-head">
-      <span class="wi-glyph" :style="glyphStyle" aria-hidden="true">
+      <span class="wi-glyph" :class="`pm-src--${sourceKey}`" aria-hidden="true">
         <svg viewBox="0 0 16 16" width="14" height="14">
           <path
             d="M8 1.6 13.6 4.4v6.1L8 13.3 2.4 10.5V4.4z"
@@ -100,11 +101,14 @@
         {{ formatDate(item.created_at) }}
       </span>
 
-      <!-- 负责人头像 -->
+      <!-- 负责人头像：纯首字，不铺底色。
+           底色本来靠「名字散列 → 6 色」，但 22px 的淡色圆点上两色几乎分不开
+           （现有 6 色里青↔蓝距离 0.41、橙↔米 0.43），5 个人以上必然重复；
+           而首字的区分力强得多（两个随机人首字相同的概率只有 1%）。
+           底色还会误导——暗示「颜色 = 身份」，实际它并不承载这个信息。
+           Plane 自己靠真人照片区分人；我们没有头像字段，首字是最强的载体。 -->
       <span v-if="item.assignee_name" class="wi-faces">
-        <i class="wi-face" :style="{ background: avatarColor(item.assignee_name) }">
-          {{ avatarInitial(item.assignee_name) }}
-        </i>
+        <i class="wi-face" :title="item.assignee_name">{{ avatarInitial(item.assignee_name) }}</i>
       </span>
     </div>
 
@@ -135,29 +139,19 @@ const emit = defineEmits(['open'])
  */
 const shortId = computed(() => String(props.item.id || '').replace(/-/g, '').slice(0, 8))
 
-/** 图标底色：淡色方块 + 同色系图标，按来源轻微区分 */
-const glyphStyle = computed(() => {
-  const bySource = {
-    验收打回: { bg: '#f4ecdc', fg: '#a2601f' },
-    日常: { bg: '#e2f0f1', fg: '#2f6f78' },
-    线上: { bg: '#e7eefb', fg: '#3a5fa8' },
-    客户: { bg: '#f3e6ee', fg: '#8c4a6b' },
-  }
-  const c = bySource[props.item.source] || bySource['日常']
-  return { background: c.bg, color: c.fg }
+/**
+ * 来源 → CSS 类后缀。颜色在 plane.css 的 --pm-src-* token 里，
+ * JS 这边不写色值——之前这里硬编码了 8 个十六进制，改 CSS 不会改 JS。
+ * 未知来源归到「日常」。
+ */
+const sourceKey = computed(() => {
+  const known = { 验收打回: 'reject', 日常: 'daily', 线上: 'live', 客户: 'client' }
+  return known[props.item.source] || 'daily'
 })
 
 /** 头像首字：中文取姓的第一个字，英文取首字母 */
 function avatarInitial(name) {
   return String(name || '?').trim().charAt(0)
-}
-
-/** 头像底色：由名字散列到一组淡色，保证同一个人颜色稳定 */
-function avatarColor(name) {
-  const palette = ['#cfe4e9', '#f3e1d0', '#dde6d4', '#e6dcee', '#f0e0d8', '#d4e4ee']
-  let h = 0
-  for (const ch of String(name || '')) h = (h * 31 + ch.codePointAt(0)) % palette.length
-  return palette[h]
 }
 
 function onClick(e) {
@@ -265,7 +259,10 @@ function onClick(e) {
   border: 0;
 }
 
-/* 头像 */
+/* 头像：纯首字，不铺底色。
+   底色原本靠名字散列到 6 个淡色，但 22px 圆点上两色几乎分不开，
+   5 个人以上必然重复；首字的区分力强得多（两个随机人首字相同的概率 1%）。
+   去掉底色后不再暗示「颜色 = 身份」——那个信息本来就不成立。 */
 .wi-faces {
   display: flex;
   margin-left: auto;
@@ -274,7 +271,9 @@ function onClick(e) {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 2px solid var(--pm-ground);
+  /* 2px 与画布 .faces i 一致（content-box：总外径 26）。 */
+  border: 2px solid var(--pm-line-strong);
+  background: var(--pm-layer);
   display: grid;
   place-items: center;
   font-size: var(--pm-text-micro);

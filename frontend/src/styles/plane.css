@@ -43,6 +43,19 @@
   --pm-state-done: #3c8c4e;
   --pm-state-danger: #d03050;
 
+  /* 来源图标：淡色方块 + 同色系图标，按工单来源轻微区分。
+     之前这 8 个值硬编码在 WorkItemCard.vue 的 JS 里，改 CSS 不会改 JS。
+     两两感知距离最小的一对是「日常」青与「线上」蓝（1.38），
+     图标色在自己底色上的对比度都 ≥4.2，在白底上都 ≥4.9。 */
+  --pm-src-reject-bg: #f4ecdc;
+  --pm-src-reject-fg: #a2601f;
+  --pm-src-daily-bg: #e2f0f1;
+  --pm-src-daily-fg: #2f6f78;
+  --pm-src-live-bg: #e7eefb;
+  --pm-src-live-fg: #3a5fa8;
+  --pm-src-client-bg: #f3e6ee;
+  --pm-src-client-fg: #8c4a6b;
+
   /* 圆角 */
   --pm-radius: 6px;
   --pm-radius-lg: 8px;
@@ -114,6 +127,13 @@ body {
 .pm-state--处理中 { color: var(--pm-state-active); }
 .pm-state--待确认 { color: var(--pm-state-pending); }
 .pm-state--已关闭 { color: var(--pm-state-done); }
+
+/* 来源标识：淡色方块 + 同色系图标，按工单来源轻微区分。
+   类名用英文短码（不像状态那样用中文），因为它们是代码里的键，不是展示文案。 */
+.pm-src--reject { background: var(--pm-src-reject-bg); color: var(--pm-src-reject-fg); }
+.pm-src--daily { background: var(--pm-src-daily-bg); color: var(--pm-src-daily-fg); }
+.pm-src--live { background: var(--pm-src-live-bg); color: var(--pm-src-live-fg); }
+.pm-src--client { background: var(--pm-src-client-bg); color: var(--pm-src-client-fg); }
 
 /* 焦点可见：只在键盘操作时出现 */
 .pm-focus:focus-visible {

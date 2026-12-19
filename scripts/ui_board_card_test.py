@@ -139,7 +139,7 @@ def main():
             "状态是虚线圈（画布 column-header 的画法）",
         )
 
-        # 头像：22px 圆 + 2px 白边（画布里量到的填色直径是 22，外框 26）
+        # 头像：22px 圆 + 2px 描边（画布里量到的填色直径是 22，外框 26）
         face = cards.first.locator(".wi-face")
         if face.count():
             fb = face.bounding_box()
@@ -150,6 +150,97 @@ def main():
             ok(fill == 22.0, f"头像填色直径 22（实测 {fill}）")
             radius = face.evaluate("el => getComputedStyle(el).borderRadius")
             ok("50%" in radius or radius == "11px", f"头像圆形（{radius}）")
+
+        # 头像不铺身份色：底色统一，所有人的头像底色一样，区分靠首字。
+        # 之前是「名字散列 → 6 个淡色」，22px 圆点上那 6 色几乎分不开
+        # （青↔蓝 0.41、橙↔米 0.43），5 个人以上必然重复；
+        # 底色还会误导——暗示「颜色 = 身份」，实际它不承载这个信息。
+        face_style = page.evaluate(
+            """() => {
+              const faces = [...document.querySelectorAll('.wi-face')];
+              const cs = getComputedStyle(document.documentElement);
+              const token = (n) => cs.getPropertyValue(n).replace(/\\s+/g, ' ').trim();
+              return {
+                count: faces.length,
+                bgs: [...new Set(faces.map(f => getComputedStyle(f).backgroundColor))],
+                layer: token('--pm-layer'),
+                colors: [...new Set(faces.map(f => getComputedStyle(f).color))],
+                inkSoft: token('--pm-ink-soft'),
+                initials: faces.map(f => f.textContent.trim()),
+                // 描边颜色
+                borders: [...new Set(faces.map(f => getComputedStyle(f).borderTopColor))],
+                lineStrong: token('--pm-line-strong'),
+                titles: faces.map(f => f.getAttribute('title')),
+              };
+            }"""
+        )
+        if face_style["count"]:
+            ok(len(face_style["bgs"]) == 1,
+               f"头像底色统一不承载身份（实测 {len(face_style['bgs'])} 种：{face_style['bgs']}）")
+            ok(len(face_style["colors"]) == 1,
+               f"头像首字色统一（实测 {face_style['colors']}）")
+            ok(len(face_style["borders"]) == 1,
+               f"头像描边色统一（实测 {face_style['borders']}）")
+            # 首字必须真的可见：不能是空、不能是占位符
+            ok(
+                all(ch and ch != "?" for ch in face_style["initials"]),
+                f"头像首字可见（{face_style['initials']}）",
+            )
+            # title 给出完整名字（首字只有 1 个字，悬停应见全名）
+            ok(
+                all(t and t.strip() for t in face_style["titles"]),
+                f"头像有完整名字的 title（{face_style['titles']}）",
+            )
+
+        # 来源标识色走 plane.css 的 --pm-src-* token，JS 里不抄一份。
+        # 这里核对：卡片上的来源块用的是类名，且类名对应 CSS 里的 token。
+        src_check = page.evaluate(
+            """() => {
+              const g = document.querySelector('.wi-glyph');
+              if (!g) return null;
+              const cs = getComputedStyle(document.documentElement);
+              // token 是 hex，计算样式是 rgb() —— 统一转成 rgb 再比。
+              const toRgb = (v) => {
+                const d = document.createElement('div');
+                d.style.color = v; document.body.appendChild(d);
+                const c = getComputedStyle(d).color; d.remove(); return c;
+              };
+              const token = (n) => toRgb(cs.getPropertyValue(n).replace(/\\s+/g, ' ').trim());
+              const s = getComputedStyle(g);
+              return {
+                cls: g.className,
+                bg: s.backgroundColor,
+                fg: s.color,
+                bgs: {
+                  reject: token('--pm-src-reject-bg'), daily: token('--pm-src-daily-bg'),
+                  live: token('--pm-src-live-bg'), client: token('--pm-src-client-bg'),
+                },
+                fgs: {
+                  reject: token('--pm-src-reject-fg'), daily: token('--pm-src-daily-fg'),
+                  live: token('--pm-src-live-fg'), client: token('--pm-src-client-fg'),
+                },
+              };
+            }"""
+        )
+        if src_check:
+            ok(
+                "pm-src--" in src_check["cls"],
+                f"来源标识用 pm-src--* 类（{src_check['cls']}）",
+            )
+            key = next(
+                (k for k in ("reject", "daily", "live", "client")
+                 if f"pm-src--{k}" in src_check["cls"]),
+                None,
+            )
+            if key:
+                ok(
+                    src_check["bg"] == src_check["bgs"][key],
+                    f"来源底色走 --pm-src-{key}-bg（{src_check['bg']}）",
+                )
+                ok(
+                    src_check["fg"] == src_check["fgs"][key],
+                    f"来源图标色走 --pm-src-{key}-fg（{src_check['fg']}）",
+                )
 
         # 列头：状态点 + 名字 + 计数
         ok(page.locator(".col-state").count() == 4, "四个列头都有状态点")
