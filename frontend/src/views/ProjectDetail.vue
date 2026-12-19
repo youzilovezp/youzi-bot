@@ -359,8 +359,8 @@ async function loadProjectName() {
     const overview = await api.projectOverview(projectId.value)
     projectName.value = overview?.project?.name || ''
     document.title = projectName.value
-      ? `${projectName.value} · 研发过程管理`
-      : '项目详情 · 研发过程管理'
+      ? `${projectName.value} · you.zi 研发过程管理`
+      : '项目详情 · you.zi 研发过程管理'
   } catch {
     /* 概览接口失败不影响其他 Tab */
   }
@@ -368,8 +368,9 @@ async function loadProjectName() {
 
 async function loadAssignees() {
   try {
-    const devs = await api.users('dev')
-    assigneeOptions.value = devs.map((u) => ({ label: u.name, value: u.id }))
+    // 负责人可以是任意角色（dev / pm / qa / lead），所以取全部成员
+    const users = await api.users()
+    assigneeOptions.value = users.map((u) => ({ label: u.name, value: u.id }))
   } catch (e) {
     // 负责人下拉拿不到不影响判打回，只是不显示选择器
     console.warn('负责人候选加载失败', e)

@@ -58,7 +58,7 @@
             placeholder="负责人（可选）"
             aria-label="负责人"
             clearable
-            style="width: 150px"
+            class="issue-assignee"
           />
           <n-button
             v-if="form.issues.length > 1"
