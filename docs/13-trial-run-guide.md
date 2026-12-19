@@ -137,16 +137,23 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 `FEISHU_REDIRECT_URI=https://<域名>/api/auth/feishu/callback` 指定
 （不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
 
-**本机应用实测状态**（2026-12-19 23:2x，用户加上机器人能力后复测）：
+**本机应用实测状态**（2026-12-19 23:3x，用户加上机器人能力后复测）：
 
 | 能力 | 权限 | 状态 |
 |---|---|---|
 | 换取 tenant_access_token | — | **可用** |
 | 应用已授权的 API 权限 | `im:message:send_as_bot` | **已授权**（grant_status=1） |
 | 机器人这个应用能力 | 「添加应用能力」+ 发布版本 | **已生效**（`bot/v3/info` 返回 code=0，机器人名 `you.zi`，open_id `ou_27e10ec52141fd9984f494cab86e5880`） |
-| **发给具体同事** | 需该同事在**可用范围**内 | **未通**：真实发送返回 `230013 Bot has NO availability to this user` |
+| 查通讯录拿 open_id | `contact:contact.base:readonly` / `contact:user.id:readonly` | **未批** → 拿不到成员 open_id |
 | 查群列表 / 群 @ 人 | `im:chat:readonly` | **未批**（群 @ 通道做不了） |
-| 查通讯录拿 open_id | `contact:contact.base:readonly` | **未批**（所以 open_id 要人工填进 `users` 表） |
+
+**现在唯一的缺口是「孙华袖的 open_id」**，不是能力问题。拿 open_id 的三条路：
+
+| 途径 | 代价 | 说明 |
+|---|---|---|
+| 飞书客户端复制 | 0 | 打开孙华袖的资料卡 → 「更多」→「复制 open_id」 |
+| 飞书 OAuth 登录一次 | 0 | 登录走 `user_info`（**无权限要求**），回调里就带 open_id；`app.py:127` |
+| 申请 `contact:user.id:readonly` | 一次提审 | 只给「按手机号/邮箱换 open_id」，比全量通讯录权限轻；接口 `contact/v3/users/batch_get_id` |
 
 ### 3.6 发出第一条真消息前要做的两件事（控制台操作）
 
@@ -174,11 +181,15 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 ```bash
 set -a && . ./.env && set +a
 unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
-.venv/bin/python scripts/feishu_health.py              # 默认发给机器人自己
-.venv/bin/python scripts/feishu_health.py ou_xxxxxxx   # 或指定某个 open_id
+export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
+
+.venv/bin/python scripts/feishu_health.py              # 只读：看状态 + 列出可测的人
+.venv/bin/python scripts/feishu_health.py 孙华袖         # 给这个人真发一条
+.venv/bin/python scripts/feishu_health.py ou_xxxxxxx    # 或直接给 open_id 发
 ```
 
-脚本会真发一条自检消息（**有外部副作用**），对方飞书里会收到。
+不带参数是**只读**探测；带参数会**真发消息**（有外部副作用，对方飞书里会收到）。
+
 读法：
 
 | 输出 | 含义 |
@@ -187,6 +198,10 @@ unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
 | 「能否发真消息：可以」+「发送自测：失败 230013」 | 可用范围没包含对方（见 3.7） |
 | 「机器人能力：未生效」 | 机器人能力没加上或版本没发布（见 3.6） |
 | 「凭据：失败」 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 不对 |
+| 「找不到 X 的 open_id」 | 本地库里没有这个人的 open_id（见 3.5 的三条路） |
+
+> **不要拿机器人自己自测**：机器人不是可用范围里的成员，
+> 给它发一定报 `230013`，那是**假阴性**，不代表配置有问题。要发给真人。
 
 **open_id 怎么来**：应用查不了通讯录（权限未批），所以由 PM/lead 从飞书后台
 （成员管理页 → 成员详情 → 复制 open_id）拿到后手工填进 `users.feishu_open_id`。

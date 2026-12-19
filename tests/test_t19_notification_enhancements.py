@@ -436,6 +436,13 @@ def test_availability_error_hint_names_the_fix():
     assert "发布" in msg
 
 
+def test_availability_hint_warns_bot_is_false_negative():
+    """给机器人自己发一定报 230013 —— 说明里要写明这是假阴性。"""
+    msg = notify._explain_code(230013)
+    assert "机器人" in msg
+    assert "假阴性" in msg
+
+
 def test_payload_events_have_default_hint():
     """不是按角色广播的事件要说明默认通知谁。"""
     for key in ("dev.assigned", "blocker.added", "blocker.cleared"):
