@@ -143,7 +143,7 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 | `pytest` 报 `database "pmtool_test" does not exist` | 老版本的 conftest 不建库。**现在会自动建**，若仍报这个错说明 `PMTOOL_TEST_DSN` 指到了没有建库权限的库 |
 | `UniqueViolation ... ix_users_username` | 测试库有上一轮的残留账号 |
 | 单独跑全过、一起跑随机挂 | 两个进程共用同一个测试库。给隔离库起独立名字（`PMTOOL_TEST_DSN`） |
-| 隔离验证跑完端口还占着、vite 进程越攒越多 | 旧的收摊逻辑只杀 `npx` 的 pid，真正的 vite 被 launchd 收养成孤儿。现在改成杀整个进程组；真遇到残留就 `lsof -tiTCP:<port> -sTCP:LISTEN -P \| xargs kill -9` |
+| 隔离验证跑完端口还占着、vite 进程越攒越多 | 收摊靠 `trap cleanup EXIT`，**SIGTERM 会触发、SIGKILL 不会**——启动器被 `kill -9` 强杀时收摊不跑，pidfile 里的 pid 和 vite 全留下（vite 变 ppid=1 的孤儿）。真遇到残留：`for pf in /tmp/pmtool_iso_*.pid; do p=$(cat $pf); kill -9 -$p; done`（杀进程组，负号号）＋ 按 cwd 找本仓孤儿 vite：`pgrep -f vite \| while read p; do lsof -p $p -a -d cwd -Fn \| grep -q youzi-bot && kill -9 $p; done`——**别只按端口杀**，别把别的项目的 vite 杀了 |
 | 前端构建缺文件 | 有文件从未入库。`git status` 看一眼，别假设 HEAD 是完整的 |
 
 ---
