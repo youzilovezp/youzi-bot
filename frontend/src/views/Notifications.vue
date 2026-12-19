@@ -74,7 +74,16 @@
         height="320"
         :empty-text="outboxEmpty"
       >
-        <vxe-column field="event_type" title="事件" width="170" />
+        <vxe-column field="event_type" title="事件" width="170">
+          <template #default="{ row }">
+            <span>{{ row.event_label || row.event_type }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="body" title="通知内容" min-width="240">
+          <template #default="{ row }">
+            <span class="body-text">{{ row.body }}</span>
+          </template>
+        </vxe-column>
         <vxe-column field="status" title="状态" width="90">
           <template #default="{ row }">
             <n-tag size="small" :type="statusType(row.status)">{{ row.status }}</n-tag>
@@ -158,8 +167,12 @@ function isSubscribed(key) {
 }
 
 function defaultRoleText(e) {
-  const names = { qa: '验收人', lead: 'Lead', pm: 'PM', dev: '研发' }
-  return (e.default_roles || []).map((r) => names[r] || r).join('、') || '不通知'
+  if ((e.default_roles || []).length) {
+    const names = { qa: '验收人', lead: 'Lead', pm: 'PM', dev: '研发' }
+    return e.default_roles.map((r) => names[r] || r).join('、')
+  }
+  // 不是按角色广播的事件（指派研发只通知本人、阻塞通知负责人）
+  return e.default_hint || '不通知'
 }
 
 function statusType(s) {
@@ -265,5 +278,9 @@ onMounted(reload)
 }
 .err-text {
   color: var(--pm-danger, #d03050);
+}
+.body-text {
+  white-space: pre-line;
+  line-height: 1.5;
 }
 </style>

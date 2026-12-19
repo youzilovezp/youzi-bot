@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from pmtool.api.routes import get_current_user, get_session
 from pmtool.models import NotificationOutbox, User
 from pmtool.services import notification_subscriptions as subs_svc
+from pmtool.services import notification_text
 
 router = APIRouter(prefix="/api/notification", tags=["notification"])
 
@@ -53,6 +54,9 @@ def api_event_types(session: SessionDep, user: UserDep):
             "label": e.label,
             "description": e.description,
             "default_roles": list(e.default_roles),
+            # 默认路由不是「按角色广播」时（指派研发只通知本人、阻塞通知负责人），
+            # 用这句说明默认通知谁，否则界面会显示「不通知」，让人以为收不到
+            "default_hint": e.default_hint,
             "my_state": states.get(e.key),
         }
         for e in subs_svc.EVENT_TYPES
@@ -110,6 +114,7 @@ def api_outbox(
         {
             "id": o.id,
             "event_type": o.event_type,
+            "event_label": notification_text.render_title(o.event_type),
             "idempotency_key": o.idempotency_key,
             "status": o.status,
             "attempts": o.attempts,
@@ -117,6 +122,8 @@ def api_outbox(
             "sent_at": o.sent_at.isoformat() if o.sent_at else None,
             "feishu_message_id": o.feishu_message_id,
             "last_error": o.last_error,
+            # 渲染后的正文（人能读懂的那份），原始 payload 仍保留在 payload 字段
+            "body": notification_text.render_body(o.event_type, o.payload),
             "payload": o.payload,
         }
         for o in rows

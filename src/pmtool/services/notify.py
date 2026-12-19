@@ -22,6 +22,7 @@ from typing import Protocol
 from sqlalchemy.orm import Session
 
 from pmtool.models import FollowUp, NotificationOutbox, Project, Rejection, TestRound, User
+from pmtool.services import notification_text
 
 # 官方文档实测限频（doc-fetch/im-v1_message_create.md:13）
 SAME_USER_QPS = 5
@@ -57,6 +58,13 @@ DEFAULT_ROUTES: dict[str, EventRoute] = {
     "follow_up.verified": EventRoute(roles=("lead",)),
     # 复验通过关闭 → 通知研发与 PM
     "follow_up.closed": EventRoute(roles=("lead",), include_pm=True),
+    # 指派研发 → 只通知被指派的研发本人（指派人自己知道）
+    "dev.assigned": EventRoute(),
+    # 阻塞项 → 通知阻塞负责人 + 项目 PM
+    "blocker.added": EventRoute(include_pm=True),
+    "blocker.cleared": EventRoute(include_pm=True),
+    # 投递失败告警 → 只给 lead（系统告警，不给用户订阅）
+    "system.notify_failed": EventRoute(roles=("lead",)),
 }
 
 
@@ -107,6 +115,14 @@ def resolve_recipients(
                 if fu and fu.assignee_id:
                     add(session.get(User, fu.assignee_id))
 
+        # 指派研发：只通知被指派的那个人（payload 里带 dev_id）
+        if event_type == "dev.assigned":
+            add(session.get(User, payload.get("dev_id")))
+
+        # 阻塞项：阻塞负责人 + 项目 PM
+        if event_type in ("blocker.added", "blocker.cleared"):
+            add(session.get(User, payload.get("owner_id")))
+
     # 显式订阅 / 退订覆盖默认路由
     from pmtool.services import notification_subscriptions as subs_svc
 
@@ -118,6 +134,101 @@ def resolve_recipients(
             recipients.pop(uid, None)
 
     return list(recipients.values())
+
+
+# ---------------------------------------------------------------------------
+# 渲染上下文：payload 里没有、但文案需要的东西（人名、项目名、工单标题）
+# ---------------------------------------------------------------------------
+def _render_context(
+    session: Session, payload: dict, event_type: str
+) -> dict:
+    """收集渲染正文要用的上下文。
+
+    只查这次通知真正需要的字段：多一次查询就是多一次 IO，
+    而通知是高频路径。
+    """
+    ctx: dict = {"users": {}}
+
+    project_id = payload.get("project_id")
+    if project_id:
+        proj = session.get(Project, project_id)
+        if proj:
+            ctx["project_name"] = proj.name
+            if proj.pm_id:
+                pm = session.get(User, proj.pm_id)
+                if pm:
+                    ctx["users"][pm.id] = pm.name
+
+    # 阻塞负责人（文案里要写「负责人：xxx」）
+    owner_id = payload.get("owner_id")
+    if owner_id:
+        owner = session.get(User, owner_id)
+        if owner:
+            ctx["users"][owner.id] = owner.name
+
+    # 工单标题（follow_up.* 的文案要写「工单「xxx」」）
+    fu_id = payload.get("follow_up_id")
+    if fu_id:
+        fu = session.get(FollowUp, fu_id)
+        if fu:
+            ctx["follow_up_title"] = fu.title
+            if fu.assignee_id:
+                assignee = session.get(User, fu.assignee_id)
+                if assignee:
+                    ctx["users"][assignee.id] = assignee.name
+
+    return ctx
+
+
+# ---------------------------------------------------------------------------
+# 告警 lead：通知投递失败时告诉 lead（T4 验收标准）
+# ---------------------------------------------------------------------------
+def enqueue_alert(
+    session: Session, failed_outbox_id: str, reason: str, failed_event_type: str = ""
+) -> bool:
+    """投递失败 → 给 lead 留一条告警通知。
+
+    为什么用「再落一条 outbox」而不是直接发：
+    - 失败的原因往往就是飞书通道本身有问题（机器人被移出群、限频、网络），
+      直接发大概率也发不出去；落进 outbox 至少在系统内留了痕迹，
+      发送记录页能看到失败原因（这正是「系统内待办」那层兜底）。
+    - 告警走同一条幂等/重试/限频管线，不另开一条旁路。
+
+    幂等键固定为 `system.notify_failed:{失败的 outbox id}`：
+    同一条通知失败多少次都只告警一次，避免刷屏。
+
+    **不告警告警**：告警事件自身失败时不再产生新告警，
+    否则一次通道故障会自己放大成告警风暴。
+    """
+    from pmtool.services import notification_subscriptions as subs_svc
+
+    if failed_event_type == subs_svc.ALERT_EVENT_TYPE:
+        return False
+
+    key = f"{subs_svc.ALERT_EVENT_TYPE}:{failed_outbox_id}"
+    exists = (
+        session.query(NotificationOutbox)
+        .filter(NotificationOutbox.idempotency_key == key)
+        .first()
+    )
+    if exists is not None:
+        return False
+
+    out = NotificationOutbox(
+        event_type=subs_svc.ALERT_EVENT_TYPE,
+        idempotency_key=key,
+        payload=json.dumps(
+            {
+                "failed_outbox_id": failed_outbox_id,
+                "failed_event_type": failed_event_type,
+                "reason": reason[:300],
+            },
+            ensure_ascii=False,
+        ),
+        status="待发",
+    )
+    session.add(out)
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -290,6 +401,11 @@ def dispatch_outbox(
             report.fallback_todos.append(out.id)
             continue
 
+        title = notification_text.render_title(out.event_type)
+        body = notification_text.render_body(
+            out.event_type, payload, _render_context(session, payload, out.event_type)
+        )
+
         delivered = 0
         row_failed = False
         for user in recipients:
@@ -302,9 +418,7 @@ def dispatch_outbox(
                 report.deferred += 1
                 continue
             try:
-                notifier.send_to_user(
-                    user.feishu_open_id, out.event_type, payload_text[:500]
-                )
+                notifier.send_to_user(user.feishu_open_id, title, body)
                 delivered += 1
                 report.sent += 1
             except Exception as exc:  # 断网 / 限频 / 机器人被移出群
@@ -315,6 +429,13 @@ def dispatch_outbox(
         if row_failed:
             # 重试按「轮」计数：一次调度里所有收件人都失败算 1 次
             out.attempts += 1
+            # 告警 lead（T4 验收标准）：投递失败要让 lead 知道
+            enqueue_alert(
+                session,
+                out.id,
+                out.last_error or "通知投递失败",
+                failed_event_type=out.event_type,
+            )
 
         if delivered > 0:
             out.status = "已发"
@@ -324,6 +445,13 @@ def dispatch_outbox(
         elif out.attempts >= MAX_ATTEMPTS:
             out.status = "失败"
             report.fallback_todos.append(out.id)
+            # 彻底失败（重试用尽）同样告警 lead
+            enqueue_alert(
+                session,
+                out.id,
+                out.last_error or "通知重试耗尽仍失败",
+                failed_event_type=out.event_type,
+            )
         # 否则保持「待发」，下一轮重试
 
     return report

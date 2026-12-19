@@ -56,7 +56,7 @@ ENV/
 
 # 环境文件的备份与副本：`.env` 已经挡了，但 `.env.bak` / `.env.local` 这类
 # 变体不会自动被忽略，备份文件很容易被 `git add -A` 顺手带进仓库。
-# 例外规则放在通配之后，才盖得住 `.env.*` 对 `.env.example` 的匹配。
+# 例外规则要放在最后，否则 `.env.*` 会把 `.env.example` 也一起挡掉。
 .env.*
 !.env.example
 

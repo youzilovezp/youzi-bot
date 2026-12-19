@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
@@ -31,6 +32,7 @@ from pmtool.models import (
 )
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
+from pmtool.services.commands_base import enqueue_notice
 
 
 class LedgerError(Exception):
@@ -198,6 +200,21 @@ def assign_dev(
         },
         actor.id,
     )
+    # 通知被指派的研发本人：接手记录已建立，他需要知道这件事
+    enqueue_notice(
+        session,
+        "dev.assigned",
+        asg.id,
+        payload=json.dumps(
+            {
+                "assignment_id": asg.id,
+                "project_id": asg.project_id,
+                "dev_id": asg.dev_id,
+                "role": asg.role,
+            },
+            ensure_ascii=False,
+        ),
+    )
     return AssignmentResult(
         id=asg.id, project_id=asg.project_id, dev_id=asg.dev_id, role=asg.role
     )
@@ -348,6 +365,22 @@ def add_blocker(
     audit_svc.record_changes(
         session, "blocker", blk.id, {"title": (None, blk.title), "level": (None, blk.level)}, actor.id
     )
+    # 通知阻塞负责人与项目 PM：阻塞是需要有人处理的
+    enqueue_notice(
+        session,
+        "blocker.added",
+        blk.id,
+        payload=json.dumps(
+            {
+                "blocker_id": blk.id,
+                "project_id": project_id,
+                "title": blk.title,
+                "level": blk.level,
+                "owner_id": owner_id,
+            },
+            ensure_ascii=False,
+        ),
+    )
     return blk
 
 
@@ -365,6 +398,21 @@ def clear_blocker(session: Session, actor: User, blocker_id: str) -> Blocker:
     session.flush()
     audit_svc.record_changes(
         session, "blocker", blk.id, {"cleared_at": (None, blk.cleared_at)}, actor.id
+    )
+    enqueue_notice(
+        session,
+        "blocker.cleared",
+        blk.id,
+        payload=json.dumps(
+            {
+                "blocker_id": blk.id,
+                "project_id": blk.project_id,
+                "title": blk.title,
+                "level": blk.level,
+                "owner_id": blk.owner_id,
+            },
+            ensure_ascii=False,
+        ),
     )
     return blk
 

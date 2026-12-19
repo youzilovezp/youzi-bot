@@ -37,6 +37,18 @@ class EventTypeSpec:
     description: str
     # 默认接收角色（没订阅时按角色广播）
     default_roles: tuple[str, ...] = ()
+    # 默认接收人的口语化说明；默认路由不是「按角色广播」时用它（否则界面会显示「不通知」）
+    default_hint: str | None = None
+
+
+# 系统事件：通知投递失败告警。
+# 不给用户订阅（这不是「业务事件」，是系统对 lead 的告警），但要有中文名与路由。
+# 放在这里而不是 notify.py：事件元数据的唯一来源，避免两处漂移。
+ALERT_EVENT_TYPE = "system.notify_failed"
+
+SYSTEM_EVENT_LABELS: dict[str, str] = {
+    ALERT_EVENT_TYPE: "通知投递失败",
+}
 
 
 EVENT_TYPES: tuple[EventTypeSpec, ...] = (
@@ -75,6 +87,27 @@ EVENT_TYPES: tuple[EventTypeSpec, ...] = (
         "工单关闭",
         "复验通过，工单已关闭",
         ("lead",),
+    ),
+    EventTypeSpec(
+        "dev.assigned",
+        "指派研发",
+        "有人把你指派为某个项目的研发，接手记录已建立",
+        (),
+        default_hint="被指派的研发本人",
+    ),
+    EventTypeSpec(
+        "blocker.added",
+        "新增阻塞",
+        "项目出现阻塞项，需要阻塞负责人处理",
+        (),
+        default_hint="阻塞负责人、项目 PM",
+    ),
+    EventTypeSpec(
+        "blocker.cleared",
+        "阻塞解除",
+        "阻塞项已解除",
+        (),
+        default_hint="阻塞负责人、项目 PM",
     ),
 )
 
