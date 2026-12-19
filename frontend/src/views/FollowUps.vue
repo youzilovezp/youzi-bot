@@ -2,16 +2,16 @@
   <div>
     <h2>快速跟进</h2>
     <div class="note">
-      表格 + 看板双视图（06-ui-reference 3.2）：同一批数据，视图是筛选/分组的投影。
-      拖拽改状态走状态机命令，非法转移被服务端拒绝。
+      看板 + 表格双视图（06-ui-reference 3.2）：同一批数据，视图是筛选/分组的投影。
+      默认看板；拖拽改状态走状态机命令，非法转移被服务端拒绝。
     </div>
 
     <n-space style="margin-bottom: 12px">
-      <n-button :type="view === 'table' ? 'primary' : 'default'" @click="setView('table')">
-        表格视图
-      </n-button>
       <n-button :type="view === 'board' ? 'primary' : 'default'" @click="setView('board')">
         看板视图
+      </n-button>
+      <n-button :type="view === 'table' ? 'primary' : 'default'" @click="setView('table')">
+        表格视图
       </n-button>
       <n-button :loading="loading" @click="reload">刷新</n-button>
     </n-space>
@@ -188,9 +188,14 @@ import { nextTransitions, runTransition } from '../followUpState.js'
 const route = useRoute()
 const router = useRouter()
 
-/** 视图选择写 URL：刷新 / 后退保持同一个视图 */
+/**
+ * 视图选择写 URL：刷新 / 后退保持同一个视图。
+ * 默认是看板 —— 看板是这个页面的主视图（拖拽改状态是主要动作），
+ * 表格是「看明细 / 对账」的辅助视图。
+ * URL 上没带 view 参数时就是看板；带了 table 才是表格。
+ */
 const view = computed({
-  get: () => (route.query.view === 'board' ? 'board' : 'table'),
+  get: () => (route.query.view === 'table' ? 'table' : 'board'),
   set: (v) => router.replace({ query: { ...route.query, view: v } }),
 })
 

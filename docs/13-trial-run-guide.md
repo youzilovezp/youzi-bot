@@ -145,7 +145,9 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 | 应用已授权的 API 权限 | `im:message:send_as_bot` | **已授权**（grant_status=1） |
 | 机器人这个应用能力 | 「添加应用能力」+ 发布版本 | **已生效**（`bot/v3/info` 返回 code=0，机器人名 `you.zi`，open_id `ou_27e10ec52141fd9984f494cab86e5880`） |
 | 查通讯录拿 open_id | `contact:contact.base:readonly` / `contact:user.id:readonly` | **未批** → 拿不到成员 open_id |
-| 查群列表 / 群 @ 人 | `im:chat:readonly` | **未批**（群 @ 通道做不了） |
+
+**群消息不做**：产品决策是「飞书只做通知给指定的同事」= **只发私聊**，
+不发群消息、不做群内 @ 人。所以 `im:chat:readonly` 权限不需要申请。
 
 **现在唯一的缺口是「孙华袖的 open_id」**，不是能力问题。拿 open_id 的三条路：
 
@@ -328,7 +330,8 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "Authorizati
 
 ### 4.8 看板拖拽改状态（浏览器操作）
 
-前端「快速跟进」→「看板视图」，把卡片拖到目标列就会调对应的状态机命令
+前端「快速跟进」默认就是**看板视图**（URL 不带 `?view=` 时也是看板），
+把卡片拖到目标列就会调对应的状态机命令
 （**不是**直接改字段），成功后重新拉列表，失败时弹错并回滚视图：
 
 | 拖到哪一列 | 实际调的命令 |

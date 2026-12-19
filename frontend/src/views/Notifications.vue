@@ -108,6 +108,14 @@
             <span v-else class="note" style="margin: 0">—</span>
           </template>
         </vxe-column>
+        <vxe-column field="feishu_message_id" title="飞书消息 ID" min-width="240">
+          <template #default="{ row }">
+            <span v-if="row.feishu_message_id" class="note" style="margin: 0">
+              {{ row.feishu_message_id }}
+            </span>
+            <span v-else class="note" style="margin: 0">—</span>
+          </template>
+        </vxe-column>
         <vxe-column title="操作" width="100">
           <template #default="{ row }">
             <n-button

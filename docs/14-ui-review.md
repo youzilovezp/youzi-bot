@@ -181,7 +181,11 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 ### D12 状态连续性（通过）
 
-- 视图选择写进 URL（`?view=board`），刷新 / 后退保持同一个视图。
+- 视图选择写进 URL（`?view=board` / `?view=table`），刷新 / 后退保持同一个视图。
+  **默认是看板**（2026-12-20 改）：看板是这个页面的主视图 —— 改状态是快速跟进的主要动作，
+  看板能一眼看到分布并直接拖；表格是「看明细 / 对账」的辅助视图。
+  URL 不带 `view` 参数时即看板；`ui_requirement_regression.py` 的 R4 段有断言锁住这条
+  （变异验证过：改回表格默认则该断言失败）。
 - 筛选条件同样进 URL。
 - 乐观更新失败时以服务端数据重排，不留半截状态。
 

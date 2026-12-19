@@ -327,6 +327,16 @@ def main() -> int:
         page.wait_for_timeout(1800)
         check(page.locator('[data-col="待处理"]').count() == 1, "R4", "快速跟进看板视图有「待处理」列")
 
+        # 默认是看板（URL 不带 view 参数时）—— 2026-12-20 定的：看板是主视图
+        page.goto(f"{UI}/follow-ups")
+        page.wait_for_timeout(1800)
+        check(
+            page.locator('[data-col="待处理"]').count() == 1
+            and page.locator(".vxe-body--row").count() == 0,
+            "R4",
+            "快速跟进默认是看板视图（不带 ?view= 时）",
+        )
+
         # 真实点击：开始处理（待处理 → 处理中）
         pending = api(f"/api/follow-ups?project_id={proj}", "qa")
         pend = [f for f in pending if f["status"] == "待处理" and f.get("assignee_id") == dev_uid]
