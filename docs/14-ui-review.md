@@ -159,18 +159,27 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 **本轮修掉**：拖拽中的「Esc 取消」原先是**假的** —— 按 Esc 不回滚，
 拖拽照常落库。详见「本轮修掉的问题：Esc 取消拖拽没有真的回滚」一节。
 
-### D10 无障碍（通过，4 项检查）
+### D10 无障碍（通过，5 项检查）
 
 - 每个 `label[for]` 都有对应 input id（脚本全量比对）。
 - `n-select` 用 `aria-label` 不用 `label[for]`。
 - 有 `:focus-visible` 焦点样式。
 - 拖拽不是唯一入口：看板卡片提供「改状态…」菜单 + 键盘可达（`tabindex` + Enter/Space）。
+- 操作按钮**命中区 ≥44×44**、**视觉高度 = 画布的 28px**（两条分开断言，见下）。
 
 **本轮修掉**：`CorrectFollowUpModal.vue` 里两个 `label[for]` 指向不存在的 id
 （`correct-responsibility`、`correct-severity`），它们是 `n-select`，
 `for` 无效。改成 `<span class="field-label">` + `aria-label`。
 
-浏览器实测：切页后焦点落在 `MAIN`；操作按钮命中区 44px。
+浏览器实测：切页后焦点落在 `MAIN`；操作按钮**命中区 ≥44×44**，
+**视觉高度 28px**（画布 buttons 件：height 28px; min-width 48px）。
+
+> 命中区与视觉尺寸是两件事，别混成一条断言：命中区 ≥44×44 是
+> WCAG 2.5.5 / gestures 技能的要求，视觉高度 28px 是画布的要求。
+> 两者靠伪元素分离（`.action-cell .n-button::after` 撑开命中区，
+> 按钮本身仍是 28px）——撑高按钮会让行高跟着长，表格比画布高一倍。
+> 只断言「按钮高度 ≥44px」会把正确实现判成失败；
+> 只断言命中区又会漏掉「为了让命中区达标把按钮撑高」那种退化。
 
 ### D11 性能与包体（通过）
 
