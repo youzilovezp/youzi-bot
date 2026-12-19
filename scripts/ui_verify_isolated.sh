@@ -134,10 +134,17 @@ cleanup() {
   #
   # 用 kill -9 而不是 kill：SIGTERM 会让 uvicorn 走优雅关闭，
   # 脚本退出那一刻它可能还活着，下一次运行就撞上 “address already in use”。
+  #
+  # 杀整个进程组（负号 pid）：vite 是 `npx vite` fork 出来的，npx 父进程
+  # 早就退出了，只杀它等于什么都没杀——真正的 vite 会变成 ppid=1 的孤儿
+  # 继续占着端口，跑几次就攒下一堆孤儿 vite。进程组是 start_new_session
+  # 建的，pgid == 记录下来的 pid。
   for pf in "${ISO_LOG_PREFIX}_api.pid" "${ISO_LOG_PREFIX}_ui.pid"; do
     if [ -f "$pf" ]; then
       pid=$(cat "$pf" 2>/dev/null)
-      [ -n "$pid" ] && kill -9 "$pid" 2>/dev/null
+      if [ -n "$pid" ]; then
+        kill -9 -"$pid" 2>/dev/null || kill -9 "$pid" 2>/dev/null
+      fi
       rm -f "$pf"
     fi
   done
@@ -204,7 +211,8 @@ with open(os.environ["PMTOOL_ISO_API_LOG"], "wb") as log:
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env=env, start_new_session=True,
     )
-# 把真实服务 pid 告诉父脚本：cleanup 按 pid 收摊才不会误杀别人占用同端口的进程。
+# 把真实服务 pid 告诉父脚本：cleanup 按进程组收摊才不会误杀别人占用同端口的进程。
+# start_new_session=True 时 pgid == pid，父脚本用 kill -9 -pgid 连组一起收。
 with open(os.environ["PMTOOL_ISO_API_PIDFILE"], "w") as f:
     f.write(str(proc.pid))
 PY
@@ -230,7 +238,14 @@ with open(os.environ["PMTOOL_ISO_UI_LOG"], "wb") as log:
         env={**os.environ, "VITE_API_TARGET": os.environ["PMTOOL_ISO_API"]},
         start_new_session=True,
     )
-# 同上：把 vite 的 pid 报给父脚本，cleanup 按 pid 杀。
+# 记进程组 id：`npx vite` 会再 fork 一个真正的 vite 进程，npx 本身很快退出
+# ——只杀它的 pid 杀不到真正的 vite，真正的 vite 会被 launchd 收养（ppid=1）
+# 留下来继续占端口（表现为隔离验证跑完端口不释放，跑多了攒下一堆孤儿 vite）。
+#
+# start_new_session=True 让子进程自成会话，进程组 id == proc.pid，
+# 父脚本用 `kill -9 -<pid>` 就能连 npx 和 vite 一起收掉。
+# 不要在这里试 os.killpg(proc.pid, 0)：那是往**子进程**的组里发信号，
+# 它还没 exec 完、组可能还不存在，会抛 ProcessLookupError 把 pidfile 写漏。
 with open(os.environ["PMTOOL_ISO_UI_PIDFILE"], "w") as f:
     f.write(str(proc.pid))
 PY
