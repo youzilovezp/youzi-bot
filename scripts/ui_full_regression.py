@@ -395,6 +395,13 @@ def main() -> None:
         page.goto(f"{UI}/follow-ups?view=table")
         page.wait_for_timeout(1500)
         ok(page.locator(".vxe-table").count() == 1, "表格视图渲染")
+        # 等行渲染出来再数，不能靠固定 sleep：表格是异步取数，
+        # 而整套回归跑到这一步时前后台都忙（跟 scroll_restore 同一个坑），
+        # 1500ms 偶尔不够，读到 0 行。超时要给够：宁可等满再报空。
+        try:
+            page.wait_for_selector(".vxe-body--row", timeout=15000)
+        except Exception:
+            pass
         ok(page.locator(".vxe-body--row").count() >= 3, f"工单表有行（{page.locator('.vxe-body--row').count()}）")
 
         # 待处理 → 开始处理
