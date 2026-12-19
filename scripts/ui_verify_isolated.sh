@@ -294,6 +294,8 @@ SEED_SCRIPT="${PMTOOL_SEED_SCRIPT:-}"
 if [ -z "$SEED_SCRIPT" ]; then
   case "$SCRIPT" in
     ui_regression*) SEED_SCRIPT="ui_seed.py" ;;
+    # 滚动回归要「多行工单」才滚得动，默认种子不够 → 用专用种子。
+    ui_test_p2_scroll*) SEED_SCRIPT="ui_scroll_seed.py" ;;
     *) SEED_SCRIPT="ui_full_seed.py" ;;
   esac
 fi
