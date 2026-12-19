@@ -91,7 +91,7 @@
         :aria-label="`${col.key}列`"
       >
         <h3>
-          <span class="col-state" :style="`color: ${stateColor(col.key)}`" aria-hidden="true">
+          <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
             <i />
           </span>
           {{ col.title }}
@@ -186,17 +186,6 @@ const columns = [
   { key: '已关闭', title: '已关闭' },
 ]
 
-/** 列头状态点颜色：与卡片 meta 里的状态点同一套，不另造。 */
-function stateColor(status) {
-  return (
-    {
-      待处理: '#8b8b8b',
-      处理中: '#006b9e',
-      待确认: '#b26b00',
-      已关闭: '#3c8c4e',
-    }[status] || '#8b8b8b'
-  )
-}
 const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
 
 const { data, loading, error, stale, run } = useAsyncList((signal) =>

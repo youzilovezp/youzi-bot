@@ -159,6 +159,53 @@ def main():
         ok(col_style["size"] == "13px", f"列头 13px（{col_style['size']}）")
         ok(col_style["weight"] == "500", f"列头 500（{col_style['weight']}）")
 
+        # 状态色必须与 token 一致：列头状态点与卡片 meta 状态点读同一组值。
+        # 之前 JS 里另抄了一份色值，改 CSS 不会改 JS——这里锁住两边一致。
+        #
+        # 一次 evaluate 算完：浏览器那边不能把函数传回 Python 侧调用。
+        state_colors = page.evaluate(
+            """() => {
+              const cs = getComputedStyle(document.documentElement);
+              const names = ['--pm-state-idle', '--pm-state-active',
+                             '--pm-state-pending', '--pm-state-done',
+                             '--pm-state-danger'];
+              const toRgb = (hex) => {
+                const d = document.createElement('div');
+                d.style.color = hex; document.body.appendChild(d);
+                const c = getComputedStyle(d).color; d.remove(); return c;
+              };
+              const out = {};
+              for (const n of names) out[n] = toRgb(cs.getPropertyValue(n).trim());
+              out['__cols__'] = [...document.querySelectorAll('.col-state')]
+                .map(el => getComputedStyle(el).color);
+              const dot = document.querySelector('.wi-meta .pm-dot');
+              out['__meta__'] = dot ? getComputedStyle(dot).backgroundColor : null;
+              const sev = document.querySelector('.wi-meta .pm-dot');
+              out['__sev__'] = sev ? sev.className : null;
+              return out;
+            }"""
+        )
+        state_key = {"待处理": "idle", "处理中": "active",
+                     "待确认": "pending", "已关闭": "done"}
+        cols = state_colors.pop("__cols__")
+        meta_color = state_colors.pop("__meta__")
+        sev_class = state_colors.pop("__sev__") or ""
+        for idx, status in enumerate(["待处理", "处理中", "待确认", "已关闭"]):
+            want = state_colors[f"--pm-state-{state_key[status]}"]
+            got = cols[idx] if idx < len(cols) else "(缺)"
+            ok(got == want, f"列头「{status}」状态点用 token 色（{got}）")
+
+        # 卡片 meta 里的圆点是**严重度**（状态走虚线圈，不是圆点）：
+        # 严重度点必须落在自己的 token 上，不能蹭状态色。
+        sev_key = {"P0": "danger", "P1": "pending", "P2": "active", "P3": "idle"}
+        sev_name = (sev_class.split() or [""])[-1].replace("pm-dot--", "")
+        if sev_name in sev_key:
+            want = state_colors[f"--pm-state-{sev_key[sev_name]}"]
+            ok(
+                meta_color == want,
+                f"卡片严重度点 {sev_name} 用严重度 token（{meta_color}）",
+            )
+
         # 列是「井」：f3f3f4
         col_bg = page.locator(".col").first.evaluate("el => getComputedStyle(el).backgroundColor")
         ok(col_bg == "rgb(243, 243, 244)", f"列底色 #f3f3f4（{col_bg}）")

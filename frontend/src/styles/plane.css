@@ -34,6 +34,15 @@
   --pm-accent-hover: #005f8b;
   --pm-accent-subtle: #ecf8ff;
 
+  /* 状态色：只由小圆点承载，不铺面。
+     token 化是为了让 CSS 的 .pm-dot--* 与 JS 里取色的地方（比如看板列头的
+     状态点）读同一个值——之前 JS 里另抄了一份，改一处会漏另一处。 */
+  --pm-state-idle: #8b8b8b;
+  --pm-state-active: #006b9e;
+  --pm-state-pending: #b26b00;
+  --pm-state-done: #3c8c4e;
+  --pm-state-danger: #d03050;
+
   /* 圆角 */
   --pm-radius: 6px;
   --pm-radius-lg: 8px;
@@ -82,16 +91,23 @@ body {
   flex: none;
 }
 
-.pm-dot--待处理 { background: #8b8b8b; }
-.pm-dot--处理中 { background: #006b9e; }
-.pm-dot--待确认 { background: #b26b00; }
-.pm-dot--已关闭 { background: #3c8c4e; }
+.pm-dot--待处理 { background: var(--pm-state-idle); }
+.pm-dot--处理中 { background: var(--pm-state-active); }
+.pm-dot--待确认 { background: var(--pm-state-pending); }
+.pm-dot--已关闭 { background: var(--pm-state-done); }
 
 /* 严重度：只影响小圆点，不大面积填色 */
-.pm-dot--P0 { background: #d03050; }
-.pm-dot--P1 { background: #b26b00; }
-.pm-dot--P2 { background: #006b9e; }
-.pm-dot--P3 { background: #8b8b8b; }
+.pm-dot--P0 { background: var(--pm-state-danger); }
+.pm-dot--P1 { background: var(--pm-state-pending); }
+.pm-dot--P2 { background: var(--pm-state-active); }
+.pm-dot--P3 { background: var(--pm-state-idle); }
+
+/* 同一批状态色的「前景」版本：给描边形状用（看板列头的虚线圈）。
+   与上面的 .pm-dot--* 共用同一组 token，改一处两边跟着变。 */
+.pm-state--待处理 { color: var(--pm-state-idle); }
+.pm-state--处理中 { color: var(--pm-state-active); }
+.pm-state--待确认 { color: var(--pm-state-pending); }
+.pm-state--已关闭 { color: var(--pm-state-done); }
 
 /* 焦点可见：只在键盘操作时出现 */
 .pm-focus:focus-visible {
