@@ -130,12 +130,24 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 
 页面「设置」页有「用飞书登录」按钮（带 mock open_id 输入框）。
 
-### 3.5 接真实飞书（提审通过后）
+### 3.5 接真实飞书
 
 `.env` 里 `FEISHU_MOCK=0` + 填 `FEISHU_APP_ID` / `FEISHU_APP_SECRET`；
 重定向 URL 必须是**绝对地址**且已在飞书后台登记，用
 `FEISHU_REDIRECT_URI=https://<域名>/api/auth/feishu/callback` 指定
 （不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
+
+**本机应用实测状态**（2026-12-19 探测）：
+
+| 能力 | 权限 | 状态 |
+|---|---|---|
+| 换取 tenant_access_token | — | **可用** |
+| 发私聊消息 | `im:message:send_as_bot` | **已批可用**（探针走到了 open_id 参数校验层） |
+| 查群列表 / 群 @ 人 | `im:chat:readonly` | **未批**（群 @ 通道做不了） |
+| 查通讯录拿 open_id | `contact:contact.base:readonly` | **未批**（所以 open_id 要人工填进 `users` 表） |
+
+**open_id 怎么来**：应用查不了通讯录，所以由 PM/lead 从飞书后台
+（成员管理页 → 成员详情 → 复制 open_id）拿到后手工填进 `users.feishu_open_id`。
 
 **没有飞书凭据也能用**：账号密码是默认登录方式（登录页），飞书 OAuth 是备选。
 凭据只有一种，服务端签发的会话（`Authorization: Bearer <token>` 或 Cookie `pmtool_session`）。
