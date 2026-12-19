@@ -153,7 +153,8 @@ vue-draggable-plus 0.6.1 / python-statemachine v3.2.2 / larksuite/oapi-sdk-pytho
 
 > 注意：**锁版本必须以 npm registry 为准，GitHub tag ≠ 已发布版本**（V1 实测踩过）。
 
-**登录方式**：待 T0 确认（飞书 OAuth 扫码为推荐方案，详见 `08-review-v2.md` M2）。
+**登录方式**：**飞书 OAuth 优先**（2026-12-20 定，扫码为主路径），
+账号密码作为备用（登录页折叠入口）。详见 `01-solution-v2.md` §2.9。
 ```
 
 **没有引入**：Redis（本期无队列需求，outbox 用 PG 表即可）、Celery（定时任务用 apscheduler）、

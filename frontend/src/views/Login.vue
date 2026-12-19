@@ -8,53 +8,103 @@
           <div class="login-brand-sub">研发过程管理</div>
         </div>
       </div>
-      <div class="note">
-        用账号密码登录。账号由管理员开通，初始密码见交付说明。
-      </div>
 
       <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
            之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
       <h1 id="page-title" class="login-title">登录</h1>
 
+      <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
       <n-space vertical :size="12">
-        <div>
-          <label class="field-label" for="login-username">账号</label>
-          <n-input
-            :input-props="{ id: 'login-username' }"
-            v-model:value="username"
-            placeholder="账号，例如 admin"
-            @keyup.enter="submit"
-          />
-        </div>
-
-        <div>
-          <label class="field-label" for="login-password">密码</label>
-          <n-input
-            type="password"
-            show-password-on="click"
-            :input-props="{ id: 'login-password' }"
-            v-model:value="password"
-            placeholder="密码"
-            @keyup.enter="submit"
-          />
-        </div>
-
-        <div v-if="error" class="login-error" role="alert">{{ error }}</div>
-
         <n-button
           type="primary"
           size="large"
-          class="login-submit"
-          :loading="loggingIn"
-          :disabled="loggingIn"
-          @click="submit"
+          class="login-btn-feishu"
+          :loading="feishuLoading"
+          :disabled="feishuLoading || !feishuReady"
+          @click="startFeishu"
         >
-          登录
+          用飞书登录
         </n-button>
 
-        <div class="note">
-          默认账号 admin / admin。登录后进入你刚才打开的页面。
+        <div v-if="!feishuReady" class="login-error" role="alert">
+          飞书登录未就绪：应用凭据还没配。请联系管理员，或用下方账号密码登录。
         </div>
+        <div v-else class="note">
+          用你的飞书账号登录。账号需由管理员预先开通。
+        </div>
+
+        <div class="login-alt">
+          <button
+            type="button"
+            class="login-alt-toggle"
+            :aria-expanded="showPassword ? 'true' : 'false'"
+            aria-controls="login-password-form"
+            @click="showPassword = !showPassword"
+          >
+            {{ showPassword ? '收起账号密码登录' : '改用账号密码登录' }}
+          </button>
+        </div>
+
+        <!-- 备用路径：账号密码。默认收起 —— 飞书是默认登录方式。 -->
+        <form
+          v-show="showPassword"
+          id="login-password-form"
+          class="login-form"
+          @submit.prevent="submit"
+        >
+          <n-space vertical :size="12">
+            <div>
+              <label class="field-label" for="login-username">账号</label>
+              <n-input
+                :input-props="{
+                  id: 'login-username',
+                  name: 'username',
+                  autocomplete: 'username',
+                  autocapitalize: 'none',
+                  autocorrect: 'off',
+                  spellcheck: 'false',
+                  enterkeyhint: 'next',
+                }"
+                v-model:value="username"
+                placeholder="账号，例如 admin"
+              />
+            </div>
+
+            <div>
+              <label class="field-label" for="login-password">密码</label>
+              <n-input
+                type="password"
+                show-password-on="click"
+                :input-props="{
+                  id: 'login-password',
+                  name: 'password',
+                  autocomplete: 'current-password',
+                  enterkeyhint: 'go',
+                }"
+                v-model:value="password"
+                placeholder="密码"
+              />
+            </div>
+
+            <div v-if="error" class="login-error" role="alert">{{ error }}</div>
+
+            <n-button
+              type="primary"
+              size="large"
+              id="login-password-submit"
+              class="login-submit"
+              attr-type="submit"
+              :loading="loggingIn"
+              :disabled="loggingIn"
+            >
+              登录
+            </n-button>
+
+            <div class="note">
+              默认账号 admin / admin。登录后进入你刚才打开的页面。
+            </div>
+          </n-space>
+        </form>
       </n-space>
     </n-card>
   </div>
@@ -73,6 +123,10 @@ const username = ref('')
 const password = ref('')
 const error = ref('')
 const loggingIn = ref(false)
+const feishuLoading = ref(false)
+const showPassword = ref(false)
+/** 飞书 OAuth 能不能用：问后端 /api/auth/mode（凭据没配就不能假装能用）。 */
+const feishuReady = ref(true)
 
 const TARGET_KEY = 'pmtool_login_redirect'
 
@@ -86,6 +140,23 @@ function targetPath() {
   return '/projects'
 }
 
+/** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程）。 */
+async function startFeishu() {
+  if (feishuLoading.value) return
+  feishuLoading.value = true
+  error.value = ''
+  try {
+    // 记下原地址：授权回来后要回这里，而不是默认首页
+    const target = targetPath()
+    if (target !== '/projects') sessionStorage.setItem(TARGET_KEY, target)
+    const { authorize_url } = await api.loginUrl()
+    window.location.href = authorize_url
+  } catch (e) {
+    error.value = e?.message || '发起飞书登录失败'
+    feishuLoading.value = false
+  }
+}
+
 onMounted(async () => {
   // 飞书 OAuth 回调回来可能带 ?login=ok（走的是另一条登录路径）
   const params = new URLSearchParams(window.location.search)
@@ -97,6 +168,14 @@ onMounted(async () => {
     setUser(user)
     notify.success(`已登录：${user.name}`)
     router.replace(targetPath())
+    return
+  }
+  // 问后端飞书登录是否就绪（凭据没配就走不了）
+  try {
+    const mode = await api.authMode()
+    feishuReady.value = Boolean(mode?.feishu_ready)
+  } catch {
+    feishuReady.value = false
   }
 })
 
@@ -169,5 +248,36 @@ async function submit() {
   font-weight: 600;
   color: var(--pm-ink);
   margin-bottom: var(--pm-gap-sm);
+}
+.login-submit {
+  width: 100%;
+}
+/* 备用路径的展开开关：像一个链接，不像一个主按钮。 */
+.login-alt {
+  border-top: 1px solid var(--pm-border);
+  padding-top: var(--pm-gap-sm);
+}
+.login-alt-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--pm-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.login-alt-toggle:hover {
+  color: var(--pm-accent-hover);
+}
+/* 键盘焦点必须看得见（去掉 outline 会让键盘用户找不到焦点）。 */
+.login-alt-toggle:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.login-form {
+  padding-top: var(--pm-gap-sm);
 }
 </style>

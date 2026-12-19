@@ -21,7 +21,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import seed_path  # noqa: E402
+from ui_testkit import expand_password_form, seed_path  # noqa: E402
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
@@ -62,9 +62,10 @@ def session_cookie(page) -> str:
 
 def login(page, username: str, password: str) -> None:
     page.goto(f"{UI}/login")
+    expand_password_form(page)
     page.locator("#login-username").fill(username)
     page.locator("#login-password").fill(password)
-    page.locator(".login-submit").first.click()
+    page.locator("#login-password-submit").click()
     page.wait_for_timeout(1200)
 
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -55,6 +56,36 @@ def _redirect_uri(request: Request) -> str:
 
 # 兼容旧引用（绝对地址改由 _redirect_uri 运行时拼）
 REDIRECT_URI = "/api/auth/feishu/callback"
+
+
+def _login_success_target(request: Request) -> str:
+    """OAuth 成功后该 302 到哪。
+
+    LOGIN_SUCCESS_REDIRECT 默认是相对路径（/settings?login=ok），但**回调落在 API
+    origin 上**：开发模式前端在 5173、API 在 18000；生产模式前端 nginx 把 /api
+    反代到 backend，所以回调与前端同源。相对路径在前一种情况下会把用户甩到
+    API 那个 origin 上（一个没有 SPA 的地址）。
+
+    所以：相对路径要拼上前端 origin。前端 origin 从哪来？
+    - FRONTEND_BASE_URL 显式配；
+    - 否则用 X-Forwarded-Host / Referer（浏览器跳过来时 Referer 是前端页面）；
+    - 都拿不到就退回相对路径（生产同源时是对的）。
+    """
+    target = os.environ.get("LOGIN_SUCCESS_REDIRECT", "/settings?login=ok").strip()
+    if target.startswith(("http://", "https://")):
+        return target  # 配了绝对地址就用它
+
+    base = os.environ.get("FRONTEND_BASE_URL", "").strip().rstrip("/")
+    if not base:
+        # 浏览器从前端页面跳过来时 Referer 指向前端 origin
+        referer = request.headers.get("referer", "")
+        if referer:
+            parsed = urlparse(referer)
+            if parsed.scheme and parsed.netloc:
+                base = f"{parsed.scheme}://{parsed.netloc}"
+    if not base:
+        return target  # 拿不到前端 origin：同源部署时相对路径就是对的
+    return base + target
 
 
 def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | None = None) -> FastAPI:
@@ -161,7 +192,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         if "text/html" in (request.headers.get("accept") or ""):
             from fastapi.responses import RedirectResponse
 
-            target = os.environ.get("LOGIN_SUCCESS_REDIRECT", "/settings?login=ok")
+            target = _login_success_target(request)
             redirect = RedirectResponse(url=target, status_code=302)
             redirect.set_cookie(**cookie_kwargs)
             return redirect
@@ -214,8 +245,23 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
 
     @app.get("/api/auth/mode")
     def auth_mode():
-        """登录页要不要显示 mock 的 open_id 输入框（真实飞书模式不需要）。"""
-        return {"mock": os.environ.get("FEISHU_MOCK", "1") == "1"}
+        """登录页要知道两件事：
+
+        - `mock`：是不是 mock 模式（本地开发用，要显示 open_id 输入框）；
+        - `feishu_ready`：飞书 OAuth 能不能真用 —— 凭据齐了才为 true。
+          登录页据此决定「飞书登录」是不是主路径。凭据没配时不能假装能用，
+          否则用户点了只会被 400 挡回来。
+        """
+        configured = bool(
+            os.environ.get("FEISHU_APP_ID", "").strip()
+            and os.environ.get("FEISHU_APP_SECRET", "").strip()
+        )
+        mock = os.environ.get("FEISHU_MOCK", "1") == "1"
+        return {
+            "mock": mock,
+            # mock 模式下 OAuth 也能走（本地拿假 code 换身份），算就绪
+            "feishu_ready": mock or configured,
+        }
 
     @app.get("/api/auth/me")
     def auth_me(request: Request, session: Session = Depends(get_session)):

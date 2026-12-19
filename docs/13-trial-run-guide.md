@@ -69,9 +69,37 @@ docker compose exec -T db psql -U postgres -d pmtool \
 
 ## 3. 登录与会话
 
-### 3.1 账号密码（默认方式）
+### 3.1 飞书 OAuth（默认方式）
 
-登录页输入账号 + 密码：
+登录页点「用飞书登录」→ 整页跳飞书授权页 → 扫码 → 回来自动登录。
+
+1. `GET /api/auth/feishu/login` → 拿 `authorize_url`、`state`、`redirect_uri`；
+2. 浏览器整页跳 `authorize_url` → 飞书授权后回调
+   `GET /api/auth/feishu/callback?code=&state=`；
+3. 后端用官方 SDK `authen.v1`（client 已开 `enable_set_token`）换 token 并取
+   `user_info`，白名单查到用户后**签发本系统 session token**（种 `pmtool_session`
+   Cookie，并 302 回 `/settings?login=ok`）。
+
+**白名单制**：`users.feishu_open_id` 里没预录的 open_id 直接拒（403），
+不自动建号 —— 见 §2 建号。
+
+**不持有飞书 token**（不申请 `offline_access`）。会话由本系统签发。
+
+:::warning 回调地址必须先在飞书后台登记，否则登录页报错且后端日志看不出问题
+开发者后台 → 应用 → 你的应用 → **安全设置 → 重定向 URL** → 添加
+`http://127.0.0.1:18000/api/auth/feishu/callback`（本机调试地址）→ 保存。
+
+没登记，浏览器跳授权页会看到 **「redirect_uri 请求不合法」**，
+但那是**飞书返回的 JS 错误页、HTTP 200** —— 后端日志一条都没有，
+从服务端看完全像「用户没点」。只有直接请求一次授权页、
+从页面内嵌 JSON 里读 `code` 字段才知道是 `20029`。
+
+自查：`scripts/feishu_health.py` 的「飞书 OAuth 登录」那一行会直接给出结论与要登记的地址。
+:::
+
+### 3.2 账号密码（备用方式）
+
+登录页点「改用账号密码登录」展开表单：
 
 ```
 POST /api/auth/login  {"username": "admin", "password": "admin"}
@@ -86,7 +114,7 @@ POST /api/auth/login  {"username": "admin", "password": "admin"}
 密码校验：`services/passwords.py`，PBKDF2-HMAC-SHA256（20 万次迭代 +
 每用户随机 salt），`hmac.compare_digest` 常量时间比较。库被 dump 也不等于明文密码。
 
-### 3.2 会话通用机制
+### 3.3 会话通用机制
 
 两种登录方式签发的是同一套会话：
 
@@ -96,30 +124,9 @@ POST /api/auth/login  {"username": "admin", "password": "admin"}
 
 会话有效期默认 12 小时（`SESSION_TTL_HOURS`）。
 
-### 3.3 飞书 OAuth（备选）
-
-需要飞书应用凭据；没配凭据时用不了。当账号密码不够用（如要免密）再接。
-
-1. `GET /api/auth/feishu/login` → 拿 `authorize_url`、`state`、`redirect_uri`；
-2. 浏览器整页跳 `authorize_url` → 飞书授权后回调
-   `GET /api/auth/feishu/callback?code=&state=`；
-3. 后端用官方 SDK `authen.v1`（client 已开 `enable_set_token`）换 token 并取
-   `user_info`，白名单查到用户后**签发本系统 session token**（种 `pmtool_session`
-   Cookie，并 302 回 `/settings?login=ok`）。
-
-**不持有飞书 token**（不申请 `offline_access`）。
-
-:::warning 回调地址必须先在飞书后台登记，否则登录页报错且后端日志看不出问题
-开发者后台 → 应用 → 你的应用 → **安全设置 → 重定向 URL** → 添加
-`http://127.0.0.1:18000/api/auth/feishu/callback`（本机调试地址）→ 保存。
-
-没登记时，浏览器跳授权页会看到 **「redirect_uri 请求不合法」**，
-但那是**飞书返回的 JS 错误页、HTTP 200** —— 后端日志一条都没有，
-从服务端看完全像「用户没点」。只有直接请求一次授权页、
-从页面内嵌 JSON 里读 `code` 字段才知道是 `20029`。
-
-自查：`scripts/feishu_health.py` 的「飞书 OAuth 登录」那一行会直接给出结论与要登记的地址。
-:::
+`GET /api/auth/mode` 返回 `{"mock": bool, "feishu_ready": bool}`：
+`feishu_ready` 为 false 时登录页会禁用飞书按钮并说明原因
+（凭据没配就别让人点了才吃 400）。
 
 ### 3.4 本地 mock 登录（无飞书凭据时验证飞书链路）
 

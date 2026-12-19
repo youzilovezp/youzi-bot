@@ -17,7 +17,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
-from ui_testkit import API, UI, api, ok  # noqa: E402
+from ui_testkit import expand_password_form, API, UI, api, ok  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件可覆盖（隔离验证跑在自己的库上，id 与共享库不同）
@@ -35,9 +35,10 @@ def login(page) -> None:
     page.wait_for_timeout(600)
     if "/login" not in page.url:
         return
+    expand_password_form(page)
     page.locator("#login-username").fill(ACCOUNTS["lead"]["username"])
     page.locator("#login-password").fill(ACCOUNTS["lead"]["password"])
-    page.locator(".login-submit").first.click()
+    page.locator("#login-password-submit").click()
     page.wait_for_timeout(1500)
 
 

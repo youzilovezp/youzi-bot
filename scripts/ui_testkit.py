@@ -120,6 +120,33 @@ def api(path: str, who: str, method: str = "GET", body=None, accounts: dict | No
 # ---------------------------------------------------------------------------
 # 浏览器里切身份：走真实的账号密码登录
 # ---------------------------------------------------------------------------
+def expand_password_form(page) -> None:
+    """账号密码折叠着就先展开（默认登录方式是飞书，密码是备用的）。
+
+    登录页有两种形态：账号密码直接可见（旧版），或折叠在
+    「改用账号密码登录」开关后面（新版）。输入框存在但不可见时点开开关。
+
+    要等 Vue 挂载完再判断：登录页 onMounted 里还要问一次 /api/auth/me，
+    刚 goto 过去时输入框可能还没渲染出来，这时 count()==0，
+    直接返回就会漏掉展开那一步。
+    """
+    username_input = page.locator("#login-username")
+    try:
+        username_input.wait_for(state="attached", timeout=10000)
+    except Exception:
+        return
+    if username_input.is_visible():
+        return
+    toggle = page.locator(".login-alt-toggle")
+    if toggle.count():
+        toggle.click()
+        # 等表单真的展开（v-show 切 display）
+        try:
+            username_input.wait_for(state="visible", timeout=5000)
+        except Exception:
+            page.wait_for_timeout(400)
+
+
 def _login_in_page(page, username: str, password: str) -> None:
     """在浏览器里填账号密码表单并点「登录」，等到进业务页。
 
@@ -138,7 +165,9 @@ def _login_in_page(page, username: str, password: str) -> None:
     page.wait_for_timeout(400)
     page.locator("#login-username").fill(username)
     page.locator("#login-password").fill(password)
-    page.locator(".login-submit").click()
+    # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
+    # 点错会走 OAuth 而不是提交表单。
+    page.locator("#login-password-submit").click()
     page.wait_for_url(lambda u: "/login" not in u, timeout=15000)
     page.wait_for_timeout(700)
 

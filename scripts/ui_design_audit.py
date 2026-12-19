@@ -35,7 +35,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import API, UI, api, seed_path, set_accounts  # noqa: E402
+from ui_testkit import expand_password_form, API, UI, api, seed_path, set_accounts  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(ROOT, "frontend", "src")
@@ -261,9 +261,10 @@ def main() -> int:
         # 登录
         page.goto(f"{UI}/login")
         page.wait_for_timeout(600)
+        expand_password_form(page)
         page.locator("#login-username").fill(accounts["pm"]["username"])
         page.locator("#login-password").fill(accounts["pm"]["password"])
-        page.locator(".login-submit").click()
+        page.locator("#login-password-submit").click()
         page.wait_for_timeout(2200)
 
         pages = [

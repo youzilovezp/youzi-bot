@@ -19,7 +19,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
-from ui_testkit import UI, ok, failed, passed  # noqa: E402
+from ui_testkit import expand_password_form, UI, ok, failed, passed  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件可覆盖（隔离验证跑在自己的库上，id 与共享库不同）
@@ -44,9 +44,10 @@ def login(page, username: str, password: str) -> None:
     page.wait_for_timeout(600)
     if "/login" not in page.url:
         return
+    expand_password_form(page)
     page.locator("#login-username").fill(username)
     page.locator("#login-password").fill(password)
-    page.locator(".login-submit").first.click()
+    page.locator("#login-password-submit").click()
     page.wait_for_timeout(1500)
 
 
@@ -192,7 +193,9 @@ def main() -> None:
         ok(modal(page).count() == 0, "Esc 关闭弹窗")
 
         # ---------- 全局快速跟进页：表格 ----------
-        as_user(page, LEAD, "/follow-ups")
+        # 显式带 ?view=table：快速跟进默认是看板（2026-12-20 定的），
+        # 这个脚本要测的是表格行点开弹窗。
+        as_user(page, LEAD, "/follow-ups?view=table")
         ok(
             page.locator(".vxe-body--row").count() >= 1,
             "快速跟进表格有数据",

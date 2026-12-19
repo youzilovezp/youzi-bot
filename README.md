@@ -46,8 +46,14 @@ docker compose ps           # 三个容器都要 healthy
 | 后端直连（调试用） | http://localhost:18000 |
 | 健康检查 | http://localhost:18080/api/health |
 
-默认账号 **`admin` / `admin`**（角色 `lead`），迁移 `b5c8d1f2a7e4` 自动创建。
-**首次登录请立刻改掉。** 其余成员由 PM 预先建号，没有注册入口。
+**登录方式：飞书 OAuth（默认）**，扫一次飞书即可；账号密码作为备用
+（登录页点「改用账号密码登录」展开）。
+
+飞书 OAuth 是白名单制：`users.feishu_open_id` 里没预录的 open_id 会被拒
+（403），不自动建号。**其余成员由 PM 预先建号并录入 open_id，没有注册入口。**
+
+账号密码备用路径：默认账号 **`admin` / `admin`**（角色 `lead`），
+迁移 `b5c8d1f2a7e4` 自动创建。**首次登录请立刻改掉。**
 
 开发模式：
 

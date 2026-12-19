@@ -23,7 +23,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import SCROLL_CONTAINER, scroll_restore  # noqa: E402
+from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_restore  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件路径可覆盖（PMTOOL_SEED_FILE）：隔离验证不能读共享那份
@@ -76,9 +76,10 @@ def login_page(page, who: str) -> None:
     page.evaluate("() => localStorage.clear()")
     page.goto(f"{UI}/login")
     page.wait_for_timeout(400)
+    expand_password_form(page)
     page.locator("#login-username").fill(acc["username"])
     page.locator("#login-password").fill(acc["password"])
-    page.locator(".login-submit").click()
+    page.locator("#login-password-submit").click()
     page.wait_for_url(lambda u: "/login" not in u, timeout=15000)
     page.wait_for_timeout(700)
 

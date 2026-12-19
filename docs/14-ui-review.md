@@ -213,6 +213,29 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - `global.css` 里有 `@media (prefers-reduced-motion: reduce)`。
 - 动效只用在拖拽落位、状态切换这类需要连续性的地方，不做装饰性动画。
 
+### D16 登录页（2026-12-20 改：飞书为主路径）
+
+- **飞书 OAuth 是主路径**，账号密码折叠在「改用账号密码登录」开关后面
+  （`<button aria-expanded>` + `aria-controls` 指向表单，键盘可用）。
+- **凭据没配时不假装能用**：登录页问 `/api/auth/mode` 的 `feishu_ready`，
+  为 false 时飞书按钮禁用并说明原因，而不是让用户点了吃 400。
+- **表单语义补齐**：账号密码走真 `<form>` + `type="submit"` 按钮
+  （不是 div + click），`autocomplete="username"` / `"current-password"`，
+  账号框 `spellcheck="false"` + `autocapitalize="none"`（用户名不是散文，
+  浏览器不该改写它），`enterkeyhint` 给了移动端正确的回车键标签。
+- **两个提交按钮可区分**：飞书按钮是 `.login-btn-feishu`，账号密码按钮是
+  `#login-password-submit` —— 自动化脚本点错会走 OAuth 而不是提交表单
+  （这是实际踩到的：`.login-submit` 一度匹配到 3 个元素）。
+- **键盘焦点看得见**：备用入口的 `:focus-visible` 有 outline（去掉 outline
+  会让键盘用户找不到焦点）。
+- **回调后落回前端 origin**：见 `01-solution-v2.md` §2.9。相对路径
+  `/settings?login=ok` 在开发模式（前端 5173 / API 18000）会把用户甩到
+  没有 SPA 的 API origin 上。
+
+验证：UI 全量回归 104/104、需求回归 60/0、stage1-5 全绿；
+后端 452 passed（含 10 条新测试：mode 的四种模式、302 落点的四种情况、
+OAuth 端到端签发会话）。
+
 ## 本轮修掉的问题汇总
 
 | # | 维度 | 问题 | 修法 |

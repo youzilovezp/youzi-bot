@@ -2,7 +2,7 @@
   <div>
     <h2 id="page-title">设置</h2>
     <div class="note">
-      用户、通知订阅、飞书接入。默认用账号密码登录（登录页），飞书 OAuth 作为备选。
+      用户、通知订阅、飞书接入。默认用飞书登录（登录页），账号密码作为备用。
     </div>
 
     <n-space vertical style="max-width: 520px">
@@ -12,7 +12,7 @@
         </div>
         <n-space style="margin-top: 8px">
           <n-button
-            type="primary"
+            :type="me ? 'default' : 'primary'"
             :loading="loggingIn"
             :disabled="loggingIn"
             @click="startFeishuLogin"
@@ -39,7 +39,7 @@
             placeholder="feishu_open_id，例如 ou_me_pm"
           />
           <div class="note" style="margin-top: 4px">
-            仅本地开发用：直接指定身份，跳过密码。正式使用请走登录页的账号密码。
+            仅本地开发用：直接指定身份，跳过授权。正式使用请走登录页的飞书登录。
           </div>
         </div>
       </n-card>

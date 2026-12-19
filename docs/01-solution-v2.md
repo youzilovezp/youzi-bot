@@ -176,30 +176,47 @@ N2 = 年 20–60 项目 / 并发 5–15、N4 峰值 < 200 条/日、N5 = 单项�
 
 按 1.1 矩阵；业绩关键字段独立授权；审计覆盖所有业绩字段与状态转移。
 
-### 2.9 登录（v2.4 改：账号密码优先，飞书 OAuth 降为备选）
+### 2.9 登录（v2.5 改：飞书 OAuth 优先，账号密码降为备用）
 
-**默认登录方式是账号密码**（`POST /api/auth/login` → 账号 + 密码），
-迁移建一个默认管理员 `admin/admin`（首次登录后应改掉）。
+**默认登录方式是飞书 OAuth**（`GET /api/auth/feishu/login` → 整页跳飞书授权页），
+**账号密码作为备用**（折叠在登录页的「改用账号密码登录」后面）。
 
-理由：`users` 表原本没有密码字段，账号密码这条链路是从零建的；而飞书 OAuth
-需要飞书应用凭据（`FEISHU_APP_ID` / `FEISHU_APP_SECRET`）+ 提审，本机与
-内网部署常常拿不到，登录体验反而更差。
+理由：飞书自建应用已开通并真发验证过（2026-12-19），OAuth 链路全程通；
+扫码登录省掉「记密码 / 密码过期 / 弱密码」这一整类问题，而账号密码这条链路
+本来是为「拿不到飞书凭据」这个假设准备的 —— 现在那个假设不成立了。
 
 ```
 用户打开 /login
-  → 输入账号 + 密码
-  → 服务端查 users.username，校验 PBKDF2 哈希
+  → 点「用飞书登录」→ 整页跳 accounts.feishu.cn 授权页
+  → 飞书回调 GET /api/auth/feishu/callback?code=&state=
+  → 服务端校验 state（防 CSRF）→ 用 code 换 user_access_token → 取 user_info.open_id
+  → 白名单查 users.feishu_open_id 找到人
   → 成功：签发本系统 session token（种 pmtool_session Cookie，httponly）
+  → 失败：403「不在白名单」（open_id 没预录）/ 401（code 无效或已用过）
+```
+
+```
+账号密码（备用路径，折叠在后面）
+  → 输入账号 + 密码 → 服务端查 users.username，校验 PBKDF2 哈希
+  → 成功：同上，签发同一种 session token
   → 失败：401「账号或密码不正确」（账号不存在与密码错提示一致）
 ```
 
+- **凭据没配时不假装能用**：`GET /api/auth/mode` 返回 `feishu_ready`，
+  登录页据此决定飞书按钮是否可用（没配就禁用并说明原因），而不是让用户
+  点了之后吃一个 400。
+- **回调后落回前端 origin**：回调落在 API origin 上（开发模式 18000、生产
+  由 nginx 反代同源），相对路径 `/settings?login=ok` 要拼上前端 origin
+  （`FRONTEND_BASE_URL`，或从 `Referer` 推断），否则用户会被甩到一个
+  没有 SPA 的地址上。
 - **密码存储**：`services/passwords.py`，PBKDF2-HMAC-SHA256（20 万次迭代 +
   每用户随机 salt），`hmac.compare_digest` 常量时间比较。**不存明文**。
 - **不泄露账号是否存在**：账号不存在时也会算一次哈希，两条路径耗时接近。
 - **建号制**：仍无注册入口，由 PM 预录（迁移脚本 + `docs/13` §2 给了命令）。
-- **飞书 OAuth 保留为备选**（免密接入时用），实现与验证见
-  `09-v2-feishu-oauth.md`；`feishu_open_id` 从「登录凭据」变为
-  「通知接收人映射」（见 2.7）。
+  飞书 OAuth 也是白名单制 —— `users.feishu_open_id` 里没有的 open_id
+  直接拒（不自动建号）。
+- **不持有飞书 token**：不申请 `offline_access`，只借飞书确认「你是谁」，
+  会话由本系统签发。
 - **登录只解决「谁进来」**，不解决「谁能看什么」，权限仍按 1.1 矩阵。
 
 ---
