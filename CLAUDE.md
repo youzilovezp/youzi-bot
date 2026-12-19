@@ -73,11 +73,11 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 
 | 要验证什么 | 命令 |
 |---|---|
-| 后端单测 | `.venv/bin/python -m pytest -q` |
+| 后端单测 | `PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" .venv/bin/python -m pytest -q`（**别用默认 `pmtool_test`**：并发跑会互锁，见下） |
 | 前端构建 | `cd frontend && npm run build` |
 | 全量 UI 回归 | `bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py` |
 | 单个 UI 脚本 | `python3 scripts/ui_stageN_*.py`（**跑之前必须重建库**，见下） |
-| 隔离验证（不抢标准端口） | `bash scripts/ui_verify_isolated.sh [脚本名]` |
+| 隔离验证（不抢标准端口） | `bash scripts/ui_verify_isolated.sh [脚本名]`（自动选空闲端口；与别的验证并行时也可安全跑） |
 | 需求驱动回归 | `python3 scripts/ui_requirement_regression.py` |
 
 **回归脚本会消耗种子数据，每次跑之前必须重建数据库**（脚本里的 `reset_db()` 会做这件事）。
@@ -122,8 +122,11 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 | 现象 | 原因 |
 |---|---|
 | UI 回归跑到一半 `Connection refused` | 有人跑了 `scripts/ui_full_reset.sh`，它的 `pkill` 会打到你 |
+| 隔离验证跑到一半 `database "..." does not exist` | 另一套隔离验证用了**同样的默认端口**，启动时把你的库 DROP 了。端口现在自动选空闲的；手动指定时务必带 `PMTOOL_UI_PORT` / `PMTOOL_API_PORT` |
+| `pytest` 报 `DeadlockDetected` / `DROP SCHEMA` 互锁 / 几百个 error | 两个 pytest 进程共用 `pmtool_test`。**必须**给独立库：`PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" .venv/bin/python -m pytest tests -q` |
 | `UniqueViolation ... ix_users_username` | 测试库有上一轮的残留账号 |
 | 单独跑全过、一起跑随机挂 | 两个进程共用同一个测试库。给隔离库起独立名字（`PMTOOL_TEST_DSN`） |
+| 隔离验证跑完端口还占着、vite 进程越攒越多 | 旧的收摊逻辑只杀 `npx` 的 pid，真正的 vite 被 launchd 收养成孤儿。现在改成杀整个进程组；真遇到残留就 `lsof -tiTCP:<port> -sTCP:LISTEN -P \| xargs kill -9` |
 | 前端构建缺文件 | 有文件从未入库。`git status` 看一眼，别假设 HEAD 是完整的 |
 
 ---
