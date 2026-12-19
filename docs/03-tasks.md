@@ -29,9 +29,11 @@
 - 验收标准：应用创建成功、权限申请已提交；**重定向 URL 已在安全设置登记**；
   记录审核预计时长。
 - **日历风险前置**：审核不通过会阻塞通知。仍是唯一外部依赖，必须第 1 周提。
-- **实际结果**：应用 `cli_abacdf6f24f8dd1d` 已创建，
-  `im:message:send_as_bot` 已批可用（探针验证走到了 open_id 参数校验层）；
-  `im:chat:readonly`（群 @）与 `contact:contact.base:readonly`（查通讯录）未批。
+- **实际结果**（2026-12-19）：应用 `cli_abacdf6f24f8dd1d` 已创建，
+  机器人能力已加并发布，`im:message:send_as_bot` 已批，
+  **真实私聊已验证发出**（message_id `om_x100b7d5e14b3c8a0c2bd1dd149a4b4b`）。
+  群消息不做（只私聊），所以 `im:chat:readonly` 不需要申请；
+  `contact:contact.base:readonly`（查通讯录）未批，open_id 靠手工填。
   重定向 URL 仍需在飞书后台安全设置里登记才能用飞书 OAuth 登录。
 - 权限清单：
   - `im:message:send_as_bot`（消息）— **唯一必需**

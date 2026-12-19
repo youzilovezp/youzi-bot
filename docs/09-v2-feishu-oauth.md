@@ -189,7 +189,7 @@ GitHub 搜「httpx-oauth feishu」也无结果 → 走 SDK 是唯一合理路径
 
 | 权限 | 用途 | 本期是否必需 |
 |---|---|---|
-| `im:message:send_as_bot` | 发通知（私聊 + 群 @） | 必需 |
+| `im:message:send_as_bot` | 发通知（**只私聊**，不做群消息 / 群内 @ 人） | 必需 |
 | `bitable:app` | T9 需求台账镜像 | ⏸ 本期不做，**可后补** |
 | ~~`contact:user.base:readonly`~~ | ~~登录取 open_id~~ | **不需要**（user_info 无权限要求） |
 | ~~`contact:user.employee_id:readonly`~~ | ~~反查 user_id~~ | 不需要 |
