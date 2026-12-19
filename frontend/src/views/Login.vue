@@ -146,10 +146,12 @@ async function submit() {
   flex: none;
 }
 .login-brand-name {
+  font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.1;
 }
 .login-brand-sub {
+  font-size: 0.75rem;
   color: var(--pm-text-muted);
 }
 .login-error {

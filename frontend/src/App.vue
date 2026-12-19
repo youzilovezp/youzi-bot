@@ -133,6 +133,7 @@ watch(
 }
 .brand-sub {
   margin-left: auto;
+  font-size: 0.6875rem;
   color: var(--pm-text-muted);
   white-space: nowrap;
 }
