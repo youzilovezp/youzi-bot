@@ -137,24 +137,39 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 `FEISHU_REDIRECT_URI=https://<域名>/api/auth/feishu/callback` 指定
 （不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
 
-**本机应用实测状态**（2026-12-19 探测）：
+**本机应用实测状态**（2026-12-19 23:10 探测，用户已开能力并发版后再探一次）：
 
 | 能力 | 权限 | 状态 |
 |---|---|---|
 | 换取 tenant_access_token | — | **可用** |
-| 私聊消息接口**鉴权通过** | `im:message:send_as_bot` | **已批**（探针走到了 open_id 参数校验层） |
-| **真正发出消息** | 需开启**机器人能力** + 发布版本 | **未开**：接口返回 `230006 Bot ability is not activated` |
+| 应用已授权的 API 权限 | `im:message:send_as_bot` | **已授权**（`application/v6/scopes` 读出，grant_status=1） |
+| **机器人这个应用能力** | 需「添加应用能力」+ 发布版本 | **仍未生效**：`bot/v3/info` 返回 `11205 app do not have bot`（该接口无需任何权限，只在机器人能力启用并发布后才可用） |
+| **真正发出消息** | 同上 | **仍失败**：`230006 Bot ability is not activated` |
 | 查群列表 / 群 @ 人 | `im:chat:readonly` | **未批**（群 @ 通道做不了） |
 | 查通讯录拿 open_id | `contact:contact.base:readonly` | **未批**（所以 open_id 要人工填进 `users` 表） |
 
 ### 3.6 发出第一条真消息前要做的两件事（控制台操作）
 
-官方文档（`im-v1_message_create.md` 的「前提条件」）写明：**应用需要开启机器人能力，
-开启能力后需要发布版本才能生效**。没开就会报 `230006 Bot ability is not activated`。
+官方文档（`im-v1_message_create.md` 的「前提条件」与
+`bot/v3/info` 的注意事项）都写明：**应用需要开启机器人能力，开启能力后需要发布版本才能生效**。
+没开就会报 `230006 Bot ability is not activated`；机器人能力没真正加上时
+`bot/v3/info` 会报 `11205 app do not have bot`。
 
-1. **开发者后台 → 应用 → 你的应用 →「添加应用能力」→ 勾选「机器人」**；
+1. **开发者后台 → 应用 → 你的应用 → 左侧「应用功能 / 添加应用能力」→ 机器人 →「添加能力」**；
 2. **应用发布 → 版本管理与发布 → 创建版本 → 发布**（版本要带可用范围，
    目标成员要在可用范围内，否则报 `230013 Bot has NO availability to this user`）。
+
+> **自查方法**（不需要任何额外权限）：仓库里有个自检脚本，一次把
+> 「凭据 / 权限 / 机器人能力」三件事问清楚：
+
+```bash
+set -a && . ./.env && set +a
+unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
+.venv/bin/python scripts/feishu_health.py
+```
+
+输出里「能否发真消息：**可以**」就是好了；否则会直接列出待处理的事。
+（脚本只做只读探测，不发消息 —— 发消息有外部副作用，不该由体检脚本触发。）
 
 做完这两步，`.env` 里 `FEISHU_MOCK=0` + 凭据，通知就会真发。
 
@@ -165,7 +180,7 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 凭据只有一种，服务端签发的会话（`Authorization: Bearer <token>` 或 Cookie `pmtool_session`）。
 以前还有个 `X-User-Id` 头能直接当身份用（客户端自报，改一下就能变成别人），**已删除**。
 
-### 3.6 命令行里怎么拿 token
+### 3.7 命令行里怎么拿 token
 
 ```bash
 # 账号密码登录换 token（每个角色一个）

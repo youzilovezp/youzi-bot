@@ -396,6 +396,23 @@ def test_unknown_error_code_still_has_hint():
     assert "文档" in msg
 
 
+def test_bot_capability_error_code_is_actionable():
+    """11205 也要说清去哪一步（bot/v3/info 会先报它）。"""
+    msg = notify._explain_code(11205)
+    assert "11205" in msg
+    assert "机器人能力" in msg
+
+
+def test_health_reports_missing_credentials(monkeypatch):
+    """没配凭据要说清楚缺什么，而不是抛异常。"""
+    monkeypatch.delenv("FEISHU_APP_ID", raising=False)
+    monkeypatch.delenv("FEISHU_APP_SECRET", raising=False)
+    health = notify.check_health()
+    assert health.token_ok is False
+    assert health.message_ready is False
+    assert any("FEISHU_APP_ID" in p for p in health.problems), health.problems
+
+
 def test_payload_events_have_default_hint():
     """不是按角色广播的事件要说明默认通知谁。"""
     for key in ("dev.assigned", "blocker.added", "blocker.cleared"):

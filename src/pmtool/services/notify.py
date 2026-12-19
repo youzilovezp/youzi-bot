@@ -238,7 +238,8 @@ def enqueue_alert(
 # 来源：doc-fetch/im-v1_message_create.md 的错误码表
 _ERROR_HINTS: dict[int, str] = {
     230006: "应用未启用机器人能力（控制台「添加应用能力」勾选机器人）且未发布版本",
-    230013: "目标用户不在机器人可用范围内（版本发布时要用范围要包含他）",
+    11205: "应用没有机器人能力（控制台「添加应用能力」里加机器人并发布版本）",
+    230013: "目标用户不在机器人可用范围内（版本发布时可用范围要包含他）",
     230020: "机器人不在该群内，或群内没有发言权限",
     99992351: "open_id 无效或不存在（检查 users.feishu_open_id 是否填对）",
     99991672: "应用缺少所需权限（检查权限清单与已发布版本）",
@@ -254,6 +255,113 @@ def _explain_code(code: int | None) -> str:
     if hint:
         return f"{code} — {hint}"
     return f"{code} — 见飞书开放平台文档"
+
+
+# ---------------------------------------------------------------------------
+# 接入自检：一次看清「凭据 / 权限 / 机器人能力」三件事
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class FeishuHealth:
+    """飞书接入状态。用来回答「现在能不能发真消息」。"""
+
+    token_ok: bool
+    scopes: tuple[str, ...]
+    bot_ready: bool
+    bot_name: str | None
+    bot_open_id: str | None
+    message_ready: bool
+    problems: tuple[str, ...]
+
+
+def check_health() -> FeishuHealth:
+    """探测飞书接入状态（只读，不发消息）。
+
+    为什么要这个：飞书的报错信息分散在三个地方 ——
+    凭据错是换 token 失败、权限没批是 99991672、机器人能力没开是
+    230006 / 11205。排障时每次手动拼一遍 curl 太慢，
+    这个函数一次把三件事都问清楚。
+
+    三个探测点都**不需要额外权限**：
+    - `auth/v3/tenant_access_token/internal` → 凭据对不对
+    - `application/v6/scopes` → 应用授权了哪些 API 权限
+    - `bot/v3/info` → 机器人能力有没有生效（文档写明：启用并发布后才可用）
+    """
+    import httpx
+
+    app_id = os.environ.get("FEISHU_APP_ID", "")
+    app_secret = os.environ.get("FEISHU_APP_SECRET", "")
+    problems: list[str] = []
+    token_ok = False
+    scopes: tuple[str, ...] = ()
+    bot_ready = False
+    bot_name: str | None = None
+    bot_open_id: str | None = None
+
+    if not app_id or not app_secret:
+        return FeishuHealth(
+            token_ok=False,
+            scopes=(),
+            bot_ready=False,
+            bot_name=None,
+            bot_open_id=None,
+            message_ready=False,
+            problems=("未配置 FEISHU_APP_ID / FEISHU_APP_SECRET",),
+        )
+
+    with httpx.Client(timeout=20) as c:
+        tok_resp = c.post(
+            "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+            json={"app_id": app_id, "app_secret": app_secret},
+        ).json()
+        if tok_resp.get("code") != 0:
+            problems.append(f"凭据无效：{tok_resp.get('msg')}")
+        else:
+            token_ok = True
+
+        headers = {"Authorization": f"Bearer {tok_resp.get('tenant_access_token', '')}"}
+        if token_ok:
+            sc = c.get(
+                "https://open.feishu.cn/open-apis/application/v6/scopes",
+                headers=headers,
+                params={"lang": "zh_cn"},
+            ).json()
+            if sc.get("code") == 0:
+                scopes = tuple(
+                    s.get("scope_name", "")
+                    for s in sc.get("data", {}).get("scopes", [])
+                    if s.get("grant_status") == 1
+                )
+            else:
+                problems.append(f"读权限清单失败：{sc.get('msg')}")
+
+            bot = c.get(
+                "https://open.feishu.cn/open-apis/bot/v3/info", headers=headers
+            ).json()
+            if bot.get("code") == 0:
+                bot_ready = True
+                data = bot.get("bot", {}) or {}
+                bot_name = data.get("bot_name") or data.get("app_name")
+                bot_open_id = data.get("open_id")
+            else:
+                problems.append(
+                    f"机器人能力未生效（{bot.get('code')} {bot.get('msg')}）："
+                    "控制台「添加应用能力」加机器人，并创建版本发布"
+                )
+
+    message_ready = token_ok and bot_ready and "im:message:send_as_bot" in scopes
+    if token_ok and not message_ready:
+        if "im:message:send_as_bot" not in scopes:
+            problems.append("缺少 API 权限 im:message:send_as_bot")
+
+    return FeishuHealth(
+        token_ok=token_ok,
+        scopes=scopes,
+        bot_ready=bot_ready,
+        bot_name=bot_name,
+        bot_open_id=bot_open_id,
+        message_ready=message_ready,
+        problems=tuple(problems),
+    )
 
 
 class Notifier(Protocol):
