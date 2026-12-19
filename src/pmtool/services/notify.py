@@ -285,6 +285,59 @@ class SendProbe:
     reason: str
 
 
+@dataclass(frozen=True)
+class OAuthProbe:
+    """飞书 OAuth 登录是否就绪。"""
+
+    ready: bool
+    redirect_uri: str
+    code: int | None
+    reason: str
+
+
+def check_oauth(redirect_uri: str) -> OAuthProbe:
+    """探测飞书 OAuth 登录的回调地址是否已登记（只读，不登录）。
+
+    为什么要这个：飞书 OAuth 的报错发生在**浏览器里** ——
+    授权页显示「redirect_uri 请求不合法」，HTTP 200、页面是 JS，
+    从后端日志里完全看不出问题。只能自己请求一次授权页，
+    从内嵌的 JSON 里读 `code` 字段才知道结果。
+
+    20029 = redirect_uri 请求不合法（回调地址没在后台登记，或不匹配）
+    2000  = redirect_uri unmatch（登记了但对不上）
+    没有 code 字段 = 到了正常的授权页，说明已登记
+    """
+    import re
+
+    app_id = os.environ.get("FEISHU_APP_ID", "")
+    if not app_id:
+        return OAuthProbe(False, redirect_uri, None, "未配置 FEISHU_APP_ID")
+
+    url = (
+        "https://accounts.feishu.cn/open-apis/authen/v1/authorize"
+        f"?client_id={app_id}&response_type=code&redirect_uri={redirect_uri}&state=probe"
+    )
+    try:
+        import httpx
+
+        with httpx.Client(timeout=20) as c:
+            resp = c.get(url, headers={"Accept": "text/html"})
+    except Exception as exc:
+        return OAuthProbe(False, redirect_uri, None, f"探测失败：{exc}")
+
+    # 飞书的错误页把结果内嵌在 HTML 里的 JSON
+    m = re.search(r'"code":(\d+),"http_code":\d+,"message":"([^"]+)"', resp.text)
+    if m:
+        code = int(m.group(1))
+        reason = f"{code} — {m.group(2)}"
+        if code == 20029:
+            reason += (
+                f"（回调地址 {redirect_uri} 没在飞书后台「安全设置 → 重定向 URL」登记）"
+            )
+        return OAuthProbe(False, redirect_uri, code, reason)
+    return OAuthProbe(True, redirect_uri, None, "回调地址已登记，可以走飞书登录")
+
+
 def probe_send(open_id: str, title: str, text: str) -> SendProbe:
     """真发一条消息（**有外部副作用**），用来验证链路是否真的通。
 

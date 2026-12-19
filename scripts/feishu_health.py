@@ -77,6 +77,22 @@ def main() -> int:
     print(f"能否发真消息        : {'可以' if health.message_ready else '还不能'}")
     print()
 
+    # 飞书 OAuth 登录（备选登录方式）：回调地址要在飞书后台登记
+    redirect_uri = os.environ.get("FEISHU_REDIRECT_URI", "").strip()
+    if not redirect_uri:
+        redirect_uri = (
+            f"{os.environ.get('PUBLIC_BASE_URL', 'http://127.0.0.1:18000').rstrip('/')}"
+            "/api/auth/feishu/callback"
+        )
+    oauth = notify.check_oauth(redirect_uri)
+    print(f"飞书 OAuth 登录     : {'就绪' if oauth.ready else '未就绪'}")
+    if not oauth.ready:
+        print(f"    回调地址      : {oauth.redirect_uri}")
+        print(f"    原因          : {oauth.reason}")
+        print("    控制台要做的事：开发者后台 → 应用 → 你的应用 → 安全设置 →")
+        print("      「重定向 URL」→ 添加上面这个地址 → 保存")
+    print()
+
     if not health.message_ready:
         print("待处理：")
         for p in health.problems:

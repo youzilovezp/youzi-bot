@@ -443,6 +443,14 @@ def test_availability_hint_warns_bot_is_false_negative():
     assert "假阴性" in msg
 
 
+def test_oauth_probe_without_app_id(monkeypatch):
+    """没配 app_id 就说清楚缺什么，不要抛异常。"""
+    monkeypatch.delenv("FEISHU_APP_ID", raising=False)
+    probe = notify.check_oauth("http://127.0.0.1:18000/api/auth/feishu/callback")
+    assert probe.ready is False
+    assert "FEISHU_APP_ID" in probe.reason
+
+
 def test_dispatch_records_feishu_message_id(db, world):
     """发成功后要记下飞书的 message_id（出问题能拿它去飞书后台查）。"""
     out = NotificationOutbox(

@@ -109,6 +109,18 @@ POST /api/auth/login  {"username": "admin", "password": "admin"}
 
 **不持有飞书 token**（不申请 `offline_access`）。
 
+:::warning 回调地址必须先在飞书后台登记，否则登录页报错且后端日志看不出问题
+开发者后台 → 应用 → 你的应用 → **安全设置 → 重定向 URL** → 添加
+`http://127.0.0.1:18000/api/auth/feishu/callback`（本机调试地址）→ 保存。
+
+没登记时，浏览器跳授权页会看到 **「redirect_uri 请求不合法」**，
+但那是**飞书返回的 JS 错误页、HTTP 200** —— 后端日志一条都没有，
+从服务端看完全像「用户没点」。只有直接请求一次授权页、
+从页面内嵌 JSON 里读 `code` 字段才知道是 `20029`。
+
+自查：`scripts/feishu_health.py` 的「飞书 OAuth 登录」那一行会直接给出结论与要登记的地址。
+:::
+
 ### 3.4 本地 mock 登录（无飞书凭据时验证飞书链路）
 
 mock 模式（默认 `FEISHU_MOCK=1`）下 code 是一次性随机串，所以要用
@@ -178,7 +190,7 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 
 ### 3.8 自检脚本
 
-仓库里有个自检脚本，一次把「凭据 / 权限 / 机器人能力 / 真发一条」问清楚：
+仓库里有个自检脚本，一次把「凭据 / 权限 / 机器人能力 / OAuth 回调登记 / 真发一条」问清楚：
 
 ```bash
 set -a && . ./.env && set +a
@@ -200,6 +212,7 @@ export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtoo
 | 「能否发真消息：可以」+「发送自测：失败 230013」 | 可用范围没包含对方（见 3.7） |
 | 「机器人能力：未生效」 | 机器人能力没加上或版本没发布（见 3.6） |
 | 「凭据：失败」 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 不对 |
+| 「飞书 OAuth 登录：未就绪」+ `20029` | 回调地址没在飞书后台登记（见 3.3） |
 | 「找不到 X 的 open_id」 | 本地库里没有这个人的 open_id（见 3.5 的三条路） |
 
 > **不要拿机器人自己自测**：机器人不是可用范围里的成员，
