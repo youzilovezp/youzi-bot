@@ -163,7 +163,10 @@ def _login_in_page(page, username: str, password: str) -> None:
     page.evaluate("() => localStorage.clear()")
     page.goto(f"{UI}/login")
     page.wait_for_timeout(400)
+
+    # 输入框不可见 = 折叠着，先点开备用登录入口
     expand_password_form(page)
+
     page.locator("#login-username").fill(username)
     page.locator("#login-password").fill(password)
     # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
