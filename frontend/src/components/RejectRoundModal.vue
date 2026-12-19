@@ -5,14 +5,21 @@
   <n-modal
     :show="show"
     :mask-closable="false"
+    preset="card"
+    :bordered="false"
+    :style="{ width: 'min(680px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <n-card :title="title" style="width: min(680px, 92vw)">
-      <div class="note">
+    <header class="rej-head">
+      <h2 class="rej-title">{{ title }}</h2>
+      <p class="rej-sub">
         提交后原子写入：rejection（结论）+ n 条 follow_up（问题级责任）+ 通知。
-        本操作会通知责任研发。
-      </div>
+      </p>
+    </header>
 
+    <div class="note">
+      本操作会通知责任研发。
+    </div>
       <label class="field-label" for="reject-summary">打回摘要</label>
       <n-input
         :input-props="{ id: 'reject-summary' }"
@@ -30,12 +37,12 @@
       >
         <legend class="sr-only">问题 {{ i + 1 }}</legend>
         <label class="field-label" :for="`issue-title-${i}`">问题 {{ i + 1 }} 标题</label>
-        <div class="action-cell">
+        <div class="issue-row">
           <n-input
             :input-props="{ id: `issue-title-${i}` }"
             v-model:value="issue.title"
             placeholder="问题标题（必填）"
-            style="flex: 1; min-width: 220px"
+            class="issue-title"
             maxlength="200"
             @update:value="clearError(i)"
           />
@@ -43,13 +50,13 @@
             v-model:value="issue.severity"
             :options="severityOptions"
             aria-label="严重度"
-            style="width: 96px"
+            class="issue-sev"
           />
           <n-select
             v-model:value="issue.responsibility"
             :options="responsibilityOptions"
             aria-label="责任归属"
-            style="width: 120px"
+            class="issue-resp"
           />
           <n-select
             v-if="assigneeOptions.length"
@@ -63,6 +70,7 @@
           <n-button
             v-if="form.issues.length > 1"
             quaternary
+            class="issue-remove"
             @click="removeIssue(i)"
           >
             删掉这条
@@ -74,22 +82,23 @@
       <!-- 屏幕阅读器播报汇总：提交失败时这里会读出来 -->
       <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
 
-      <div class="note" style="margin-top: 10px">
+      <div class="rej-notify">
         本操作会通知：{{ notifyTargets }}
       </div>
-      <n-space style="margin-top: 12px">
-        <n-button @click="addIssue">+ 加一条问题</n-button>
-        <n-button
-          type="primary"
-          :loading="submitting"
-          :disabled="submitting"
-          @click="submit"
-        >
-          提交打回
-        </n-button>
-        <n-button :disabled="submitting" @click="requestClose">取消</n-button>
-      </n-space>
-    </n-card>
+      <div class="rej-foot">
+        <n-button :disabled="submitting" @click="addIssue">+ 加一条问题</n-button>
+        <n-space>
+          <n-button :disabled="submitting" @click="requestClose">取消</n-button>
+          <n-button
+            type="primary"
+            :loading="submitting"
+            :disabled="submitting"
+            @click="submit"
+          >
+            提交打回
+          </n-button>
+        </n-space>
+      </div>
   </n-modal>
 </template>
 
@@ -268,14 +277,97 @@ function onUpdateShow(v) {
 </script>
 
 <style scoped>
+/* Plane 风格（taste/plane）：纸白底、8px 圆角、发丝线、唯一强调色。 */
+.rej-head {
+  margin-bottom: 12px;
+}
+
+.rej-title {
+  margin: 0 0 4px;
+  font-size: var(--pm-text-page);
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--pm-ink);
+}
+
+.rej-sub {
+  margin: 0;
+  font-size: var(--pm-text-body);
+  line-height: 20px;
+  color: var(--pm-ink-faint);
+}
+
+/* 每条问题：一条发丝线隔开，不再是裸的 fieldset */
 .issue {
   border: 0;
-  padding: 0;
-  margin: 10px 0 0;
+  border-top: 1px solid var(--pm-line);
+  padding: 12px 0 0;
+  margin: 12px 0 0;
 }
+
+.issue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.issue-title {
+  flex: 1;
+  min-width: 220px;
+}
+
+.issue-sev {
+  width: 96px;
+}
+
+.issue-resp {
+  width: 120px;
+}
+
+.issue-assignee {
+  width: 150px;
+}
+
+.issue-remove {
+  margin-left: auto;
+}
+
 .field-error {
   color: var(--pm-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.25rem;
+  font-size: var(--pm-text-caption);
+  line-height: 14px;
+  margin-top: 6px;
+}
+
+/* 通知对象：淡底一层，和表单区隔开 */
+.rej-notify {
+  margin-top: 14px;
+  padding: 8px 12px;
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius);
+  background: var(--pm-surface);
+  font-size: var(--pm-text-body);
+  line-height: 20px;
+  color: var(--pm-ink-soft);
+}
+
+/* 底部：次要操作在左，主操作在右 */
+.rej-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--pm-line);
+}
+
+@media (max-width: 560px) {
+  .rej-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
 }
 </style>
