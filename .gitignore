@@ -1,23 +1,85 @@
-.venv/
+# ---- Python ----
 __pycache__/
-*.pyc
-.pytest_cache/
-.env
-node_modules/
+*.py[codz]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+.eggs/
+build/
+develop-eggs/
 dist/
-*.png
-src/pmtool.egg-info/
+sdist/
+wheels/
+share/python-wheels/
+parts/
+var/
+lib/
+lib64/
+install/
+*.manifest
+*.spec
+pip-log.txt
+pip-delete-this-directory.txt
+.installed.cfg
+
+# ---- 测试与类型检查 ----
+.pytest_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+*.cover
+*.py.cover
+*.lcov
+.hypothesis/
+nosetests.xml
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+.ruff_cache/
+
+# ---- 环境与配置 ----
+.venv
+venv/
+env/
+ENV/
+.env
+.envrc
+.local_settings.py
+.local_settings
+*.log
+
+# ---- 打包与工具产物 ----
+__pypackages__/
+.pdm-python
+.pdm-build/
+.pdm.toml
+.pdm.lock
+node_modules/
 frontend/node_modules/
 frontend/dist/
-.pi/
-.serena/
-.env
-backups/
-.playwright-mcp/
+src/pmtool.egg-info/
 
-# IDE 本地状态（含本机 Python SDK 路径，不该入库）
+# ---- IDE / 编辑器 ----
+# 本地状态（含本机 Python SDK 路径，不该入库）
 .idea/
 .vscode/
+.spyderproject
+.spyproject
+*.swp
+.DS_Store
 
 # PyCharm 新建项目生成的空壳脚本
 /main.py
+
+# ---- 本项目特有 ----
+.pi/
+.serena/
+backups/
+.playwright-mcp/
+*.png

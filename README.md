@@ -262,7 +262,7 @@ docs/                  文档
 
 ## 许可
 
-内部项目，尚未添加开源许可证文件。
+本项目以 [Apache-2.0](LICENSE) 授权。
 README 头部图案为本项目自绘；字体素材来自 SIL Open Font License 字体族，详见 `docs/assets/FONT-LICENSES.md`。
 
 ---
