@@ -66,11 +66,11 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 ## 验证怎么做
 
 ```bash
-# 后端单测（386 条）
+# 后端单测（397 条）
 .venv/bin/python -m pytest -q
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
-bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 102 项
+bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 104 项
 bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  34 项
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）

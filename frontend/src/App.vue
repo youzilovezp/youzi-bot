@@ -1,5 +1,5 @@
 <template>
-  <n-config-provider>
+  <n-config-provider :theme-overrides="themeOverrides">
     <n-message-provider>
       <n-dialog-provider>
         <!-- 把 provider 句柄绑到 feedback.js，任何地方 import 即用 -->
@@ -43,9 +43,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
 import { bindFeedback } from './feedback.js'
 import { currentUser } from './auth.js'
+import { planeThemeOverrides } from './planeTheme.js'
 
 const route = useRoute()
 const router = useRouter()
+
+/** Plane 主题：把画布的值灌进 naive-ui 组件 */
+const themeOverrides = planeThemeOverrides()
 
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))

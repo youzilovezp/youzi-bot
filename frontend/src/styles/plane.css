@@ -1,0 +1,109 @@
+/* Plane 风格 token 层（taste/plane 画布的值与规则）。
+ *
+ * 画布出处：taste/plane/index.html —— 它的 :root 值与 header 规则是这里的唯一依据。
+ * 规则摘要：
+ *   - 底 #fff，画布 #f3f3f4；墨 #1c1c1c / #3c3f40 / #525659 / #656a6d，不用纯黑
+ *   - 唯一强调色 #006b9e，只给主操作与选中项；状态色由小圆点承载
+ *   - 字阶：Inter 450 正文 13/20，500 卡片与列标题 14/22，说明 12/14，字距 0
+ *   - 圆角：控件与药丸 6，卡片/面板/菜单 8；发丝线 1px #ebeced，强线 #d7d9db
+ *   - 控件高 28px（主力尺寸），图标 16px；卡片内边距 12px
+ *   - 动效：150–200ms ease-out，只改颜色与不透明度，位移不超过 2px
+ *
+ * 画布里的插画与图标是手绘的，这里只取令牌与规则，不搬任何原图。
+ */
+
+:root {
+  /* 地面与分层 */
+  --pm-ground: #ffffff;
+  --pm-canvas: #f3f3f4;
+  --pm-surface: #fcfcfc;
+  --pm-layer: #f9f9f9;
+
+  /* 墨色四级：从不纯黑 */
+  --pm-ink: #1c1c1c;
+  --pm-ink-soft: #3c3f40;
+  --pm-ink-faint: #525659;
+  --pm-ink-ghost: #656a6d;
+
+  /* 线 */
+  --pm-line: #ebeced;
+  --pm-line-strong: #d7d9db;
+
+  /* 唯一强调色 */
+  --pm-accent: #006b9e;
+  --pm-accent-hover: #005f8b;
+  --pm-accent-subtle: #ecf8ff;
+
+  /* 圆角 */
+  --pm-radius: 6px;
+  --pm-radius-lg: 8px;
+
+  /* 动效：只改颜色与不透明度 */
+  --pm-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --pm-dur: 150ms;
+  --pm-dur-slow: 200ms;
+
+  /* 字阶 */
+  --pm-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  --pm-text-caption: 12px;
+  --pm-text-body: 13px;
+  --pm-text-title: 14px;
+  --pm-text-page: 18px;
+
+  /* 控件高度：28px 是主力尺寸 */
+  --pm-control-h: 28px;
+  --pm-icon: 16px;
+}
+
+/* 画布规则落到组件层：控件、卡片、面板 */
+.pm-panel {
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-lg);
+}
+
+/* Inter 落到正文：画布的规则是「全站一个字体，代码才用等宽」。
+   global.css 里 body 用的是系统字体栈，这里把它换成 Inter Variable
+   （中文仍回退到 PingFang SC / 微软雅黑）。 */
+body {
+  font-family: var(--pm-font);
+  font-weight: 450;
+  color: var(--pm-ink);
+}
+
+/* 状态小圆点：颜色只是辅助，旁边的文字仍然锚定语义 */
+.pm-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.pm-dot--待处理 { background: #8b8b8b; }
+.pm-dot--处理中 { background: #006b9e; }
+.pm-dot--待确认 { background: #b26b00; }
+.pm-dot--已关闭 { background: #3c8c4e; }
+
+/* 严重度：只影响小圆点，不大面积填色 */
+.pm-dot--P0 { background: #d03050; }
+.pm-dot--P1 { background: #b26b00; }
+.pm-dot--P2 { background: #006b9e; }
+.pm-dot--P3 { background: #8b8b8b; }
+
+/* 焦点可见：只在键盘操作时出现 */
+.pm-focus:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
