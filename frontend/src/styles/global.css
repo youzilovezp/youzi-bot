@@ -11,9 +11,12 @@
   --pm-text-secondary: #595959;
   --pm-text-muted: #6b6b6b; /* 在 #fff / #fafafa 上均 ≥ 5.1:1（WCAG AA） */
   --pm-border: #e5e5e5;
-  --pm-surface: #ffffff;
   --pm-surface-alt: #fafafa;
-  --pm-accent: #2080f0;
+  /* --pm-surface 与 --pm-accent 不在这里定义：plane.css 里已有同名 token，
+     而 plane.css 在 main.js 里后导入，所以实际生效的一直是 plane 的值
+     （--pm-surface: #fcfcfc / --pm-accent: #006b9e）。
+     这里原来各写了一份不同的值（#ffffff / #2080f0），从来没生效过——
+     留着只会让人以为 accent 是那个蓝。现在唯一出处是 plane.css。 */
   /* 错误色：之前三处 .field-error 各写一遍 #d03050，改成 token 后全局一致 */
   --pm-danger: #d03050;
 
