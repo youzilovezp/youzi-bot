@@ -29,6 +29,7 @@
         :data="rows"
         height="480"
         :empty-text="emptyText"
+        @cell-click="onCellClick"
       >
         <vxe-column field="title" title="标题" min-width="220" />
         <vxe-column field="severity" title="严重度" width="90" />
@@ -115,6 +116,11 @@
             :data-fid="item.id"
             :data-status="item.status"
             :aria-busy="pendingIds.includes(item.id) ? 'true' : undefined"
+            role="button"
+            tabindex="0"
+            @click="onCardClick(item, $event)"
+            @keydown.enter.prevent="openDetail(item)"
+            @keydown.space.prevent="openDetail(item)"
           >
             <div class="card-head">
               <n-tag size="small" :type="item.severity === 'P0' ? 'error' : 'default'">
@@ -148,6 +154,14 @@
       </div>
     </div>
 
+    <!-- 工单详情弹窗：点表格行或看板卡片打开 -->
+    <FollowUpModal
+      v-model:show="detailModal"
+      :item="currentItem"
+      :project-name="projectName(currentItem?.project_id)"
+      @changed="reload"
+    />
+
     <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
   </div>
 </template>
@@ -159,9 +173,11 @@ import { VueDraggable } from 'vue-draggable-plus'
 import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { errorText, notify } from '../feedback.js'
+import FollowUpModal from '../components/FollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
+import { nextTransitions, runTransition } from '../followUpState.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -188,8 +204,13 @@ const rows = computed(() => data.value || [])
 /** 正在提交的工单 id（卡片上加 pending 态，按钮禁用） */
 const pendingIds = ref([])
 const busyId = ref(null)
+/** 工单详情弹窗 */
+const detailModal = ref(false)
+const currentItem = ref(null)
 /** 撤销弹窗（看板移动要可逆） */
 const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => run())
+/** 项目名缓存：弹窗里要显示项目名，列表接口只给 project_id */
+const projectNames = ref({})
 /** 拖拽起点（用于 Esc 取消时放回原位；
  * SortableJS 没有公开的 cancel API，只能自己记原父节点 + 标记取消后回滚） */
 const dragging = ref(false)
@@ -203,30 +224,17 @@ const emptyText = computed(() => {
 })
 
 /**
- * 状态机投影（对齐 src/pmtool/state_machines.py FOLLOW_UP_TRANSITIONS）：
- *   待处理 → 处理中            start_follow_up
- *   处理中 → 待确认            resolve_follow_up
- *   待确认 → 已关闭（通过）     verify_follow_up(passed=true)
- *   待确认 → 处理中（不通过）   verify_follow_up(passed=false)
- *   已关闭 → 无
- *
- * 之前这里把「处理中」一律映射到 verify(passed=false)，服务端只接受
- * 「待确认」来源，于是状态机第一步在界面上永远 409。
+ * 状态机：现在只有一份，在 src/followUpState.js（看板、弹窗、项目详情页共用）。
+ * 这里曾单独写了一份 —— 而且把「处理中」一律映射到 verify(passed=false)，
+ * 服务端只接受「待确认」来源，于是状态机第一步在界面上永远 409。
  */
-const TRANSITIONS = {
-  待处理: { 处理中: (id) => api.startFollowUp(id) },
-  处理中: { 待确认: (id) => api.resolveFollowUp(id, {}) },
-  待确认: {
-    已关闭: (id) => api.verifyFollowUp(id, { passed: true }),
-    处理中: (id) => api.verifyFollowUp(id, { passed: false }),
-  },
-  已关闭: {},
-}
 
 /** 这张卡片能去的下一列（菜单与合法性校验共用一份表） */
 function nextOptions(item) {
-  const targets = Object.keys(TRANSITIONS[item.status] || {})
-  return targets.map((t) => ({ label: `改为「${t}」`, key: t }))
+  return nextTransitions(item.status).map((t) => ({
+    label: `改为「${t.target}」`,
+    key: t.target,
+  }))
 }
 
 function setView(v) {
@@ -237,6 +245,48 @@ function reload() {
   run()
 }
 
+/** 打开工单详情弹窗 */
+function openDetail(item) {
+  if (!item) return
+  currentItem.value = item
+  detailModal.value = true
+  loadProjectName(item.project_id)
+}
+
+/**
+ * 点卡片打开详情。
+ * 三种情况不打开：刚拖完（拖拽自带 click）、点在操作按钮上、正在提交。
+ */
+function onCardClick(item, e) {
+  if (dragging.value) return
+  if (e?.target?.closest('.card-actions')) return
+  if (pendingIds.value.includes(item.id)) return
+  openDetail(item)
+}
+
+/** 表格行点击（操作列除外） */
+function onCellClick({ row, column }) {
+  if (column?.title === '操作') return
+  openDetail(row)
+}
+
+/** 弹窗里要显示项目名：列表接口只给 project_id，这里按需拉一次 */
+async function loadProjectName(projectId) {
+  if (!projectId || projectNames.value[projectId]) return
+  try {
+    const list = await api.projects()
+    const map = {}
+    for (const p of list || []) map[p.id] = p.name
+    projectNames.value = map
+  } catch {
+    /* 拿不到项目名不影响看工单，弹窗里退回显示 project_id */
+  }
+}
+
+function projectName(projectId) {
+  return projectId ? projectNames.value[projectId] || '' : ''
+}
+
 function syncBoard() {
   const list = data.value || []
   for (const c of columns) {
@@ -244,7 +294,7 @@ function syncBoard() {
   }
 }
 
-async function applyCommand(id, from, to, runCommand) {
+async function applyCommand(id, from, to) {
   if (pendingIds.value.includes(id)) return
   pendingIds.value = [...pendingIds.value, id]
   busyId.value = id
@@ -255,7 +305,8 @@ async function applyCommand(id, from, to, runCommand) {
     board[to] = [...board[to], { ...item, status: to }]
   }
   try {
-    await runCommand(id)
+    // 走共享状态机（与表格、项目详情页、弹窗同一份转移表）
+    await runTransition(from, to, api, id)
     await run()
   } catch (e) {
     // 回滚：服务端拒绝（非法转移 / 越权）时以服务端数据为准重排卡片
@@ -270,29 +321,26 @@ async function applyCommand(id, from, to, runCommand) {
 function move(item, target) {
   if (!item) return
   const from = item.status
-  const runCommand = TRANSITIONS[from]?.[target]
-  if (!runCommand) {
+  if (from === target) return
+  // 非法转移不发给服务端：直接提示并按服务端数据重排
+  if (!nextTransitions(from).some((t) => t.target === target)) {
     notify.warning(`状态机不支持把「${from}」改成「${target}」`)
     reload()
     return
   }
-  if (from === target) return
-  applyCommand(item.id, from, target, runCommand)
+  applyCommand(item.id, from, target)
 }
 
 async function start(row) {
-  await applyCommand(row.id, row.status, '处理中', (id) => api.startFollowUp(id))
+  await applyCommand(row.id, row.status, '处理中')
 }
 
 async function resolve(row) {
-  await applyCommand(row.id, row.status, '待确认', (id) => api.resolveFollowUp(id, {}))
+  await applyCommand(row.id, row.status, '待确认')
 }
 
 async function verify(row, passed) {
-  const to = passed ? '已关闭' : '处理中'
-  await applyCommand(row.id, row.status, to, (id) =>
-    api.verifyFollowUp(id, { passed })
-  )
+  await applyCommand(row.id, row.status, passed ? '已关闭' : '处理中')
 }
 
 /**
@@ -344,13 +392,13 @@ async function onDragEnd(e) {
     await run()
     return
   }
-  const runCommand = TRANSITIONS[from]?.[to]
-  if (!runCommand) {
+  // 非法转移不发给服务端：提示并按服务端数据重排
+  if (!nextTransitions(from).some((t) => t.target === to)) {
     notify.warning(`状态机不支持把「${from}」拖到「${to}」，已回滚`)
     await run()
     return
   }
-  await applyCommand(fid, from, to, runCommand)
+  await applyCommand(fid, from, to)
 }
 
 /** Esc 取消正在进行的拖拽：松手时回滚，不向服务端发命令 */
