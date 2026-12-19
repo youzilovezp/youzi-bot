@@ -305,6 +305,63 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 > 这类「默认值碰巧对」的缺陷不会自己暴露——**只有换端口跑一次才会露出来**。
 
+## 本轮收敛：token 体系合并到一处
+
+前面两轮都是「CSS 里有一份、JS 里另抄一份」。这一轮把 JS 那份也去掉，
+让 `styles/plane.css` 的 `:root` 成为**唯一事实源**。
+
+### 改了什么
+
+| 位置 | 改前 | 改后 |
+|---|---|---|
+| `planeTheme.js` | 13 个色值手抄成常量 | 运行时从 `:root` 读实际计算值 |
+| `planeTheme.js` 的 `planeAccent` / `planeInk` | 导出但无人引用 | 删掉（死代码） |
+| `plane.css` | 缺 3 个 naive-ui 专用值 | 补 `--pm-font-mono` / `--pm-text-card-title` / `--pm-shadow-*` |
+
+`planeTheme.js` 原来的注释写着「JS 里拿不到 CSS 变量，只能再写一份」——
+**那是不去读的理由，不是读不到的证据**。`getComputedStyle` 拿得到。
+
+读不到 token 时**直接抛错**，不静默退回硬编码色值：静默退回等于把刚消灭的
+问题又放回去，而且更难查。
+
+### 为什么 naive-ui 能吃 CSS 变量的值
+
+naive-ui 2.45.3 全库**没有任何颜色运算调用**（不 `mix`、不转 RGB），
+主题值原样写进 `--n-*`。所以传真实色值与传字面量，渲染结果一致。
+这是合并成立的前提，先查过才动手。
+
+### 怎么证明「渲染没变」
+
+不是抽样几个 DOM 节点——那会漏掉大部分组件。做法是在浏览器里
+**直接调用 `planeThemeOverrides()` 导出完整对象**，逐键对比改动前后：
+
+```
+common / Card / Modal / Button / Input / InternalSelection / Dropdown /
+Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
+→ 改动前后逐键完全一致
+```
+
+第一轮对比有 1 处差异：`--pm-font` 在 CSS 里分两行写，
+`getPropertyValue` 会把换行原样带回来。已在读 token 时
+`replace(/\s+/g, ' ')` 压成空格，差异归零。
+
+### 验证
+
+- 主题对象逐键对比：改动前后**零差异**（覆盖 naive-ui 全部 13 个组件槽）。
+- `ui_full_regression.py`：104/104
+- `ui_board_card_test.py`：44/44
+- `ui_regression.py`：34/34
+- `ui_requirement_regression.py`：59/59
+- `pytest`：397 passed；`vite build`：成功
+
+### 顺带暴露的隐患（未改）
+
+`global.css` 与 `plane.css` 有两个 token **重名且值不同**：
+`--pm-accent`（`#2080f0` vs `#006b9e`）、`--pm-surface`（`#ffffff` vs `#fcfcfc`）。
+现在生效的是 plane 的值，**只因为 `plane.css` 在 `main.js` 里后导入**——
+隐式的顺序依赖。两个 token 都有真实使用者。
+修法（删 global.css 的重复定义，或统一值）会改变渲染，单独做。
+
 ## 遗留与缺口（诚实清单）
 
 | 项 | 状态 | 归属 |
@@ -320,6 +377,8 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | 卡片编号用工单 id 前 8 位，不是业务短码 | 未改 | 本项目没有短码字段；id 前缀够短够唯一，但**不承载业务含义**（不能按编号推断工单类型） |
 | 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
 | 看板卡片的**状态色已 token 化** | 已改 | 状态色提进 `plane.css` 的 `--pm-state-*`，CSS 的 `.pm-dot--*`/`.pm-state--*` 与 JS 侧读同一组值；原先 `FollowUps.vue` 的 `stateColor` 另抄了一份，改 CSS 不会改 JS。`ui_board_card_test.py` 加了 5 条断言锁住两边一致 |
+| `planeTheme.js` 的 naive-ui 主题值**已改为读 CSS token** | 已改 | 原先 13 个色值在 JS 里手抄一份，注释写着「JS 里拿不到 CSS 变量，只能再写一份」——那是不去读的理由，不是读不到的证据。现在运行时从 `:root` 读实际值；读不到直接抛错，不静默退回硬编码 |
+| `global.css` 与 `plane.css` 有**两个 token 重名且值不同**：`--pm-accent`（`#2080f0` vs `#006b9e`）、`--pm-surface`（`#ffffff` vs `#fcfcfc`） | 未改 | 靠「plane.css 在 main.js 里后导入」才生效 plane 的值——**隐式的顺序依赖**。两个 token 都有真实使用者（`FollowUpModal.vue`、`RejectRoundModal.vue`、`WorkItemCard.vue` 等）。修法要么删 global.css 里的重复定义，要么统一值；改引入顺序会改变渲染，不在本次合并范围内 |
 
 ## 审查基线（本轮结束时）
 
