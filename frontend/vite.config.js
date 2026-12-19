@@ -7,6 +7,15 @@ const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:18000'
 
 export default defineConfig({
   plugins: [vue()],
+  // vite 的依赖预构建缓存默认写在 node_modules/.vite —— 全机共用一份。
+  // 本机常有多个 vite 实例同时跑（隔离验证、并行 agent 的 clone），
+  // 它们会互相覆盖同一份预构建产物：后启动的改了 _metadata.json，
+  // 先启动的那个还在用旧产物，于是同一个依赖在两个实例里
+  // 行为不一致（实测 vue-draggable-plus 在其中一个实例里
+  // 报 "Root element not found"，另一个实例完全正常）。
+  //
+  // 用 VITE_CACHE_DIR 把它按实例隔离开。生产构建不用这个（build 不写缓存）。
+  cacheDir: process.env.VITE_CACHE_DIR || undefined,
   server: {
     port: 5173,
     host: '127.0.0.1',

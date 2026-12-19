@@ -195,13 +195,28 @@ function statusType(s) {
   return 'warning'
 }
 
-async function loadSubs() {
+/**
+ * 拉订阅状态。
+ *
+ * keepOptimistic：保留「正在飞行中的操作」的乐观状态，
+ * 只把其余 key 用服务端数据覆盖。
+ * 失败回滚时要用 —— 整体刷新会把用户刚点的那个复选框也盖回去，
+ * 界面就出现「点了又弹回去」。
+ */
+async function loadSubs({ keepOptimistic = false } = {}) {
   subsLoading.value = true
   subsError.value = null
   try {
     const rows = await api.notificationSubscriptions()
     const map = {}
     for (const r of rows) map[r.event_type] = r.state
+    if (keepOptimistic) {
+      // 正在飞行的操作：那些 key 保留本地乐观值，其余用服务端数据。
+      // 没有更新的操作在飞时，失败的那个 key 才该被服务端数据覆盖。
+      for (const [k, n] of subsPending.entries()) {
+        if (n > 0 && subs.value[k] !== undefined) map[k] = subs.value[k]
+      }
+    }
     subs.value = map
     events.value = await api.notificationEventTypes()
   } catch (e) {
@@ -211,19 +226,62 @@ async function loadSubs() {
   }
 }
 
-async function toggle(key, checked) {
-  const prev = subs.value[key]
-  // 乐观更新，失败回滚
+/**
+ * 订阅切换：按事件类型串行化。
+ *
+ * 为什么不能各发各的：
+ * 后端 set_subscription 是按 (user, event_type) 的 upsert，
+ * **后到的请求赢**。而前端并发发两个请求时，响应顺序不保证 ——
+ * 界面显示的是「最后一次点的」，服务端存的是「最后到达的」。
+ * 两者可能相反，用户就看到「以为订阅了但其实没订阅」→ 通知静默丢失。
+ *
+ * 为什么串行化能解决：
+ * 同一个 event_type 的操作排成一条队，后发的排在后面，
+ * 于是到达顺序 = 发起顺序，服务端的最终状态 = 用户最后的意图。
+ *
+ * 回滚值也不能用「当前值」：连点两次时，第二次读到的是第一次的乐观值，
+ * 而不是操作前的真实值。改成按操作序号记账：
+ * 只有当这次操作仍是该 key 的**最后一次**时才回滚，
+ * 否则说明用户后来又改主意了，这次失败不该动界面。
+ */
+const subsQueue = new Map() // event_type → Promise（串行链）
+const subsPending = new Map() // event_type → 还没落地的操作数
+const subsSeq = new Map() // event_type → 发起序号
+let subsSeqCounter = 0
+
+function toggle(key, checked) {
+  // 乐观更新：界面立刻响应，不等网络
+  const seq = ++subsSeqCounter
+  subsSeq.set(key, seq)
   subs.value = { ...subs.value, [key]: checked ? 'subscribed' : 'unsubscribed' }
-  try {
-    await api.setNotificationSubscriptions([
+  subsPending.set(key, (subsPending.get(key) || 0) + 1)
+
+  // 接到该 key 的队尾，保证同一 event_type 的请求按发起顺序到达服务端
+  const prev = subsQueue.get(key) || Promise.resolve()
+  const task = prev
+    .catch(() => {}) // 前一个失败不阻断队列
+    .then(() => api.setNotificationSubscriptions([
       { event_type: key, subscribed: checked },
-    ])
-    notify.success(checked ? '已订阅' : '已退订')
-  } catch (e) {
-    subs.value = { ...subs.value, [key]: prev }
-    notify.error(e)
-  }
+    ]))
+    .then(() => {
+      if (subsSeq.get(key) !== seq) return // 用户后来又改主意了，别用旧结果提示
+      notify.success(checked ? '已订阅' : '已退订')
+    })
+    .catch((e) => {
+      if (subsSeq.get(key) !== seq) return // 同上：不是最后一次意图就静默
+      // 回滚：回到服务端现在的真实状态，而不是本地猜的值。
+      // 只在「没有更新的操作在飞」时才整体刷新 ——
+      // 有的话刷新会把那条正在飞的乐观状态一起盖掉。
+      loadSubs({ keepOptimistic: true })
+      notify.error(e)
+    })
+    .finally(() => {
+      const n = (subsPending.get(key) || 1) - 1
+      if (n <= 0) subsPending.delete(key)
+      else subsPending.set(key, n)
+    })
+  subsQueue.set(key, task)
+  return task
 }
 
 async function loadOutbox() {

@@ -170,6 +170,9 @@ cleanup() {
   # 释放端口锁：留着会让后面重跑以为端口被占（锁里记的 pid 已经不在了，
   # 下一套会先删残留锁再抢，但少一道清理更干净）。
   rm -rf "$LOCK_DIR/port_${UI_PORT}" "$LOCK_DIR/port_${API_PORT}" 2>/dev/null
+  # 本实例专属的 vite 预构建缓存（见 frontend/vite.config.js 的注释）：
+  # 每次验证都会重新预构建，留着既占地方也没用（下次跑会重新生成）。
+  rm -rf "${ISO_LOG_PREFIX}_vite_cache" 2>/dev/null
 }
 trap cleanup EXIT
 
@@ -244,12 +247,21 @@ import os, subprocess
 # 同理：ui_full_reset.sh 会 `pkill -f "vite --host"`，所以命令行里
 # 不写 "--host"（写成 --host=127.0.0.1，模式就不匹配了）。
 with open(os.environ["PMTOOL_ISO_UI_LOG"], "wb") as log:
+    # VITE_CACHE_DIR：把依赖预构建缓存按实例隔离（见 frontend/vite.config.js
+    # 的注释）。不隔离的话，本机多个 vite 实例会共用 node_modules/.vite，
+    # 互相覆盖预构建产物 —— 表现为同一个依赖在不同实例里行为不一致
+    # （实测 vue-draggable-plus 在一个实例里报 "Root element not found"）。
+    env = {
+        **os.environ,
+        "VITE_API_TARGET": os.environ["PMTOOL_ISO_API"],
+        "VITE_CACHE_DIR": os.environ["PMTOOL_ISO_VITE_CACHE"],
+    }
     proc = subprocess.Popen(
         ["npx", "vite", "--port", os.environ["PMTOOL_ISO_UI_PORT"],
          "--strictPort", "--host=127.0.0.1", "--bypass-lock"],
         cwd=os.environ["PMTOOL_ISO_FE"],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-        env={**os.environ, "VITE_API_TARGET": os.environ["PMTOOL_ISO_API"]},
+        env=env,
         start_new_session=True,
     )
 # 记进程组 id：`npx vite` 会再 fork 一个真正的 vite 进程，npx 本身很快退出
@@ -266,6 +278,7 @@ PY
 PMTOOL_ISO_UI_PORT="$UI_PORT" PMTOOL_ISO_FE="$ROOT/frontend" PMTOOL_ISO_API="$API" \
   PMTOOL_ISO_UI_LOG="${ISO_LOG_PREFIX}_ui.log" \
   PMTOOL_ISO_UI_PIDFILE="${ISO_LOG_PREFIX}_ui.pid" \
+  PMTOOL_ISO_VITE_CACHE="${ISO_LOG_PREFIX}_vite_cache" \
   "$PY" "${ISO_LOG_PREFIX}_ui_run.py"
 
 echo "→ 播种"
@@ -284,6 +297,27 @@ for _ in $(seq 1 40); do
   ui_ok=$(curl -s -o /dev/null -w "%{http_code}" --max-time 2 "$UI/" || true)
   if [ "$api_ok" = "200" ] && [ "$ui_ok" = "200" ]; then
     echo "→ 两个服务都起来了"
+    break
+  fi
+  sleep 1
+done
+
+# 等 vite 的**依赖预构建**跑完。
+#
+# 为什么要单独等：/ 返回 200 只说明 HTML 外壳出来了，依赖还在预构建。
+# 这时候页面首屏会去等预构建产物，慢的那几秒就表现为
+# 「登录态识别失败」「遮罩闪一下」这类假失败。
+#
+# 本实例的缓存目录是独立的（见 frontend/vite.config.js），每次验证
+# 都要重新预构建一遍 —— 这段等待每次都会用到。
+#
+# 判据不用日志（vite v8 把预构建日志打在不同级别，不稳定），
+# 直接看缓存产物：预构建完成才会写出 deps/_metadata.json
+# 和各个依赖的产物文件。
+curl -s -o /dev/null --max-time 30 "$UI/" >/dev/null 2>&1 || true
+VITE_CACHE_DIR="${ISO_LOG_PREFIX}_vite_cache"
+for _ in $(seq 1 60); do
+  if [ -f "${VITE_CACHE_DIR}/deps/_metadata.json" ]; then
     break
   fi
   sleep 1
