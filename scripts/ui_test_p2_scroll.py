@@ -157,6 +157,24 @@ def main():
             f"{before['scrollTop']}->{after['scrollTop']}",
         )
 
+        # C1-1b 用户自己滚回顶部后，刷新仍保持 0
+        # 不能被「记住的位置」拽回深处 —— 这是 vxe clearScroll() 归零那个 bug
+        # 的另一半：记住的位置不该盖掉用户当下的意图。
+        scroll_to(pg, 0.0)
+        pg.wait_for_timeout(500)
+        top_now = table_scroll(pg)
+        pg.locator("button:has-text('刷新')").first.click()
+        pg.wait_for_timeout(2500)
+        after_top = table_scroll(pg)
+        ok(
+            top_now is not None
+            and after_top is not None
+            and top_now["scrollTop"] == 0
+            and after_top["scrollTop"] == 0,
+            "手动滚回顶部后刷新仍是顶部",
+            f"{top_now['scrollTop']}->{after_top['scrollTop']}",
+        )
+
         # C1-2 离开路由再回来（组件重建）
         scroll_to(pg, 0.6)
         before = table_scroll(pg)
@@ -215,6 +233,28 @@ def main():
                 b["scrollTop"] == a["scrollTop"],
                 "详情页切 tab 再切回来后表格滚动位置恢复",
                 f"{b['scrollTop']}->{a['scrollTop']}",
+            )
+
+            # 键里必须带项目 id —— 不同项目的表不能串位置。
+            # 键是 computed(`...:${projectId.value}`)，而 computed 惰性：
+            # 不读就不算。卸载时（onBeforeUnmount）才第一次读，路由已切走，
+            # route.params.id 成了 undefined，存进去的键是
+            # 「project-detail-followups:undefined」—— 所有项目的表挤到
+            # 同一个键上，位置永远丢。所以这条断言盯的是「键不能有 undefined」。
+            #
+            # 位置是**卸载时**才写进 sessionStorage 的，所以必须先离开详情页，
+            # 否则键根本还没落库，断言会空跑（键列表里压根没有 detail 那条）。
+            pg.locator(".n-menu-item-content", has_text="项目").first.click()
+            pg.wait_for_timeout(2000)
+            keys = pg.evaluate(
+                """()=>Object.keys(JSON.parse(
+                     sessionStorage.getItem('pmtool_table_scroll_positions')||'{}'))"""
+            )
+            detail_keys = [k for k in keys if "project-detail" in k]
+            ok(
+                len(detail_keys) > 0 and all("undefined" not in k for k in keys),
+                "表格滚动位置的键都带上了项目 id（无 undefined）",
+                f"{len(keys)} 个键，detail {detail_keys[:2]}",
             )
 
         # ================= C2 =================
