@@ -411,6 +411,13 @@ def main() -> int:
         check("fork" in text, "R6", "结论里覆盖了自有 fork")
         check("star" in text.lower(), "R6", "结论按 star 数评估过")
 
+    strategy = os.path.join(ROOT, "docs", "15-oss-strategy.md")
+    check(os.path.exists(strategy), "R6", "开源使用策略成文（docs/15-oss-strategy.md）")
+    if os.path.exists(strategy):
+        stext = open(strategy).read()
+        check("自建" in stext, "R6", "策略文档说清了自建的边界")
+        check("复用" in stext, "R6", "策略文档列出了实际复用的开源依赖")
+
     # =======================================================================
     # 覆盖报告
     # =======================================================================

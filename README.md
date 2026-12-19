@@ -8,7 +8,7 @@
 <p align="center">
   <a href="#快速开始"><img alt="快速开始" src="https://img.shields.io/badge/快速开始-docker%20compose-3A78FF?style=for-the-badge&labelColor=0B0B0C"></a>
   <a href="docs/11-caliber-v1.md"><img alt="指标口径 v1" src="https://img.shields.io/badge/口径表-12%20条冻结-D43DD0?style=for-the-badge&labelColor=0B0B0C"></a>
-  <a href="docs/README.md"><img alt="文档" src="https://img.shields.io/badge/文档-15%20篇-7A4DFF?style=for-the-badge&labelColor=0B0B0C"></a>
+  <a href="docs/README.md"><img alt="文档" src="https://img.shields.io/badge/文档-16%20篇-7A4DFF?style=for-the-badge&labelColor=0B0B0C"></a>
   <a href="#验证"><img alt="测试" src="https://img.shields.io/badge/测试-397%20passed-0E9FD8?style=for-the-badge&labelColor=0B0B0C"></a>
 </p>
 
