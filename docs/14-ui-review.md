@@ -354,13 +354,23 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 - `ui_requirement_regression.py`：59/59
 - `pytest`：397 passed；`vite build`：成功
 
-### 顺带暴露的隐患（未改）
+### 顺带暴露的隐患（已修）
 
 `global.css` 与 `plane.css` 有两个 token **重名且值不同**：
 `--pm-accent`（`#2080f0` vs `#006b9e`）、`--pm-surface`（`#ffffff` vs `#fcfcfc`）。
-现在生效的是 plane 的值，**只因为 `plane.css` 在 `main.js` 里后导入**——
+生效的是 plane 的值，**只因为 `plane.css` 在 `main.js` 里后导入**——
 隐式的顺序依赖。两个 token 都有真实使用者。
-修法（删 global.css 的重复定义，或统一值）会改变渲染，单独做。
+
+已删掉 `global.css` 里的两处重复定义。**零视觉差异**——原来那两个值
+**从来没生效过**（plane.css 后导入覆盖了它们），删掉只是让「唯一出处」
+变成事实而不是巧合。
+
+验证方式：8 个页面（登录 / 项目 / 跟进 / 验收 / 度量 / 通知 / 人员 / 设置）
+各采一份快照，比对每个 token 的实际计算值 + 所有受影响元素的集合与数量
++ 每个受影响元素的相关属性值——改动前后**零差异**。
+
+> 这次能零差异，是因为删的是**死定义**。若当初选的是「统一成 plane 的值」，
+> 弹窗底色会从 `#ffffff` 变 `#fcfcfc`——那是视觉变更，得单独做。
 
 ## 遗留与缺口（诚实清单）
 
@@ -378,7 +388,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
 | 看板卡片的**状态色已 token 化** | 已改 | 状态色提进 `plane.css` 的 `--pm-state-*`，CSS 的 `.pm-dot--*`/`.pm-state--*` 与 JS 侧读同一组值；原先 `FollowUps.vue` 的 `stateColor` 另抄了一份，改 CSS 不会改 JS。`ui_board_card_test.py` 加了 5 条断言锁住两边一致 |
 | `planeTheme.js` 的 naive-ui 主题值**已改为读 CSS token** | 已改 | 原先 13 个色值在 JS 里手抄一份，注释写着「JS 里拿不到 CSS 变量，只能再写一份」——那是不去读的理由，不是读不到的证据。现在运行时从 `:root` 读实际值；读不到直接抛错，不静默退回硬编码 |
-| `global.css` 与 `plane.css` 有**两个 token 重名且值不同**：`--pm-accent`（`#2080f0` vs `#006b9e`）、`--pm-surface`（`#ffffff` vs `#fcfcfc`） | 未改 | 靠「plane.css 在 main.js 里后导入」才生效 plane 的值——**隐式的顺序依赖**。两个 token 都有真实使用者（`FollowUpModal.vue`、`RejectRoundModal.vue`、`WorkItemCard.vue` 等）。修法要么删 global.css 里的重复定义，要么统一值；改引入顺序会改变渲染，不在本次合并范围内 |
+| `global.css` 与 `plane.css` 的**两个 token 重名**（`--pm-accent`、`--pm-surface`） | 已改 | 两个 token 在 `global.css` 里各写了一份**从未生效过**的值（`#2080f0` / `#ffffff`）——plane.css 后导入，实际一直是 plane 的值。已删掉 global.css 里的重复定义，唯一出处是 plane.css。**零视觉差异**（8 个页面 × 11 个受影响元素逐项对比无差异） |
 
 ## 审查基线（本轮结束时）
 
