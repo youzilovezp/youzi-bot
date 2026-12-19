@@ -331,11 +331,43 @@ def main() -> None:
         ok(len(aria) >= 3, f"下拉框有可访问名称（{aria[:6]}）")
         color = page.evaluate("() => getComputedStyle(document.querySelector('.note')).color")
         ok(color == "rgb(107, 107, 107)", f".note 对比度提升到 #6b6b6b（实际 {color}）")
-        btns = page.evaluate(
-            """() => [...document.querySelectorAll('.action-cell button')]
-                 .slice(0, 3).map(b => Math.round(b.getBoundingClientRect().height))"""
+        # 操作按钮的命中区：视觉高度是画布的 28px（画布 buttons 件：
+        # height 28px; min-width 48px），但**命中区**要 ≥44×44
+        # （WCAG 2.5.5 / gestures 技能）。
+        #
+        # 两者分离的实现是伪元素撑开（.action-cell .n-button::after，
+        # width: max(100%, var(--pm-hit-min))），所以量命中区不能量
+        # 按钮自身的 getBoundingClientRect —— 那是 28px。
+        # 这里量按钮与其 ::after 的并集：命中区 = 两者在页面上的覆盖范围。
+        hit = page.evaluate(
+            """() => {
+              const btns = [...document.querySelectorAll('.action-cell button')].slice(0, 3);
+              return btns.map(b => {
+                const r = b.getBoundingClientRect();
+                const cs = getComputedStyle(b, '::after');
+                // ::after 是绝对定位 + translate(-50%,-50%) 居中，
+                // 尺寸看 width/height；没定义内容时尺寸为 0
+                const w = parseFloat(cs.width) || 0;
+                const h = parseFloat(cs.height) || 0;
+                const hitW = Math.max(r.width, w);
+                const hitH = Math.max(r.height, h);
+                return {
+                  text: b.textContent.trim().slice(0, 6),
+                  visual: [Math.round(r.width), Math.round(r.height)],
+                  hit: [Math.round(hitW), Math.round(hitH)],
+                };
+              });
+            }"""
         )
-        ok(all(h >= 44 for h in btns) if btns else True, f"操作按钮命中区 ≥44px（{btns}）")
+        ok(
+            all(h["hit"][0] >= 44 and h["hit"][1] >= 44 for h in hit) if hit else True,
+            f"操作按钮命中区 ≥44×44（{[h['hit'] for h in hit]}）",
+        )
+        # 视觉高度仍按画布：28px 主力控件高（按钮撑高会让表格比画布高一倍）
+        ok(
+            all(h["visual"][1] == 28 for h in hit) if hit else True,
+            f"按钮视觉高度按画布 28px（{[h['visual'][1] for h in hit]}）",
+        )
         ok(
             page.evaluate(
                 "() => [...document.styleSheets].flatMap(s => { try { return [...s.cssRules] } catch { return [] } }).some(r => (r.conditionText||'').includes('prefers-reduced-motion'))"

@@ -83,6 +83,12 @@
   /* 控件高度：28px 是主力尺寸 */
   --pm-control-h: 28px;
   --pm-icon: 16px;
+  /* 控件最小宽度：画布 buttons 件的 button { min-width: 48px }。
+     没有它的话短标签按钮（两字）只有 46px（文字 26 + padding 20），比画布窄。
+     naive-ui 的 Button 主题没有 width/minWidth 项（只有内部的 --n-width，
+     圆形按钮才用），所以这条只能落在 CSS 层。
+     用 rem：跟着字号走，与 --pm-control-h 同一套换算（48px = 3rem）。 */
+  --pm-control-min-w: 3rem;
 }
 
 /* 画布规则落到组件层：控件、卡片、面板 */
@@ -90,6 +96,20 @@
   background: var(--pm-ground);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-lg);
+}
+
+/* 表格操作区的小按钮：画布 buttons 件的 button { min-width: 48px }。
+ *
+ * 为什么只限定 .action-cell：naive-ui 不给尺寸加修饰类（没有
+ * .n-button--small-type），没法用选择器挑出「小按钮」；
+ * 而全局给所有按钮加 min-width 会影响登录页大按钮、图标按钮等
+ * 本来就够宽的控件。表格操作区是真正窄的地方——
+ * 「撤销」两字只有 46px（文字 26 + padding 20），比画布窄 2px。
+ *
+ * 命中区（≥44×44）不在这里：那是伪元素撑的，见 global.css 的
+ * .action-cell .n-button::after。视觉尺寸与命中区是两件事。 */
+.action-cell .n-button {
+  min-width: var(--pm-control-min-w);
 }
 
 /* Inter 落到正文：画布的规则是「全站一个字体，代码才用等宽」。

@@ -302,14 +302,38 @@ def main() -> int:
              f".note 次要文字颜色（实测 {contrast}）", "WCAG AA 需 ≥4.5:1")
 
         # D10 触控命中区
+        #
+        # 命中区与视觉尺寸是两件事：视觉高度按画布是 28px（画布 buttons 件：
+        # height 28px; min-width 48px），命中区要 ≥44×44（WCAG 2.5.5 /
+        # gestures 技能）。两者分离靠伪元素撑开（.action-cell .n-button::after，
+        # width: max(100%, var(--pm-hit-min))）——所以量命中区不能量按钮自身的
+        # getBoundingClientRect（那是 28px），要量按钮与 ::after 的并集。
         page.goto(f"{UI}/projects")
         page.wait_for_timeout(1500)
-        heights = page.evaluate(
+        hits = page.evaluate(
             """() => [...document.querySelectorAll('.action-cell button')]
-                 .slice(0, 5).map(b => Math.round(b.getBoundingClientRect().height))"""
+                 .slice(0, 5).map(b => {
+                   const r = b.getBoundingClientRect();
+                   const cs = getComputedStyle(b, '::after');
+                   const w = parseFloat(cs.width) || 0;
+                   const h = parseFloat(cs.height) || 0;
+                   return {
+                     visual: Math.round(r.height),
+                     hit: [Math.round(Math.max(r.width, w)), Math.round(Math.max(r.height, h))],
+                   };
+                 })"""
         )
-        note("D10", "pass" if heights and all(h >= 44 for h in heights) else "issue",
-             f"操作按钮命中区 ≥44px（{heights}）")
+        note(
+            "D10",
+            "pass" if hits and all(h["hit"][0] >= 44 and h["hit"][1] >= 44 for h in hits)
+            else "issue",
+            f"操作按钮命中区 ≥44×44（{[h['hit'] for h in hits]}）",
+        )
+        note(
+            "D10",
+            "pass" if hits and all(h["visual"] == 28 for h in hits) else "issue",
+            f"按钮视觉高度按画布 28px（{[h['visual'] for h in hits]}）",
+        )
 
         # D12 焦点落到 main
         page.goto(f"{UI}/metrics")
