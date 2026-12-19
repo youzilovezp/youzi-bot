@@ -54,6 +54,12 @@ ENV/
 .local_settings
 *.log
 
+# 环境文件的备份与副本：`.env` 已经挡了，但 `.env.bak` / `.env.local` 这类
+# 变体不会自动被忽略，备份文件很容易被 `git add -A` 顺手带进仓库。
+# 例外规则放在通配之后，才盖得住 `.env.*` 对 `.env.example` 的匹配。
+.env.*
+!.env.example
+
 # ---- 打包与工具产物 ----
 __pypackages__/
 .pdm-python
