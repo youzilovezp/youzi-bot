@@ -13,7 +13,7 @@ python3 scripts/ui_design_audit.py
 
 # 2. 回归（撤销功能 + 看板卡片 + 全量）
 python3 scripts/ui_stage8b_undo.py     # 18/18
-python3 scripts/ui_board_card_test.py  # 60/60
+python3 scripts/ui_board_card_test.py  # 68/68
 python3 scripts/ui_full_regression.py   # 104/104
 ```
 
@@ -279,7 +279,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 ### 验证
 
-- 浏览器 `scripts/ui_board_card_test.py`：60 项（卡片结构、排版数值、状态不铺面、
+- 浏览器 `scripts/ui_board_card_test.py`：68 项（卡片结构、排版数值、状态不铺面、
   键盘可达、点卡片开详情而点动作区不打开、拖拽仍可用、
   **四个列头状态点 + 卡片严重度点必须落在对应 token 上**、
   **状态图例四项、色点与列头状态点同色、尺寸照画布 12px**）。
@@ -309,6 +309,33 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 > 差点走错的一条路：给每个列头状态点旁加文字标签。
 > 那与画布冲突（列头标题本来就是状态名，加了是重复），
 > 且会破坏画布局部 gap 4px 的精确排布。正解是图例。
+
+### 头像不铺身份色：区分靠首字，不靠底色
+
+头像原本按名字散列到 6 个淡色（`avatarColor()`），同名必然同色——
+那是对的。但**不同名撞色**才是问题，而 22px 的淡色圆点上根本分不清：
+
+- 那 6 色里 `#cfe4e9` ↔ `#d4e4ee`（青↔蓝）感知距离 **0.41**、
+  `#f3e1d0` ↔ `#f0e0d8`（橙↔米）**0.43**——肉眼几乎一样
+- 6 色在 5 个人身上全不同色的概率只有 **9.3%**，8 个人以上必然重复
+- 扩大调色板没用：加同色相深浅档，「容易混」的组合从 5 对涨到 64 对；
+  均匀色相 8 色/10 色反而比 6 色更接近（1.48/1.11 vs 2.00）——
+  淡色区间的色相分辨力有天花板
+- Plane 真实截图（`taste/plane/source.png`）统计出的浅彩色相族就是 6 个，
+  而且它靠**真人照片**区分人，不是底色；我们没有头像图片字段
+
+首字才是更强的区分维度：**两个随机人首字相同的概率只有 1%**
+（100 个常见姓氏实测）。而且底色本来就在误导——
+暗示「颜色 = 身份」，而它并不承载这个信息。
+
+所以改成**纯首字 + 统一底色**：`--pm-layer` 底 + `--pm-line-strong` 描边，
+描边仍是 2px（与画布 `.faces i` 的外径 26 一致），首字色 `--pm-ink-soft`，
+对比度 10.09（AA 要求 ≥4.5）。首字只有 1 个字，悬停用 `title` 给全名。
+
+顺带把**来源标识的 8 个色值**也收进 token——它们之前硬编码在
+`WorkItemCard.vue` 的 JS 里（`glyphStyle`），改 CSS 不会改 JS，
+与刚做完的 `planeTheme.js` token 化是同一类问题。现在 JS 只给类名
+（`pm-src--reject/daily/live/client`），色值一处都不写。
 
 ### 这次改动暴露并修掉的一个问题
 
@@ -375,7 +402,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 
 - 主题对象逐键对比：改动前后**零差异**（覆盖 naive-ui 全部 13 个组件槽）。
 - `ui_full_regression.py`：104/104
-- `ui_board_card_test.py`：60/60
+- `ui_board_card_test.py`：68/68
 - `ui_regression.py`：34/34
 - `ui_requirement_regression.py`：59/59
 - `pytest`：397 passed；`vite build`：成功
@@ -411,7 +438,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已改 rem 并入库 | 品牌化提交中一并修掉，全仓已无写死的 px 字号 |
 | 看板卡片的**状态色只有点、没有文字对照** | 已改 | 画布 `column-header` 件里点分两处用：列头 `.bar`（点 + 名字 + 计数，点旁无额外标签）、卡片 meta `.chip`（虚线圈 + 状态文字）。我们原先只有后两处形态中的「卡片」，且**颜色只由点承载**（画布原话 the six state colours, carried only by dots）却缺对照表。已按画布第三处形态 `.states` 补状态图例（色点 + 状态名） |
 | 卡片编号用工单 id 前 8 位，不是业务短码 | 未改 | 本项目没有短码字段；id 前缀够短够唯一，但**不承载业务含义**（不能按编号推断工单类型） |
-| 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
+| 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 已改 | 头像底色原本按名字散列到 6 个淡色，但那 6 色在 22px 圆点上几乎分不开（青↔蓝感知距离 0.41、橙↔米 0.43），5 个人以上必然重复；底色还在暗示「颜色 = 身份」，而它并不承载这个信息。已改为**纯首字 + 统一底色**（`--pm-layer` + `--pm-line-strong` 描边，2px 与画布 `.faces i` 外径 26 一致），区分靠首字——两个随机人首字相同的概率只有 1% |
 | 看板卡片的**状态色已 token 化** | 已改 | 状态色提进 `plane.css` 的 `--pm-state-*`，CSS 的 `.pm-dot--*`/`.pm-state--*` 与 JS 侧读同一组值；原先 `FollowUps.vue` 的 `stateColor` 另抄了一份，改 CSS 不会改 JS。`ui_board_card_test.py` 加了 5 条断言锁住两边一致 |
 | `planeTheme.js` 的 naive-ui 主题值**已改为读 CSS token** | 已改 | 原先 13 个色值在 JS 里手抄一份，注释写着「JS 里拿不到 CSS 变量，只能再写一份」，那是不去读的理由，不是读不到的证据。现在运行时从 `:root` 读实际值；读不到直接抛错，不静默退回硬编码 |
 | `global.css` 与 `plane.css` 的**两个 token 重名**（`--pm-accent`、`--pm-surface`） | 已改 | 两个 token 在 `global.css` 里各写了一份**从未生效过**的值（`#2080f0` / `#ffffff`）。plane.css 后导入，实际一直是 plane 的值。已删掉 global.css 里的重复定义，唯一出处是 plane.css。**零视觉差异**（8 个页面 × 11 个受影响元素逐项对比无差异） |
@@ -433,7 +460,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | `ui_stage4_correct.py` | 29/29 |
 | `ui_stage5_metrics.py` | 22/22 |
 | `ui_stage8b_undo.py`（新增） | 18/18 |
-| `ui_board_card_test.py`（看板卡片，新增） | 60/60 |
+| `ui_board_card_test.py`（看板卡片，新增） | 68/68 |
 | Vite build | 成功 |
 
 > `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59，
