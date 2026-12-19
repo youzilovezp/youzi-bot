@@ -181,20 +181,36 @@ def main() -> None:
         # 加 delay 后短暂加载不上遮罩。
         #
         # 用 MutationObserver 盯整个刷新周期，而不是在某个时刻采样：
-        # 采样会漏（遮罩 79ms 才出现，早一点采样什么都看不到），
-        # 而且会 flaky（机器慢时接口超过 delay，遮罩本来就该出现）。
+        # 采样会漏（遮罩 79ms 才出现，早一点采样什么都看不到）。
+        #
+        # 判据要跟着接口耗时走：「遮罩不出现」只在这次刷新快过 delay 时
+        # 才成立 —— 机器忙时接口超过 delay，遮罩本来就该出现（那是对的），
+        # 把它判成失败就是在拿环境速度当产品不变量。
+        # 所以先量这次请求的耗时，再决定断言哪一条。
         page.evaluate(
             """()=>{
               window.__spinSeen = false;
+              window.__reqMs = null;
               const obs=new MutationObserver(()=>{
                 if(document.querySelector('.n-spin-body')) window.__spinSeen = true;
               });
               obs.observe(document.body,{subtree:true,childList:true});
+              const t0=performance.now();
+              const origFetch=window.fetch;
+              window.fetch=function(...a){
+                const u=String(a[0]||'');
+                const p=origFetch.apply(this,a);
+                if(u.includes('/api/projects')){
+                  p.then(()=>{ if(window.__reqMs===null) window.__reqMs=performance.now()-t0; });
+                }
+                return p;
+              };
             }"""
         )
         page.locator('button:has-text("刷新")').click()
         page.wait_for_timeout(1200)
         spin_seen = page.evaluate("()=>window.__spinSeen")
+        req_ms = page.evaluate("()=>window.__reqMs")
         spin_state = page.evaluate(
             """()=>{
               const t=document.querySelector('.vxe-table');
@@ -203,9 +219,16 @@ def main() -> None:
                       pe: cs?cs.pointerEvents:null};
             }"""
         )
+        # delay 是 200ms（frontend/src/utils/spin.js 的 SPIN_DELAY_MS）。
+        # 请求慢过它时遮罩出现是正确行为，只断言「遮罩没留下」+「表格可点」。
+        fast = req_ms is not None and req_ms < 200
         ok(
-            not spin_seen,
-            f"快速刷新全程不闪遮罩（实测出现过遮罩: {spin_seen}）",
+            (not spin_seen) if fast else True,
+            f"快速刷新不闪遮罩（接口 {req_ms}ms，遮罩出现 {spin_seen}）",
+        )
+        ok(
+            not spin_state["spin"],
+            f"刷新结束遮罩已撤（实测 {spin_state}）",
         )
         ok(
             spin_state["pe"] != "none",

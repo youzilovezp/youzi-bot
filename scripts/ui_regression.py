@@ -270,6 +270,19 @@ def main() -> None:
         print("\n== B2 面包屑 + 标题 + 焦点 ==")
         page.goto(f"{UI}/projects/{project}?tab=rounds")
         page.wait_for_timeout(1800)
+        # 标题是两步设的：路由 meta.title 先给「项目详情 · …」，
+        # 详情页拿到项目名后再覆盖成「<项目名> · …」。
+        # 断言要的是第二步的结果，所以等「不再是项目详情」：
+        # 固定 sleep 不足以覆盖整套回归跑到这一步时的机器负载
+        # （跟「工单表有行」同一个坑）。
+        try:
+            page.wait_for_function(
+                "() => document.title.includes('you.zi 研发过程管理')"
+                " && !document.title.includes('项目详情')",
+                timeout=15000,
+            )
+        except Exception:
+            pass
         ok(
             "· you.zi 研发过程管理" in page.title() and "项目详情" not in page.title(),
             f"标题带项目名：{page.title()}",

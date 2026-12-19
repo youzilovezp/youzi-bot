@@ -322,6 +322,12 @@ def main() -> int:
         # 表格 / 看板双视图
         page.goto(f"{UI}/follow-ups?view=table")
         page.wait_for_timeout(1800)
+        # 表格是异步取数再渲染，等行出来再数：
+        # 固定 sleep 不足以覆盖整套回归跑到这一步时的机器负载（跟「工单表有行」同一个坑）。
+        try:
+            page.wait_for_selector(".vxe-body--row", timeout=15000)
+        except Exception:
+            pass
         check(page.locator(".vxe-body--row").count() >= 1, "R4", "快速跟进表格视图有数据")
         page.goto(f"{UI}/follow-ups?view=board")
         page.wait_for_timeout(1800)
