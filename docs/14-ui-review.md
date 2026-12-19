@@ -13,7 +13,7 @@ python3 scripts/ui_design_audit.py
 
 # 2. 回归（撤销功能 + 看板卡片 + 全量）
 python3 scripts/ui_stage8b_undo.py     # 18/18
-python3 scripts/ui_board_card_test.py  # 39/39
+python3 scripts/ui_board_card_test.py  # 44/44
 python3 scripts/ui_full_regression.py   # 104/104
 ```
 
@@ -272,11 +272,16 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
   拆组件后逻辑跟着卡片走——判断依据与被判断的元素必须在同一个组件内。
 - 后端 `GET /api/follow-ups` 补 `source` / `priority` / `created_at` 三个字段：
   卡片要按来源区分图标底色、按优先级画条、meta 行要有日期，这三个之前拿不到。
+- **状态色收进 token**：`plane.css` 加 `--pm-state-{idle,active,pending,done,danger}`，
+  `.pm-dot--*`（填色圆点）与 `.pm-state--*`（描边虚线圈）读同一组值。
+  看板列头原来在 `FollowUps.vue` 里用 JS 字面量抄了一份状态色——
+  改 CSS 不会改 JS，两边迟早对不上。现在列头改用类，JS 里的抄写删掉。
 
 ### 验证
 
-- 浏览器 `scripts/ui_board_card_test.py`：39 项（卡片结构、排版数值、状态不铺面、
-  键盘可达、点卡片开详情而点动作区不打开、拖拽仍可用）。
+- 浏览器 `scripts/ui_board_card_test.py`：44 项（卡片结构、排版数值、状态不铺面、
+  键盘可达、点卡片开详情而点动作区不打开、拖拽仍可用、
+  **四个列头状态点 + 卡片严重度点必须落在对应 token 上**）。
 - 后端 `pytest`：397 passed（含 `GET /api/follow-ups` 新字段的既有断言不受影响）。
 
 ### 这次改动暴露并修掉的一个问题
@@ -314,7 +319,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | 看板卡片的**列头状态点**与卡片 meta 状态点共用一套颜色，但**列头没有对应的文字标签** | 未改 | 列头标题本身就是状态名（「待处理」「处理中」），点只是辅助，不是信息缺口 |
 | 卡片编号用工单 id 前 8 位，不是业务短码 | 未改 | 本项目没有短码字段；id 前缀够短够唯一，但**不承载业务含义**（不能按编号推断工单类型） |
 | 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
-| 看板卡片的**状态色是 JS 字面量**（`FollowUps.vue` 的 `stateColor`，四个状态各一个十六进制） | 未改 | D04 的静态检查只扫 CSS 的 `color: #xxx`，抓不到 JS 里的字面量。这四个值与卡片 meta 的状态点同源，本该走同一个 token；**下一步应把状态色提进 `plane.css` 的 token 层** |
+| 看板卡片的**状态色已 token 化** | 已改 | 状态色提进 `plane.css` 的 `--pm-state-*`，CSS 的 `.pm-dot--*`/`.pm-state--*` 与 JS 侧读同一组值；原先 `FollowUps.vue` 的 `stateColor` 另抄了一份，改 CSS 不会改 JS。`ui_board_card_test.py` 加了 5 条断言锁住两边一致 |
 
 ## 审查基线（本轮结束时）
 
@@ -333,7 +338,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | `ui_stage4_correct.py` | 29/29 |
 | `ui_stage5_metrics.py` | 22/22 |
 | `ui_stage8b_undo.py`（新增） | 18/18 |
-| `ui_board_card_test.py`（看板卡片，新增） | 39/39 |
+| `ui_board_card_test.py`（看板卡片，新增） | 44/44 |
 | Vite build | 成功 |
 
 > `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59——
