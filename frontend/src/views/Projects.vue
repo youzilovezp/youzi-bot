@@ -11,7 +11,7 @@
       <span class="field-label">阶段</span>
       <n-select
         aria-label="按阶段筛选"
-        v-model:value="filters.stage"
+        v-model:value="stageFilter"
         :options="stageOptions"
         clearable
         placeholder="全部"
@@ -20,7 +20,7 @@
       <span class="field-label">PM</span>
       <n-select
         aria-label="按 PM 筛选"
-        v-model:value="filters.pm"
+        v-model:value="pmFilter"
         :options="pmOptions"
         clearable
         placeholder="全部"
@@ -29,7 +29,7 @@
       <span class="field-label">只看有风险</span>
       <n-select
         aria-label="风险筛选"
-        v-model:value="filters.risk"
+        v-model:value="riskFilter"
         :options="riskOptions"
         placeholder="不限"
         style="width: 170px"
@@ -168,14 +168,50 @@ import { formatDateTime } from '../utils/format.js'
 const route = useRoute()
 const router = useRouter()
 
-/** 筛选与排序写 URL query：返回列表时筛选条件还在 */
-const filters = reactive({
-  stage: route.query.stage || null,
-  pm: route.query.pm || null,
-  risk: route.query.risk || 'all',
+/**
+ * 筛选与排序写 URL query：返回列表时筛选条件还在。
+ *
+ * 筛选是**双向绑定**的 —— URL 是唯一真相，界面跟着 URL 走。
+ *
+ * 之前是「只写不读」：filters 在 setup 时从 route.query 读一次，
+ * 之后 watch 把改动写回 URL，但 URL 再变（比如浏览器后退、
+ * 或者直接改地址栏进 /projects?stage=验收中）时 filters 不跟着变。
+ * 症状是：界面上显示的还是上一次的筛选，URL 却是新的 ——
+ * 浏览器后退后 URL 与界面不一致，用户看到的表格和地址栏对不上。
+ *
+ * 改成 computed 的 get/set（和度量页、验收页、快速跟进页同一范式）：
+ * get 从 URL 读，set 写回 URL。界面永远跟着 URL 走，没有第二份真相。
+ */
+
+/** 三个筛选项各自一个 computed：模板的 v-model:value 要的是可写的单值。 */
+const stageFilter = computed({
+  get: () => route.query.stage || null,
+  set: (v) => {
+    router.replace({ query: { ...route.query, stage: v || undefined } })
+  },
 })
-const sortBy = ref(route.query.sort || '')
-const sortOrder = ref(route.query.order || null)
+const pmFilter = computed({
+  get: () => route.query.pm || null,
+  set: (v) => {
+    router.replace({ query: { ...route.query, pm: v || undefined } })
+  },
+})
+const riskFilter = computed({
+  get: () => route.query.risk || 'all',
+  set: (v) => {
+    router.replace({
+      query: { ...route.query, risk: v && v !== 'all' ? v : undefined },
+    })
+  },
+})
+
+/**
+ * 排序状态只读：排序由表格的 @sort-change 直接写 URL（一次 replace 改两个 query），
+ * 所以这里不需要 setter。写成 computed 而不是普通 ref，是为了让 URL 变化时
+ * defaultSort 跟着变 —— 浏览器后退到上一个排序视图时，表格的排序也回去。
+ */
+const sortBy = computed(() => route.query.sort || '')
+const sortOrder = computed(() => route.query.order || null)
 
 const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.projects({ signal })
@@ -213,12 +249,12 @@ const allRows = computed(() => data.value || [])
 
 const rows = computed(() =>
   allRows.value.filter((r) => {
-    if (filters.stage && r.stage !== filters.stage) return false
-    if (filters.pm && r.pm_id !== filters.pm) return false
-    if (filters.risk === 'high' && !(r.open_high_severity > 0)) return false
-    if (filters.risk === 'overdue' && !(r.overdue_milestones > 0)) return false
+    if (stageFilter.value && r.stage !== stageFilter.value) return false
+    if (pmFilter.value && r.pm_id !== pmFilter.value) return false
+    if (riskFilter.value === 'high' && !(r.open_high_severity > 0)) return false
+    if (riskFilter.value === 'overdue' && !(r.overdue_milestones > 0)) return false
     if (
-      filters.risk === 'any' &&
+      riskFilter.value === 'any' &&
       !(r.open_high_severity > 0 || r.overdue_milestones > 0)
     )
       return false
@@ -264,10 +300,13 @@ function onCellClick({ row, column }) {
   openDetail(row)
 }
 
-/** 排序状态也写进 URL（刷新后保持同一排序视图） */
+/**
+ * 排序状态写进 URL（刷新后保持同一排序视图）。
+ *
+ * 排序与筛选是同一个 URL，所以一次 replace 把两个 query 一起改 ——
+ * 分两次改（先 sort 再 order）会触发两次导航，中间那次 URL 是不完整的。
+ */
 function onSortChange({ field, order }) {
-  sortBy.value = order ? field : ''
-  sortOrder.value = order || null
   router.replace({
     query: {
       ...route.query,
@@ -276,21 +315,6 @@ function onSortChange({ field, order }) {
     },
   })
 }
-
-// 筛选写回 URL：返回 / 刷新都能复现同一个视图
-watch(
-  () => ({ ...filters }),
-  (f) => {
-    router.replace({
-      query: {
-        ...route.query,
-        stage: f.stage || undefined,
-        pm: f.pm || undefined,
-        risk: f.risk && f.risk !== 'all' ? f.risk : undefined,
-      },
-    })
-  }
-)
 
 async function loadMe() {
   try {

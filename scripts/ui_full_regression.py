@@ -205,6 +205,66 @@ def main() -> None:
         page.locator('.n-base-select-option:has-text("不限")').last.click()
         page.wait_for_timeout(500)
 
+        # 筛选读回：URL 是唯一真相，界面跟着 URL 走。
+        #
+        # 之前筛选是「只写不读」—— setup 时从 route.query 读一次，
+        # 之后 watch 往 URL 写；URL 再变时界面不跟着变。
+        # 症状：地址栏显示 risk=overdue，筛选框却还是「有未关 P0/P1」，
+        # 表格显示的也是旧筛选的结果 —— 地址栏和界面对不上。
+        #
+        # 关键：这个 bug 只在**页内导航**时出现。page.goto 是整页刷新，
+        # 会重新跑 setup 重新读 route.query，所以旧实现也能通过。
+        # 要用 router.push（不刷新）才测得到。
+        page.evaluate(
+            """()=>{
+              const app=document.querySelector('#app').__vue_app__;
+              app.config.globalProperties.$router.push('/projects?risk=high');
+            }"""
+        )
+        page.wait_for_timeout(1500)
+        sel_label = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
+        ok(
+            "有未关 P0/P1" in sel_label,
+            f"页内导航后筛选框跟着 URL（实测 {sel_label!r}）",
+        )
+
+        # 同一个组件实例内换筛选：这时旧实现会漏（filters 不再重读）
+        page.evaluate(
+            """()=>{
+              const app=document.querySelector('#app').__vue_app__;
+              app.config.globalProperties.$router.push('/projects?risk=overdue');
+            }"""
+        )
+        page.wait_for_timeout(1500)
+        sel_label2 = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
+        ok(
+            "有逾期里程碑" in sel_label2,
+            f"页内换筛选后筛选框跟着 URL 变（实测 {sel_label2!r}）",
+        )
+        ok("risk=overdue" in page.url, "URL 与筛选框一致")
+
+        # 表格内容也要跟着变：两次筛选的行数应当不同
+        page.evaluate(
+            """()=>{
+              const app=document.querySelector('#app').__vue_app__;
+              app.config.globalProperties.$router.push('/projects');
+            }"""
+        )
+        page.wait_for_timeout(1500)
+        all_n = page.locator(".vxe-body--row").count()
+        page.evaluate(
+            """()=>{
+              const app=document.querySelector('#app').__vue_app__;
+              app.config.globalProperties.$router.push('/projects?risk=overdue');
+            }"""
+        )
+        page.wait_for_timeout(1500)
+        od_n = page.locator(".vxe-body--row").count()
+        ok(
+            all_n != od_n,
+            f"表格内容跟着筛选变（无筛选 {all_n} 行 vs 有逾期 {od_n} 行）",
+        )
+
         # 排序：点「未关 P0/P1」表头
         page.locator(".vxe-header--column:has-text('未关 P0/P1') .vxe-cell--sort").click()
         page.wait_for_timeout(600)

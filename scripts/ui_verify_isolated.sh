@@ -120,6 +120,13 @@ export PMTOOL_RESET_UI_PIDFILE="${ISO_LOG_PREFIX}_reset_ui.pid"
 export PMTOOL_DB_NAME="${PMTOOL_DB_NAME:-pmtool_verify_iso_${API_PORT}}"
 # 库名定了再拼连接串，顺序不能反
 export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${PMTOOL_DB_NAME}"
+# 把宿主环境里的 PMTOOL_TEST_DSN 清掉：它是「后端单测用的库」，
+# 和隔离验证的库是两回事。带着它跑，播种脚本会优先用它
+# （ui_scroll_seed.py: DSN = PMTOOL_TEST_DSN or DATABASE_URL），
+# 于是去连一个已经被删掉的测试库 —— 表现为
+# 「database "pmtool_test_xxx" does not exist」，整个验证起不来。
+# 单元测试要它，自己设回去即可。
+unset PMTOOL_TEST_DSN
 
 API_PID=""
 UI_PID=""
