@@ -1,13 +1,13 @@
 # V2 验证报告：飞书 OAuth 登录可行性
 
 > **状态更新（v2.4）**：本方案已从「默认登录方式」降为**备选**。
-> 默认登录改为账号密码（`POST /api/auth/login`，默认 `admin/admin`）——
+> 默认登录改为账号密码（`POST /api/auth/login`，默认 `admin/admin`），
 > 理由与实现见 `docs/01-solution-v2.md` §2.9。本文保留，作为将来接
 > 真实飞书免密登录时的可行性依据。
 >
 > 验证日期 2026-12-17。任务：核对飞书 OAuth 流程、scope、user_info 端点，
 > 判断登录方案是否可行、T0b 该申请哪些权限。
-> **结论：可行，且比预期更省——不需要自写 `httpx-oauth` provider，官方 SDK 已自带。**
+> **结论：可行，且比预期更省，不需要自写 `httpx-oauth` provider，官方 SDK 已自带。**
 > 源码出处：`/tmp/pm-research/doc-fetch/v2_*.md`（本轮抓取的官方文档原文）。
 
 ---
@@ -16,9 +16,9 @@
 
 | 项 | 评审时的假设（`08` M2） | 实测结论 |
 |---|---|---|
-| 是否需要自写 OAuth provider | 需自写 `httpx-oauth` 子类，0.5 人天 | ❌ **不需要**。`larksuite/oapi-sdk-python` v1.9.0 自带完整 `authen` 模块 |
-| 登录是否需要通讯录权限 | 以为要 `contact:*` | ❌ **不需要**。`user_info` 接口本身**无权限要求**，官方示例 scope 只有 `offline_access` |
-| `open_id` 怎么来 | 以为要 `batch_get_id` 反查 | ✅ **登录流程第三步直接返回 `open_id`** |
+| 是否需要自写 OAuth provider | 需自写 `httpx-oauth` 子类，0.5 人天 | **不需要**。`larksuite/oapi-sdk-python` v1.9.0 自带完整 `authen` 模块 |
+| 登录是否需要通讯录权限 | 以为要 `contact:*` | **不需要**。`user_info` 接口本身**无权限要求**，官方示例 scope 只有 `offline_access` |
+| `open_id` 怎么来 | 以为要 `batch_get_id` 反查 | **登录流程第三步直接返回 `open_id`** |
 | 权限清单 | 消息 + 通讯录 + OAuth + bitable | 消息 + `offline_access` + bitable（**通讯录权限可省**） |
 
 **净效果**：T0b 提审的权限清单比评审时估计的更小（少一批通讯录权限，
@@ -84,7 +84,7 @@
 
 来源：`v2_get.md`
 
-**权限要求一栏写的是「无」** —— 调用该接口本身不需要申请任何权限。
+**权限要求一栏写的是「无」**：调用该接口本身不需要申请任何权限。
 
 **返回字段**：
 
@@ -132,7 +132,7 @@ lark_oapi/api/authen/v1/version.py
 `create_access_token_request_body` / `get_user_info_response_body` 等。
 
 **含义**：`08` M2 里我写的「需自写 `httpx-oauth` 子类（`frankie567/httpx-oauth`，
-184★）」**不成立**——用官方 SDK 直接调，省掉 0.5 人天，也少一个第三方依赖。
+184★）」**不成立**：用官方 SDK 直接调，省掉 0.5 人天，也少一个第三方依赖。
 
 补充实测：`httpx-oauth` 仓库里**没有** feishu/lark provider，
 GitHub 搜「httpx-oauth feishu」也无结果 → 走 SDK 是唯一合理路径。
@@ -165,7 +165,7 @@ GitHub 搜「httpx-oauth feishu」也无结果 → 走 SDK 是唯一合理路径
 **注意**：
 - **必须先在后台安全设置里登记重定向 URL**，否则拿不到 code。
 - `state` 必须校验（防 CSRF），官方明确要求。
-- 登录只解决「谁进来」，**不解决「谁能看什么」**——权限仍按 `01` 的角色×动作矩阵走。
+- 登录只解决「谁进来」，**不解决「谁能看什么」**：权限仍按 `01` 的角色×动作矩阵走。
 
 ### 3.2 备选：邮箱 + 密码（fastapi-users 默认可用）
 
@@ -181,7 +181,7 @@ GitHub 搜「httpx-oauth feishu」也无结果 → 走 SDK 是唯一合理路径
   安全、可控，**推荐**。
 - **自动建号**：任何飞书用户都能登录并建号。方便但会失控。
 
-我推荐白名单制——团队规模小（5–15 人），PM 预先录入成本很低。
+我推荐白名单制，团队规模小（5–15 人），PM 预先录入成本很低。
 
 ---
 
@@ -189,13 +189,13 @@ GitHub 搜「httpx-oauth feishu」也无结果 → 走 SDK 是唯一合理路径
 
 | 权限 | 用途 | 本期是否必需 |
 |---|---|---|
-| `im:message:send_as_bot` | 发通知（私聊 + 群 @） | ✅ 必需 |
+| `im:message:send_as_bot` | 发通知（私聊 + 群 @） | 必需 |
 | `bitable:app` | T9 需求台账镜像 | ⏸ 本期不做，**可后补** |
-| ~~`contact:user.base:readonly`~~ | ~~登录取 open_id~~ | ❌ **不需要**（user_info 无权限要求） |
-| ~~`contact:user.employee_id:readonly`~~ | ~~反查 user_id~~ | ❌ 不需要 |
-| ~~`offline_access`~~ | ~~refresh_token~~ | ❌ 本期不需要（不持有飞书 token） |
+| ~~`contact:user.base:readonly`~~ | ~~登录取 open_id~~ | **不需要**（user_info 无权限要求） |
+| ~~`contact:user.employee_id:readonly`~~ | ~~反查 user_id~~ | 不需要 |
+| ~~`offline_access`~~ | ~~refresh_token~~ | 本期不需要（不持有飞书 token） |
 
-**提审面比评审时估计的小很多** —— 只剩 1 个必需权限（消息）。
+**提审面比评审时估计的小很多**：只剩 1 个必需权限（消息）。
 这直接降低提审被拒风险，也让「二次提审」的代价变小。
 
 **结论：T0b 提审只需申请 `im:message:send_as_bot`（+ 可选 `bitable:app`）。**
@@ -217,14 +217,14 @@ GitHub 搜「httpx-oauth feishu」也无结果 → 走 SDK 是唯一合理路径
 
 ## 6. V2 未能验证的（诚实标注）
 
-1. **提审实际耗时与通过率** —— 文档只说流程，无法预判审核时长。
+1. **提审实际耗时与通过率**：文档只说流程，无法预判审核时长。
    仍是日历风险，T0b 必须第 1 周提。
-2. **「飞书客户端内免确认直接跳转」的前提条件** —— 文档提到但未详述适用条件，
+2. **「飞书客户端内免确认直接跳转」的前提条件**：文档提到但未详述适用条件，
    实现时实测。
-3. **open_id 的稳定性** —— 文档说它是「用户在应用内的唯一标识」。
+3. **open_id 的稳定性**：文档说它是「用户在应用内的唯一标识」。
    若应用迁移或重建，open_id 是否变化未核实。**白名单制能缓解这个问题**
    （重建应用后由 PM 重新录入即可）。
-4. **企业是否已开通飞书 OAuth 能力** —— 取决于租户配置，需实际试一次。
+4. **企业是否已开通飞书 OAuth 能力**：取决于租户配置，需实际试一次。
 
 ---
 

@@ -36,7 +36,7 @@ def find_by_username(session: Session, username: str) -> User | None:
 def authenticate(session: Session, username: str, password: str) -> User:
     """校验账号密码，抛 LoginError 表示失败。
 
-    失败时不区分「账号不存在」和「密码不对」——两者耗时也要接近，
+    失败时不区分「账号不存在」和「密码不对」，两者耗时也要接近，
     否则能靠响应时间枚举出有效账号。
     """
     user = find_by_username(session, username)

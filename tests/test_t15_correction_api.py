@@ -1,7 +1,7 @@
 """T15 lead 纠错界面配套接口测试。
 
 对应阶段 4。后端纠错命令本来就存在（commands_correction.py），
-但没有界面，也没有 rejections 列表接口——纠错入口是断的。
+但没有界面，也没有 rejections 列表接口，纠错入口是断的。
 
 覆盖：
 - GET /api/rejections 列表（含 rejected_at、round_no、project_name）

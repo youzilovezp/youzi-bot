@@ -102,7 +102,7 @@ router.beforeEach(async (to, from) => {
   if (from.path && from.path !== to.path) saveScroll(from.path)
 
   // 登录守卫：业务页面先问一次 /api/auth/me，未登录送登录页（带上原地址）。
-  // 在此之前页面会把 401 当普通接口错误直接画出来（人工复查指出）——
+  // 在此之前页面会把 401 当普通接口错误直接画出来（人工复查指出），
   // 既没有登录页，也没给入口，唯一能登录的按钮藏在「设置」里。
   if (to.meta?.public) return true
   const user = await resolveAuth()

@@ -59,7 +59,7 @@ def world(db):
 
 
 # ---------------------------------------------------------------------------
-# 动作 1：提交验收 —— 研发仅自己 assignment / PM 所管 / lead / 验收人「—」
+# 动作 1：提交验收：研发仅自己 assignment / PM 所管 / lead / 验收人「—」
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("actor_key,assignment_key,expect", [
     ("dev", "my_asg", True),        # 研发 ✔ 仅自己 assignment
@@ -94,7 +94,7 @@ def test_submit_acceptance_qa_denied_via_command(db, world):
 
 
 # ---------------------------------------------------------------------------
-# 动作 2：判打回 / 判通过 —— 只有验收人与 lead
+# 动作 2：判打回 / 判通过：只有验收人与 lead
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("actor_key,expect", [
     ("dev", False),
@@ -122,7 +122,7 @@ def test_verdict_denied_for_pm_and_dev(db, world):
 
 
 # ---------------------------------------------------------------------------
-# 动作 3：填 / 改责任归属 —— 验收人首次 / lead 纠错 / 其他人 —
+# 动作 3：填 / 改责任归属：验收人首次 / lead 纠错 / 其他人 —
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("actor_key,expect", [
     ("dev", False),
@@ -186,7 +186,7 @@ def test_correct_follow_up_requires_reason(db, world):
 
 
 # ---------------------------------------------------------------------------
-# 动作 4：改 rejected_at / verified_at —— 只有 lead
+# 动作 4：改 rejected_at / verified_at：只有 lead
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("actor_key,expect", [
     ("dev", False),
@@ -206,7 +206,7 @@ def test_correct_timestamps_assert_denied_for_non_lead(world):
 
 
 # ---------------------------------------------------------------------------
-# 动作 5：看团队层指标 —— 研发「—」
+# 动作 5：看团队层指标：研发「—」
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("actor_key,expect", [
     ("dev", False),
@@ -224,7 +224,7 @@ def test_team_metrics_assert_denied_for_dev(world):
 
 
 # ---------------------------------------------------------------------------
-# 动作 6：看个人事实清单 —— 研发仅自己 / PM 所管项目 / 验收人 / lead
+# 动作 6：看个人事实清单：研发仅自己 / PM 所管项目 / 验收人 / lead
 # ---------------------------------------------------------------------------
 def test_personal_facts_matrix(world):
     dev = world["dev"]

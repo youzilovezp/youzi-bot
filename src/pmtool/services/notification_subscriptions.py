@@ -2,7 +2,7 @@
 
 对应需求「通知订阅与发送记录」与 docs/01 §2.7「事件 → 接收人映射可配置」。
 
-之前那套是 services/notify.py 里的 DEFAULT_ROUTES 常量——硬编码在代码里，
+之前那套是 services/notify.py 里的 DEFAULT_ROUTES 常量，硬编码在代码里，
 用户改不了、也看不见自己会被通知什么。这个模块把订阅落到库表里。
 
 语义：**显式订阅优先**（见 models_ext.NotificationSubscription 的注释）
@@ -124,7 +124,7 @@ def set_subscription(
 
     - 订阅：没有行就建；有行但已退订就复活（deleted_at 置空）
     - 退订：有行就标 deleted_at；没有行就建一条「已退订」的行
-      （否则「退订」这个意图无处存放——下次默认路由改了还是会收到）
+      （否则「退订」这个意图无处存放，下次默认路由改了还是会收到）
     """
     spec = _validate_event_type(event_type)
     now = datetime.now(timezone.utc)

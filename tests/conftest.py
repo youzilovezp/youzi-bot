@@ -6,7 +6,7 @@
 库名可用 PMTOOL_TEST_DSN 覆盖（整条 DSN）。
 为什么需要覆盖：本机上可能有别的工具同时跑验证（它会建 pmtool_verify_x
 之类的库并清自己的 schema）。两个进程共用 pmtool_test 时会互相清库，
-表现为「单独跑全过、一起跑随机挂」——pytest 通过的结论就不可信了。
+表现为「单独跑全过、一起跑随机挂」，pytest 通过的结论就不可信了。
 """
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def issue_session(session, user) -> str:
 def attach_tokens(session, users) -> None:
     """给一批用户签会话并挂到 user.test_token。
 
-    注意：必须在最后一次 session.commit() **之后**调用——
+    注意：必须在最后一次 session.commit() **之后**调用，
     SQLAlchemy 默认 expire_on_commit，commit 会清掉对象 __dict__，
     提前挂的动态属性会被丢掉。
     """

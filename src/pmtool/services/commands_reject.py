@@ -1,4 +1,4 @@
-"""原子命令 2：reject_round —— 验收人判打回（一轮一结论 + n 条问题）。
+"""原子命令 2：reject_round，验收人判打回（一轮一结论 + n 条问题）。
 
 从 commands.py 拆出来（commands.py 超过 500 行上限）。
 对外接口不变：调用方仍然用 `from pmtool.services import commands as cmd`，

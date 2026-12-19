@@ -53,7 +53,7 @@ def note(dim: str, verdict: str, text: str, evidence: str = "") -> None:
     """verdict: pass / issue / manual（需人工确认）"""
     results.append((dim, verdict, text, evidence))
     mark = {"pass": "✅", "issue": "❌", "manual": "🔍"}[verdict]
-    print(f"  {mark} [{dim}] {text}" + (f" —— {evidence}" if evidence else ""))
+    print(f"  {mark} [{dim}] {text}" + (f"：{evidence}" if evidence else ""))
 
 
 def reset_db() -> None:
@@ -380,9 +380,9 @@ def main() -> int:
         print(f"{mark} {dim} {name}（{len(items)} 项检查）")
         for v, t, ev in items:
             if v == "issue":
-                print(f"     ❌ {t}" + (f" —— {ev}" if ev else ""))
+                print(f"     ❌ {t}" + (f"：{ev}" if ev else ""))
             elif v == "manual":
-                print(f"     🔍 {t}" + (f" —— {ev}" if ev else ""))
+                print(f"     🔍 {t}" + (f"：{ev}" if ev else ""))
     print(f"\n共 {len(results)} 项检查：问题 {issues} 项，需人工确认 {manuals} 项")
     return 1 if issues else 0
 

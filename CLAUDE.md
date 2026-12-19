@@ -4,7 +4,7 @@
 
 ## 仓库一句话
 
-you.zi — 把研发过程度量说清楚的小团队工具。后端 `src/pmtool/`（FastAPI + SQLAlchemy + PostgreSQL），
+you.zi：把研发过程度量说清楚的小团队工具。后端 `src/pmtool/`（FastAPI + SQLAlchemy + PostgreSQL），
 前端 `frontend/`（Vue 3 + Vite + naive-ui + vxe-table）。
 
 - **文档说真话**：每条状态都要有可运行的证据（pytest 用例、真实浏览器回归、口径表手算对账）。
@@ -30,7 +30,7 @@ git push youzi master
   工作树上干活。先看清楚别人提交了什么，别把别人的半成品按自己的意思重写。
 - **不要 `git add -A`**：那会把同一工作树上别人的改动一起提交。本机多 agent 并行时，
   只 add 自己改过的路径（`git status` 对着看）。
-- 工作树不干净时**不要** `git reset` / `git checkout --` / `git stash` 别人的改动 —— 那会毁掉他们正在做的事。
+- 工作树不干净时**不要** `git reset` / `git checkout --` / `git stash` 别人的改动，那会毁掉他们正在做的事。
   只提交自己改过的行。
 
 ### 提交信息
@@ -83,8 +83,8 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 **回归脚本会消耗种子数据，每次跑之前必须重建数据库**（脚本里的 `reset_db()` 会做这件事）。
 
 标准栈端口：后端 **18000**、前端 **18080**（docker compose）、开发模式前端 **5173**。
-数据库有两个：docker compose 把 PostgreSQL 映射到 **55433**，而本机原生 PostgreSQL 跑在 **5433**
-—— **所有 `scripts/` 下的脚本都连 5433**，别混。
+数据库有两个：docker compose 把 PostgreSQL 映射到 **55433**，而本机原生 PostgreSQL 跑在 **5433**。
+**所有 `scripts/` 下的脚本都连 5433**，别混。
 
 **本机常有多套验证并行**，除了 `git push` 之外也要注意：别打别人的服务。
 隔离启动器会起冷端口（5273/5800）跑自己的库（`pmtool_verify_iso`），跑完自动删。
@@ -133,7 +133,7 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 
 ## 文档
 
-改行为就要改文档 —— `README.md`（对外）、`docs/README.md`（内部分析与状态台账）、
+改行为就要改文档，`README.md`（对外）、`docs/README.md`（内部分析与状态台账）、
 `docs/11-caliber-v1.md`（指标口径，**铁律**）、`docs/14-ui-review.md`（UI 复查报告）。
 
 口径变更必须升版本并记录原因。改了 UI 就更新 `docs/14-ui-review.md` 的遗留清单。

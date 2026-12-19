@@ -5,7 +5,7 @@ Revises: b5c8d1f2a7e4
 Create Date: 2026-12-19 02:10:00.000000
 
 改动：
-新建 notification_subscriptions 表——一个人对一种事件类型的通知订阅。
+新建 notification_subscriptions 表，一个人对一种事件类型的通知订阅。
 
 为什么需要：docs/01 §2.7 说「事件 → 接收人映射可配置」，但之前那只是
 services/notify.py 里的 DEFAULT_ROUTES 常量（硬编码在代码里）。用户改不了、

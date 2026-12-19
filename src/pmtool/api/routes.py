@@ -57,7 +57,7 @@ def get_current_user(
     凭证携带方式：`Authorization: Bearer <token>` 或 Cookie `pmtool_session`。
 
     **没有旁路。** 曾经这里还接受 `X-User-Id` 头作为「本地验证兼容」，
-    那个头是客户端自报的 user id，任何人改一下就能变成别人——等于没有鉴权。
+    那个头是客户端自报的 user id，任何人改一下就能变成别人，等于没有鉴权。
     现在没有凭证一律 401；本地开发也走真实的账号密码登录。
     """
     from pmtool.services import sessions as sessions_svc

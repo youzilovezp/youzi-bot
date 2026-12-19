@@ -127,7 +127,7 @@ def api_outbox(
 def api_retry_outbox(outbox_id: str, session: SessionDep, user: UserDep):
     """把一条失败/跳过的通知重新置为「待发」，等待 worker 再发。
 
-    注意：这是**重试**，不是补发——幂等键不变，避免重复发送。
+    注意：这是**重试**，不是补发，幂等键不变，避免重复发送。
     """
     out = session.get(NotificationOutbox, outbox_id)
     if out is None:

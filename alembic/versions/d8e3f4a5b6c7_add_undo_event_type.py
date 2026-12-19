@@ -32,7 +32,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # 回退前先把「撤销」事件清掉——否则老约束会挡住
+    # 回退前先把「撤销」事件清掉，否则老约束会挡住
     op.execute("DELETE FROM follow_up_events WHERE type = '撤销'")
     op.execute(
         "ALTER TABLE follow_up_events DROP CONSTRAINT IF EXISTS ck_event_type"

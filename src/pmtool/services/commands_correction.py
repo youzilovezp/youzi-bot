@@ -5,8 +5,8 @@
     拆开后 commands.py 保持在 500 行以内。
 
 纠错的两条硬规则：
-    1. 不覆盖原值 —— 写新记录 + 旧记录标 superseded_by + 新记录 supersedes_id 指回；
-    2. 不得让链分叉 —— 已被作废的行不能再纠（否则一条问题变两条活跃记录、
+    1. 不覆盖原值，写新记录 + 旧记录标 superseded_by + 新记录 supersedes_id 指回；
+    2. 不得让链分叉，已被作废的行不能再纠（否则一条问题变两条活跃记录、
        上一次 lead 裁决被静默撤销）。
 """
 
@@ -116,7 +116,7 @@ def correct_follow_up(
 
 
 # ---------------------------------------------------------------------------
-# 命令：correct_rejection_time —— lead 纠 rejected_at（在 rejections 表上）
+# 命令：correct_rejection_time：lead 纠 rejected_at（在 rejections 表上）
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class RejectionTimeResult:

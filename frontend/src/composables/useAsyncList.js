@@ -2,9 +2,9 @@
  * 列表加载的竞态保护 + 失败保留旧数据。
  *
  * 之前的问题（Acceptance.vue / Projects.vue / Metrics.vue）：
- *   1. `rows.value = await api.rounds(filter)` 直接赋值 —— 连点「待验收 / 全部轮次」
+ *   1. `rows.value = await api.rounds(filter)` 直接赋值，连点「待验收 / 全部轮次」
  *      时后返回的旧请求会把新请求的结果盖掉，表格内容和高亮按钮对不上；
- *   2. `catch (e) { console.error(e) }` —— 接口失败时列表变空，用户分不清
+ *   2. `catch (e) { console.error(e) }`，接口失败时列表变空，用户分不清
  *      「本来没有数据」和「请求挂了」。
  *
  * 用法：

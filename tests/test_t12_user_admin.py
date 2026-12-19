@@ -128,7 +128,7 @@ def test_create_user_validates_input(w):
 
 
 def test_non_lead_cannot_create_user(w):
-    """PM 不能建号——否则能建一个 role=lead 的号给自己提权。"""
+    """PM 不能建号，否则能建一个 role=lead 的号给自己提权。"""
     client, _f, users = w
     auth(client, users["pm"])
     r = client.post(
@@ -165,7 +165,7 @@ def test_cannot_demote_last_active_lead(w):
 
     测试库里迁移会建一个默认 admin（role=lead），本用例又建了一个 lead，
     所以先把 admin 停用，让本用例的 lead 成为唯一的一个，
-    再尝试降级它 —— 这时才应该被拒。
+    再尝试降级它，这时才应该被拒。
     """
     client, factory, users = w
     session = factory()

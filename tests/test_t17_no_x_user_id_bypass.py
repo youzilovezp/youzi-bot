@@ -1,7 +1,7 @@
 """鉴权收口：X-User-Id 旁路已彻底删除。
 
 背景：之前 `get_current_user` 接受客户端自报的 `X-User-Id` 头当身份，
-那个头改一下就能变成别人——等于没有鉴权。本文件锁死这条规则：
+那个头改一下就能变成别人，等于没有鉴权。本文件锁死这条规则：
 **带 X-User-Id 也不能进系统，必须有服务端签发的会话凭证。**
 """
 
@@ -142,7 +142,7 @@ def test_no_x_user_id_literal_in_backend_source():
     """源码里不能再**读** X-User-Id 这个头（防止旁路复活）。
 
     用 AST 扫：只看真的取了这个头的调用（如 request.headers.get("X-User-Id")）。
-    文档字符串里提到「曾经有 X-User-Id」是允许的——那是要说清楚为什么删。
+    文档字符串里提到「曾经有 X-User-Id」是允许的，那是要说清楚为什么删。
     """
     import ast
 

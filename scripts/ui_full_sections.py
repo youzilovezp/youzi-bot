@@ -4,7 +4,7 @@
 （工作守则：文件控制在 500 行以内）。
 
 每个函数接收一个 `Ctx`（页面 + 身份切换 + 接口直连 + 断言记账），
-返回值不用——断言直接进 ui_testkit 的全局 passed/failed 列表。
+返回值不用，断言直接进 ui_testkit 的全局 passed/failed 列表。
 """
 
 from __future__ import annotations

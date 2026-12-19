@@ -71,7 +71,6 @@ DATABASE_URL=... ./scripts/backup.sh     # 或直连数据库
 ```bash
 # 1）先造一点真实感的数据（通过命令接口，不走裸 SQL）
 #    3 个用户 / 1 项目 / 1 接手 / 1 轮验收提交 / 1 次打回 / 1 条问题
-
 # 2）备份
 ./scripts/backup.sh
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""阶段 2 验证：测试执行记录（test_run）——「测试了几次」。
+"""阶段 2 验证：测试执行记录（test_run），「测试了几次」。
 
 对应 stage2-testruns 的契约：
     能登记一次测试并查回；验收轮次 Tab 能看到每轮测试次数；pytest + 浏览器双验

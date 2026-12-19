@@ -53,7 +53,7 @@ def set_accounts(accounts: dict) -> None:
 def seed_path() -> str:
     """种子文件路径。
 
-    默认 `backups/ui_full_seed.json`；用 `PMTOOL_SEED_FILE` 覆盖——
+    默认 `backups/ui_full_seed.json`；用 `PMTOOL_SEED_FILE` 覆盖，
     本机可能有别的验证同时跑，共用同一个种子文件会互相踩
     （表现为「刚跑完就找不到数据」「open_id 不在白名单」）。
     """

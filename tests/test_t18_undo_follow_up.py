@@ -112,7 +112,7 @@ def _cleanup_users(session, user_ids, project_id):
 
     做法：按「引用 users.id 的所有外键列」自动发现要清的行，
     反复删到不再报外键错误为止。
-    关键：最后的 DELETE FROM users 也要兜住 —— 它一旦失败，
+    关键：最后的 DELETE FROM users 也要兜住，它一旦失败，
     用户就留在库里，下一轮跑同一个文件就会撞 users.username 唯一约束。
     """
     user_ids = list(user_ids)
@@ -178,7 +178,7 @@ def _user_ref_columns(session):
     """找出所有「有外键指向 users.id」的表与列。
 
     follow_ups 有两列都指向 users（assignee_id / verifier_id），
-    所以它会出现两次 —— 正好两列都要清。
+    所以它会出现两次，正好两列都要清。
     """
     rows = session.execute(
         text(

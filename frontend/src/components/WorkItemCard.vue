@@ -131,7 +131,7 @@ const emit = defineEmits(['open'])
 
 /**
  * 编号：画布上是 "ENA 14" / "PRO 51" 这种短码，本项目没有短码字段，
- * 用工单 id 前 8 位（去掉连字符）代替 —— 短、唯一、灰、不抢标题。
+ * 用工单 id 前 8 位（去掉连字符）代替，短、唯一、灰、不抢标题。
  */
 const shortId = computed(() => String(props.item.id || '').replace(/-/g, '').slice(0, 8))
 

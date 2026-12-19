@@ -102,7 +102,7 @@ def api_admin_create_user(body: CreateUserIn, session: SessionDep, user: UserDep
 def api_admin_update_user(user_id: str, body: UpdateUserIn, session: SessionDep, user: UserDep):
     """改成员信息。只有 lead。
 
-    用 POST 而不是 PATCH：本项目有一条硬规则——**全局不允许出现 PUT / PATCH**
+    用 POST 而不是 PATCH：本项目有一条硬规则，**全局不允许出现 PUT / PATCH**
     （见 tests/test_t3_api_login.py::test_no_generic_update_route），
     改现有行只能走命令。新人觉得这条规则过时了，但它保护的是
     「业绩字段不可通用改」这条业务底线，不该为一个管理界面破例。

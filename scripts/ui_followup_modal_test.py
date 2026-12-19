@@ -71,7 +71,7 @@ def click_title_cell(page):
     """点第一行的标题格。
 
     vxe-table 会同时渲染固定列的副本（一份隐藏），所以不能用
-    `.vxe-body--row` 的第一个 td —— 那可能落在隐藏副本上。
+    `.vxe-body--row` 的第一个 td，那可能落在隐藏副本上。
     按可见性挑：标题是第一条可见的非操作列。
     """
     page.evaluate(

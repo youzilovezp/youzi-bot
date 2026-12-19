@@ -8,7 +8,7 @@
 
 ## 0. 结论：复用分四层，不是「自建 vs 二开」二选一
 
-上一版结论只回答了「哪个开源 PM 产品能整体替代」，答案是没有——所以推荐自建。
+上一版结论只回答了「哪个开源 PM 产品能整体替代」，答案是没有，所以推荐自建。
 这个判断没有错，但**它把「借助开源」这件事问窄了**。真正的问题是：每一层能复用什么。
 
 | 层 | 能复用什么 | 自研量 |
@@ -26,21 +26,21 @@
 ## 1. L1：为什么业务模型不能复用别人的
 
 我把 Kaneo 的 plugin SDK 读完了（`packages/plugin-sdk`、`apps/api/src/plugin-host`），
-它的扩展点比我上一版判断的强得多——但**强在集成，弱在正是本场景最核心的地方**：
+它的扩展点比我上一版判断的强得多，但**强在集成，弱在正是本场景最核心的地方**：
 
 | Kaneo 能力 | 实测事实 | 对我们是阻塞吗 |
 |---|---|---|
-| plugin SDK | `defineServer()` 提供 routes / webhooks / guards / events / storage / settings / **scheduled jobs** / logger | ✅ 强烈可用 |
-| 事件模型 | 官方文档：**「Events report changes that already happened and cannot change or block them」** | ❌ **无法拦截非法状态转移** |
-| 插件存储 | `storage(workspaceId)` 是**按 workspace 隔离的 JSON KV 存储**（`plugin-host/context/storage.ts`） | ❌ 装不下关系型指标视图 |
-| workflow_rule 表 | 只有 `integrationType / eventType / columnId`——**是外部集成钩子，不是状态机规则** | ❌ 与我们的状态机语义不同 |
-| 已有模型 | `task / column / comment / taskRelation / customField / timeEntry / activity / 多 webhook 投递审计` | ⚠️ 概念是「任务/看板列」，不是「验收轮次」 |
+| plugin SDK | `defineServer()` 提供 routes / webhooks / guards / events / storage / settings / **scheduled jobs** / logger | 强烈可用 |
+| 事件模型 | 官方文档：**「Events report changes that already happened and cannot change or block them」** | **无法拦截非法状态转移** |
+| 插件存储 | `storage(workspaceId)` 是**按 workspace 隔离的 JSON KV 存储**（`plugin-host/context/storage.ts`） | 装不下关系型指标视图 |
+| workflow_rule 表 | 只有 `integrationType / eventType / columnId`——**是外部集成钩子，不是状态机规则** | 与我们的状态机语义不同 |
+| 已有模型 | `task / column / comment / taskRelation / customField / timeEntry / activity / 多 webhook 投递审计` | 注意：概念是「任务/看板列」，不是「验收轮次」 |
 
 **结论**：
 - Kaneo 的 **plugin host 架构**（server routes + events + scheduled jobs + web 视图 + 权限 guard）
   是**成熟可抄的架构范本**，但它要求插件存储走 KV，跑不了关系型聚合。
-- 我们的三个核心需求——**状态机强校验（不可逆、只能经命令）、问题级责任归属、
-  关系型指标视图**——恰好都是 Kaneo 插件模型做不到的。
+- 我们的三个核心需求，**状态机强校验（不可逆、只能经命令）、问题级责任归属、
+  关系型指标视图**，恰好都是 Kaneo 插件模型做不到的。
   **如果硬塞进插件，等于在 KV 里重造一套关系模型，比自建更贵。**
 
 **所以 L1 自研不变**，但「自建」的含义要说清：**不是从零写，是 L2 全量用开源**。
@@ -63,7 +63,7 @@
 | 权限引擎 | `apache/casbin` | 20,559 | 2026-12-15 | Apache-2.0 | RBAC + 数据范围（谁能看谁的业绩）用策略表达；**注意**：单机小团队也可先用表驱动的简单矩阵，casbin 是可选升级 |
 | 审计版本 | `sqlalchemy-continuum` | 645 | 2026-12-07 | BSD-3-Clause | 可选：整行版本化。**本期不用**（业务要求的是「业绩字段写入后不可改 + 纠错留痕」，自写 supersede 更贴需求，且 continuum 的整行快照会与「不可变」语义打架） |
 
-> ⚠️ **fastapi-admin / amis 那条线没有选**：`fastapi-admin/fastapi-admin` 3,827★ 但
+> 注意：**fastapi-admin / amis 那条线没有选**：`fastapi-admin/fastapi-admin` 3,827★ 但
 > **2025-04-05 后未更新**；`amisadmin/fastapi-amis-admin` 1,571★、Apache-2.0、push 2025-12-15，
 > 活跃度偏低且引入 baidu/amis 的低代码运行时，与我们「字段与口径受控」的原则冲突。
 
@@ -91,9 +91,9 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 
 | 组件 | 选型 | Stars | 最近 push | 许可证 | 结论 |
 |---|---|---|---|---|---|
-| Python SDK | `larksuite/oapi-sdk-python` | 580 | 2026-12-14 | MIT | ✅ **采用**。官方维护、含消息/多维表格/通讯录全部 API |
+| Python SDK | `larksuite/oapi-sdk-python` | 580 | 2026-12-14 | MIT | **采用**。官方维护、含消息/多维表格/通讯录全部 API |
 | Go SDK | `larksuite/oapi-sdk-go` | 628 | 2026-12-14 | MIT | 本期不用（选了 Python） |
-| Node SDK | `larksuite/oapi-sdk-nodejs` | 81 | **2023-05-20** | MIT | ❌ **已归档 3 年没动**（`archived=true`），**不要选它**——这是本次调研的净收益之一 |
+| Node SDK | `larksuite/oapi-sdk-nodejs` | 81 | **2023-05-20** | MIT | **已归档 3 年没动**（`archived=true`），**不要选它**——这是本次调研的净收益之一 |
 
 **含义**：如果当初选 Node 技术栈，飞书官方 SDK 是停更的；选 Python 有在维护的官方 SDK。
 这是我们选 Python 栈的一个**实测支撑**，不是拍脑袋。
@@ -128,7 +128,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 | `vxe-table` | 表格视图、列配置、可编辑行 | MIT | 直接用 |
 
 **Kaneo 的 fork 状态**（上一轮已核实，本轮复核）：kaneo fork ahead 0 / behind 1，
-**无自研提交** —— 所以「我们的 fork」里没有资产，只能从上游拿。
+**无自研提交**：所以「我们的 fork」里没有资产，只能从上游拿。
 
 ---
 
@@ -151,7 +151,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 vxe-table **4.24.16**（GitHub 有 4.24.17 tag 但 npm 未发）/ @vxe-ui/core 4.5.18 /
 vue-draggable-plus 0.6.1 / python-statemachine v3.2.2 / larksuite/oapi-sdk-python v1.9.0。
 
-> ⚠️ **锁版本必须以 npm registry 为准，GitHub tag ≠ 已发布版本**（V1 实测踩过）。
+> 注意：**锁版本必须以 npm registry 为准，GitHub tag ≠ 已发布版本**（V1 实测踩过）。
 
 **登录方式**：待 T0 确认（飞书 OAuth 扫码为推荐方案，详见 `08-review-v2.md` M2）。
 ```

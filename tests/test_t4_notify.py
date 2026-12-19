@@ -179,7 +179,7 @@ def test_dispatch_is_idempotent_no_double_send(db, world):
 
 
 def test_network_failure_keeps_pending_for_retry(db, world):
-    """断网：不丢——状态保持待发，attempts+1，可重试。"""
+    """断网：不丢，状态保持待发，attempts+1，可重试。"""
     cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
     db.flush()
     n = notify.MockNotifier()

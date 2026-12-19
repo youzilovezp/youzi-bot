@@ -124,7 +124,7 @@ def test_test_run_links_to_round(db, seed):
 
 
 def test_follow_up_reopen_count_not_a_column(db):
-    """reopen_count 不落库（派生值）——schema 里不应有这个列。"""
+    """reopen_count 不落库（派生值），schema 里不应有这个列。"""
     cols = db.execute(
         text(
             "SELECT column_name FROM information_schema.columns"

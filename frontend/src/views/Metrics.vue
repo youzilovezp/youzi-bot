@@ -52,7 +52,7 @@
           </div>
         </n-card>
         <!-- 返工率：轮次维度（打回轮次 ÷ 验收总轮次），
-             不是 1 − 一次通过率——一个项目被打回 2 次在这两个口径里算法不同 -->
+             不是 1 − 一次通过率，一个项目被打回 2 次在这两个口径里算法不同 -->
         <n-card title="返工率" style="width: 230px">
           <div class="big stat-value">{{ formatPercent(team.rework_rate?.value) }}</div>
           <div class="note tabular-nums">

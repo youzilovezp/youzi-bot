@@ -1,7 +1,7 @@
 # 前端 15 维度复查报告（2026-12-19）
 
 > **这份清单是本轮建立的，不是仓库里原有的文件。**
-> 复查开始前，仓库里没有任何可追溯的「15 维度前端复查清单」——本报告既是清单，
+> 复查开始前，仓库里没有任何可追溯的「15 维度前端复查清单」，本报告既是清单，
 > 也是按清单逐项走过的结论。每条结论都指向可复现的证据（脚本 + 命令 + 文件行号），
 > 没有证据的维度不写「通过」。
 
@@ -27,7 +27,7 @@ bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py
 ```
 
 更省事的办法是用隔离启动器，它自己起一套冷端口的 UI + API，
-并且**库名、种子文件、日志、runner 路径全部按端口隔离**——
+并且**库名、种子文件、日志、runner 路径全部按端口隔离**，
 本机多套验证并行时互不干扰（固定种子文件名会让后来的覆盖先来的 id，
 表现为 401 / 「点不到建项目按钮」这类查无实据的失败）：
 
@@ -40,15 +40,15 @@ PMTOOL_UI_PORT=5395 PMTOOL_API_PORT=5825 \
 
 ## 15 个维度与结论
 
-### D01 信息架构与导航 ✅
+### D01 信息架构与导航（通过）
 
 主导航按角色过滤：纠错入口只给 lead（`App.vue` 的 `currentUser.role` 判断），
-非 lead 连菜单项都没有——不是「点进去再报权限错」。
+非 lead 连菜单项都没有，不是「点进去再报权限错」。
 一级导航不超过 7 项，二级内容走页内 Tab。
 
 证据：`scripts/ui_design_audit.py` 的 D01 检查项；浏览器实测非 lead 登录后侧栏无「纠错」。
 
-### D02 视觉层级与排版 ✅
+### D02 视觉层级与排版（通过）
 
 字号体系用 rem（跟随用户浏览器设置），`global.css` 里有 rem 基线。
 
@@ -66,7 +66,7 @@ TREE=$(git write-tree) && git archive $TREE | tar x -C /tmp/tree
 
 本轮后续（看板卡片）新增 `frontend/src/components/WorkItemCard.vue` 时又写死了
 一处 `font-size: 11px`（22px 头像圆里的首字，比 caption 还小一档）。
-已补 `--pm-text-micro: 11px` token 并改引用——**破例可以，但要在 token 层留名**，
+已补 `--pm-text-micro: 11px` token 并改引用，**破例可以，但要在 token 层留名**，
 否则「全仓 0 处 px 字号」这条结论就名存实亡。
 
 ```bash
@@ -77,17 +77,17 @@ grep -rn "font-size: [0-9]" frontend/src --include="*.vue" | grep -v rem
 > 工作区的 `Login.vue` / `App.vue`（并行任务正在改的品牌化版本）里也有两处 px 字号，
 > 已就地改成 rem，但那两个文件属于并行任务、**未进本轮提交**。
 
-### D03 布局与密度 🔍（人工确认）
+### D03 布局与密度（人工确认）
 
 静态扫描出 107 处内联 style。人工过了一遍：
 绝大多数是**单点布局微调**（`margin-bottom: 12px`、`width: 220`），
-没有出现「同一属性在多处重复且值不一致」的情况——即没有该抽成工具类的重复。
+没有出现「同一属性在多处重复且值不一致」的情况，即没有该抽成工具类的重复。
 
 **结论：不改**。内联 style 在 Vue 里是组件私有样式，抽出去反而多一层间接。
 真正的问题是 `.field-error` / `.note` 这类**语义类**在 6 个组件里各写了一遍，
 那是 D02/D07 的议题，不是 D03。
 
-### D04 颜色与对比度 ✅
+### D04 颜色与对比度（通过）
 
 错误色统一走语义 token `--pm-danger`（`global.css`）。
 本轮修掉了 3 处硬编码 `#d03050`：`Login.vue`、`Projects.vue`、
@@ -105,16 +105,16 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 证据：`scripts/ui_design_audit.py` 的 D04 检查项（无硬编码 color）；浏览器实测错误态
 文字为 `#d03050` 渲染（`--pm-danger` 的值）。
 
-### D05 表格与数据呈现 ✅
+### D05 表格与数据呈现（通过）
 
 - 所有 `vxe-table` 都配了 `show-overflow="title"`，长文本有 tooltip。
-- **没有注册 `VxeTooltip`**——`docs/10-v1-ui-spike.md` 实测它会触发死循环，
+- **没有注册 `VxeTooltip`**：`docs/10-v1-ui-spike.md` 实测它会触发死循环，
   这条是硬约束，审查脚本把它列为检查项。
 - 派生列（`reopen_count`、`test_counts`）标题里写明「（派生）」，不让用户误以为是原始字段。
 
 证据：`scripts/ui_design_audit.py` 的 D05 两项检查。
 
-### D06 表单与输入 ✅（1 项人工确认）
+### D06 表单与输入（通过，1 项人工确认）
 
 - 必填项有内联校验：`.field-error` 就地提示 + `role="alert"`。
 - 接口错误统一经 `feedback.js` 的 `errorText()` 转成人话，不把后端堆栈直接甩给用户。
@@ -125,7 +125,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 实际靠后端 422 + 内联错误提示兜底。可接受，未改。
 （早期方案的 `FollowUpCorrectButton.vue` 已确认零引用并删除。）
 
-### D07 反馈与错误处理 ✅
+### D07 反馈与错误处理（通过）
 
 - **禁止浏览器原生 `alert` / `confirm` / `prompt`**：全局零出现。
   项目自己的 `frontend/src/feedback.js` 里的 `confirm()` 是允许的（naive-ui 的
@@ -136,22 +136,22 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 证据：`scripts/ui_design_audit.py` 的 D07 三项检查；浏览器实测确认框是
 `.n-dialog`（不是原生 confirm）。
 
-### D08 空状态 / 加载态 / 错误态 ✅（9 项检查）
+### D08 空状态 / 加载态 / 错误态（通过，9 项检查）
 
 - 每个列表都有空状态文案，且区分「加载中」和「加载失败」两种空。
 - 加载失败有重试按钮，保留上一次的数据并标 `stale`（不白屏）。
 - 空状态文案说人话（「还没有工单。验收判打回时会自动生成。」），不写「暂无数据」。
 
-### D09 交互一致性 ✅
+### D09 交互一致性（通过）
 
 同一动作在表格、看板、详情弹窗里是同一个函数：
-状态机只有 `frontend/src/followUpState.js` 一份（之前写了两份，走偏过一次——
+状态机只有 `frontend/src/followUpState.js` 一份（之前写了两份，走偏过一次，
 「处理中」一律映射到 `verify(passed=false)`，服务端只接受「待确认」来源，
 界面上第一步永远 409）。
 
 **本轮新增**：撤销入口在表格和看板两处都出现，文案与行为一致。
 
-### D10 无障碍 ✅（4 项检查）
+### D10 无障碍（通过，4 项检查）
 
 - 每个 `label[for]` 都有对应 input id（脚本全量比对）。
 - `n-select` 用 `aria-label` 不用 `label[for]`。
@@ -159,35 +159,35 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - 拖拽不是唯一入口：看板卡片提供「改状态…」菜单 + 键盘可达（`tabindex` + Enter/Space）。
 
 **本轮修掉**：`CorrectFollowUpModal.vue` 里两个 `label[for]` 指向不存在的 id
-（`correct-responsibility`、`correct-severity`）——它们是 `n-select`，
+（`correct-responsibility`、`correct-severity`），它们是 `n-select`，
 `for` 无效。改成 `<span class="field-label">` + `aria-label`。
 
 浏览器实测：切页后焦点落在 `MAIN`；操作按钮命中区 44px。
 
-### D11 性能与包体 ✅
+### D11 性能与包体（通过）
 
 - 入口 chunk 约 17KB（gzip 前），vxe-table 与 naive-ui 独立分包。
 - 表格滚动监听真实 overflow 容器（`[data-scroll-container] .n-layout-scroll-container`），
   不用 window scroll。
 - 写请求按 `method + path + body` 做在途去重：台账接口没有幂等键，连点不能产生重复记录。
 
-### D12 状态连续性 ✅
+### D12 状态连续性（通过）
 
 - 视图选择写进 URL（`?view=board`），刷新 / 后退保持同一个视图。
 - 筛选条件同样进 URL。
 - 乐观更新失败时以服务端数据重排，不留半截状态。
 
-### D13 文案与语气 ✅
+### D13 文案与语气（通过）
 
 按钮文案说**这一步做什么**，不是只说目标状态：「开始处理」/「提交复验」/「通过」/「不通过」，
 不是「改为『处理中』」。错误提示说**怎么办**，不是只说失败。
 
-### D14 窗口尺寸适配 ✅（3 项检查）
+### D14 窗口尺寸适配（通过，3 项检查）
 
 桌面端内部系统，基准 1280×800。浏览器实测 1280×800 / 1440×900 / 1920×1080
 三档宽度**横向溢出均为 0px**。
 
-### D15 动效与过渡 ✅
+### D15 动效与过渡（通过）
 
 - `global.css` 里有 `@media (prefers-reduced-motion: reduce)`。
 - 动效只用在拖拽落位、状态切换这类需要连续性的地方，不做装饰性动画。
@@ -248,7 +248,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 ## 本轮新增能力：看板卡片搬进 Plane 画布的签名件
 
 原先看板卡片是 `FollowUps.vue` 里一段内联模板：标题旁一个 `n-tag` 严重度、
-右侧一排动作按钮。**没有标识行、没有 meta 行、没有优先级、没有日期**——
+右侧一排动作按钮。**没有标识行、没有 meta 行、没有优先级、没有日期**，
 信息密度低，但排版数值是凭印象调的。
 
 ### 决策（需求未指定，取了默认并写在这里）
@@ -269,12 +269,12 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - 标题：14px/22 500。meta 行：优先级条（递增三根）、状态虚线圈、日历 + 日期、负责人头像。
 - **动作区与卡片点击分离**：`WorkItemCard` 自己判断 `e.target.closest('.wi-actions')`
   并吞掉该次点击。原来这个判断写在 `FollowUps.vue` 的 `onCardClick` 里，
-  拆组件后逻辑跟着卡片走——判断依据与被判断的元素必须在同一个组件内。
+  拆组件后逻辑跟着卡片走，判断依据与被判断的元素必须在同一个组件内。
 - 后端 `GET /api/follow-ups` 补 `source` / `priority` / `created_at` 三个字段：
   卡片要按来源区分图标底色、按优先级画条、meta 行要有日期，这三个之前拿不到。
 - **状态色收进 token**：`plane.css` 加 `--pm-state-{idle,active,pending,done,danger}`，
   `.pm-dot--*`（填色圆点）与 `.pm-state--*`（描边虚线圈）读同一组值。
-  看板列头原来在 `FollowUps.vue` 里用 JS 字面量抄了一份状态色——
+  看板列头原来在 `FollowUps.vue` 里用 JS 字面量抄了一份状态色，
   改 CSS 不会改 JS，两边迟早对不上。现在列头改用类，JS 里的抄写删掉。
 
 ### 验证
@@ -314,7 +314,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 新增组件时把头像首字的 `font-size: 11px` 写死了，**打破了 D02「全仓 0 处 px 字号」
 这条结论**。已补 `--pm-text-micro: 11px` token 并改引用。
-结论本身不放松——写死 px 的地方要在 token 层留名，否则结论就名存实亡。
+结论本身不放松，写死 px 的地方要在 token 层留名，否则结论就名存实亡。
 
 ### 复查时又发现的一个问题：端口变量名对不上
 
@@ -322,14 +322,14 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 而其余回归脚本（`ui_regression.py`、`ui_testkit.py`）和隔离启动器
 `scripts/ui_verify_isolated.sh` 用的都是 `PMTOOL_UI` / `PMTOOL_API`。
 
-它之前能过是因为**默认值恰好等于隔离栈的端口**（5273/5800）——
+它之前能过是因为**默认值恰好等于隔离栈的端口**（5273/5800），
 换一组端口跑，它仍然去打默认端口，表现为 `ERR_CONNECTION_REFUSED`，
 而日志里 API/UI 都是健康的，看起来像「服务莫名死了」。
 
 已改为读 `PMTOOL_UI` / `PMTOOL_API`。验证：换到 5395/5825 跑，
 39/39 通过（修前同样端口失败）。
 
-> 这类「默认值碰巧对」的缺陷不会自己暴露——**只有换端口跑一次才会露出来**。
+> 这类「默认值碰巧对」的缺陷不会自己暴露，**只有换端口跑一次才会露出来**。
 
 ## 本轮收敛：token 体系合并到一处
 
@@ -344,7 +344,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | `planeTheme.js` 的 `planeAccent` / `planeInk` | 导出但无人引用 | 删掉（死代码） |
 | `plane.css` | 缺 3 个 naive-ui 专用值 | 补 `--pm-font-mono` / `--pm-text-card-title` / `--pm-shadow-*` |
 
-`planeTheme.js` 原来的注释写着「JS 里拿不到 CSS 变量，只能再写一份」——
+`planeTheme.js` 原来的注释写着「JS 里拿不到 CSS 变量，只能再写一份」，
 **那是不去读的理由，不是读不到的证据**。`getComputedStyle` 拿得到。
 
 读不到 token 时**直接抛错**，不静默退回硬编码色值：静默退回等于把刚消灭的
@@ -358,7 +358,7 @@ naive-ui 2.45.3 全库**没有任何颜色运算调用**（不 `mix`、不转 RG
 
 ### 怎么证明「渲染没变」
 
-不是抽样几个 DOM 节点——那会漏掉大部分组件。做法是在浏览器里
+不是抽样几个 DOM 节点，那会漏掉大部分组件。做法是在浏览器里
 **直接调用 `planeThemeOverrides()` 导出完整对象**，逐键对比改动前后：
 
 ```
@@ -384,19 +384,19 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 
 `global.css` 与 `plane.css` 有两个 token **重名且值不同**：
 `--pm-accent`（`#2080f0` vs `#006b9e`）、`--pm-surface`（`#ffffff` vs `#fcfcfc`）。
-生效的是 plane 的值，**只因为 `plane.css` 在 `main.js` 里后导入**——
+生效的是 plane 的值，**只因为 `plane.css` 在 `main.js` 里后导入**，
 隐式的顺序依赖。两个 token 都有真实使用者。
 
-已删掉 `global.css` 里的两处重复定义。**零视觉差异**——原来那两个值
+已删掉 `global.css` 里的两处重复定义。**零视觉差异**：原来那两个值
 **从来没生效过**（plane.css 后导入覆盖了它们），删掉只是让「唯一出处」
 变成事实而不是巧合。
 
 验证方式：8 个页面（登录 / 项目 / 跟进 / 验收 / 度量 / 通知 / 人员 / 设置）
 各采一份快照，比对每个 token 的实际计算值 + 所有受影响元素的集合与数量
-+ 每个受影响元素的相关属性值——改动前后**零差异**。
++ 每个受影响元素的相关属性值，改动前后**零差异**。
 
 > 这次能零差异，是因为删的是**死定义**。若当初选的是「统一成 plane 的值」，
-> 弹窗底色会从 `#ffffff` 变 `#fcfcfc`——那是视觉变更，得单独做。
+> 弹窗底色会从 `#ffffff` 变 `#fcfcfc`，那是视觉变更，得单独做。
 
 ## 遗留与缺口（诚实清单）
 
@@ -418,7 +418,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 
 ## 审查基线（本轮结束时）
 
-所有数字都是在**干净 clone**（`git clone` 到临时目录）上跑出来的，不是工作区——
+所有数字都是在**干净 clone**（`git clone` 到临时目录）上跑出来的，不是工作区，
 工作区含并行任务的未提交改动，在那儿跑绿不能说明提交树是好的。
 
 | 项 | 结果 |
@@ -436,7 +436,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | `ui_board_card_test.py`（看板卡片，新增） | 60/60 |
 | Vite build | 成功 |
 
-> `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59——
+> `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59，
 > 需求回归脚本在这期间加了断言，旧的数字是过期值，不是回归退化。
 > 以实跑数字为准。
 

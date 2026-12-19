@@ -261,7 +261,7 @@ def test_full_flow_traceable(db, world):
     )
     db.flush()
 
-    # ② 判打回（两条问题：一条研发、一条需求）——研发责任的问题指派给张三
+    # ② 判打回（两条问题：一条研发、一条需求），研发责任的问题指派给张三
     rej = cmd.reject_round(
         db, world["qa"], r1.round_id,
         [

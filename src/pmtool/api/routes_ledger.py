@@ -445,7 +445,7 @@ def api_clear_blocker(blocker_id: str, session: SessionDep, user: UserDep):
 def api_users(session: SessionDep, user: UserDep, role: str | None = None):
     """成员列表。指派研发、选 PM、判打回选负责人都要用到。
 
-    只给「id / name / role / active」——不含任何业绩或隐私字段。
+    只给「id / name / role / active」，不含任何业绩或隐私字段。
     """
     stmt = select(User).where(User.active.is_(True))
     if role:

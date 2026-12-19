@@ -160,7 +160,7 @@ def main():
         ok(col_style["weight"] == "500", f"列头 500（{col_style['weight']}）")
 
         # 状态色必须与 token 一致：列头状态点与卡片 meta 状态点读同一组值。
-        # 之前 JS 里另抄了一份色值，改 CSS 不会改 JS——这里锁住两边一致。
+        # 之前 JS 里另抄了一份色值，改 CSS 不会改 JS，这里锁住两边一致。
         #
         # 一次 evaluate 算完：浏览器那边不能把函数传回 Python 侧调用。
         state_colors = page.evaluate(
@@ -207,6 +207,7 @@ def main():
             )
 
         # 状态图例：画布 column-header 件的 .states 形态（色点 + 状态名）。
+        # 画布规则「颜色只由点承载」，点就得有名字可查，否则色觉障碍用户
         # 分不清「待处理」和「已关闭」。这里锁住：四项、名字与列头一致、
         # 色点与列头状态点同色、尺寸照画布 .swatch 的 12px。
         legend = page.evaluate(

@@ -14,7 +14,7 @@
 需求里的「测试了几次」在系统里完全查不出来。这个模块补上它。
 
 权限（docs/01 §1.1 矩阵 + §2.5 的登记要求）：
-    研发(dev)：登记「自测」——docs/01 明确写研发可「登记修复与自测」
+    研发(dev)：登记「自测」，docs/01 明确写研发可「登记修复与自测」
     验收人(qa)/lead：登记「验收」「自动化」
     PM：不能登记（不是执行人）
     研发不能登记「验收」类型：那会虚增验收执行次数，污染执行口径
@@ -163,7 +163,7 @@ def record_test_run(
 def list_round_runs(session: Session, round_id: str) -> list[dict]:
     """某轮验收下的全部测试执行（按时间排）。
 
-    带 runner_name（执行人名字）——前端列表直接显示，不用再查一次 users。
+    带 runner_name（执行人名字），前端列表直接显示，不用再查一次 users。
     """
     rows = (
         session.query(TestRun)

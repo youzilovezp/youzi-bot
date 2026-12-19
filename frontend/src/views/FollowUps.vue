@@ -85,6 +85,7 @@
     <template v-else>
       <!-- 状态图例：画布 column-header 件里的 .states 形态（色点 + 状态名）。
            画布规则是「颜色只由点承载」（the six state colours, carried only by dots），
+           那点就必须有名字可查，否则色觉障碍用户无法区分「待处理」和「已关闭」。
            列头标题本来就是状态名，不需要再给每个点加标签；图例是唯一的对照表。 -->
       <div class="state-legend">
         <span class="legend-label">状态色</span>
@@ -230,7 +231,7 @@ const emptyText = computed(() => {
 
 /**
  * 状态机：现在只有一份，在 src/followUpState.js（看板、弹窗、项目详情页共用）。
- * 这里曾单独写了一份 —— 而且把「处理中」一律映射到 verify(passed=false)，
+ * 这里曾单独写了一份，而且把「处理中」一律映射到 verify(passed=false)，
  * 服务端只接受「待确认」来源，于是状态机第一步在界面上永远 409。
  */
 
@@ -303,7 +304,7 @@ async function applyCommand(id, from, to) {
   if (pendingIds.value.includes(id)) return
   pendingIds.value = [...pendingIds.value, id]
   busyId.value = id
-  // 乐观：先在本地挪卡片（空间连续性——卡片立刻在新列，不用等网络）
+  // 乐观：先在本地挪卡片（空间连续性，卡片立刻在新列，不用等网络）
   const item = board[from]?.find((r) => r.id === id)
   if (item) {
     board[from] = board[from].filter((r) => r.id !== id)

@@ -138,7 +138,7 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 （不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
 
 **没有飞书凭据也能用**：账号密码是默认登录方式（登录页），飞书 OAuth 是备选。
-凭据只有一种——服务端签发的会话（`Authorization: Bearer <token>` 或 Cookie `pmtool_session`）。
+凭据只有一种，服务端签发的会话（`Authorization: Bearer <token>` 或 Cookie `pmtool_session`）。
 以前还有个 `X-User-Id` 头能直接当身份用（客户端自报，改一下就能变成别人），**已删除**。
 
 ### 3.6 命令行里怎么拿 token
@@ -193,7 +193,7 @@ curl -s -X POST http://localhost:18000/api/commands/submit-acceptance \
 # => {"round_id":"...","round_no":1}
 ```
 
-### 4.3 判打回（验收人）—— 一轮一结论 + n 条问题
+### 4.3 判打回（验收人）：一轮一结论 + n 条问题
 
 ```bash
 curl -s -X POST "http://localhost:18000/api/commands/reject-round?round_id=<round_id>" \
