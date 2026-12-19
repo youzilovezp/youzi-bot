@@ -82,67 +82,80 @@
       </vxe-table>
     </div>
 
-    <div v-else class="board">
-      <div
-        v-for="col in columns"
-        :key="col.key"
-        class="col"
-        :data-col="col.key"
-        :aria-label="`${col.key}列`"
-      >
-        <h3>
-          <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
-            <i />
-          </span>
+    <template v-else>
+      <!-- 状态图例：画布 column-header 件里的 .states 形态（色点 + 状态名）。
+           画布规则是「颜色只由点承载」（the six state colours, carried only by dots），
+           列头标题本来就是状态名，不需要再给每个点加标签；图例是唯一的对照表。 -->
+      <div class="state-legend">
+        <span class="legend-label">状态色</span>
+        <span v-for="col in columns" :key="col.key" class="legend-item">
+          <span class="pm-dot" :class="`pm-dot--${col.key}`" />
           {{ col.title }}
-          <span class="count">{{ board[col.key].length }}</span>
-        </h3>
-        <VueDraggable
-          v-model="board[col.key]"
-          class="list"
-          group="followup"
-          :animation="150"
-          :delay="180"
-          :delay-on-touch-only="true"
-          :touch-start-threshold="5"
-          :fallback-tolerance="6"
-          ghost-class="card-ghost"
-          chosen-class="card-chosen"
-          @start="onDragStart"
-          @end="onDragEnd"
-        >
-          <WorkItemCard
-            v-for="item in board[col.key]"
-            :key="item.id"
-            :item="item"
-            :pending="pendingIds.includes(item.id)"
-            @open="onCardOpen"
-          >
-            <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
-            <template #actions>
-              <n-dropdown
-                :options="nextOptions(item)"
-                trigger="click"
-                @select="(target) => move(item, target)"
-              >
-                <n-button size="small" quaternary :disabled="!nextOptions(item).length">
-                  改状态…
-                </n-button>
-              </n-dropdown>
-              <UndoButton
-                :item="item"
-                quaternary
-                :disabled="busyId === item.id"
-                @undo="openUndo(item)"
-              />
-              <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
-                提交中…
-              </span>
-            </template>
-          </WorkItemCard>
-        </VueDraggable>
+        </span>
       </div>
-    </div>
+
+      <div class="board">
+        <div
+          v-for="col in columns"
+          :key="col.key"
+          class="col"
+          :data-col="col.key"
+          :aria-label="`${col.key}列`"
+        >
+          <h3>
+            <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
+              <i />
+            </span>
+            {{ col.title }}
+            <span class="count">{{ board[col.key].length }}</span>
+          </h3>
+          <VueDraggable
+            v-model="board[col.key]"
+            class="list"
+            group="followup"
+            :animation="150"
+            :delay="180"
+            :delay-on-touch-only="true"
+            :touch-start-threshold="5"
+            :fallback-tolerance="6"
+            ghost-class="card-ghost"
+            chosen-class="card-chosen"
+            @start="onDragStart"
+            @end="onDragEnd"
+          >
+            <WorkItemCard
+              v-for="item in board[col.key]"
+              :key="item.id"
+              :item="item"
+              :pending="pendingIds.includes(item.id)"
+              @open="onCardOpen"
+            >
+              <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
+              <template #actions>
+                <n-dropdown
+                  :options="nextOptions(item)"
+                  trigger="click"
+                  @select="(target) => move(item, target)"
+                >
+                  <n-button size="small" quaternary :disabled="!nextOptions(item).length">
+                    改状态…
+                  </n-button>
+                </n-dropdown>
+                <UndoButton
+                  :item="item"
+                  quaternary
+                  :disabled="busyId === item.id"
+                  @undo="openUndo(item)"
+                />
+                <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
+                  提交中…
+                </span>
+              </template>
+            </WorkItemCard>
+          </VueDraggable>
+        </div>
+      </div>
+    </template>
 
     <!-- 工单详情弹窗：点表格行或看板卡片打开 -->
     <FollowUpModal
@@ -422,6 +435,35 @@ onUnmounted(() => {
 /* 看板样式取自 taste/plane 画布的 layout / column-header 两个 piece：
    列是「井」（f3f3f4），列头是状态点 + 名字 + 计数，卡片是白底 8px 圆角。
    画布规则：状态色只由小圆点承载，不铺面。 */
+/* 状态图例：画布 column-header 件的 .states 形态。
+   色点 12px 实心（画布 .swatch），文字 450 12px/14px ink-faint，
+   项间距 14px，点与文字间距 7px。颜色一律走 .pm-dot--*，不写新字面量。 */
+.state-legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+.legend-label {
+  font-size: var(--pm-text-caption);
+  font-weight: 450;
+  line-height: 14px;
+  color: var(--pm-ink-ghost);
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--pm-text-caption);
+  font-weight: 450;
+  line-height: 14px;
+  color: var(--pm-ink-faint);
+}
+.state-legend .pm-dot {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
 .board {
   display: flex;
   gap: 24px;

@@ -206,6 +206,58 @@ def main():
                 f"卡片严重度点 {sev_name} 用严重度 token（{meta_color}）",
             )
 
+        # 状态图例：画布 column-header 件的 .states 形态（色点 + 状态名）。
+        # 分不清「待处理」和「已关闭」。这里锁住：四项、名字与列头一致、
+        # 色点与列头状态点同色、尺寸照画布 .swatch 的 12px。
+        legend = page.evaluate(
+            """() => {
+              const lg = document.querySelector('.state-legend');
+              if (!lg) return null;
+              const items = [...lg.querySelectorAll('.legend-item')].map(el => {
+                const dot = el.querySelector('.pm-dot');
+                const r = dot.getBoundingClientRect();
+                const ds = getComputedStyle(dot);
+                const cs = getComputedStyle(el);
+                return {
+                  text: el.textContent.replace(/\\s+/g, ' ').trim(),
+                  color: ds.backgroundColor,
+                  w: Math.round(r.width),
+                  h: Math.round(r.height),
+                  font: cs.font,
+                  itemColor: cs.color,
+                };
+              });
+              const label = lg.querySelector('.legend-label');
+              return {
+                items,
+                label: label ? label.textContent.trim() : null,
+                labelColor: label ? getComputedStyle(label).color : null,
+                legendGap: getComputedStyle(lg).gap,
+              };
+            }"""
+        )
+        ok(legend is not None, "看板有状态图例")
+        if legend:
+            ok(len(legend["items"]) == 4, f"图例四项（实测 {len(legend['items'])}）")
+            # 图例的色点必须与对应列头状态点同色：图例是颜色的对照表，
+            # 两边不同色就等于给了张错误的表。
+            for idx, status in enumerate(["待处理", "处理中", "待确认", "已关闭"]):
+                item = legend["items"][idx] if idx < len(legend["items"]) else None
+                if not item:
+                    ok(False, f"图例缺「{status}」")
+                    continue
+                ok(item["text"] == status, f"图例第 {idx + 1} 项是「{status}」（{item['text']}）")
+                ok(item["w"] == 12 and item["h"] == 12,
+                   f"图例「{status}」色点 12×12（实测 {item['w']}×{item['h']}）")
+                want = state_colors[f"--pm-state-{state_key[status]}"]
+                ok(item["color"] == want,
+                   f"图例「{status}」色点与列头状态点同色（{item['color']}）")
+            # 文字样式照画布：450 12px/14px
+            if legend["items"]:
+                f0 = legend["items"][0]["font"]
+                ok(f0.startswith("450 12px"), f"图例文字 450 12px（{f0}）")
+            ok(legend["legendGap"] == "14px", f"图例项间距 14px（{legend['legendGap']}）")
+
         # 列是「井」：f3f3f4
         col_bg = page.locator(".col").first.evaluate("el => getComputedStyle(el).backgroundColor")
         ok(col_bg == "rgb(243, 243, 244)", f"列底色 #f3f3f4（{col_bg}）")

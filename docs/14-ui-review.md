@@ -13,7 +13,7 @@ python3 scripts/ui_design_audit.py
 
 # 2. 回归（撤销功能 + 看板卡片 + 全量）
 python3 scripts/ui_stage8b_undo.py     # 18/18
-python3 scripts/ui_board_card_test.py  # 44/44
+python3 scripts/ui_board_card_test.py  # 60/60
 python3 scripts/ui_full_regression.py   # 104/104
 ```
 
@@ -279,10 +279,36 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 ### 验证
 
-- 浏览器 `scripts/ui_board_card_test.py`：44 项（卡片结构、排版数值、状态不铺面、
+- 浏览器 `scripts/ui_board_card_test.py`：60 项（卡片结构、排版数值、状态不铺面、
   键盘可达、点卡片开详情而点动作区不打开、拖拽仍可用、
-  **四个列头状态点 + 卡片严重度点必须落在对应 token 上**）。
+  **四个列头状态点 + 卡片严重度点必须落在对应 token 上**、
+  **状态图例四项、色点与列头状态点同色、尺寸照画布 12px**）。
 - 后端 `pytest`：397 passed（含 `GET /api/follow-ups` 新字段的既有断言不受影响）。
+
+### 补了状态图例：点既然承载颜色，就得能对照
+
+画布 `column-header` 件里，状态点有**三处**用法：
+
+| 画布里 | 形态 | 我们 |
+|---|---|---|
+| 列头 `.bar` | 点 + 名字 + 计数，**点旁无额外标签** | 原本已一致 |
+| 卡片 meta `.chip` | 虚线圈 + 状态文字 | 原本已一致 |
+| **图例 `.states`** | 色点 + 状态名 | **原先没有 → 已补** |
+
+画布原话是 `the six state colours, carried only by dots`——
+**颜色只由点承载**。那点就必须有名字可查，否则色觉障碍用户
+分不清「待处理」和「已关闭」。
+
+按画布 `.states` 的规格实现：色点 12×12（画布 `.swatch`）、
+文字 450 12px/14px `--pm-ink-faint`、点与文字间距 7px、项间距 14px。
+颜色一律走已有的 `.pm-dot--*`，不写新字面量。
+
+模板上把图例放在 `.board` **外面**（`v-else` 分支改成 `<template v-else>`
+包住图例 + board）——`.board` 是横向 flex，图例塞进去会挤进列的 flex 流。
+
+> 差点走错的一条路：给每个列头状态点旁加文字标签。
+> 那与画布冲突（列头标题本来就是状态名，加了是重复），
+> 且会破坏画布局部 gap 4px 的精确排布。正解是图例。
 
 ### 这次改动暴露并修掉的一个问题
 
@@ -349,7 +375,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 
 - 主题对象逐键对比：改动前后**零差异**（覆盖 naive-ui 全部 13 个组件槽）。
 - `ui_full_regression.py`：104/104
-- `ui_board_card_test.py`：44/44
+- `ui_board_card_test.py`：60/60
 - `ui_regression.py`：34/34
 - `ui_requirement_regression.py`：59/59
 - `pytest`：397 passed；`vite build`：成功
@@ -383,7 +409,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | 12 个冻结指标只实现 5 个 | 缺口 | 见 `docs/README.md` 的对照表 |
 | `taste/`（设计画布）、`docs/assets/`、根 `README.md`、品牌化 UI 改动、`ui_verify_isolated.sh` | 已入库 | 分批提交，见提交历史 |
 | `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已改 rem 并入库 | 品牌化提交中一并修掉，全仓已无写死的 px 字号 |
-| 看板卡片的**列头状态点**与卡片 meta 状态点共用一套颜色，但**列头没有对应的文字标签** | 未改 | 列头标题本身就是状态名（「待处理」「处理中」），点只是辅助，不是信息缺口 |
+| 看板卡片的**状态色只有点、没有文字对照** | 已改 | 画布 `column-header` 件里点分两处用：列头 `.bar`（点 + 名字 + 计数，点旁无额外标签）、卡片 meta `.chip`（虚线圈 + 状态文字）。我们原先只有后两处形态中的「卡片」，且**颜色只由点承载**（画布原话 the six state colours, carried only by dots）却缺对照表。已按画布第三处形态 `.states` 补状态图例（色点 + 状态名） |
 | 卡片编号用工单 id 前 8 位，不是业务短码 | 未改 | 本项目没有短码字段；id 前缀够短够唯一，但**不承载业务含义**（不能按编号推断工单类型） |
 | 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
 | 看板卡片的**状态色已 token 化** | 已改 | 状态色提进 `plane.css` 的 `--pm-state-*`，CSS 的 `.pm-dot--*`/`.pm-state--*` 与 JS 侧读同一组值；原先 `FollowUps.vue` 的 `stateColor` 另抄了一份，改 CSS 不会改 JS。`ui_board_card_test.py` 加了 5 条断言锁住两边一致 |
@@ -407,7 +433,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | `ui_stage4_correct.py` | 29/29 |
 | `ui_stage5_metrics.py` | 22/22 |
 | `ui_stage8b_undo.py`（新增） | 18/18 |
-| `ui_board_card_test.py`（看板卡片，新增） | 44/44 |
+| `ui_board_card_test.py`（看板卡片，新增） | 60/60 |
 | Vite build | 成功 |
 
 > `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59——
