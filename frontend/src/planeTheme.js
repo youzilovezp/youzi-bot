@@ -4,37 +4,102 @@
  * 覆盖的是 naive-ui 的主题变量（不是写死样式），所以按钮/输入框/菜单
  * 仍是库原生的行为（焦点环、禁用态、键盘导航），只是长得像 Plane。
  *
- * 值全部来自 taste/plane/index.html 的 :root：
- *   控件高 28px、圆角 6px、字 13px；主色 #006b9e；线 #ebeced / #d7d9db。
+ * 值的唯一出处是 styles/plane.css 的 :root —— 这里**不抄第二份**：
+ * 运行时从 documentElement 读 CSS 变量的实际计算值。
+ * 之前这里是手抄的常量，注释写着「JS 里拿不到 CSS 变量，只能再写一份」；
+ * 那是不去读的理由，不是读不到的证据——改了 plane.css 不会改这里，
+ * 两份值迟早对不上（跟 FollowUps.vue 里另抄一份状态色是同一类问题）。
+ *
+ * naive-ui 2.45.3 全库没有对主题值做颜色运算（不 mix、不转 RGB），
+ * 主题值原样写进 CSS 变量，所以传真实色值与传字面量渲染结果一致。
  */
-import { computed } from 'vue'
 
-/** 与 styles/plane.css 里的值一致（JS 里拿不到 CSS 变量，只能再写一份） */
-const INK = '#1c1c1c'
-const INK_SOFT = '#3c3f40'
-const INK_FAINT = '#525659'
-const INK_GHOST = '#656a6d'
-const LINE = '#ebeced'
-const LINE_STRONG = '#d7d9db'
-const ACCENT = '#006b9e'
-const ACCENT_HOVER = '#005f8b'
-const ACCENT_SUBTLE = '#ecf8ff'
-const GROUND = '#ffffff'
-const LAYER = '#f9f9f9'
-const CANVAS = '#f3f3f4'
+/**
+ * 一次读齐 plane.css 的 :root 变量，避免每个值都触发一次样式计算。
+ *
+ * 必须在样式已加载后调用（main.js 里 plane.css 的 import 在 App 之前，
+ * 顺序是安全的）。读不到就抛错——宁可启动失败，也不要静默退回硬编码色值，
+ * 那正是这份文件要消灭的东西。
+ *
+ * 换行要压成空格：CSS 变量里可以换行（--pm-font 就分了两行），
+ * 但 getPropertyValue 会把换行原样带回来，直接塞进 naive-ui 的字体栈
+ * 会让值与手写常量不再逐字相等。
+ */
+function tokens(names) {
+  const cs = getComputedStyle(document.documentElement)
+  const out = {}
+  for (const name of names) {
+    const value = cs.getPropertyValue(name).replace(/\s+/g, ' ').trim()
+    if (!value) {
+      throw new Error(`plane.css 没定义 ${name}：检查 styles/plane.css 是否已加载`)
+    }
+    out[name] = value
+  }
+  return out
+}
+
+const T = tokens([
+  '--pm-ground',
+  '--pm-canvas',
+  '--pm-layer',
+  '--pm-ink',
+  '--pm-ink-soft',
+  '--pm-ink-faint',
+  '--pm-ink-ghost',
+  '--pm-line',
+  '--pm-line-strong',
+  '--pm-accent',
+  '--pm-accent-hover',
+  '--pm-accent-subtle',
+  '--pm-state-danger',
+  '--pm-radius',
+  '--pm-radius-lg',
+  '--pm-font',
+  '--pm-font-mono',
+  '--pm-text-caption',
+  '--pm-text-body',
+  '--pm-text-title',
+  '--pm-text-card-title',
+  '--pm-shadow-popover',
+  '--pm-shadow-focus',
+])
+
+const GROUND = T['--pm-ground']
+const CANVAS = T['--pm-canvas']
+const LAYER = T['--pm-layer']
+const INK = T['--pm-ink']
+const INK_SOFT = T['--pm-ink-soft']
+const INK_FAINT = T['--pm-ink-faint']
+const INK_GHOST = T['--pm-ink-ghost']
+const LINE = T['--pm-line']
+const LINE_STRONG = T['--pm-line-strong']
+const ACCENT = T['--pm-accent']
+const ACCENT_HOVER = T['--pm-accent-hover']
+const ACCENT_SUBTLE = T['--pm-accent-subtle']
+const DANGER = T['--pm-state-danger']
+const RADIUS = T['--pm-radius']
+const RADIUS_LG = T['--pm-radius-lg']
+const FONT = T['--pm-font']
+const FONT_MONO = T['--pm-font-mono']
+const TEXT_CAPTION = T['--pm-text-caption']
+const TEXT_BODY = T['--pm-text-body']
+const TEXT_TITLE = T['--pm-text-title']
+const TEXT_CARD_TITLE = T['--pm-text-card-title']
+const SHADOW_POPOVER = T['--pm-shadow-popover']
+const SHADOW_FOCUS = T['--pm-shadow-focus']
 
 /**
  * 控件按钮（默认/次要）：白底、发丝线、6px 圆角、28px 高。
  * naive-ui 的 secondary 默认是灰底（--n-color），Plane 的次要按钮是描边的。
  */
 const controlCommon = {
-  fontSizeMedium: '13px',
-  fontSizeSmall: '12px',
+  fontSizeMedium: TEXT_BODY,
+  fontSizeSmall: TEXT_CAPTION,
   heightMedium: '28px',
   heightSmall: '28px',
-  borderRadiusMedium: '6px',
-  borderRadiusSmall: '6px',
-  borderRadiusLarge: '6px',
+  borderRadiusMedium: RADIUS,
+  borderRadiusSmall: RADIUS,
+  borderRadiusLarge: RADIUS,
   fontWeight: '450',
 }
 
@@ -49,11 +114,11 @@ export function planeThemeOverrides() {
       primaryColorHover: ACCENT_HOVER,
       primaryColorPressed: ACCENT,
       primaryColorSuppl: ACCENT,
-      fontFamily: "'Inter Variable', 'Inter', ui-sans-serif, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
-      fontFamilyMono: "ui-monospace, SFMono-Regular, Menlo, monospace",
-      fontSize: '13px',
+      fontFamily: FONT,
+      fontFamilyMono: FONT_MONO,
+      fontSize: TEXT_BODY,
       fontWeight: '450',
-      borderRadius: '6px',
+      borderRadius: RADIUS,
       textColorBase: INK,
       textColor1: INK,
       textColor2: INK_SOFT,
@@ -68,28 +133,28 @@ export function planeThemeOverrides() {
       inputColor: GROUND,
       hoverColor: LAYER,
       borderColor: LINE,
-      borderRadiusSmall: '6px',
-      borderRadiusMedium: '6px',
-      borderRadiusLarge: '8px',
+      borderRadiusSmall: RADIUS,
+      borderRadiusMedium: RADIUS,
+      borderRadiusLarge: RADIUS_LG,
       hoverColorDisabled: LAYER,
     },
     Card: {
-      borderRadius: '8px',
+      borderRadius: RADIUS_LG,
       color: GROUND,
       borderColor: LINE,
       titleTextColor: INK,
-      titleFontSizeMedium: '15px',
+      titleFontSizeMedium: TEXT_CARD_TITLE,
       titleFontWeight: '600',
       paddingMedium: '16px',
-      fontSizeMedium: '13px',
+      fontSizeMedium: TEXT_BODY,
       actionColor: INK_GHOST,
       closeColorHover: INK_SOFT,
-      closeBorderRadius: '6px',
+      closeBorderRadius: RADIUS,
     },
     Modal: {
       color: GROUND,
-      borderRadius: '8px',
-      boxShadow: '0 12px 32px rgb(28 28 28 / 0.12)',
+      borderRadius: RADIUS_LG,
+      boxShadow: SHADOW_POPOVER,
     },
     Button: {
       ...controlCommon,
@@ -128,65 +193,65 @@ export function planeThemeOverrides() {
       opacityDisabled: '0.45',
     },
     Input: {
-      borderRadius: '6px',
+      borderRadius: RADIUS,
       heightMedium: '28px',
       heightLarge: '28px',
       heightSmall: '28px',
-      fontSizeMedium: '13px',
-      fontSizeSmall: '12px',
+      fontSizeMedium: TEXT_BODY,
+      fontSizeSmall: TEXT_CAPTION,
       color: GROUND,
       colorFocus: GROUND,
       border: `1px solid ${LINE_STRONG}`,
       borderHover: `1px solid ${LINE_STRONG}`,
       borderFocus: `1px solid ${ACCENT}`,
-      borderError: '1px solid #d03050',
-      boxShadowFocus: `0 0 0 2px ${ACCENT_SUBTLE}`,
+      borderError: `1px solid ${DANGER}`,
+      boxShadowFocus: SHADOW_FOCUS,
       placeholderColor: INK_GHOST,
       textColor: INK,
       caretColor: ACCENT,
     },
     InternalSelection: {
-      borderRadius: '6px',
+      borderRadius: RADIUS,
       heightMedium: '28px',
       heightSmall: '28px',
-      fontSizeMedium: '13px',
-      fontSizeSmall: '12px',
+      fontSizeMedium: TEXT_BODY,
+      fontSizeSmall: TEXT_CAPTION,
       color: GROUND,
       colorActive: GROUND,
       border: `1px solid ${LINE_STRONG}`,
       borderHover: `1px solid ${LINE_STRONG}`,
       borderActive: `1px solid ${ACCENT}`,
       borderFocus: `1px solid ${ACCENT}`,
-      boxShadowActive: `0 0 0 2px ${ACCENT_SUBTLE}`,
-      boxShadowFocus: `0 0 0 2px ${ACCENT_SUBTLE}`,
+      boxShadowActive: SHADOW_FOCUS,
+      boxShadowFocus: SHADOW_FOCUS,
       textColor: INK,
       textColorActive: INK,
       placeholderColor: INK_GHOST,
     },
     Dropdown: {
-      borderRadius: '8px',
+      borderRadius: RADIUS_LG,
       color: GROUND,
       optionTextColor: INK_SOFT,
       optionTextColorActive: INK,
       optionTextColorHover: INK,
       optionColorActive: ACCENT_SUBTLE,
       optionColorHover: LAYER,
-      optionFontSizeMedium: '13px',
+      optionFontSizeMedium: TEXT_BODY,
       paddingMedium: '4px',
       itemMargin: '2px',
     },
     Tag: {
-      borderRadius: '6px',
-      fontSizeSmall: '12px',
-      fontSizeMedium: '12px',
+      borderRadius: RADIUS,
+      fontSizeSmall: TEXT_CAPTION,
+      fontSizeMedium: TEXT_CAPTION,
       heightMedium: '20px',
       heightSmall: '20px',
     },
     Timeline: {
       dotSize: '8px',
       lineWidth: '1px',
-      titleFontSize: '13px',
-      contentFontSize: '12px',
+      titleFontSize: TEXT_BODY,
+      contentFontSize: TEXT_CAPTION,
     },
     TimelineItem: {
       paddingBottom: '12px',
@@ -195,11 +260,11 @@ export function planeThemeOverrides() {
       color: GROUND,
       textColor: INK_GHOST,
       iconSize: '48px',
-      fontSize: '13px',
+      fontSize: TEXT_BODY,
     },
     Tabs: {
-      tabFontSizeMedium: '13px',
-      tabFontSizeLarge: '14px',
+      tabFontSizeMedium: TEXT_BODY,
+      tabFontSizeLarge: TEXT_TITLE,
       tabTextColorLine: INK_FAINT,
       tabTextColorActiveLine: INK,
       tabTextColorHoverLine: INK,
@@ -213,12 +278,8 @@ export function planeThemeOverrides() {
       sizeMedium: '16px',
     },
     Alert: {
-      borderRadius: '6px',
-      fontSize: '13px',
+      borderRadius: RADIUS,
+      fontSize: TEXT_BODY,
     },
   }
 }
-
-/** 供组件里读取强调色（比如自定义图标的填充色） */
-export const planeAccent = computed(() => ACCENT)
-export const planeInk = computed(() => INK)
