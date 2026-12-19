@@ -1,6 +1,13 @@
 <template>
   <div class="login-page">
-    <n-card title="研发过程管理" class="login-card">
+    <n-card class="login-card">
+      <div class="login-brand">
+        <img src="/favicon.svg" alt="" width="34" height="34" />
+        <div>
+          <div class="login-brand-name">you.zi</div>
+          <div class="login-brand-sub">研发过程管理</div>
+        </div>
+      </div>
       <div class="note">
         用账号密码登录。账号由管理员开通，初始密码见交付说明。
       </div>
@@ -127,6 +134,23 @@ async function submit() {
 .login-card {
   width: 100%;
   max-width: 420px;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.login-brand img {
+  border-radius: 8px;
+  flex: none;
+}
+.login-brand-name {
+  font-weight: 600;
+  line-height: 1.1;
+}
+.login-brand-sub {
+  color: var(--pm-text-muted);
 }
 .login-error {
   color: var(--pm-danger);

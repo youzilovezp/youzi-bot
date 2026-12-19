@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="you.zi">
+  <title>you.zi</title>
+  <defs>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="256" y2="256">
+      <stop offset="0" stop-color="#1B1B22"/>
+      <stop offset="1" stop-color="#0B0B0C"/>
+    </linearGradient>
+    <linearGradient id="mk" gradientUnits="userSpaceOnUse" x1="40" y1="40" x2="216" y2="216">
+      <stop offset="0" stop-color="#FF8A2A"/>
+      <stop offset="0.26" stop-color="#FF4A4A"/>
+      <stop offset="0.50" stop-color="#FF4D8D"/>
+      <stop offset="0.74" stop-color="#7A4DFF"/>
+      <stop offset="1" stop-color="#3A78FF"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="256" height="256" rx="56" fill="url(#bg)"/>
+  <path fill="url(#mk)" transform="translate(85.65 132.86) scale(0.216058 -0.216058)" d="M0 87 6 199Q6 306 16.0 316.0Q26 326 51.5 345.5Q77 365 88.5 365.0Q100 365 103.0 361.0Q106 357 106 345Q106 302 87 258Q72 166 72.0 107.0Q72 48 86 48Q110 48 141.5 90.5Q173 133 206 216Q207 238 208.0 262.5Q209 287 210.0 298.5Q211 310 211.5 315.0Q212 320 239.0 342.5Q266 365 280.5 365.0Q295 365 295 327Q295 317 289.5 288.0Q284 259 277 246Q269 175 266 122Q364 246 370.5 253.0Q377 260 382 260Q392 260 392 250Q392 244 388 237Q356 190 262 72Q256 -47 254 -90Q249 -217 218.5 -268.5Q188 -320 110 -320Q76 -320 46.5 -299.5Q17 -279 17.0 -228.5Q17 -178 55.5 -125.0Q94 -72 196 38L202 147Q168 72 135.0 33.5Q102 -5 62.0 -5.0Q22 -5 11.0 15.0Q0 35 0 87ZM193 -9Q79 -132 79 -206Q79 -240 91.0 -262.0Q103 -284 124 -284Q156 -284 169.0 -249.0Q182 -214 188 -107Z"/>
+</svg>

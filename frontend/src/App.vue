@@ -10,7 +10,11 @@
         <n-layout has-sider style="height: 100vh">
           <!-- 登录页不显示侧边导航：未登录时菜单无可去之处 -->
           <n-layout-sider v-if="!isPublic" width="200" bordered>
-            <div class="brand">研发过程管理</div>
+            <div class="brand">
+              <img class="brand-mark" src="/favicon.svg" alt="" width="22" height="22" />
+              <span class="brand-name">you.zi</span>
+              <span class="brand-sub">研发过程管理</span>
+            </div>
             <n-menu
               :options="menuOptions"
               :value="activeKey"
@@ -100,11 +104,11 @@ const FeedbackBridge = defineComponent({
   },
 })
 
-// 路由切换后把标题改成「页面名 · 研发过程管理」，用户和读屏都能确认自己在哪
+// 路由切换后把标题改成「页面名 · you.zi 研发过程管理」，用户和读屏都能确认自己在哪
 watch(
   () => route.meta?.title,
   (title) => {
-    const base = '研发过程管理'
+    const base = 'you.zi 研发过程管理'
     document.title = title ? `${title} · ${base}` : base
   },
   { immediate: true }
@@ -113,9 +117,24 @@ watch(
 
 <style>
 .brand {
-  padding: 14px 16px;
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 14px;
   border-bottom: 1px solid var(--pm-border);
+}
+.brand-mark {
+  border-radius: 5px;
+  flex: none;
+}
+.brand-name {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.brand-sub {
+  margin-left: auto;
+  color: var(--pm-text-muted);
+  white-space: nowrap;
 }
 .main-content {
   outline: none;
