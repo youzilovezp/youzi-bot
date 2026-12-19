@@ -58,34 +58,42 @@ def _redirect_uri(request: Request) -> str:
 REDIRECT_URI = "/api/auth/feishu/callback"
 
 
-def _login_success_target(request: Request) -> str:
-    """OAuth 成功后该 302 到哪。
+def _frontend_origin(request: Request) -> str:
+    """前端 origin 是哪个。
 
-    LOGIN_SUCCESS_REDIRECT 默认是相对路径（/settings?login=ok），但**回调落在 API
-    origin 上**：开发模式前端在 5173、API 在 18000；生产模式前端 nginx 把 /api
-    反代到 backend，所以回调与前端同源。相对路径在前一种情况下会把用户甩到
-    API 那个 origin 上（一个没有 SPA 的地址）。
+    OAuth 回调落在**后端** origin 上（开发模式 18000、生产由 nginx 反代同源），
+    登录成功后要跳回前端 —— 相对路径 `/settings?login=ok` 单独用会跳到后端
+    那个 origin 上（开发模式就没有 SPA，是白屏）。
 
-    所以：相对路径要拼上前端 origin。前端 origin 从哪来？
-    - FRONTEND_BASE_URL 显式配；
-    - 否则用 X-Forwarded-Host / Referer（浏览器跳过来时 Referer 是前端页面）；
-    - 都拿不到就退回相对路径（生产同源时是对的）。
+    前端 origin 从哪来？
+    - `FRONTEND_BASE_URL` 显式配（最稳，跨域部署时必须配）；
+    - 否则用发起登录那个请求的 **Referer**（那时 Referer 才是前端页面）；
+    - 拿不到就返回空串 —— 回调时同源部署（nginx 反代）相对路径就是对的。
+    """
+    base = os.environ.get("FRONTEND_BASE_URL", "").strip().rstrip("/")
+    if base:
+        return base
+    referer = request.headers.get("referer", "")
+    if referer:
+        parsed = urlparse(referer)
+        # 只认 http/https：javascript: 之类不是 origin
+        if parsed.scheme in ("http", "https") and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    return ""
+
+
+def _login_success_target(frontend_origin: str) -> str:
+    """登录成功后 302 到哪。
+
+    `LOGIN_SUCCESS_REDIRECT` 配了绝对地址就用它；否则是相对路径，
+    要拼上**发起登录时记下的前端 origin**（回调时拿不到，见 _frontend_origin）。
     """
     target = os.environ.get("LOGIN_SUCCESS_REDIRECT", "/settings?login=ok").strip()
     if target.startswith(("http://", "https://")):
         return target  # 配了绝对地址就用它
-
-    base = os.environ.get("FRONTEND_BASE_URL", "").strip().rstrip("/")
-    if not base:
-        # 浏览器从前端页面跳过来时 Referer 指向前端 origin
-        referer = request.headers.get("referer", "")
-        if referer:
-            parsed = urlparse(referer)
-            if parsed.scheme and parsed.netloc:
-                base = f"{parsed.scheme}://{parsed.netloc}"
-    if not base:
-        return target  # 拿不到前端 origin：同源部署时相对路径就是对的
-    return base + target
+    if not frontend_origin:
+        return target  # 同源部署时相对路径就是对的
+    return frontend_origin + target
 
 
 def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | None = None) -> FastAPI:
@@ -147,12 +155,16 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
 
         mock 模式下可用 `?as=<feishu_open_id>` 指定以谁的身份登录
         （否则 mock 会发固定 code，对不上白名单）。
+
+        **这里要记住前端 origin**：回调时拿不到它 —— 回调的 Referer 是飞书授权页
+        （accounts.feishu.cn），不是前端页面。所以发起时（这个请求的 Referer
+        才是前端）就把 origin 存进 pending_states，回调时取出来用。
         """
         redirect_uri = _redirect_uri(request)
         url, state = feishu_auth.start_login(
             app.state.feishu_backend, redirect_uri, as_user
         )
-        app.state.pending_states[state] = True
+        app.state.pending_states[state] = _frontend_origin(request)
         return {"authorize_url": url, "state": state, "redirect_uri": redirect_uri}
 
     @app.get("/api/auth/feishu/callback")
@@ -167,7 +179,8 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
             raise HTTPException(status_code=400, detail="缺少 code 或 state")
         if state not in app.state.pending_states:
             raise HTTPException(status_code=400, detail="state 未知或已使用")
-        app.state.pending_states.pop(state, None)
+        # 发起登录时记下的前端 origin（回调时拿不到，见 _frontend_origin）
+        frontend_origin = app.state.pending_states.pop(state, "") or ""
         try:
             user = feishu_auth.complete_login(
                 session,
@@ -192,7 +205,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         if "text/html" in (request.headers.get("accept") or ""):
             from fastapi.responses import RedirectResponse
 
-            target = _login_success_target(request)
+            target = _login_success_target(frontend_origin)
             redirect = RedirectResponse(url=target, status_code=302)
             redirect.set_cookie(**cookie_kwargs)
             return redirect

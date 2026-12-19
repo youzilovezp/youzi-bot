@@ -206,9 +206,11 @@ N2 = 年 20–60 项目 / 并发 5–15、N4 峰值 < 200 条/日、N5 = 单项�
   登录页据此决定飞书按钮是否可用（没配就禁用并说明原因），而不是让用户
   点了之后吃一个 400。
 - **回调后落回前端 origin**：回调落在 API origin 上（开发模式 18000、生产
-  由 nginx 反代同源），相对路径 `/settings?login=ok` 要拼上前端 origin
-  （`FRONTEND_BASE_URL`，或从 `Referer` 推断），否则用户会被甩到一个
-  没有 SPA 的地址上。
+  由 nginx 反代同源），相对路径 `/settings?login=ok` 要拼上前端 origin，
+  否则用户会被甩到一个没有 SPA 的地址上。
+  **前端 origin 必须在「发起登录时」捕获**（那个请求的 Referer 才是前端
+  页面）；回调时拿不到 —— 回调的 Referer 是飞书授权页。搞错了会跳到
+  `accounts.feishu.cn/settings`（一个飞书根本不存在的页面）。
 - **密码存储**：`services/passwords.py`，PBKDF2-HMAC-SHA256（20 万次迭代 +
   每用户随机 salt），`hmac.compare_digest` 常量时间比较。**不存明文**。
 - **不泄露账号是否存在**：账号不存在时也会算一次哈希，两条路径耗时接近。

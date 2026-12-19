@@ -237,6 +237,13 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - **回调后落回前端 origin**：见 `01-solution-v2.md` §2.9。相对路径
   `/settings?login=ok` 在开发模式（前端 5173 / API 18000）会把用户甩到
   没有 SPA 的 API origin 上。
+  **实测踩到的坑**：最初用「回调请求的 Referer」推断前端 origin，但真实链路
+  是 前端(5173) → 飞书授权页(accounts.feishu.cn) → 后端回调(18000)，
+  **回调的 Referer 是飞书页面**，于是落点跳成了 `accounts.feishu.cn/settings`
+  （飞书上根本不存在的路径）。改成在**发起登录时**把前端 origin 存进
+  `pending_states`（那个请求的 Referer 才是前端页面），回调时取出来用。
+  回归测试 `test_oauth_callback_returns_to_frontend_not_authorize_host` 模拟
+  跨 origin 的 Referer 链锁住这条。
 
 验证：UI 全量回归 104/104、需求回归 60/0、stage1-5 全绿；
 后端 452 passed（含 10 条新测试：mode 的四种模式、302 落点的四种情况、
