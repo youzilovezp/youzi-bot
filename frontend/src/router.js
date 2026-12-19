@@ -130,7 +130,12 @@ router.beforeEach(async (to, from) => {
 })
 
 // 进入后还原：子组件的首屏数据是异步的，还原那一刻容器高度可能还是 0
-// （滚不动）。所以这里轮询几帧，直到能滚到目标位置或超时。
+// （滚不动）。所以这里轮询到能滚到目标位置为止。
+//
+// 预算用**时间**而不是帧数：帧数在负载高时会被拖长 ——
+// 20 帧在后台繁忙时可能只有几百毫秒，数据还没到就放弃了，
+// 滚动位置就永远停在 0（实测整套回归跑到这一步时偶尔失败，
+// 单独跑必过）。3 秒够了：接口慢也不会超过这个量级。
 router.afterEach((to, from) => {
   const el = scrollContainer()
   if (el) {
@@ -139,15 +144,20 @@ router.afterEach((to, from) => {
     // 从没访问过的视图没有记录，就是 0（从顶部开始）。
     const saved = readPositions()[to.fullPath]
     const target = typeof saved === 'number' ? saved : 0
-    let tries = 0
+    const deadline = Date.now() + 3000
     const tryRestore = () => {
       if (target === 0) {
         el.scrollTop = 0
         return
       }
       const max = el.scrollHeight - el.clientHeight
-      if (max >= target - 1 || tries++ >= 20) {
+      if (max >= target - 1) {
         el.scrollTop = Math.min(target, Math.max(max, 0))
+        return
+      }
+      if (Date.now() > deadline) {
+        // 内容始终没到那么高（数据变少了）：滚到能滚的最远处
+        el.scrollTop = Math.max(max, 0)
         return
       }
       requestAnimationFrame(tryRestore)
