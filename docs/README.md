@@ -90,14 +90,15 @@ python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断�
 
 ### 隔离验证（不占用标准端口）
 
-标准栈（18000/5173）被别的验证占着时，用隔离启动器另起一套冷端口（5273/5800）跑：
+标准栈（18000/5173）被别的验证占着时，用隔离启动器另起一套冷端口跑
+（冷端口自动挑空闲端口：UI 从 5273 起、API 从 5800 起，各在 200 个端口内找）：
 
 ```bash
 bash scripts/ui_verify_isolated.sh                          # 全量 UI 回归
 bash scripts/ui_verify_isolated.sh ui_stage5_metrics.py     # 单个脚本
 ```
 
-隔离库是 `pmtool_verify_iso`（独立于 `pmtool_dev`），跑完自动删除。
+隔离库是 `pmtool_verify_iso_<API端口>`（独立于 `pmtool_dev`），跑完自动删除。
 
 ## 指标口径
 

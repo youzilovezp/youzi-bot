@@ -11,8 +11,8 @@ PG=lumen-rag-postgres
 # （表现为「刚跑完就找不到数据」「open_id 不在白名单」）。
 #
 # 库名优先取 PMTOOL_DB_NAME；没给就从 DATABASE_URL 的末段解析。
-# 必须有后者：隔离验证（scripts/ui_verify_isolated.sh）只导出 DATABASE_URL
-# （指向 pmtool_verify_iso），不导出 PMTOOL_DB_NAME。以前这里只看
+# 隔离验证（scripts/ui_verify_isolated.sh）两个都导出：PMTOOL_DB_NAME 指向
+# pmtool_verify_iso_<API端口>，DATABASE_URL 指向同一个库。以前这里只看
 # PMTOOL_DB_NAME，于是隔离验证里的回归脚本重建的是 pmtool_dev —— 库跟
 # 后端连的那个不是同一个；而且它还会把隔离的种子文件（PMTOOL_SEED_FILE）
 # 用 pmtool_dev 的新 id 覆盖掉，回归脚本再拿这个 id 去查后端就查不到，
@@ -30,7 +30,8 @@ DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${DB_NAME}"
 
 # 端口也可覆盖：本机可能有别的验证占着 18000/5173，抢端口会让它把自己的后端
 # 顶掉（表现为「种子和库里的 open_id 对不上」「mock 登录说不在白名单」）。
-# 隔离验证导出的是 5273/5800，所以这套要么复用隔离栈，要么重建它——
+# 隔离验证导出的是自己挑的冷端口（UI 从 5273 起、API 从 5800 起，各在 200 个
+# 端口内找空闲），所以这套要么复用隔离栈，要么重建它——
 # 两种情况下端口都得跟隔离栈一致，不能各起各的。
 API_PORT="${PMTOOL_API_PORT:-18000}"
 UI_PORT="${PMTOOL_UI_PORT:-5173}"
