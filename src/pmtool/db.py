@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from pmtool.models import Base
 
-DEFAULT_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
+# 本机开发库。原先指向 pmtool_test —— 那个库本机根本不存在（连不上），
+# 于是任何没设 DATABASE_URL 的入口（起后端、跑 alembic、seed 脚本）都直接失败。
+# pmtool_dev 是本机实际在用的库：README 与 docs 都用它，UI 种子脚本也往它写。
+# 测试不走这里：tests/conftest.py 用自己的 PMTOOL_TEST_DSN，且会把
+# DATABASE_URL 设成那条 DSN，所以 make_engine() 在测试里连的是测试库。
+DEFAULT_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
 
 
 def get_database_url() -> str:
