@@ -200,6 +200,7 @@ python3 scripts/ui_stage2_testruns.py     # 22 项  测试了几次
 python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
 python3 scripts/ui_stage4_correct.py      # 29 项  lead 纠错
 python3 scripts/ui_stage5_metrics.py      # 22 项  返工率 + N 次内通过率
+python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
 ```
 
