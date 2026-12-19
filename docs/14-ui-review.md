@@ -98,9 +98,9 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - 输入框的 `id` 通过 `:input-props` 传给 `n-input`；`n-select` 用 `aria-label`。
 - **没有** `n-select` 配 `<label for>`（`for` 指向不存在的原生 input id，点了没反应）。
 
-**人工确认项**：`FollowUpCorrectButton.vue`（早期方案遗留文件）、
-`DocsTab.vue`、`ProgressTab.vue` 三处有 `required` 字样但没有显式必填标记，
+**人工确认项**：`DocsTab.vue`、`ProgressTab.vue` 三处有 `required` 字样但没有显式必填标记，
 实际靠后端 422 + 内联错误提示兜底。可接受，未改。
+（早期方案的 `FollowUpCorrectButton.vue` 已确认零引用并删除。）
 
 ### D07 反馈与错误处理 ✅
 
@@ -226,13 +226,13 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 | 项 | 状态 | 归属 |
 |---|---|---|
-| `FollowUpCorrectButton.vue` 是早期「列表内纠错」方案的遗留文件 | 未删 | 独立纠错页方案已不依赖它，但删它要确认没有并行代码引用；**这是已知死代码** |
+| `FollowUpCorrectButton.vue` 是早期「列表内纠错」方案的遗留文件 | 已删 | 全仓零代码引用（独立纠错页方案已不依赖它），确认后删除 |
 | `DocsTab.vue` / `ProgressTab.vue` 的必填标记 | 未改 | 靠后端 422 + 内联错误兜底，可接受 |
 | 107 处内联 style | 未改 | 人工确认无重复、无需抽取 |
 | 飞书自建应用未提审 | 阻塞在外部 | 用户暂缓（`T0b`） |
 | 12 个冻结指标只实现 5 个 | 缺口 | 见 `docs/README.md` 的对照表 |
-| `taste/`（设计画布）、`docs/assets/`、根 `README.md`、品牌化 UI 改动、`ui_verify_isolated.sh` | 未入库 | 属并行任务，不在本轮提交 |
-| 工作区 `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已就地改 rem，未入库 | 那两个文件属并行任务（品牌化），改动留在工作区 |
+| `taste/`（设计画布）、`docs/assets/`、根 `README.md`、品牌化 UI 改动、`ui_verify_isolated.sh` | 已入库 | 分批提交，见提交历史 |
+| `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已改 rem 并入库 | 品牌化提交中一并修掉，全仓已无写死的 px 字号 |
 
 ## 审查基线（本轮结束时）
 
