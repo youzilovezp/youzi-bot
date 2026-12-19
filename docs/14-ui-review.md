@@ -11,8 +11,9 @@
 # 1. 静态审查 + 浏览器实测（脚本默认两步都跑：先扫源码，再开 Chromium）
 python3 scripts/ui_design_audit.py
 
-# 2. 回归（撤销功能 + 全量）
+# 2. 回归（撤销功能 + 看板卡片 + 全量）
 python3 scripts/ui_stage8b_undo.py     # 18/18
+python3 scripts/ui_board_card_test.py  # 39/39
 python3 scripts/ui_full_regression.py   # 104/104
 ```
 
@@ -23,6 +24,18 @@ python3 scripts/ui_full_regression.py   # 104/104
 ```bash
 export PMTOOL_DB_NAME=pmtool_ui_p8 PMTOOL_SEED_FILE=/tmp/pmtool_ui_p8_seed.json
 bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py
+```
+
+更省事的办法是用隔离启动器，它自己起一套冷端口的 UI + API，
+并且**库名、种子文件、日志、runner 路径全部按端口隔离**——
+本机多套验证并行时互不干扰（固定种子文件名会让后来的覆盖先来的 id，
+表现为 401 / 「点不到建项目按钮」这类查无实据的失败）：
+
+```bash
+bash scripts/ui_verify_isolated.sh                        # 全量回归
+bash scripts/ui_verify_isolated.sh ui_board_card_test.py  # 单个脚本
+PMTOOL_UI_PORT=5395 PMTOOL_API_PORT=5825 \
+  bash scripts/ui_verify_isolated.sh ui_regression.py      # 换一组端口再并行跑一套
 ```
 
 ## 15 个维度与结论
@@ -50,6 +63,16 @@ TREE=$(git write-tree) && git archive $TREE | tar x -C /tmp/tree
 ```
 
 另外：数字用 `tabular-nums`（刷新时不左右跳）、标题层级单一、字重只有 400/500/600。
+
+本轮后续（看板卡片）新增 `frontend/src/components/WorkItemCard.vue` 时又写死了
+一处 `font-size: 11px`（22px 头像圆里的首字，比 caption 还小一档）。
+已补 `--pm-text-micro: 11px` token 并改引用——**破例可以，但要在 token 层留名**，
+否则「全仓 0 处 px 字号」这条结论就名存实亡。
+
+```bash
+grep -rn "font-size: [0-9]" frontend/src --include="*.vue" | grep -v rem
+# → 0 处
+```
 
 > 工作区的 `Login.vue` / `App.vue`（并行任务正在改的品牌化版本）里也有两处 px 字号，
 > 已就地改成 rem，但那两个文件属于并行任务、**未进本轮提交**。
@@ -222,6 +245,61 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
   连撤两次继续往回退、不会原地踏步、权限、留痕、不动业绩时间戳）。
 - 浏览器 `scripts/ui_stage8b_undo.py`：18 项（真实 Chromium 点击，18/18）。
 
+## 本轮新增能力：看板卡片搬进 Plane 画布的签名件
+
+原先看板卡片是 `FollowUps.vue` 里一段内联模板：标题旁一个 `n-tag` 严重度、
+右侧一排动作按钮。**没有标识行、没有 meta 行、没有优先级、没有日期**——
+信息密度低，但排版数值是凭印象调的。
+
+### 决策（需求未指定，取了默认并写在这里）
+
+| 维度 | 决定 | 理由 |
+|---|---|---|
+| 数值从哪来 | **只从 `taste/plane` 画布取**，不凭印象调 | 画布是从 Plane 反推的签名件，另起一套数会让两处对不上 |
+| 状态与严重度怎么表达 | **只由小圆点承载，颜色不铺面** | 画布规则：唯一强调色只给主操作。铺面会把卡片变成一排彩色块 |
+| 责任归属怎么表达 | **不表达**（不加图标） | 研发/需求/环境/第三方没有对应的图形语义，硬凑图标是编造语义 |
+| 编号用什么 | **工单 id 前 8 位**（去连字符） | 本项目没有短码字段；短、唯一、灰、不抢标题 |
+| 头像显示什么 | **姓名首字**（中文取姓首字） | 画布的头像是纯色圆点无文字，首字是本项目新增 |
+
+### 实现要点
+
+- 新增 `frontend/src/components/WorkItemCard.vue`（296 行），承担卡片全部排版；
+  `FollowUps.vue` 只剩「拖拽 + 打开详情」的编排。
+- 标识行：22px 圆角方块图标（按 `source` 区分底色）+ 12px/500 灰色编号。
+- 标题：14px/22 500。meta 行：优先级条（递增三根）、状态虚线圈、日历 + 日期、负责人头像。
+- **动作区与卡片点击分离**：`WorkItemCard` 自己判断 `e.target.closest('.wi-actions')`
+  并吞掉该次点击。原来这个判断写在 `FollowUps.vue` 的 `onCardClick` 里，
+  拆组件后逻辑跟着卡片走——判断依据与被判断的元素必须在同一个组件内。
+- 后端 `GET /api/follow-ups` 补 `source` / `priority` / `created_at` 三个字段：
+  卡片要按来源区分图标底色、按优先级画条、meta 行要有日期，这三个之前拿不到。
+
+### 验证
+
+- 浏览器 `scripts/ui_board_card_test.py`：39 项（卡片结构、排版数值、状态不铺面、
+  键盘可达、点卡片开详情而点动作区不打开、拖拽仍可用）。
+- 后端 `pytest`：397 passed（含 `GET /api/follow-ups` 新字段的既有断言不受影响）。
+
+### 这次改动暴露并修掉的一个问题
+
+新增组件时把头像首字的 `font-size: 11px` 写死了，**打破了 D02「全仓 0 处 px 字号」
+这条结论**。已补 `--pm-text-micro: 11px` token 并改引用。
+结论本身不放松——写死 px 的地方要在 token 层留名，否则结论就名存实亡。
+
+### 复查时又发现的一个问题：端口变量名对不上
+
+`scripts/ui_board_card_test.py` 读的是 `UI_BASE` / `API_BASE`，
+而其余回归脚本（`ui_regression.py`、`ui_testkit.py`）和隔离启动器
+`scripts/ui_verify_isolated.sh` 用的都是 `PMTOOL_UI` / `PMTOOL_API`。
+
+它之前能过是因为**默认值恰好等于隔离栈的端口**（5273/5800）——
+换一组端口跑，它仍然去打默认端口，表现为 `ERR_CONNECTION_REFUSED`，
+而日志里 API/UI 都是健康的，看起来像「服务莫名死了」。
+
+已改为读 `PMTOOL_UI` / `PMTOOL_API`。验证：换到 5395/5825 跑，
+39/39 通过（修前同样端口失败）。
+
+> 这类「默认值碰巧对」的缺陷不会自己暴露——**只有换端口跑一次才会露出来**。
+
 ## 遗留与缺口（诚实清单）
 
 | 项 | 状态 | 归属 |
@@ -233,6 +311,10 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | 12 个冻结指标只实现 5 个 | 缺口 | 见 `docs/README.md` 的对照表 |
 | `taste/`（设计画布）、`docs/assets/`、根 `README.md`、品牌化 UI 改动、`ui_verify_isolated.sh` | 已入库 | 分批提交，见提交历史 |
 | `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已改 rem 并入库 | 品牌化提交中一并修掉，全仓已无写死的 px 字号 |
+| 看板卡片的**列头状态点**与卡片 meta 状态点共用一套颜色，但**列头没有对应的文字标签** | 未改 | 列头标题本身就是状态名（「待处理」「处理中」），点只是辅助，不是信息缺口 |
+| 卡片编号用工单 id 前 8 位，不是业务短码 | 未改 | 本项目没有短码字段；id 前缀够短够唯一，但**不承载业务含义**（不能按编号推断工单类型） |
+| 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
+| 看板卡片的**状态色是 JS 字面量**（`FollowUps.vue` 的 `stateColor`，四个状态各一个十六进制） | 未改 | D04 的静态检查只扫 CSS 的 `color: #xxx`，抓不到 JS 里的字面量。这四个值与卡片 meta 的状态点同源，本该走同一个 token；**下一步应把状态色提进 `plane.css` 的 token 层** |
 
 ## 审查基线（本轮结束时）
 
@@ -244,14 +326,19 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | pytest | 397 passed |
 | `ui_full_regression.py` | 104/104 |
 | `ui_regression.py` | 34/34 |
-| `ui_requirement_regression.py` | 56/56 |
+| `ui_requirement_regression.py` | 59/59 |
 | `ui_stage1_users.py` | 25/25 |
 | `ui_stage2_testruns.py` | 22/22 |
 | `ui_stage3_notify.py` | 34/34 |
 | `ui_stage4_correct.py` | 29/29 |
 | `ui_stage5_metrics.py` | 22/22 |
 | `ui_stage8b_undo.py`（新增） | 18/18 |
+| `ui_board_card_test.py`（看板卡片，新增） | 39/39 |
 | Vite build | 成功 |
+
+> `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59——
+> 需求回归脚本在这期间加了断言，旧的数字是过期值，不是回归退化。
+> 以实跑数字为准。
 
 ### 提交树必须自洽（这条是本轮踩到的坑）
 
