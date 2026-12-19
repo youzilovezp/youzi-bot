@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -171,3 +172,36 @@ def toast_text(page) -> str:
     return " | ".join(
         m.inner_text().replace("\n", " ") for m in page.locator(".n-message").all()
     )
+
+
+# ---------------------------------------------------------------------------
+# 滚动位置还原
+# ---------------------------------------------------------------------------
+SCROLL_CONTAINER = "[data-scroll-container] .n-layout-scroll-container"
+
+
+def scroll_restore(page, target: int, timeout_ms: int = 6000) -> tuple[bool, int]:
+    """等「返回后滚动位置还原」到位，返回 (是否还原, 最终 scrollTop)。
+
+    为什么不能采样一次就断言：还原是异步的，router.js 的 afterEach 里
+    用 requestAnimationFrame 轮询，等子组件首屏数据到位、容器能滚了才写
+    scrollTop（内容区在 n-layout-content 里，不是 window，scrollBehavior 拿不到）。
+    实测隔离下平均 0.22s 就能还原，但整套回归跑到这一步时前后台都忙，
+    偶尔还没写完就被采样，读到 0。
+
+    所以这里轮询到超时为止，而不是「等一个固定时长再采一次」，
+    后者要么太慢，要么还是在跟竞态赌。
+    """
+    deadline = time.monotonic() + timeout_ms / 1000
+    last = 0
+    while True:
+        last = page.evaluate(
+            "() => { const el = document.querySelector('%s');"
+            " return el ? el.scrollTop : -1; }" % SCROLL_CONTAINER
+        )
+        if abs(last - target) <= 5:
+            return True, last
+        if time.monotonic() >= deadline:
+            return False, last
+        page.wait_for_timeout(200)
+

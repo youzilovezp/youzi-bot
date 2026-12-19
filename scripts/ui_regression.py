@@ -22,6 +22,9 @@ import urllib.request
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_testkit import SCROLL_CONTAINER, scroll_restore  # noqa: E402
+
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件路径可覆盖（PMTOOL_SEED_FILE）：隔离验证不能读共享那份
 SEED_PATH = os.environ.get(
@@ -282,14 +285,17 @@ def main() -> None:
         page.set_viewport_size({"width": 1200, "height": 320})
         page.goto(f"{UI}/projects/{project}?tab=overview")
         page.wait_for_timeout(2200)
-        sel = "[data-scroll-container] .n-layout-scroll-container"
-        before = page.evaluate(f"() => {{ const el=document.querySelector('{sel}'); el.scrollTop=240; return el.scrollTop }}")
+        before = page.evaluate(
+            "() => { const el = document.querySelector('%s');"
+            " el.scrollTop = 240; return el.scrollTop; }" % SCROLL_CONTAINER
+        )
         page.locator('.n-menu-item:has-text("项目")').click()
         page.wait_for_timeout(1200)
         page.go_back()
-        page.wait_for_timeout(2000)
-        after = page.evaluate(f"() => document.querySelector('{sel}').scrollTop")
-        ok(abs(after - before) <= 5, f"返回后滚动位置还原（{before} → {after}）")
+        # 还原是异步的（router.js 用 rAF 轮询到容器能滚了才写 scrollTop），
+        # 这里轮询等它到位，别采样一次就下结论。
+        restored, after = scroll_restore(page, before)
+        ok(restored, f"返回后滚动位置还原（{before} → {after}）")
         page.set_viewport_size({"width": 1440, "height": 900})
 
         # ------------------------------------------------------------------
