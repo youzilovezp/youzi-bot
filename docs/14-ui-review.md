@@ -13,7 +13,7 @@ python3 scripts/ui_design_audit.py
 
 # 2. 回归（撤销功能 + 看板卡片 + 全量）
 python3 scripts/ui_stage8b_undo.py     # 18/18
-python3 scripts/ui_board_card_test.py  # 68/68
+python3 scripts/ui_board_card_test.py  # 70/70
 python3 scripts/ui_full_regression.py   # 104/104
 ```
 
@@ -151,6 +151,9 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 **本轮新增**：撤销入口在表格和看板两处都出现，文案与行为一致。
 
+**本轮修掉**：拖拽中的「Esc 取消」原先是**假的** —— 按 Esc 不回滚，
+拖拽照常落库。详见「本轮修掉的问题：Esc 取消拖拽没有真的回滚」一节。
+
 ### D10 无障碍（通过，4 项检查）
 
 - 每个 `label[for]` 都有对应 input id（脚本全量比对）。
@@ -201,11 +204,82 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | 3 | D04 | `RejectRoundModal.vue` 那处改动与并行进程同文件 | 用 git blob 技巧精确暂存那一行 |
 | 4 | D07 | 审查脚本误报项目自带的 `feedback.js` 的 `confirm()` | 脚本改为只禁止浏览器原生弹窗 |
 | 5 | D05 | 审查脚本误报动态 `:for` / `:input-props` | 脚本改为解析动态绑定后再判定 |
+| 6 | D09 | 拖拽中按 Esc **不回滚**，拖拽照常落库 | 改看 `dragend` 的 `dropEffect`（见下节） |
+
+## 本轮修掉的问题：Esc 取消拖拽没有真的回滚
+
+### 现象
+
+拖拽看板卡片的过程中按 Esc，松手后**卡片照样落到目标列，服务端状态被改掉**，
+还发出了一条 `POST /commands/resolve-follow-up/...`。
+
+浏览器实测（隔离栈，真实 Chromium）：
+
+```
+期间请求     : ['POST /commands/resolve-follow-up/a5c8d224-...']
+服务端被 Esc 改动了: True
+```
+
+### 根因
+
+原实现靠 `keydown` 判断「用户按了 Esc」，把 `dragCancelled` 置真，松手时据此回滚。
+
+**但原生 HTML5 拖拽进行时，浏览器根本不派发 `keydown`。** 实测：
+
+| 时机 | `keydown` 监听器收到 |
+|---|---|
+| 拖拽中按 Esc | **0 个**（`window` 与 `document` 上的捕获/冒泡监听器都没收到） |
+| 非拖拽时按 Esc | 正常收到 |
+
+所以 `onKeydown` 永远等不到「已取消」，`dragCancelled` 始终是 false，
+`onDragEnd` 走进正常落库分支。**界面提示「已取消」也是假的** ——
+那条 `notify.info` 同样在 `onKeydown` 里，一次都没弹过。
+
+### 修法：改用浏览器自己的取消信号
+
+浏览器的取消语义在 `dragend` 上，两种情况可区分（都实测过）：
+
+| 场景 | `dataTransfer.dropEffect` | `dragend` 时机 |
+|---|---|---|
+| Esc 取消 | `"none"` | **立刻**触发（松手前） |
+| 正常拖拽松手 | `"move"` | 松手时触发 |
+
+于是监听 `dragend`，只在 `dropEffect === 'none'` 时置 `dragCancelled`。
+监听必须挂在**捕获阶段**：SortableJS 自己也在 `dragend` 上处理 drop，
+冒泡到它那儿就已经 apply 了，那时再标记就晚了。
+
+### 回滚方式也一并改了
+
+原先取消时是 `dragOrigin.appendChild(item)` 把节点搬回原列。**这行是错的**：
+SortableJS 已经把节点搬到了目标列，Vue 的 vdom 并不知道，仍以为它在原列。
+两边各认一份节点 —— 手工再 `appendChild` 一次，同一张卡就在原列出现**两份**
+（实测同一 fid 两个 DOM 节点）。
+
+现在改成：摘掉该 fid 的所有节点，再让 Vue 按服务端数据重建。节点归位交给 vdom，
+不再手工搬 DOM。这样 vdom 与真实 DOM 始终一致。
+
+顺带删掉了 `dragOrigin`（记原父节点）这个已无用的状态。
+
+### 验证
+
+`scripts/ui_board_card_test.py` 加了 2 条断言（拖拽中按 Esc → 服务端状态不变、
+DOM 回到拖前布局）。
+
+**关键是这个断言验过它会失败**，不是只会通过：
+
+| 代码状态 | 结果 |
+|---|---|
+| 修复前 | 68 通过 / **2 失败**（服务端状态被改、DOM 多一张卡） |
+| 修复后 | **70 通过 / 0 失败** |
+
 
 ## 本轮新增能力：看板移动可逆（撤销）
 
 需求：「看板移动要可逆」。原先只有「Esc 取消正在进行的拖拽」（松手前回滚），
 **已经落库的拖拽没有退路**。
+
+> 顺带更正一句：那时候的「Esc 取消」其实**是假的**（按 Esc 不回滚，照常落库）。
+> 本轮才真修好，见「本轮修掉的问题：Esc 取消拖拽没有真的回滚」。
 
 ### 决策（需求未指定，取了默认并写在这里）
 
@@ -460,7 +534,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | `ui_stage4_correct.py` | 29/29 |
 | `ui_stage5_metrics.py` | 22/22 |
 | `ui_stage8b_undo.py`（新增） | 18/18 |
-| `ui_board_card_test.py`（看板卡片，新增） | 68/68 |
+| `ui_board_card_test.py`（看板卡片，新增） | 70/70 |
 | Vite build | 成功 |
 
 > `ui_requirement_regression.py` 早前记的是 56/56，本轮实跑是 59/59，
