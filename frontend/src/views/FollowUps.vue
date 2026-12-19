@@ -44,8 +44,8 @@
               <n-button
                 v-if="row.status === '待处理'"
                 size="small"
-                :loading="busyId === row.id"
-                :disabled="busyId === row.id"
+                :loading="pendingIds.includes(row.id)"
+                :disabled="pendingIds.includes(row.id)"
                 @click="start(row)"
               >
                 开始处理
@@ -53,8 +53,8 @@
               <n-button
                 v-if="row.status === '处理中'"
                 size="small"
-                :loading="busyId === row.id"
-                :disabled="busyId === row.id"
+                :loading="pendingIds.includes(row.id)"
+                :disabled="pendingIds.includes(row.id)"
                 @click="resolve(row)"
               >
                 提交复验
@@ -63,21 +63,21 @@
                 <n-button
                   size="small"
                   type="primary"
-                  :loading="busyId === row.id"
-                  :disabled="busyId === row.id"
+                  :loading="pendingIds.includes(row.id)"
+                  :disabled="pendingIds.includes(row.id)"
                   @click="verify(row, true)"
                 >
                   通过
                 </n-button>
                 <n-button
                   size="small"
-                  :disabled="busyId === row.id"
+                  :disabled="pendingIds.includes(row.id)"
                   @click="verify(row, false)"
                 >
                   不通过
                 </n-button>
               </template>
-              <UndoButton :item="row" :disabled="busyId === row.id" @undo="openUndo(row)" />
+              <UndoButton :item="row" :disabled="pendingIds.includes(row.id)" @undo="openUndo(row)" />
             </div>
           </template>
         </vxe-column>
@@ -147,7 +147,7 @@
                 <UndoButton
                   :item="item"
                   quaternary
-                  :disabled="busyId === item.id"
+                  :disabled="pendingIds.includes(item.id)"
                   @undo="openUndo(item)"
                 />
                 <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
@@ -217,9 +217,16 @@ const rows = computed(() => data.value || [])
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: followUpsTableView } = useTableScroll(rows, 'follow-ups-table')
 
-/** 正在提交的工单 id（卡片上加 pending 态，按钮禁用） */
+/**
+ * 正在提交的工单 id 集合（卡片上加 pending 态，按钮禁用）。
+ *
+ * 原来这里是两个状态：busyId（单值，给按钮 loading/disabled）
+ * 与 pendingIds（数组，给卡片 pending 态）。双轨会出事：
+ * 并发提交两张卡时，B 的 finally 把 busyId 清空，A 的按钮就提前解禁了，
+ * 用户能在 A 还没落库时再点一次。
+ * 现在只有一个集合，两个用途都从它取。
+ */
 const pendingIds = ref([])
-const busyId = ref(null)
 /** 工单详情弹窗 */
 const detailModal = ref(false)
 const currentItem = ref(null)
@@ -330,11 +337,18 @@ function syncBoard() {
 async function applyCommand(id, from, to) {
   if (pendingIds.value.includes(id)) return
   pendingIds.value = [...pendingIds.value, id]
-  busyId.value = id
   // 乐观：先在本地挪卡片（空间连续性，卡片立刻在新列，不用等网络）
-  const item = board[from]?.find((r) => r.id === id)
+  //
+  // 为什么不能按列反查：vue-draggable-plus 在 @end 之前就先发了
+  // update:modelValue —— 它把 DOM 顺序写回数组，源列里已经没有这张卡了。
+  // 实测 @end 时 board['待处理'] 只剩 14 条，find() 返回 undefined，
+  // 整个乐观块被跳过：卡片同时留在两列，列计数也错（15/16 而不是 14/15）。
+  //
+  // 改成按 id 在所有列里找：不管它此刻在哪列，都能把它摘出来。
+  const srcCol = columns.find((c) => board[c.key].some((r) => r.id === id))
+  const item = srcCol ? board[srcCol.key].find((r) => r.id === id) : null
   if (item) {
-    board[from] = board[from].filter((r) => r.id !== id)
+    board[srcCol.key] = board[srcCol.key].filter((r) => r.id !== id)
     board[to] = [...board[to], { ...item, status: to }]
   }
   try {
@@ -347,7 +361,6 @@ async function applyCommand(id, from, to) {
     notify.error(e)
   } finally {
     pendingIds.value = pendingIds.value.filter((x) => x !== id)
-    busyId.value = null
   }
 }
 
@@ -399,6 +412,8 @@ function onDragStart(e) {
 
 async function onDragEnd(e) {
   dragging.value = false
+  const fid = e.item?.dataset?.fid
+  const from = e.item?.dataset?.status
   if (dragCancelled) {
     // Esc 取消：把 SortableJS 搬动过的节点清掉，再按服务端数据重排。
     //
@@ -410,16 +425,13 @@ async function onDragEnd(e) {
     // 做法：把该 fid 的所有节点从 DOM 摘掉，Vue 的 vdom 里也就只剩下
     // 「这个位置该有一张卡」；run() 重新取数后 Vue 会重建它们，
     // 节点归位交给 vdom，不再手工 appendChild（手工搬会跟 vdom 打架）。
-    const fid = e.item?.dataset?.fid
     if (fid) {
-      document.querySelectorAll(`.card[data-fid="${fid}"]`).forEach((n) => n.remove())
+      dropStaleNodes(fid)
     }
     dragCancelled = false
     await run()
     return
   }
-  const fid = e.item?.dataset?.fid
-  const from = e.item?.dataset?.status
   if (!fid) {
     await run()
     return
@@ -439,7 +451,32 @@ async function onDragEnd(e) {
     await run()
     return
   }
+  // 搬成功了也要清 SortableJS 搬过去的那个旧节点。
+  //
+  // SortableJS 直接搬 DOM 节点，Vue 的 vdom 不知道它被搬了。
+  // 乐观更新把 board 里那张卡挪到新列后，Vue 会在新列画一张新的，
+  // 而 SortableJS 搬过去的旧节点还留在原列 —— 同一张卡出现两份，
+  // 列计数也多一个（实测 DOM 里 61 张卡，数据层是 60）。
+  //
+  // 清掉旧节点后，位置交给 Vue 的 vdom：它按 board 画，
+  // 原列少一张（数据层已经是 14），新列多一张（16）。
+  dropStaleNodes(fid)
   await applyCommand(fid, from, to)
+}
+
+/**
+ * 把 SortableJS 搬动过的旧节点从 DOM 摘掉。
+ *
+ * SortableJS 直接搬 DOM 节点，Vue 的 vdom 并不知道这回事：
+ * 它仍按 board 画卡片，于是被搬走的那张卡会留下一个「幽灵节点」，
+ * 同一张卡在 DOM 里出现两次。
+ *
+ * 摘掉之后 Vue 按 board 重画，位置由数据说了算，不再有幽灵。
+ * 只摘被搬的那张卡（按 fid 定位），别的卡不动。
+ */
+function dropStaleNodes(fid) {
+  if (!fid) return
+  document.querySelectorAll(`.card[data-fid="${fid}"]`).forEach((n) => n.remove())
 }
 
 /**

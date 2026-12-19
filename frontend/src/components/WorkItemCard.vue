@@ -51,14 +51,23 @@
     </button>
 
     <div class="wi-meta">
-      <!-- 优先级：三根递增的条，色只落在条上 -->
-      <span class="wi-chip" :title="`优先级 ${item.priority || item.severity || '—'}`">
+      <!-- 优先级：三根递增的条 + P 级文字。
+           画布原型的 meta 就是这个形态（只有条，没有 P 级文字）；
+           这里补上文字，因为条本身只表示「有优先级」，读不出是 P0 还是 P3。
+
+           原来这里有两个 chip：一个三根条（优先级）+ 一个圆点（严重度），
+           两个都写着 P1。用户会问「这俩不一样吗」。
+           实际它们几乎总是同一个值：打回表单只采集 severity，
+           priority 留空，后端取 `issue.priority or issue.severity`
+           （services/commands_reject.py:116），于是两者必然相等。
+           画布原型也没有严重度点。合并成一个，形状承载优先级，文字承载级数。 -->
+      <span class="wi-chip" :title="`优先级 ${level}`">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <rect x="3" y="9" width="2.6" height="4" rx="1" fill="currentColor" />
           <rect x="7.2" y="6" width="2.6" height="7" rx="1" fill="currentColor" />
           <rect x="11.4" y="3" width="2.6" height="10" rx="1" fill="currentColor" />
         </svg>
-        <span class="wi-sr">优先级 {{ item.priority || item.severity || '—' }}</span>
+        {{ level }}
       </span>
 
       <!-- 状态：虚线圈，与画布 column-header 的状态标记一致 -->
@@ -77,14 +86,24 @@
         {{ item.status }}
       </span>
 
-      <!-- 严重度：只由小圆点承载 -->
-      <span class="wi-chip">
-        <span class="pm-dot" :class="`pm-dot--${item.severity || 'P3'}`" />
-        {{ item.severity || '—' }}
+      <!-- 负责人头像：纯首字，不铺底色。
+           底色本来靠「名字散列 → 6 色」，但 22px 的淡色圆点上两色几乎分不开
+           （现有 6 色里青↔蓝距离 0.41、橙↔米 0.43），5 个人以上必然重复；
+           而首字的区分力强得多（两个随机人首字相同的概率只有 1%）。
+           底色还会误导——暗示「颜色 = 身份」，实际它并不承载这个信息。
+           Plane 自己靠真人照片区分人；我们没有头像字段，首字是最强的载体。
+
+           位置：紧跟状态（都是短的），让日期单独换行。
+           原来放在最后，加上 margin-left:auto 会「粘」在行尾：
+           日期挤不上第一行时头像留在第一行、日期掉到第二行 ——
+           同一屏里卡片高度出现两种（实测 158 / 188，取决于日期字符数）。
+           现在头像跟着状态，日期是唯一可能换行的那项，换行点稳定。 -->
+      <span v-if="item.assignee_name" class="wi-faces">
+        <i class="wi-face" :title="item.assignee_name">{{ avatarInitial(item.assignee_name) }}</i>
       </span>
 
       <!-- 创建日期：画布签名件里是日历 + 日期 -->
-      <span v-if="item.created_at" class="wi-chip">
+      <span v-if="item.created_at" class="wi-chip wi-chip-date">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <rect
             x="2.5"
@@ -104,17 +123,7 @@
             stroke-linecap="round"
           />
         </svg>
-        {{ formatDate(item.created_at) }}
-      </span>
-
-      <!-- 负责人头像：纯首字，不铺底色。
-           底色本来靠「名字散列 → 6 色」，但 22px 的淡色圆点上两色几乎分不开
-           （现有 6 色里青↔蓝距离 0.41、橙↔米 0.43），5 个人以上必然重复；
-           而首字的区分力强得多（两个随机人首字相同的概率只有 1%）。
-           底色还会误导——暗示「颜色 = 身份」，实际它并不承载这个信息。
-           Plane 自己靠真人照片区分人；我们没有头像字段，首字是最强的载体。 -->
-      <span v-if="item.assignee_name" class="wi-faces">
-        <i class="wi-face" :title="item.assignee_name">{{ avatarInitial(item.assignee_name) }}</i>
+        {{ formatDateCompact(item.created_at) }}
       </span>
     </div>
 
@@ -132,7 +141,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { formatDate } from '../utils/format.js'
+import { formatDateCompact } from '../utils/format.js'
 
 const props = defineProps({
   /** 工单对象（列表接口的形状） */
@@ -154,6 +163,22 @@ const shortId = computed(() => {
   const code = String(props.item.code || '').trim()
   if (code) return code
   return String(props.item.id || '').replace(/-/g, '').slice(0, 8)
+})
+
+/**
+ * 优先级级数：P0/P1/P2/P3。
+ *
+ * 之前卡上有两个 chip：一个三根条（优先级）、一个圆点（严重度），
+ * 两个都写着同一个 P 级。用户会问「这俩不一样吗」——
+ * 它们确实总是同一个值：打回表单只采集 severity，priority 留空，
+ * 后端取 `issue.priority or issue.severity`
+ * （services/commands_reject.py:116），两者必然相等。
+ *
+ * 现在只留一个 chip：形状（三根条）表示「有优先级」，文字（P 级）表示是几级。
+ */
+const level = computed(() => {
+  const v = String(props.item.priority || props.item.severity || '').trim()
+  return v || '—'
 })
 
 /**
@@ -306,6 +331,15 @@ function onActionsKeydown(e) {
   color: var(--pm-accent);
 }
 
+/* 日期：等宽数字。
+   日期是定长的 YYYY-MM-DD，但比例字体里数字 1 是窄字形，
+   「2026-10-25」比「2026-11-10」窄 4px。差这 4px 就决定了
+   头像挤不挤得上第一行 —— 同一屏里卡片高度出现 158 与 188 两种。
+   等宽数字让所有日期等宽，换行点一致。 */
+.wi-chip-date {
+  font-variant-numeric: tabular-nums;
+}
+
 /* meta 行 */
 .wi-meta {
   margin-top: 12px;
@@ -343,10 +377,16 @@ function onActionsKeydown(e) {
 /* 头像：纯首字，不铺底色。
    底色原本靠名字散列到 6 个淡色，但 22px 圆点上两色几乎分不开，
    5 个人以上必然重复；首字的区分力强得多（两个随机人首字相同的概率 1%）。
-   去掉底色后不再暗示「颜色 = 身份」——那个信息本来就不成立。 */
+   去掉底色后不再暗示「颜色 = 身份」——那个信息本来就不成立。
+
+   这里不要用画布那个 `margin-left: auto`：
+   画布的 meta 是一行，auto 只是把头像推到行尾；
+   而我们的 meta 会换行，auto 会让头像「粘」在行尾，
+   日期长一点挤不上第一行时，头像就留在第一行、日期掉到第二行 ——
+   同一屏里卡片高度出现两种（实测 158 / 188，取决于日期字符数）。
+   去掉 auto，头像紧跟日期，走同一套换行规则。 */
 .wi-faces {
   display: flex;
-  margin-left: auto;
 }
 .wi-face {
   width: 22px;

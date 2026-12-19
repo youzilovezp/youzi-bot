@@ -25,6 +25,30 @@ export function formatDate(value) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+/**
+ * 紧凑日期 `25 Oct` —— 看板卡片用。
+ *
+ * 与画布签名件同形态（`15 Apr, 2025` 里省掉日号前导零、
+ * 月份用缩写）。省下的不只是字符：看板列窄（1280px 下每列 244px，
+ * 卡片内容只有 202px），`2026-10-25` 完整日期放不进第一行，
+ * 整张卡就多出一行高度。
+ */
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+export function formatDateCompact(value) {
+  if (!value) return '—'
+  let d
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, day] = value.split('-').map(Number)
+    d = new Date(y, m - 1, day)
+  } else {
+    d = new Date(value)
+  }
+  if (Number.isNaN(d.getTime())) return String(value)
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`
+}
+
 /** 比率显示：空值或分母为 0 时显示 `—`，不显示 `NaN%`。 */
 export function formatPercent(v) {
   if (v == null || Number.isNaN(v)) return '—'

@@ -137,14 +137,34 @@ def main():
         )
         ok(painted == 0, f"meta 元素没有铺面底色（实测 {painted} 个有底色）")
 
-        # 严重度用 pm-dot 小圆点
-        ok(cards.first.locator(".wi-meta .pm-dot").count() >= 1, "严重度由小圆点承载")
+        # 优先级：三根条 + P 级文字（严重度点已合并进来，见 WorkItemCard 的注释）。
+        # 原来这里有两个 chip（三根条=优先级、圆点=严重度），两个都写着同一个 P 级；
+        # 实际两者必然相等（打回表单只采集 severity，后端取 priority or severity）。
+        meta_text = cards.first.locator(".wi-meta").inner_text()
+        ok(
+            re.search(r"\bP[0-3]\b", meta_text) is not None,
+            f"优先级级数在 meta 里可见（实测 {meta_text!r}）",
+        )
+        ok(
+            cards.first.locator(".wi-meta .pm-dot").count() == 0,
+            "meta 里没有重复的严重度圆点",
+        )
 
         # 状态虚线圈
         ok(
             cards.first.locator('.wi-chip svg circle[stroke-dasharray]').count() >= 1,
             "状态是虚线圈（画布 column-header 的画法）",
         )
+
+        # 同一屏里卡片高度一致：meta 换行点统一。
+        # 之前头像用 margin-left:auto 粘在行尾，日期长一点挤不上第一行时
+        # 头像留在第一行、日期掉到第二行 —— 同一屏出现 158 与 188 两种高度。
+        # 现在头像紧跟状态、日期用紧凑格式，四项一行放得下。
+        heights = page.evaluate(
+            "() => [...new Set([...document.querySelectorAll('.wi-card')]"
+            ".map(c => Math.round(c.getBoundingClientRect().height)))]"
+        )
+        ok(len(heights) == 1, f"卡片高度一致（实测 {heights}）")
 
         # 头像：22px 圆 + 2px 描边（画布里量到的填色直径是 22，外框 26）
         face = cards.first.locator(".wi-face")
@@ -402,6 +422,46 @@ def main():
             page.wait_for_timeout(1200)
             moved = page.locator('[data-col="处理中"] .card').count()
             ok(moved >= 1, f"拖拽后工单进了「处理中」列（{moved} 张）")
+
+            # 拖完不能出现同一张卡两份。
+            #
+            # 这条锁的是真修过的 bug：SortableJS 直接搬 DOM 节点，Vue 的 vdom
+            # 不知道它被搬了 —— 乐观更新把那张卡挪到新列后，Vue 在新列画一张
+            # 新的，而 SortableJS 搬过去的旧节点还留在原列。
+            # 实测同一 fid 两个 DOM 节点，列计数也多一个（15/16 而不是 14/15）。
+            dup = page.evaluate(
+                """() => {
+                  const seen = {};
+                  const dups = [];
+                  document.querySelectorAll('.card').forEach(c => {
+                    const f = c.dataset.fid;
+                    if (!f) return;
+                    if (seen[f]) dups.push(f);
+                    seen[f] = true;
+                  });
+                  return dups;
+                }"""
+            )
+            ok(len(dup) == 0, f"拖完没有重复卡片（实测重复 {dup}）")
+
+            # 列计数要跟卡片实际数一致（之前乐观块被跳过时 15/16 对不上）
+            counts = page.evaluate(
+                """() => {
+                  const out = {};
+                  document.querySelectorAll('.col').forEach(c => {
+                    const head = c.querySelector('.count');
+                    const shown = head ? parseInt(head.textContent, 10) : null;
+                    const actual = c.querySelectorAll('.card').length;
+                    out[c.dataset.col] = {shown, actual};
+                  });
+                  return out;
+                }"""
+            )
+            mismatch = {k: v for k, v in counts.items() if v["shown"] != v["actual"]}
+            ok(
+                len(mismatch) == 0,
+                f"列头计数与实际卡片数一致（实测 {mismatch}）",
+            )
 
         # 拖拽中按 Esc：必须取消并回滚，不向服务端发命令
         #
