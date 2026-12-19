@@ -41,19 +41,37 @@ def main() -> int:
     print(f"能否发真消息        : {'可以' if health.message_ready else '还不能'}")
     print()
 
-    if health.problems:
-        print("待处理：")
-        for p in health.problems:
-            print(f"  - {p}")
+    # 真发一条：配置齐全 ≠ 收件人可达（可用范围没包含对方会报 230013）
+    target = sys.argv[1] if len(sys.argv) > 1 else health.bot_open_id
+    if target:
+        probe = notify.probe_send(
+            target, "you.zi 自检", "这是一条接入自检消息（可忽略）。"
+        )
+        label = "机器人自己" if target == health.bot_open_id else target
+        if probe.ok:
+            print(f"发送自测（发给 {label}）：成功，message_id={probe.message_id}")
+            print("对方飞书里应该能收到这条消息。")
+            return 0
+        print(f"发送自测（发给 {label}）：失败")
+        print(f"  错误码：{probe.code}")
+        print(f"  原因  ：{probe.reason}")
         print()
-        print("控制台要做的事（开发者后台 → 应用 → 你的应用）：")
-        print("  1. 左侧「应用功能 / 添加应用能力」→ 机器人 →「添加能力」")
-        print("  2. 应用发布 → 版本管理与发布 → 创建版本 → 发布")
-        print("     （版本的可用范围要包含收到通知的同事，否则报 230013）")
+        if probe.code == 230013:
+            print("这是**可用范围**问题，不是代码问题：")
+            print("  应用发布 → 版本管理与发布 → 创建版本 → 把该成员加进「可用范围」→ 发布")
+            print("  （管理员也可能在管理后台把该成员设为禁用成员）")
+        print()
         return 1
 
-    print("全部就绪：通知会真发到 users.feishu_open_id 填了 open_id 的同事。")
-    return 0
+    print("待处理：")
+    for p in health.problems:
+        print(f"  - {p}")
+    print()
+    print("控制台要做的事（开发者后台 → 应用 → 你的应用）：")
+    print("  1. 左侧「应用功能 / 添加应用能力」→ 机器人 →「添加能力」")
+    print("  2. 应用发布 → 版本管理与发布 → 创建版本 → 发布")
+    print("     （版本的可用范围要包含收到通知的同事，否则报 230013）")
+    return 1
 
 
 if __name__ == "__main__":

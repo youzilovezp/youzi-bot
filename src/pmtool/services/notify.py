@@ -239,7 +239,8 @@ def enqueue_alert(
 _ERROR_HINTS: dict[int, str] = {
     230006: "应用未启用机器人能力（控制台「添加应用能力」勾选机器人）且未发布版本",
     11205: "应用没有机器人能力（控制台「添加应用能力」里加机器人并发布版本）",
-    230013: "目标用户不在机器人可用范围内（版本发布时可用范围要包含他）",
+    230013: "目标用户不在机器人可用范围内：发布新版本时把该成员加进「可用范围」，"
+            "再发布一次（也可能该成员已被管理员禁用）",
     230020: "机器人不在该群内，或群内没有发言权限",
     99992351: "open_id 无效或不存在（检查 users.feishu_open_id 是否填对）",
     99991672: "应用缺少所需权限（检查权限清单与已发布版本）",
@@ -271,6 +272,58 @@ class FeishuHealth:
     bot_open_id: str | None
     message_ready: bool
     problems: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class SendProbe:
+    """一次真实发送的结果。"""
+
+    ok: bool
+    message_id: str | None
+    code: int | None
+    reason: str
+
+
+def probe_send(open_id: str, title: str, text: str) -> SendProbe:
+    """真发一条消息（**有外部副作用**），用来验证链路是否真的通。
+
+    与 check_health 的区别：check_health 只看配置（机器人能力、权限），
+    但配置齐全不等于收件人可达 —— 可用范围没包含对方时，
+    接口会返回 230013。只有真发一条才知道对方收不收得到。
+
+    失败时把错误码翻成人话（_ERROR_HINTS），别让人对着数字猜。
+    """
+    from pmtool.services import notification_text
+
+    try:
+        notifier = build_notifier()
+    except RuntimeError as exc:
+        return SendProbe(False, None, None, str(exc))
+
+    if isinstance(notifier, MockNotifier):
+        notifier.send_to_user(open_id, title, text)
+        return SendProbe(
+            True,
+            "mock",
+            None,
+            "当前是 mock 模式，没有真发（FEISHU_MOCK=1）",
+        )
+
+    try:
+        message_id = notifier.send_to_user(open_id, title, text)
+    except RuntimeError as exc:
+        code = _extract_code(str(exc))
+        return SendProbe(False, None, code, _explain_code(code) if code else str(exc))
+    return SendProbe(True, message_id, 0, "已发出")
+
+
+def _extract_code(message: str) -> int | None:
+    """从异常消息里抠出错误码（'发送失败: 230013 — ...' → 230013）。"""
+    head = message.split("—", 1)[0]
+    for token in head.replace(":", " ").split():
+        if token.isdigit() and len(token) >= 5:
+            return int(token)
+    return None
 
 
 def check_health() -> FeishuHealth:

@@ -137,14 +137,14 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 `FEISHU_REDIRECT_URI=https://<域名>/api/auth/feishu/callback` 指定
 （不设时按 `PUBLIC_BASE_URL` 或请求 Host 自动拼）。
 
-**本机应用实测状态**（2026-12-19 23:10 探测，用户已开能力并发版后再探一次）：
+**本机应用实测状态**（2026-12-19 23:2x，用户加上机器人能力后复测）：
 
 | 能力 | 权限 | 状态 |
 |---|---|---|
 | 换取 tenant_access_token | — | **可用** |
-| 应用已授权的 API 权限 | `im:message:send_as_bot` | **已授权**（`application/v6/scopes` 读出，grant_status=1） |
-| **机器人这个应用能力** | 需「添加应用能力」+ 发布版本 | **仍未生效**：`bot/v3/info` 返回 `11205 app do not have bot`（该接口无需任何权限，只在机器人能力启用并发布后才可用） |
-| **真正发出消息** | 同上 | **仍失败**：`230006 Bot ability is not activated` |
+| 应用已授权的 API 权限 | `im:message:send_as_bot` | **已授权**（grant_status=1） |
+| 机器人这个应用能力 | 「添加应用能力」+ 发布版本 | **已生效**（`bot/v3/info` 返回 code=0，机器人名 `you.zi`，open_id `ou_27e10ec52141fd9984f494cab86e5880`） |
+| **发给具体同事** | 需该同事在**可用范围**内 | **未通**：真实发送返回 `230013 Bot has NO availability to this user` |
 | 查群列表 / 群 @ 人 | `im:chat:readonly` | **未批**（群 @ 通道做不了） |
 | 查通讯录拿 open_id | `contact:contact.base:readonly` | **未批**（所以 open_id 要人工填进 `users` 表） |
 
@@ -156,22 +156,37 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 `bot/v3/info` 会报 `11205 app do not have bot`。
 
 1. **开发者后台 → 应用 → 你的应用 → 左侧「应用功能 / 添加应用能力」→ 机器人 →「添加能力」**；
-2. **应用发布 → 版本管理与发布 → 创建版本 → 发布**（版本要带可用范围，
-   目标成员要在可用范围内，否则报 `230013 Bot has NO availability to this user`）。
+2. **应用发布 → 版本管理与发布 → 创建版本 → 发布**。
 
-> **自查方法**（不需要任何额外权限）：仓库里有个自检脚本，一次把
-> 「凭据 / 权限 / 机器人能力」三件事问清楚：
+### 3.7 可用范围（`230013`）：配置齐全 ≠ 收件人可达
+
+机器人能力开了、权限批了，**发给某个同事还是可能失败**，报
+`230013 Bot has NO availability to this user` —— 那是**可用范围**没包含对方。
+
+- 在「应用发布 → 版本管理与发布 → 创建版本」页面里，编辑**可用范围**，
+  把要收通知的同事加进去，然后**再发布一次**（加范围也要发版才生效）；
+- 也可能是管理员在管理后台把该成员设成了**禁用成员**。
+
+### 3.8 自检脚本
+
+仓库里有个自检脚本，一次把「凭据 / 权限 / 机器人能力 / 真发一条」问清楚：
 
 ```bash
 set -a && . ./.env && set +a
 unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
-.venv/bin/python scripts/feishu_health.py
+.venv/bin/python scripts/feishu_health.py              # 默认发给机器人自己
+.venv/bin/python scripts/feishu_health.py ou_xxxxxxx   # 或指定某个 open_id
 ```
 
-输出里「能否发真消息：**可以**」就是好了；否则会直接列出待处理的事。
-（脚本只做只读探测，不发消息 —— 发消息有外部副作用，不该由体检脚本触发。）
+脚本会真发一条自检消息（**有外部副作用**），对方飞书里会收到。
+读法：
 
-做完这两步，`.env` 里 `FEISHU_MOCK=0` + 凭据，通知就会真发。
+| 输出 | 含义 |
+|---|---|
+| 「能否发真消息：可以」+「发送自测：成功」 | 链路全通 |
+| 「能否发真消息：可以」+「发送自测：失败 230013」 | 可用范围没包含对方（见 3.7） |
+| 「机器人能力：未生效」 | 机器人能力没加上或版本没发布（见 3.6） |
+| 「凭据：失败」 | `FEISHU_APP_ID` / `FEISHU_APP_SECRET` 不对 |
 
 **open_id 怎么来**：应用查不了通讯录（权限未批），所以由 PM/lead 从飞书后台
 （成员管理页 → 成员详情 → 复制 open_id）拿到后手工填进 `users.feishu_open_id`。
@@ -180,7 +195,7 @@ unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
 凭据只有一种，服务端签发的会话（`Authorization: Bearer <token>` 或 Cookie `pmtool_session`）。
 以前还有个 `X-User-Id` 头能直接当身份用（客户端自报，改一下就能变成别人），**已删除**。
 
-### 3.7 命令行里怎么拿 token
+### 3.9 命令行里怎么拿 token
 
 ```bash
 # 账号密码登录换 token（每个角色一个）

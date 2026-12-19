@@ -413,6 +413,29 @@ def test_health_reports_missing_credentials(monkeypatch):
     assert any("FEISHU_APP_ID" in p for p in health.problems), health.problems
 
 
+def test_probe_send_in_mock_mode_does_not_hit_network(monkeypatch):
+    """mock 模式下自检不该真发（也要说清「没真发」）。"""
+    monkeypatch.setenv("FEISHU_MOCK", "1")
+    probe = notify.probe_send("ou_x", "标题", "正文")
+    assert probe.ok is True
+    assert probe.message_id == "mock"
+    assert "mock" in probe.reason
+
+
+def test_extract_code_from_error_message():
+    """从异常消息里抠出错误码（界面要靠它给建议）。"""
+    assert notify._extract_code("发送失败: 230013 — 目标用户不在可用范围") == 230013
+    assert notify._extract_code("发送失败: 99992351 — open_id 无效") == 99992351
+    assert notify._extract_code("没有数字") is None
+
+
+def test_availability_error_hint_names_the_fix():
+    """230013 的说明要指向「可用范围」，这是最常踩的一步。"""
+    msg = notify._explain_code(230013)
+    assert "可用范围" in msg
+    assert "发布" in msg
+
+
 def test_payload_events_have_default_hint():
     """不是按角色广播的事件要说明默认通知谁。"""
     for key in ("dev.assigned", "blocker.added", "blocker.cleared"):
