@@ -127,7 +127,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 | `larksuite/oapi-sdk-python` | `authen.v1` 登录四步 + 消息 + 多维表格 | MIT | 直接用 |
 | `vxe-table` | 表格视图、列配置、可编辑行 | MIT | 直接用 |
 
-**Kaneo 的 fork 状态**（上一轮已核实，本轮复核）：`<owner>/kaneo` ahead 0 / behind 1，
+**Kaneo 的 fork 状态**（上一轮已核实，本轮复核）：kaneo fork ahead 0 / behind 1，
 **无自研提交** —— 所以「我们的 fork」里没有资产，只能从上游拿。
 
 ---

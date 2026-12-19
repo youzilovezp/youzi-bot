@@ -182,7 +182,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 5. 结合飞书，**飞书只做通知给指定的同事**（不做数据底座、不做审批流）。
 6. 开源优先：看 GitHub 高 star、活跃、完全免费的项目；优先看自有 fork 有无可整合的。
 
-第 6 条已调研完毕，结论见 `docs/02-opensource.md`：**自建为主，不直接二开**（`<owner>/kaneo` ahead 0 / behind 1 且无自研提交）。
+第 6 条已调研完毕，结论见 `docs/02-opensource.md`：**自建为主，不直接二开**（kaneo fork ahead 0 / behind 1 且无自研提交）。
 
 ## 验证
 

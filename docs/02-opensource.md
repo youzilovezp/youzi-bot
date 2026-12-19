@@ -20,16 +20,18 @@
 
 ## 2. fork 仓库实测（修正 v1 表述）
 
-用户要求优先看 `<owner>` 的 fork。实测结果：**5 个相关 fork，只有 3 个是项目管理产品，
+用户要求优先看自有 fork。实测结果：**5 个相关 fork，只有 3 个是项目管理产品，
 且没有一个有自研提交。**
+
+> 表中 fork 归属统一以 `<owner>` 占位表示，实际复核命令见第 8 节。
 
 | fork | parent | 许可证 | pushed_at | 实测结论 |
 |---|---|---|---|---|
-| `<owner>/kaneo` | usekaneo/kaneo | MIT | 2026-12-16 | **compare: ahead 0 / behind 1**。fork 里没有任何自研提交，二开等价于从上游起步；上游一天多更一次，同步成本要单算 |
-| `<owner>/openproject` | opf/openproject | GPL-3.0 | 2026-12-16 | 无自研提交。GPL 内部使用无开源义务 |
-| `<owner>/plane` | makeplane/plane | AGPL-3.0 | **2026-09-22** | 近三个月未同步上游。AGPL 对外提供 SaaS 须开源修改，内部自用不受影响 |
-| `<owner>/mantis` | **google/mantis** | Apache-2.0 | 2026-12-06 | **不是 mantisbt 缺陷跟踪系统**，是 Google 的 Mantis。当缺陷工具候选是错的 |
-| `<owner>/superset` | apache/superset | Apache-2.0 | 2026-10-08 | **BI 报表工具**，不是项目管理。可作指标展示层，不作主系统 |
+| `<owner>`/kaneo | usekaneo/kaneo | MIT | 2026-12-16 | **compare: ahead 0 / behind 1**。fork 里没有任何自研提交，二开等价于从上游起步；上游一天多更一次，同步成本要单算 |
+| `<owner>`/openproject | opf/openproject | GPL-3.0 | 2026-12-16 | 无自研提交。GPL 内部使用无开源义务 |
+| `<owner>`/plane | makeplane/plane | AGPL-3.0 | **2026-09-22** | 近三个月未同步上游。AGPL 对外提供 SaaS 须开源修改，内部自用不受影响 |
+| `<owner>`/mantis | **google/mantis** | Apache-2.0 | 2026-12-06 | **不是 mantisbt 缺陷跟踪系统**，是 Google 的 Mantis。当缺陷工具候选是错的 |
+| `<owner>`/superset | apache/superset | Apache-2.0 | 2026-10-08 | **BI 报表工具**，不是项目管理。可作指标展示层，不作主系统 |
 
 **含义**：fork 里没有可复用的自研资产。「优先整合 fork」这条路径在本场景不成立，
 等价于从上游选型。
@@ -137,9 +139,9 @@ open_id，或直接通过邮箱、手机号 @ 人」，必须另建应用、通�
 
 ```sh
 # fork 实测
-gh api repos/<owner>/kaneo --jq '{fork:.fork,parent:.parent.full_name,license:.license.spdx_id,stars:.stargazers_count,pushed:.pushed_at}'
+gh api "repos/<owner>/kaneo" --jq '{fork:.fork,parent:.parent.full_name,license:.license.spdx_id,stars:.stargazers_count,pushed:.pushed_at}'
 gh api "repos/<owner>/kaneo/compare/usekaneo:main...<owner>:main" --jq '{ahead:.ahead_by,behind:.behind_by,status:.status}'
-gh api repos/<owner>/mantis --jq '.parent.full_name'   # → google/mantis
+gh api "repos/<owner>/mantis" --jq '.parent.full_name'   # → google/mantis
 
 # 元数据批量
 gh api "repos/<owner>/<repo>" --jq '[.full_name,.stargazers_count,.pushed_at,(.license.spdx_id//"NOASSERTION")]|@tsv'

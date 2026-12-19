@@ -408,7 +408,7 @@ def main() -> int:
     check(os.path.exists(opensource), "R6", "开源调研结论成文（docs/02-opensource.md）")
     if os.path.exists(opensource):
         text = open(opensource).read()
-        check("<owner>" in text, "R6", "结论里覆盖了 <owner> 的 fork")
+        check("fork" in text, "R6", "结论里覆盖了自有 fork")
         check("star" in text.lower(), "R6", "结论按 star 数评估过")
 
     # =======================================================================

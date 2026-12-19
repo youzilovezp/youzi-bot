@@ -202,15 +202,15 @@ responsibility 变多值（统计变模糊）。二选一，当时两头都占�
 这一点 `result-a.md` 的证据链是扎实的），但**理由不完整，且漏了两条路**。
 
 **复核到的 fork 事实（方案表述需要修正）**：
-- `<owner>/kaneo`：fork of usekaneo/kaneo，MIT，0 star，**ahead 0 / behind 1**
+- `<owner>`/kaneo：fork of usekaneo/kaneo，MIT，0 star，**ahead 0 / behind 1**
   —— fork 里**没有任何自研提交**。二开 Kaneo 没有任何「fork 优势」，等价于从上游起步；
   且上游一天多更一次，二开后同步成本要单独算。方案写「fork 落后上游一天」是对的，
   但没意识到这意味着「fork 里没有你的资产」。
-- `<owner>/openproject`：GPL-3.0，pushed 2026-12-16。
-- `<owner>/plane`：AGPL-3.0，pushed **2026-09-22**（近三个月没动）。
-- `<owner>/mantis`：fork 的 parent 是 **google/mantis（Apache-2.0）**，不是 mantisbt
+- `<owner>`/openproject：GPL-3.0，pushed 2026-12-16。
+- `<owner>`/plane：AGPL-3.0，pushed **2026-09-22**（近三个月没动）。
+- `<owner>`/mantis：fork 的 parent 是 **google/mantis（Apache-2.0）**，不是 mantisbt
   缺陷跟踪——方案/调研里若把它当缺陷工具候选是错的。
-- `<owner>/superset`：apache/superset（Apache-2.0），BI 工具。
+- `<owner>`/superset：apache/superset（Apache-2.0），BI 工具。
 - **结论：5 个 fork 里只有 3 个是项目管理产品，且没有一个有自定义改动。**
 
 **「32 个候选」的口径虚高**：`result-a.md` 实际是 29 个编号候选 + focalboard（已停维护）
@@ -309,7 +309,7 @@ CRM/客服（Twenty/erxes/Chatwoot/Zammad）、多维表格（Teable/NocoDB/Dire
 2. 补「只做指标层、录入用现成工具」的第四条路评估。
 3. 禅道做一次实际试用验证（自定义字段 + 动作日志能否支撑轮次与责任统计），别只凭一个
    门控点排除。
-4. 修正 fork 与候选池表述：fork 无自研提交（kaneo ahead 0 / behind 1）、`<owner>/mantis`
+4. 修正 fork 与候选池表述：fork 无自研提交（kaneo ahead 0 / behind 1）、mantis fork
    是 google/mantis 而非 mantisbt、32 行里真正的 PM 产品约 11 个。
 5. 通知补事件→接收人映射与幂等键；把飞书自建应用的权限申请与审核等待写进日历风险
    （不算人天但占日历）。
@@ -340,11 +340,11 @@ CRM/客服（Twenty/erxes/Chatwoot/Zammad）、多维表格（Teable/NocoDB/Dire
 
 ## 5. 复核过的事实（供追溯）
 
-- `gh api repos/<owner>/kaneo` → fork=true, parent=usekaneo/kaneo, MIT, stars 0,
+- `gh api "repos/<owner>/kaneo"` → fork=true, parent=usekaneo/kaneo, MIT, stars 0,
   pushed 2026-12-16；`compare/usekaneo:main...<owner>:main` → **ahead 0, behind 1**。
-- `<owner>/openproject` → GPL-3.0，pushed 2026-12-16；`<owner>/plane` → AGPL-3.0，
-  pushed 2026-09-22；`<owner>/mantis` → parent **google/mantis**（Apache-2.0）；
-  `<owner>/superset` → apache/superset（Apache-2.0）。
+- `<owner>`/openproject → GPL-3.0，pushed 2026-12-16；`<owner>`/plane → AGPL-3.0，
+  pushed 2026-09-22；`<owner>`/mantis → parent **google/mantis**（Apache-2.0）；
+  `<owner>`/superset → apache/superset（Apache-2.0）。
 - `result-b.md` 0 字节、`result-c.md` 0 字节（子代理 B、C 未产出）；
   `pm-quality-metrics-research.md` 自述「第 1、3、4 节与附录待补」。
 - `result-a.md` 第 4 节：「各产品二开工作量估计为我的判断，非仓库数据」。
