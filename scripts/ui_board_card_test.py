@@ -396,6 +396,50 @@ def main():
             moved = page.locator('[data-col="处理中"] .card').count()
             ok(moved >= 1, f"拖拽后工单进了「处理中」列（{moved} 张）")
 
+        # 拖拽中按 Esc：必须取消并回滚，不向服务端发命令
+        #
+        # 这条锁的是真修过的 bug：原生 HTML5 拖拽进行时浏览器**不派发 keydown**，
+        # 所以原先靠 keydown 判取消的实现永远收不到「已取消」，拖拽照常落库。
+        # 现在改看 dragend 的 dropEffect（取消='none'、正常松手='move'）。
+        #
+        # 断言两件事：服务端状态没变、DOM 回到拖前布局（不多不少一张卡）。
+        src2 = page.locator('.col[data-col="处理中"] .card')
+        dst2 = page.locator('.col[data-col="待确认"]')
+        if src2.count() and dst2.count():
+            snap = """() => { const m = {}; document.querySelectorAll('.col').forEach(c => {
+                m[c.dataset.col] = [...c.querySelectorAll('.card')].map(k => k.dataset.fid.slice(0, 8));
+            }); return m; }"""
+            srv = """async () => { const r = await fetch('/api/follow-ups', {credentials: 'include'});
+                const j = await r.json(); return j.map(x => x.id.slice(0, 8) + ':' + x.status).sort(); }"""
+            dom_before = page.evaluate(snap)
+            srv_before = page.evaluate(srv)
+            a = src2.first.bounding_box()
+            b = dst2.bounding_box()
+            page.mouse.move(a["x"] + a["width"] / 2, a["y"] + 20)
+            page.mouse.down()
+            for i in range(1, 25):
+                page.mouse.move(
+                    a["x"] + a["width"] / 2
+                    + (b["x"] + b["width"] / 2 - a["x"] - a["width"] / 2) * i / 24,
+                    a["y"] + 20,
+                )
+                page.wait_for_timeout(20)
+            page.wait_for_timeout(300)
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(500)
+            page.mouse.up()
+            page.wait_for_timeout(2500)
+            srv_after = page.evaluate(srv)
+            dom_after = page.evaluate(snap)
+            ok(
+                srv_before == srv_after,
+                f"Esc 取消后服务端状态未变（{srv_before} → {srv_after}）",
+            )
+            ok(
+                dom_before == dom_after,
+                f"Esc 取消后 DOM 回到拖前布局（{dom_before} → {dom_after}）",
+            )
+
         real_errors = [e for e in errors if "401" not in e and "Failed to load resource" not in e]
         ok(not real_errors, f"没有 console 错误（{real_errors[:2]}）")
 

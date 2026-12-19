@@ -217,11 +217,28 @@ const currentItem = ref(null)
 const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => run())
 /** 项目名缓存：弹窗里要显示项目名，列表接口只给 project_id */
 const projectNames = ref({})
-/** 拖拽起点（用于 Esc 取消时放回原位；
- * SortableJS 没有公开的 cancel API，只能自己记原父节点 + 标记取消后回滚） */
+/** 拖拽中标记：Esc 取消时置 dragCancelled，松手时据此回滚 */
 const dragging = ref(false)
-let dragOrigin = null
 let dragCancelled = false
+
+/**
+ * Esc 取消：靠 dragend 的 dropEffect 判定，不是靠 keydown。
+ *
+ * 为什么不用 keydown：原生 HTML5 拖拽进行时，浏览器**不派发 keydown** ——
+ * 实测拖拽中按 Esc，window/document 上的 keydown 监听器一个都不触发，
+ * 所以原来那个 onKeydown 永远等不到「已取消」，拖拽照常落库。
+ *
+ * 浏览器自己的取消信号在 dragend 上：按 Esc 取消时 dragend 立刻触发，
+ * 且 dataTransfer.dropEffect === 'none'；正常拖拽松手是 'move'。
+ * 两者都实测过，可以区分开。
+ */
+function onDragEndNative(e) {
+  const dropEffect = e?.dataTransfer?.dropEffect
+  if (dropEffect === 'none') {
+    dragCancelled = true
+    notify.info('已取消拖拽，松手后回滚')
+  }
+}
 
 const emptyText = computed(() => {
   if (loading.value) return '加载中…'
@@ -367,22 +384,30 @@ function columnAtPoint(x, y) {
 
 function onDragStart(e) {
   dragging.value = true
-  dragOrigin = e?.item?.parentNode || null
   dragCancelled = false
 }
 
 async function onDragEnd(e) {
   dragging.value = false
   if (dragCancelled) {
-    // Esc 取消：把被移走的节点放回原列，再以服务端数据重排
-    const item = e.item
-    if (item && dragOrigin) dragOrigin.appendChild(item)
+    // Esc 取消：把 SortableJS 搬动过的节点清掉，再按服务端数据重排。
+    //
+    // 为什么必须清：SortableJS 直接搬 DOM 节点，Vue 的 vdom 并不知道 ——
+    // 它仍以为那张卡在原列。取消后 SortableJS 把节点放回原列末尾，
+    // Vue 随后按新数据重渲染又画了一份，于是同一张卡在原列出现两份
+    // （实测 DOM 里同一 fid 两个节点）。
+    //
+    // 做法：把该 fid 的所有节点从 DOM 摘掉，Vue 的 vdom 里也就只剩下
+    // 「这个位置该有一张卡」；run() 重新取数后 Vue 会重建它们，
+    // 节点归位交给 vdom，不再手工 appendChild（手工搬会跟 vdom 打架）。
+    const fid = e.item?.dataset?.fid
+    if (fid) {
+      document.querySelectorAll(`.card[data-fid="${fid}"]`).forEach((n) => n.remove())
+    }
     dragCancelled = false
-    dragOrigin = null
     await run()
     return
   }
-  dragOrigin = null
   const fid = e.item?.dataset?.fid
   const from = e.item?.dataset?.status
   if (!fid) {
@@ -407,15 +432,15 @@ async function onDragEnd(e) {
   await applyCommand(fid, from, to)
 }
 
-/** Esc 取消正在进行的拖拽：松手时回滚，不向服务端发命令 */
-function onKeydown(e) {
-  if (e.key !== 'Escape' || !dragging.value) return
-  dragCancelled = true
-  notify.info('已取消拖拽，松手后回滚')
-}
-
-function onMountedKeydowns() {
-  window.addEventListener('keydown', onKeydown)
+/**
+ * 挂 dragend 监听（捕获阶段）：SortableJS 自己也在 dragend 上处理 drop，
+ * 捕获阶段先跑，能在它 apply 之前把「这次是取消」标记好。
+ *
+ * 用 capture 是必须的：dragend 冒泡时 SortableJS 已经处理完了，
+ * 那时再标记就晚了。
+ */
+function onMountedDragend() {
+  document.addEventListener('dragend', onDragEndNative, true)
 }
 
 watch(data, syncBoard)
@@ -425,10 +450,10 @@ watch(error, (e) => {
 
 onMounted(() => {
   run()
-  onMountedKeydowns()
+  onMountedDragend()
 })
 onUnmounted(() => {
-  window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('dragend', onDragEndNative, true)
 })
 </script>
 
