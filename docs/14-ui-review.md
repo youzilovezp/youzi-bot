@@ -196,13 +196,31 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
   看板能一眼看到分布并直接拖；表格是「看明细 / 对账」的辅助视图。
   URL 不带 `view` 参数时即看板；`ui_requirement_regression.py` 的 R4 段有断言锁住这条
   （变异验证过：改回表格默认则该断言失败）。
-- 筛选条件同样进 URL。
+- 筛选条件同样进 URL，而且**读得回来**（2026-12-20 修）。
+  项目台账的筛选之前是「只写不读」：`filters` 在 setup 时从 `route.query` 读一次，
+  之后 watch 往 URL 写；URL 再变时 `filters` 不跟着变。
+  症状是地址栏与界面对不上 —— 实测页内导航到 `/projects?risk=overdue` 后，
+  筛选框还显示「有未关 P0/P1」，表格也是旧筛选的结果。
+  改成 computed 的 get/set（和度量页、验收页、快速跟进页同一范式）：
+  get 从 URL 读、set 写回 URL，URL 是唯一真相。
+
+  这个 bug 只在**页内导航**时出现：`page.goto` 是整页刷新，会重新跑 setup
+  重新读 `route.query`，所以旧实现也能通过那些测试。
+  断言因此用 `router.push` 写，`ui_full_regression.py` 的项目列表段有 4 条
+  （变异验证过：改回旧实现则 3 条失败）。
 - 乐观更新失败时以服务端数据重排，不留半截状态。
 - **滚动位置按 fullPath 记**（2026-12-20 修）。同一个 path 下不同 query 是不同的视图
   （`/projects` 与 `/projects?stage=验收中` 显示两份内容），位置不能混。
   之前按 `path` 记，用户在 `/projects` 滚到 150，改成 `/projects?stage=验收中` 后
   那个 150 会盖到新视图上，而新视图可能只有几行。
   存储键带版本号（`pmtool_scroll_positions_v2`），旧键不再被读。
+- **路由滚动还原的预算用时间而不是帧数**（2026-12-20 修）。
+  还原要等子组件首屏数据到位才写得动（内容区在 `n-layout-content` 里，
+  不是 window，`scrollBehavior` 拿不到它）。
+  原来的预算是 20 帧 —— 帧数在负载高时会被拖长，后台繁忙时 20 帧可能只有
+  几百毫秒，数据还没到就放弃了，位置永远停在 0。
+  症状是整套回归跑到这一步时**偶尔**失败、单独跑必过。
+  改成 3 秒时间预算（和 `useTableScroll` 同一范式），连跑三次全绿。
 - **表格滚动位置跨组件重建保留**（2026-12-20 修）。`useTableScroll` 记下位置，
   组件重建（离开路由再回来、v-if 切换视图）时还原。
   键带业务标识（项目详情页带 `project_id`），不同项目的表位置不串。
