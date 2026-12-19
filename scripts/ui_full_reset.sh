@@ -78,12 +78,20 @@ env.update({
     "LOGIN_SUCCESS_REDIRECT": f"http://127.0.0.1:{ui_port}/settings?login=ok",
 })
 with open("/tmp/pmtool-backend.log", "wb") as log:
-    subprocess.Popen(
+    proc = subprocess.Popen(
         [".venv/bin/python", "-m", "uvicorn", "pmtool.api.app:app",
          "--host", "127.0.0.1", "--port", api_port, "--app-dir", "src"],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env=env, start_new_session=True,
     )
+# 把 pid 记下来：隔离验证（ui_verify_isolated.sh）起完栈后会调这个脚本重建库，
+# 而这个脚本会杀掉本端口的旧服务再起新的 —— 新的这两个进程没人管，
+# 外层脚本收摊时按 pid 杀就漏掉了它们，表现为跑完端口还占着、下次撞端口。
+# start_new_session=True 时 pgid == pid，外层用 `kill -9 -<pid>` 能连组一起收。
+pid_file = os.environ.get("PMTOOL_RESET_API_PIDFILE")
+if pid_file:
+    with open(pid_file, "w") as f:
+        f.write(str(proc.pid))
 PY
 
 echo "== 5/5 起前端 ${UI_PORT} =="
@@ -98,12 +106,17 @@ ui_port = os.environ["UI_PORT"]
 # 用自定义端口时允许绕过（两个实例本来就该各跑各的）。
 bypass = ["--bypass-lock"] if ui_port != "5173" else []
 with open("/tmp/pmtool-vite.log", "wb") as log:
-    subprocess.Popen(
+    proc = subprocess.Popen(
         ["npx", "vite", "--host", "127.0.0.1", "--port", ui_port, "--strictPort"] + bypass,
         cwd="frontend", stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env={**os.environ, "VITE_API_TARGET": f"http://127.0.0.1:{api_port}"},
         start_new_session=True,
     )
+# 同上：vite 是 npx fork 出来的，pgid == proc.pid，外层按进程组收能连 npx 和 vite 一起收。
+pid_file = os.environ.get("PMTOOL_RESET_UI_PIDFILE")
+if pid_file:
+    with open(pid_file, "w") as f:
+        f.write(str(proc.pid))
 PY
 
 for i in $(seq 1 25); do

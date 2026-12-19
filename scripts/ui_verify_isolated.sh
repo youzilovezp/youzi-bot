@@ -109,6 +109,12 @@ ISO_LOG_PREFIX="${ISO_LOG_PREFIX:-/tmp/pmtool_iso_${API_PORT}}"
 # 后端查就查不到（表现为 400「成员不存在」）。
 export PMTOOL_API_PORT="$API_PORT"
 export PMTOOL_UI_PORT="$UI_PORT"
+# ui_full_reset.sh 会杀掉本端口的旧服务再起新的（重建库时要重启）。
+# 起的那两个新进程是它的子进程，外层脚本收摊时按 pid 杀杀不到它们 ——
+# 表现为隔离验证跑完端口还占着，下次撞端口，攒一堆孤儿进程。
+# 让它把 pid 写到这两个文件，外层 cleanup 一并收掉。
+export PMTOOL_RESET_API_PIDFILE="${ISO_LOG_PREFIX}_reset_api.pid"
+export PMTOOL_RESET_UI_PIDFILE="${ISO_LOG_PREFIX}_reset_ui.pid"
 # 本机常有多个验证并行：库名跟端口绑，避免互相 DROP/CREATE 对方的库。
 # （表现为建库后突然「database does not exist」——是别人把库删了。）
 export PMTOOL_DB_NAME="${PMTOOL_DB_NAME:-pmtool_verify_iso_${API_PORT}}"
@@ -139,7 +145,8 @@ cleanup() {
   # 早就退出了，只杀它等于什么都没杀——真正的 vite 会变成 ppid=1 的孤儿
   # 继续占着端口，跑几次就攒下一堆孤儿 vite。进程组是 start_new_session
   # 建的，pgid == 记录下来的 pid。
-  for pf in "${ISO_LOG_PREFIX}_api.pid" "${ISO_LOG_PREFIX}_ui.pid"; do
+  for pf in "${ISO_LOG_PREFIX}_api.pid" "${ISO_LOG_PREFIX}_ui.pid" \
+            "${ISO_LOG_PREFIX}_reset_api.pid" "${ISO_LOG_PREFIX}_reset_ui.pid"; do
     if [ -f "$pf" ]; then
       pid=$(cat "$pf" 2>/dev/null)
       if [ -n "$pid" ]; then
