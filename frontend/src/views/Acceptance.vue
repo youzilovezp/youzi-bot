@@ -73,6 +73,7 @@
     <RejectRoundModal
       v-model:show="rejectModal"
       :round="currentRound"
+      :assignee-options="assigneeOptions"
       @submitted="reload"
     />
   </div>
@@ -104,6 +105,8 @@ const rows = computed(() => data.value || [])
 const rejectModal = ref(false)
 const currentRound = ref(null)
 const busyId = ref(null)
+/** 判打回时每条问题可选的负责人候选 */
+const assigneeOptions = ref([])
 
 const emptyText = computed(() => {
   if (loading.value) return '加载中…'
@@ -119,6 +122,17 @@ function reload() {
 
 function setFilter(v) {
   filter.value = v
+}
+
+async function loadAssignees() {
+  try {
+    // 负责人可以是任意角色（dev / pm / qa / lead），所以取全部成员
+    const users = await api.users()
+    assigneeOptions.value = users.map((u) => ({ label: u.name, value: u.id }))
+  } catch (e) {
+    // 负责人候选加载失败不影响判打回，只是不显示选择器
+    console.warn('负责人候选加载失败', e)
+  }
 }
 
 function openReject(row) {
@@ -159,5 +173,8 @@ watch(error, (e) => {
   if (e) notify.error(e)
 })
 
-onMounted(() => run())
+onMounted(() => {
+  run()
+  loadAssignees()
+})
 </script>
