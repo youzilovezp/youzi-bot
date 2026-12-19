@@ -35,16 +35,24 @@ bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py
 
 证据：`scripts/ui_design_audit.py` 的 D01 检查项；浏览器实测非 lead 登录后侧栏无「纠错」。
 
-### D02 视觉层级与排版 ❌（1 项未修）
+### D02 视觉层级与排版 ✅
 
 字号体系用 rem（跟随用户浏览器设置），`global.css` 里有 rem 基线。
 
-**未修**：`frontend/src/components/FollowUpModal.vue` 有 2 处 `font-size: 12px`
-（第 220、242 行）。该文件是**并行任务新增的未跟踪文件**，不在本任务的提交范围内；
-强行纳入会把别人的工作混进本轮提交。已在 `scripts/ui_design_audit.py` 里登记为
-已知项，改动归属并行任务。
+本轮修掉：`frontend/src/components/FollowUpModal.vue` 两处 `font-size: 12px`
+→ `var(--pm-text-caption)`（该文件在本轮入库，见下「提交树必须自洽」）。
 
-除此之外：数字用 `tabular-nums`（刷新时不左右跳）、标题层级单一、字重只有 400/500/600。
+现在**提交树里**全仓 `.vue` 文件没有任何 `font-size: <数字>px`：
+
+```bash
+TREE=$(git write-tree) && git archive $TREE | tar x -C /tmp/tree
+# 扫 /tmp/tree/frontend/src 下的 font-size: <数字>px → 0 处
+```
+
+另外：数字用 `tabular-nums`（刷新时不左右跳）、标题层级单一、字重只有 400/500/600。
+
+> 工作区的 `Login.vue` / `App.vue`（并行任务正在改的品牌化版本）里也有两处 px 字号，
+> 已就地改成 rem，但那两个文件属于并行任务、**未进本轮提交**。
 
 ### D03 布局与密度 🔍（人工确认）
 
@@ -218,14 +226,18 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 | 项 | 状态 | 归属 |
 |---|---|---|
-| `FollowUpModal.vue` 的 2 处 `font-size: 12px` | 未改 | 并行任务新增的未跟踪文件，不在本任务提交范围 |
 | `FollowUpCorrectButton.vue` 是早期「列表内纠错」方案的遗留文件 | 未删 | 独立纠错页方案已不依赖它，但删它要确认没有并行代码引用；**这是已知死代码** |
 | `DocsTab.vue` / `ProgressTab.vue` 的必填标记 | 未改 | 靠后端 422 + 内联错误兜底，可接受 |
 | 107 处内联 style | 未改 | 人工确认无重复、无需抽取 |
 | 飞书自建应用未提审 | 阻塞在外部 | 用户暂缓（`T0b`） |
 | 12 个冻结指标只实现 5 个 | 缺口 | 见 `docs/README.md` 的对照表 |
+| `taste/`（设计画布）、`docs/assets/`、根 `README.md`、品牌化 UI 改动、`ui_verify_isolated.sh` | 未入库 | 属并行任务，不在本轮提交 |
+| 工作区 `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已就地改 rem，未入库 | 那两个文件属并行任务（品牌化），改动留在工作区 |
 
 ## 审查基线（本轮结束时）
+
+所有数字都是在**干净 clone**（`git clone` 到临时目录）上跑出来的，不是工作区——
+工作区含并行任务的未提交改动，在那儿跑绿不能说明提交树是好的。
 
 | 项 | 结果 |
 |---|---|
@@ -240,3 +252,22 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | `ui_stage5_metrics.py` | 22/22 |
 | `ui_stage8b_undo.py`（新增） | 18/18 |
 | Vite build | 成功 |
+
+### 提交树必须自洽（这条是本轮踩到的坑）
+
+阶段 2 提交 `ProjectDetail.vue` 时，把工作区里并行任务**尚未提交**的两处 import
+一起扫进了提交，但被引用的两个文件从未入库。于是从那一笔起，**提交树的前端构建
+是坏的**（`vite build` 报两个 `UNRESOLVED_IMPORT`）。
+
+之前的浏览器回归之所以绿，是因为 dev server 读的是工作区（含未跟踪文件），
+不是提交树。所以「回归全绿」并不能证明「提交树可用」。
+
+现在多一道检查：**对暂存树本身**跑构建与扫描。
+
+```bash
+TREE=$(git write-tree)
+rm -rf /tmp/tree && mkdir -p /tmp/tree && git archive $TREE | tar x -C /tmp/tree
+cd /tmp/tree/frontend && npx vite build
+```
+
+暂存树扫描三件事：缺失模块、未定义 CSS 变量、写死的 px 字号。三项都必须为 0。
