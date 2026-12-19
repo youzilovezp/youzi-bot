@@ -33,7 +33,7 @@
 | plugin SDK | `defineServer()` 提供 routes / webhooks / guards / events / storage / settings / **scheduled jobs** / logger | 强烈可用 |
 | 事件模型 | 官方文档：**「Events report changes that already happened and cannot change or block them」** | **无法拦截非法状态转移** |
 | 插件存储 | `storage(workspaceId)` 是**按 workspace 隔离的 JSON KV 存储**（`plugin-host/context/storage.ts`） | 装不下关系型指标视图 |
-| workflow_rule 表 | 只有 `integrationType / eventType / columnId`——**是外部集成钩子，不是状态机规则** | 与我们的状态机语义不同 |
+| workflow_rule 表 | 只有 `integrationType / eventType / columnId`，**是外部集成钩子，不是状态机规则** | 与我们的状态机语义不同 |
 | 已有模型 | `task / column / comment / taskRelation / customField / timeEntry / activity / 多 webhook 投递审计` | 注意：概念是「任务/看板列」，不是「验收轮次」 |
 
 **结论**：
@@ -93,7 +93,7 @@ Vue 侧已实测：`vue-draggable-plus`（4,011★，MIT，2026-03-13）+ `Sorta
 |---|---|---|---|---|---|
 | Python SDK | `larksuite/oapi-sdk-python` | 580 | 2026-12-14 | MIT | **采用**。官方维护、含消息/多维表格/通讯录全部 API |
 | Go SDK | `larksuite/oapi-sdk-go` | 628 | 2026-12-14 | MIT | 本期不用（选了 Python） |
-| Node SDK | `larksuite/oapi-sdk-nodejs` | 81 | **2023-05-20** | MIT | **已归档 3 年没动**（`archived=true`），**不要选它**——这是本次调研的净收益之一 |
+| Node SDK | `larksuite/oapi-sdk-nodejs` | 81 | **2023-05-20** | MIT | **已归档 3 年没动**（`archived=true`），**不要选它**，这是本次调研的净收益之一 |
 
 **含义**：如果当初选 Node 技术栈，飞书官方 SDK 是停更的；选 Python 有在维护的官方 SDK。
 这是我们选 Python 栈的一个**实测支撑**，不是拍脑袋。

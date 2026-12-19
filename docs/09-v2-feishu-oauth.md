@@ -65,7 +65,7 @@
 | 项 | 值 |
 |---|---|
 | `grant_type` | 固定 `authorization_code` |
-| `expires_in` | 示例 7200 秒，**非固定值——必须按响应实际值算，不要硬编码**（官方明确要求） |
+| `expires_in` | 示例 7200 秒，**非固定值，必须按响应实际值算，不要硬编码**（官方明确要求） |
 | `refresh_token` | **仅在授予 `offline_access` 时返回**，且**只能使用一次** |
 | `refresh_token_expires_in` | 示例 604800 秒，同样非固定 |
 | token 长度 | 1–2KB，**官方建议预留 4KB 存储容量** |

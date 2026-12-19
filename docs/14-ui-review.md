@@ -295,7 +295,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 | 卡片 meta `.chip` | 虚线圈 + 状态文字 | 原本已一致 |
 | **图例 `.states`** | 色点 + 状态名 | **原先没有 → 已补** |
 
-画布原话是 `the six state colours, carried only by dots`——
+画布原话是 `the six state colours, carried only by dots`，
 **颜色只由点承载**。那点就必须有名字可查，否则色觉障碍用户
 分不清「待处理」和「已关闭」。
 
@@ -304,7 +304,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 颜色一律走已有的 `.pm-dot--*`，不写新字面量。
 
 模板上把图例放在 `.board` **外面**（`v-else` 分支改成 `<template v-else>`
-包住图例 + board）——`.board` 是横向 flex，图例塞进去会挤进列的 flex 流。
+包住图例 + board）。`.board` 是横向 flex，图例塞进去会挤进列的 flex 流。
 
 > 差点走错的一条路：给每个列头状态点旁加文字标签。
 > 那与画布冲突（列头标题本来就是状态名，加了是重复），
@@ -413,8 +413,8 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | 卡片编号用工单 id 前 8 位，不是业务短码 | 未改 | 本项目没有短码字段；id 前缀够短够唯一，但**不承载业务含义**（不能按编号推断工单类型） |
 | 卡片 meta 行的**负责人头像只显示首字**，同名同字会撞色 | 未改 | 头像底色由名字散列决定，同名必然同色（这是对的）；**不同名撞色**才难看，当前调色板 6 色、概率低，未做去重 |
 | 看板卡片的**状态色已 token 化** | 已改 | 状态色提进 `plane.css` 的 `--pm-state-*`，CSS 的 `.pm-dot--*`/`.pm-state--*` 与 JS 侧读同一组值；原先 `FollowUps.vue` 的 `stateColor` 另抄了一份，改 CSS 不会改 JS。`ui_board_card_test.py` 加了 5 条断言锁住两边一致 |
-| `planeTheme.js` 的 naive-ui 主题值**已改为读 CSS token** | 已改 | 原先 13 个色值在 JS 里手抄一份，注释写着「JS 里拿不到 CSS 变量，只能再写一份」——那是不去读的理由，不是读不到的证据。现在运行时从 `:root` 读实际值；读不到直接抛错，不静默退回硬编码 |
-| `global.css` 与 `plane.css` 的**两个 token 重名**（`--pm-accent`、`--pm-surface`） | 已改 | 两个 token 在 `global.css` 里各写了一份**从未生效过**的值（`#2080f0` / `#ffffff`）——plane.css 后导入，实际一直是 plane 的值。已删掉 global.css 里的重复定义，唯一出处是 plane.css。**零视觉差异**（8 个页面 × 11 个受影响元素逐项对比无差异） |
+| `planeTheme.js` 的 naive-ui 主题值**已改为读 CSS token** | 已改 | 原先 13 个色值在 JS 里手抄一份，注释写着「JS 里拿不到 CSS 变量，只能再写一份」，那是不去读的理由，不是读不到的证据。现在运行时从 `:root` 读实际值；读不到直接抛错，不静默退回硬编码 |
+| `global.css` 与 `plane.css` 的**两个 token 重名**（`--pm-accent`、`--pm-surface`） | 已改 | 两个 token 在 `global.css` 里各写了一份**从未生效过**的值（`#2080f0` / `#ffffff`）。plane.css 后导入，实际一直是 plane 的值。已删掉 global.css 里的重复定义，唯一出处是 plane.css。**零视觉差异**（8 个页面 × 11 个受影响元素逐项对比无差异） |
 
 ## 审查基线（本轮结束时）
 
