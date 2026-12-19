@@ -27,8 +27,6 @@ ROOT = os.path.join(os.path.dirname(__file__), "..")
 SEED_PATH = os.environ.get(
     "PMTOOL_SEED_FILE", os.path.join(ROOT, "backups", "ui_seed.json")
 )
-# 端口可覆盖：本机可能有别的验证占着 18000/5173。抢端口会让它把自己的后端
-# 顶掉（表现为 401 / 「open_id 不在白名单」）。
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
 API = os.environ.get(
     "PMTOOL_API", os.environ.get("UI_BASE", "http://127.0.0.1:18000")

@@ -14,3 +14,10 @@ frontend/dist/
 .env
 backups/
 .playwright-mcp/
+
+# IDE 本地状态（含本机 Python SDK 路径，不该入库）
+.idea/
+.vscode/
+
+# PyCharm 新建项目生成的空壳脚本
+/main.py

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import os
 import sys
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -32,12 +33,27 @@ from pmtool.models import DevAssignment, Project, User  # noqa: E402
 from pmtool.services import feishu_auth, passwords as pwd  # noqa: E402
 
 PASSWORDS = {
-    "pm_t18": "pm123456",
-    "dev_t18": "dev123456",
-    "dev2_t18": "dev123456",
-    "qa_t18": "qa123456",
-    "lead_t18": "lead123456",
+    "pm": "pm123456",
+    "dev": "dev123456",
+    "dev2": "dev123456",
+    "qa": "qa123456",
+    "lead": "lead123456",
 }
+
+# 账号名带本次运行的随机后缀：users.username 是唯一约束，
+# 上一次运行若没清干净（进程被强杀、库被别人共用），同名再插入会直接
+# UniqueViolation 报错，后面所有用例跟着挂。
+# 带随机后缀后，残留行只是「多出来的旧数据」，不会挡住这一轮。
+_RUN = uuid.uuid4().hex[:8]
+
+
+def _username(role: str) -> str:
+    return f"{role}_t18_{_RUN}"
+
+
+# username → 密码。auth() 按 username 取，不用角色反查
+# （dev 与 dev2 角色相同但账号不同，角色反查会张冠李戴）。
+_PW_BY_USERNAME: dict[str, str] = {}
 
 
 @pytest.fixture
@@ -45,13 +61,26 @@ def w(engine):
     """造项目 + 接手记录 + 五个账号，返回 (client, ctx)。"""
     factory = make_session_factory(engine)
     session = factory()
-    users = [
-        User(name="张敏", role="pm", username="pm_t18", password_hash=pwd.hash_password(PASSWORDS["pm_t18"])),
-        User(name="李四", role="dev", username="dev_t18", password_hash=pwd.hash_password(PASSWORDS["dev_t18"])),
-        User(name="王五", role="dev", username="dev2_t18", password_hash=pwd.hash_password(PASSWORDS["dev2_t18"])),
-        User(name="王芳", role="qa", username="qa_t18", password_hash=pwd.hash_password(PASSWORDS["qa_t18"])),
-        User(name="李总", role="lead", username="lead_t18", password_hash=pwd.hash_password(PASSWORDS["lead_t18"])),
+    accounts = [
+        ("pm", "张敏", "pm"),
+        ("dev", "李四", "dev"),
+        ("dev2", "王五", "dev"),
+        ("qa", "王芳", "qa"),
+        ("lead", "李总", "lead"),
     ]
+    users = []
+    for key, name, role in accounts:
+        username = _username(key)
+        password = PASSWORDS[key]
+        _PW_BY_USERNAME[username] = password
+        users.append(
+            User(
+                name=name,
+                role=role,
+                username=username,
+                password_hash=pwd.hash_password(password),
+            )
+        )
     session.add_all(users)
     session.flush()
     proj = Project(name="撤销测试项目", pm_id=users[0].id)
@@ -69,31 +98,87 @@ def w(engine):
         "project": proj, "assignment": asg,
     }
     yield client, ctx
-    # audit_logs 没有指向 users 的外键（actor_id 是裸字符串），
-    # 删用户时不会级联清，会污染后续用例——先按项目把相关审计删掉。
-    session.execute(
-        text(
-            "DELETE FROM audit_logs WHERE (entity = 'follow_up' AND entity_id IN "
-            "(SELECT id FROM follow_ups WHERE project_id = :p)) "
-            "OR (entity = 'test_round' AND entity_id IN "
-            "(SELECT id FROM test_rounds WHERE project_id = :p)) "
-            "OR (entity = 'project' AND entity_id = :p) "
-            "OR (entity = 'rejection' AND entity_id IN "
-            "(SELECT id FROM rejections WHERE test_round_id IN "
-            "(SELECT id FROM test_rounds WHERE project_id = :p)))"
-        ),
-        {"p": proj.id},
-    )
-    _cleanup_users(session, [u.id for u in users])
+    # 本轮造的数据全删掉（不靠外键级联，见 _cleanup_users 的说明）
+    _cleanup_users(session, [u.id for u in users], proj.id)
     session.close()
 
 
-def _cleanup_users(session, user_ids):
-    """删干净这些用户及其产生的业务数据。
+def _cleanup_users(session, user_ids, project_id):
+    """删干净本轮造的数据：用户 + 挂在项目上的业务数据。
 
-    users.id 被十几张表引用（多数没有 ondelete CASCADE），
-    而且这些表之间也有依赖（follow_ups → projects → users），
-    手写顺序容易漏。改成「反复删，删到不报外键错误为止」。
+    为什么不能靠外键级联：users.id 被十几张表引用，多数没有 ondelete=CASCADE，
+    而这些表之间还有依赖（follow_ups → projects → users），
+    手写顺序容易漏（漏一张就整条删不掉）。
+
+    做法：按「引用 users.id 的所有外键列」自动发现要清的行，
+    反复删到不再报外键错误为止。
+    关键：最后的 DELETE FROM users 也要兜住 —— 它一旦失败，
+    用户就留在库里，下一轮跑同一个文件就会撞 users.username 唯一约束。
+    """
+    user_ids = list(user_ids)
+    # 1) 先按外键清业务数据（表之间也有依赖，删失败就换顺序重来）
+    targets = _user_ref_columns(session)
+    for _ in range(len(targets) + 2):
+        pending = []
+        for table, column in targets:
+            try:
+                session.execute(
+                    text(f"DELETE FROM {table} WHERE {column} = ANY(:ids)"),
+                    {"ids": user_ids},
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                pending.append((table, column))
+        if not pending:
+            break
+        targets = pending
+    else:
+        pytest.fail(f"业务数据没清干净：还剩 {targets}")
+
+    # 2) audit_logs / notification_outbox 没有指向 users 的外键
+    #    （actor_id 是裸字符串、outbox 只有 payload），按内容删。
+    session.execute(
+        text(
+            """
+            DELETE FROM audit_logs
+            WHERE (entity = 'follow_up' AND entity_id IN (
+                      SELECT id FROM follow_ups WHERE project_id = :p))
+               OR (entity = 'test_round' AND entity_id IN (
+                      SELECT id FROM test_rounds WHERE project_id = :p))
+               OR (entity = 'project' AND entity_id = :p)
+               OR (entity = 'rejection' AND entity_id IN (
+                      SELECT id FROM rejections WHERE test_round_id IN (
+                          SELECT id FROM test_rounds WHERE project_id = :p)))
+            """
+        ),
+        {"p": project_id},
+    )
+    # outbox 的幂等键 = 事件类型:实体 id:序号，这里按本项目的实体清
+    session.execute(
+        text(
+            """
+            DELETE FROM notification_outbox
+            WHERE idempotency_key LIKE ANY(ARRAY[
+                      'round.rejected:' || :p || ':%',
+                      'follow_up.%:' || :p || ':%',
+                      'test_round.%:' || :p || ':%'])
+            """
+        ),
+        {"p": project_id},
+    )
+    session.commit()
+
+    # 3) 最后删用户：这一步必须成功，否则残留用户会让下一轮撞唯一约束
+    session.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": user_ids})
+    session.commit()
+
+
+def _user_ref_columns(session):
+    """找出所有「有外键指向 users.id」的表与列。
+
+    follow_ups 有两列都指向 users（assignee_id / verifier_id），
+    所以它会出现两次 —— 正好两列都要清。
     """
     rows = session.execute(
         text(
@@ -111,33 +196,17 @@ def _cleanup_users(session, user_ids):
             """
         )
     ).all()
-    targets = [(t, c) for t, c in rows if t != "users"]
-    ids = list(user_ids)
-    # 表之间也有依赖（follow_ups → projects），所以删失败就换个顺序重来
-    for _ in range(len(targets) + 1):
-        pending = []
-        for table, column in targets:
-            where = f"{column} = ANY(:ids)"
-            if table == "follow_ups":
-                # 工单的接手人和验收人都引用 users，两个都得算
-                where = "(assignee_id = ANY(:ids) OR verifier_id = ANY(:ids))"
-            try:
-                session.execute(text(f"DELETE FROM {table} WHERE {where}"), {"ids": ids})
-                session.commit()
-            except Exception:
-                session.rollback()
-                pending.append((table, column))
-        if not pending:
-            break
-        targets = pending
-    session.execute(text("DELETE FROM users WHERE id = ANY(:ids)"), {"ids": ids})
-    session.commit()
+    return [(t, c) for t, c in rows if t != "users"]
 
 
 def auth(client, user):
+    """账号密码登录。密码按 username 取（账号名带随机后缀，不能按角色反查）。"""
     r = client.post(
         "/api/auth/login",
-        json={"username": user.username, "password": PASSWORDS[user.username]},
+        json={
+            "username": user.username,
+            "password": _PW_BY_USERNAME[user.username],
+        },
     )
     assert r.status_code == 200, r.text
     return r
