@@ -268,7 +268,10 @@ def main() -> None:
         print("\n== B2 面包屑 + 标题 + 焦点 ==")
         page.goto(f"{UI}/projects/{project}?tab=rounds")
         page.wait_for_timeout(1800)
-        ok("· 研发过程管理" in page.title() and "项目详情" not in page.title(), f"标题带项目名：{page.title()}")
+        ok(
+            "· you.zi 研发过程管理" in page.title() and "项目详情" not in page.title(),
+            f"标题带项目名：{page.title()}",
+        )
         ok(page.locator(".n-breadcrumb").count() == 1, "有面包屑")
         ok(
             page.evaluate("() => document.activeElement.tagName") == "MAIN",

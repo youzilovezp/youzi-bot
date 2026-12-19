@@ -1,7 +1,10 @@
 # 项目管理 + 验收打回 + 快速跟进 + 研发过程度量
 
-面向小团队的研发过程管理工具。代码在 `src/pmtool/`（后端）与 `frontend/`（前端），
+**you.zi** — 面向小团队的研发过程管理工具。代码在 `src/pmtool/`（后端）与 `frontend/`（前端），
 数据库用 PostgreSQL，鉴权走服务端签发的会话（账号密码为默认，飞书 OAuth 为备选）。
+
+面向外部读者的介绍（品牌、玩法、快速开始）见仓库根目录的 [`../README.md`](../README.md)；
+本页是**内部分析与状态台账**，说真话的那一份。
 
 > **这份文档说真话。** 下面每一条状态都由可运行的证据支撑（pytest 用例、真实浏览器回归脚本、
 > 口径表手算对账）。没做的、只做了一半的、只在文档里设计过的，都写明「缺口」，
@@ -84,6 +87,17 @@ python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断�
 
 回归脚本会消耗种子数据，**每次跑之前必须重建数据库**（各脚本里的 `reset_db()` 会做这件事）。
 
+### 隔离验证（不占用标准端口）
+
+标准栈（18000/5173）被别的验证占着时，用隔离启动器另起一套冷端口（5273/5800）跑：
+
+```bash
+bash scripts/ui_verify_isolated.sh                          # 全量 UI 回归
+bash scripts/ui_verify_isolated.sh ui_stage5_metrics.py     # 单个脚本
+```
+
+隔离库是 `pmtool_verify_iso`（独立于 `pmtool_dev`），跑完自动删除。
+
 ## 指标口径
 
 `11-caliber-v1.md` 是口径的唯一来源（版本 v1）。看板接口返回 `caliber_version` 与计算时间。
@@ -129,6 +143,8 @@ python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断�
 | `10-v1-ui-spike.md` | V1 UI 叠层验证报告（含 3 个阻塞级坑） | 实施者 |
 | `11-caliber-v1.md` | **指标口径表 v1**：核心指标 + 12 个口径冻结 + 手算对账 | 全员 |
 | `12-deploy-backup.md` | 部署与备份恢复演练记录 | 运维 |
+| [`assets/BRAND-GUIDELINES.md`](assets/BRAND-GUIDELINES.md) | **品牌使用指南**：颜色、留白、最小尺寸、禁忌 | 全员 |
+| [`assets/FONT-LICENSES.md`](assets/FONT-LICENSES.md) | 字体素材来源与许可（OFL） | 全员 |
 | `13-trial-run-guide.md` | **试运行启动与录入说明** | 用户 |
 
 ## 需求来源（原文，不要改动这个意图）
