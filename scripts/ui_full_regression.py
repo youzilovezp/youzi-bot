@@ -77,6 +77,47 @@ def main() -> None:
         ok(anon_page.locator("#login-password").count() == 1, "登录页有密码输入框")
         ok(anon_page.locator(".n-menu").count() == 0, "登录页不显示侧边导航")
         ok(anon_page.locator(".retry-bar").count() == 0, "不是只画一条 401 错误条")
+
+        # 飞书登录按钮的三种状态（正常 / 老后端 / 连不上）：
+        # 后端答不上来时不能笼统说「凭据没配」—— 那是两回事，
+        # 提示错了会让人白找管理员。三种都要给出能照着做的下一步。
+        feishu_btn = anon_page.locator(".login-btn-feishu")
+        ok(feishu_btn.count() == 1, "登录页有飞书登录按钮")
+        ok(feishu_btn.is_enabled(), "飞书登录按钮可用（后端就绪）")
+
+        anon_page.route(
+            "**/api/auth/mode",
+            lambda r: r.fulfill(
+                status=200, content_type="application/json", body='{"mock": true}'
+            ),
+        )
+        anon_page.goto(f"{UI}/login")
+        anon_page.wait_for_timeout(1500)
+        ok(
+            not anon_page.locator(".login-btn-feishu").is_enabled(),
+            "老版本后端（无 feishu_ready 字段）时飞书按钮禁用",
+        )
+        ok(
+            "版本与前端不匹配" in anon_page.locator("body").inner_text(),
+            "老后端时提示指向版本不匹配（不是笼统说凭据没配）",
+        )
+        anon_page.unroute("**/api/auth/mode")
+
+        anon_page.route("**/api/auth/mode", lambda r: r.abort())
+        anon_page.goto(f"{UI}/login")
+        anon_page.wait_for_timeout(1500)
+        ok(
+            not anon_page.locator(".login-btn-feishu").is_enabled(),
+            "后端连不上时飞书按钮禁用",
+        )
+        ok(
+            "连不上服务端" in anon_page.locator("body").inner_text(),
+            "连不上时提示指向服务端不可达",
+        )
+        anon_page.unroute("**/api/auth/mode")
+        anon_page.goto(f"{UI}/login")
+        anon_page.wait_for_timeout(1500)
+
         # 登录页默认走飞书，账号密码折叠在备用入口后面（v-show）：
         # 输入框存在但不可见，要先展开才能填。
         if not anon_page.locator("#login-username").is_visible():

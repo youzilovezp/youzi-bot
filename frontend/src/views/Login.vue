@@ -26,8 +26,8 @@
           用飞书登录
         </n-button>
 
-        <div v-if="!feishuReady" class="login-error" role="alert">
-          飞书登录未就绪：应用凭据还没配。请联系管理员，或用下方账号密码登录。
+        <div v-if="feishuProblem" class="login-error" role="alert">
+          {{ feishuProblem }}
         </div>
         <div v-else class="note">
           用你的飞书账号登录。账号需由管理员预先开通。
@@ -127,6 +127,13 @@ const feishuLoading = ref(false)
 const showPassword = ref(false)
 /** 飞书 OAuth 能不能用：问后端 /api/auth/mode（凭据没配就不能假装能用）。 */
 const feishuReady = ref(true)
+/**
+ * 后端答不上来 / 明确说没配凭据时，给出**能照着做**的提示。
+ *
+ * 为什么分两种：老版本后端（没 feishu_ready 字段）会答成 undefined，
+ * 那是「后端版本对不上」，不是「凭据没配」—— 提示成后者会让人白找管理员。
+ */
+const feishuProblem = ref('')
 
 const TARGET_KEY = 'pmtool_login_redirect'
 
@@ -173,9 +180,25 @@ onMounted(async () => {
   // 问后端飞书登录是否就绪（凭据没配就走不了）
   try {
     const mode = await api.authMode()
-    feishuReady.value = Boolean(mode?.feishu_ready)
+    if (mode && 'feishu_ready' in mode) {
+      feishuReady.value = Boolean(mode.feishu_ready)
+      if (!feishuReady.value) {
+        feishuProblem.value =
+          '飞书登录未就绪：服务端没配飞书应用凭据（FEISHU_APP_ID / FEISHU_APP_SECRET）。' +
+          '请联系管理员，或用下方账号密码登录。'
+      }
+    } else {
+      // 老版本后端：没有 feishu_ready 字段 —— 是版本对不上，不是凭据没配
+      feishuReady.value = false
+      feishuProblem.value =
+        '飞书登录不可用：服务端版本与前端不匹配（/api/auth/mode 没有 feishu_ready 字段）。' +
+        '请重启后端到与前端同一版本，或用下方账号密码登录。'
+    }
   } catch {
     feishuReady.value = false
+    feishuProblem.value =
+      '飞书登录不可用：连不上服务端（/api/auth/mode 请求失败）。' +
+      '请检查后端是否在运行，或用下方账号密码登录。'
   }
 })
 
