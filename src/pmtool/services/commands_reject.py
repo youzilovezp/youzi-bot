@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from pmtool.models import FollowUp, Rejection, TestRound, User
 from pmtool.services import audit as audit_svc
+from pmtool.services import follow_up_codes as codes_svc
 from pmtool.services import permissions as perm
 from pmtool.services.commands_base import (
     CommandError,
@@ -101,8 +102,11 @@ def reject_round(
     if reason_category and len(reason_category) > 64:
         raise CommandError(f"打回原因分类过长（{len(reason_category)} 字，上限 64）")
     follow_up_ids: list[str] = []
-    for issue in issues:
+    # 短码一次预留一批：一次打回写 n 条，逐条查最大值会让同批拿到同一个号
+    codes = codes_svc.reserve_codes(session, "验收打回", len(issues))
+    for issue, code in zip(issues, codes, strict=True):
         fu = FollowUp(
+            code=code,
             title=issue.title,
             detail=issue.detail,
             source="验收打回",

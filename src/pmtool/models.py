@@ -28,10 +28,17 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    event,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+)
 
 
 def _uuid() -> str:
@@ -265,6 +272,12 @@ class FollowUp(Base):
     __tablename__ = "follow_ups"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    # 业务短码：前缀（来源）+ 空格 + 三位序号，如 "BUG 001"。
+    # 与画布的 "ENA 14" 同形态（卡片标识行那个位置的编号）。
+    # 之前前端拿 id 前 8 位凑数——不承载业务含义，看编号猜不出工单来源。
+    # 序号按前缀分别递增（BUG 001 与 OPS 012 各走各的流水）。
+    # 没显式给 code 时由 before_insert 钩子发号（见文件末尾）。
+    code: Mapped[str] = mapped_column(String(12), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text)
     # 验收打回 / 日常 / 线上 / 客户
@@ -312,6 +325,8 @@ class FollowUp(Base):
         Index("ix_follow_ups_project", "project_id"),
         Index("ix_follow_ups_rejection", "rejection_id"),
         Index("ix_follow_ups_assignee", "assignee_id"),
+        # 短码全局唯一：同一前缀下序号不得重复
+        UniqueConstraint("code", name="uq_follow_ups_code"),
     )
 
 
@@ -461,5 +476,49 @@ class Attachment(Base):
 # 必须在文件末尾导入（models_ext 依赖上面的 Base），否则循环导入
 # ---------------------------------------------------------------------------
 from pmtool.models_ext import SavedView, UserSession  # noqa: E402,F401
+
+# ---------------------------------------------------------------------------
+# follow_up 短码发号（before_flush 钩子）
+# ---------------------------------------------------------------------------
+# 生产上工单只有一个创建路径（services/commands_reject.py），那里会显式预留
+# 一整批连续短码，不走这个钩子。钩子是给「绕过命令直接建单」的场景兜底
+# （主要是测试）——那条路径拿不到业务流水，但也必须有唯一短码，
+# 否则 code NOT NULL 会直接卡住。
+#
+# 为什么用 before_flush 而不是 column default：
+# - column default 是 Python 端回调，拿不到 session，查不了「当前最大序号」
+# - before_insert 逐条触发：同一次 flush 里的多条会拿到同一个号
+#   （每条都查到「库里还没写入」，于是都取 TSK 001）
+# before_flush 能拿到 session.new 整批，一次发号，正好解决这个。
+#
+# 延迟导入 services.follow_up_codes：那边要 import models，
+# 在模块顶层 import 会成环。
+#
+# 并发下两个事务可能拿到同一个号 → code 上的唯一约束会让事务失败
+# （不静默写重号）。撞了就重试。
+@event.listens_for(Session, "before_flush")
+def _assign_follow_up_codes(session, flush_context, instances) -> None:
+    """给这次 flush 里所有没指定 code 的 follow_up 发号。
+
+    按来源分组，同来源的拿连续号（跟命令路径的批量预留一致）。
+    """
+    pending = [
+        obj
+        for obj in session.new
+        if isinstance(obj, FollowUp) and not getattr(obj, "code", None)
+    ]
+    if not pending:
+        return
+    from pmtool.services import follow_up_codes as codes_svc
+
+    # 按来源分组，逐组预留
+    by_source: dict[str, list[FollowUp]] = {}
+    for obj in pending:
+        by_source.setdefault(obj.source or "日常", []).append(obj)
+    for source, objs in by_source.items():
+        codes = codes_svc.reserve_codes(session, source, len(objs))
+        for obj, code in zip(objs, codes, strict=True):
+            obj.code = code
+
 
 __all__ = [name for name in dir() if not name.startswith("_")]

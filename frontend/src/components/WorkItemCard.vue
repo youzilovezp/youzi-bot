@@ -145,10 +145,16 @@ const props = defineProps({
 const emit = defineEmits(['open'])
 
 /**
- * 编号：画布上是 "ENA 14" / "PRO 51" 这种短码，本项目没有短码字段，
- * 用工单 id 前 8 位（去掉连字符）代替，短、唯一、灰、不抢标题。
+ * 编号：后端给的业务短码（"BUG 001"）。
+ * 之前是工单 id 前 8 位——够短够唯一，但不承载业务含义（看不出工单来源）。
+ * 短码与画布的 "ENA 14" 同形态：前缀带含义，序号按前缀分别递增。
+ * 后端没给短码时退回 id 片段（老数据或接口异常，不至于显示空白）。
  */
-const shortId = computed(() => String(props.item.id || '').replace(/-/g, '').slice(0, 8))
+const shortId = computed(() => {
+  const code = String(props.item.code || '').trim()
+  if (code) return code
+  return String(props.item.id || '').replace(/-/g, '').slice(0, 8)
+})
 
 /**
  * 卡片的无障碍名：编号 + 标题 + 状态。

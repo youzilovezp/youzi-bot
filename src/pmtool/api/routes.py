@@ -292,6 +292,8 @@ def api_follow_ups(
         out.append(
             {
                 "id": f.id,
+                # 业务短码（"BUG 001"）：卡片标识行显示它，不是不含业务含义的 id 片段
+                "code": f.code,
                 "title": f.title,
                 "severity": f.severity,
                 "status": f.status,

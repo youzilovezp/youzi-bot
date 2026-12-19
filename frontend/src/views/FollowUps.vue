@@ -31,6 +31,7 @@
         :empty-text="emptyText"
         @cell-click="onCellClick"
       >
+        <vxe-column field="code" title="编号" width="90" />
         <vxe-column field="title" title="标题" min-width="220" />
         <vxe-column field="severity" title="严重度" width="90" />
         <vxe-column field="status" title="状态" width="110" />
