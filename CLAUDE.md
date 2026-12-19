@@ -73,7 +73,7 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 
 | 要验证什么 | 命令 |
 |---|---|
-| 后端单测 | `PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" .venv/bin/python -m pytest -q`（**别用默认 `pmtool_test`**：并发跑会互锁，见下） |
+| 后端单测 | `PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" .venv/bin/python -m pytest tests -q`（库不存在会自动建；**并发跑必须换库名**，见下） |
 | 前端构建 | `cd frontend && npm run build` |
 | 全量 UI 回归 | `bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py` |
 | 单个 UI 脚本 | `python3 scripts/ui_stageN_*.py`（**跑之前必须重建库**，见下） |
@@ -86,8 +86,22 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 数据库有两个：docker compose 把 PostgreSQL 映射到 **55433**，而本机原生 PostgreSQL 跑在 **5433**。
 **所有 `scripts/` 下的脚本都连 5433**，别混。
 
+**本机 5433 上的库分三种，用途不重叠**：
+
+| 库名 | 用途 | 谁能碰 |
+|---|---|---|
+| `pmtool_dev` | 开发库。`src/pmtool/db.py` 的 `DEFAULT_DSN` 指向它；不起 `DATABASE_URL` 的入口（起后端、跑 alembic、seed 脚本）都连它 | 只读写业务数据，**不要**跑测试 |
+| `pmtool_test_$$` | 测试库。每个 pytest 进程用自己的一份（`PMTOOL_TEST_DSN` 指定） | `tests/conftest.py` 会 `DROP SCHEMA` 清库重建，跑完即可删 |
+| `pmtool_verify_iso_<端口>` | 隔离验证库。`scripts/ui_verify_isolated.sh` 按端口临时建，跑完自动删 | 同上 |
+
+`pmtool_test`（不带后缀）是 `tests/conftest.py` 的默认库名。**库不存在时 conftest 会自动建**，
+所以不设 `PMTOOL_TEST_DSN` 直接跑 pytest 也能跑通（不用手动 CREATE DATABASE）。
+
+**绝不要把 `PMTOOL_TEST_DSN` 指向 `pmtool_dev`**：conftest 第一件事就是 `DROP SCHEMA`，
+会把开发库连同种子数据一起清空。
+
 **本机常有多套验证并行**，除了 `git push` 之外也要注意：别打别人的服务。
-隔离启动器会起冷端口（5273/5800）跑自己的库（`pmtool_verify_iso`），跑完自动删。
+隔离启动器会起冷端口（5273/5800）跑自己的库（`pmtool_verify_iso_<端口>`），跑完自动删。
 
 ### 改后端之后
 
@@ -123,7 +137,8 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 |---|---|
 | UI 回归跑到一半 `Connection refused` | 有人跑了 `scripts/ui_full_reset.sh`，它的 `pkill` 会打到你 |
 | 隔离验证跑到一半 `database "..." does not exist` | 另一套隔离验证用了**同样的默认端口**，启动时把你的库 DROP 了。端口现在自动选空闲的；手动指定时务必带 `PMTOOL_UI_PORT` / `PMTOOL_API_PORT` |
-| `pytest` 报 `DeadlockDetected` / `DROP SCHEMA` 互锁 / 几百个 error | 两个 pytest 进程共用 `pmtool_test`。**必须**给独立库：`PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" .venv/bin/python -m pytest tests -q` |
+| `pytest` 报 `DeadlockDetected` / `DROP SCHEMA` 互锁 / 几百个 error | 两个 pytest 进程共用同一个测试库。**必须**给独立库：`PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" .venv/bin/python -m pytest tests -q` |
+| `pytest` 报 `database "pmtool_test" does not exist` | 老版本的 conftest 不建库。**现在会自动建**，若仍报这个错说明 `PMTOOL_TEST_DSN` 指到了没有建库权限的库 |
 | `UniqueViolation ... ix_users_username` | 测试库有上一轮的残留账号 |
 | 单独跑全过、一起跑随机挂 | 两个进程共用同一个测试库。给隔离库起独立名字（`PMTOOL_TEST_DSN`） |
 | 隔离验证跑完端口还占着、vite 进程越攒越多 | 旧的收摊逻辑只杀 `npx` 的 pid，真正的 vite 被 launchd 收养成孤儿。现在改成杀整个进程组；真遇到残留就 `lsof -tiTCP:<port> -sTCP:LISTEN -P \| xargs kill -9` |

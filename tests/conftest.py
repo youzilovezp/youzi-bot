@@ -5,8 +5,11 @@
 
 库名可用 PMTOOL_TEST_DSN 覆盖（整条 DSN）。
 为什么需要覆盖：本机上可能有别的工具同时跑验证（它会建 pmtool_verify_x
-之类的库并清自己的 schema）。两个进程共用 pmtool_test 时会互相清库，
+之类的库并清自己的 schema）。两个进程共用同一个库时会互相清库，
 表现为「单独跑全过、一起跑随机挂」，pytest 通过的结论就不可信了。
+
+库不存在时会自动建：PostgreSQL 不会替 pytest 建库，不建就直接报
+「database "..." does not exist」，几百个 error 全是同一个原因。
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
@@ -28,11 +32,43 @@ TEST_DSN = os.environ.get(
 )
 
 
+def _ensure_database_exists(dsn: str) -> None:
+    """测试库不存在就建一个。
+
+    连的是 DSN 里的同一个库（PostgreSQL 不允许在事务里 CREATE DATABASE），
+    所以先连到 postgres 维护库再建。库已存在则什么都不做。
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.engine import make_url
+
+    url = make_url(dsn)
+    target = url.database
+    if not target:
+        return
+    # CREATE DATABASE 不能在事务里跑，所以这段连接要开 autocommit
+    # （SQLAlchemy 默认自动开事务，那样会报 ActiveSqlTransaction）。
+    admin = create_engine(
+        url.set(database="postgres"), future=True, isolation_level="AUTOCOMMIT"
+    )
+    try:
+        with admin.connect() as conn:
+            exists = conn.execute(
+                text("SELECT 1 FROM pg_database WHERE datname = :n"), {"n": target}
+            ).scalar()
+            if not exists:
+                # 库名来自 DSN（本地配置），不是外部输入；但仍用标识符转义，
+                # 免得带连字符之类的问题。
+                conn.execute(text(f'CREATE DATABASE "{target}"'))
+    finally:
+        admin.dispose()
+
+
 @pytest.fixture(scope="session")
 def engine():
-    """会话级：清库 + alembic upgrade head。"""
+    """会话级：建库（若缺）+ 清库 + alembic upgrade head。"""
     from pmtool.db import make_engine
 
+    _ensure_database_exists(TEST_DSN)
     e = make_engine(TEST_DSN)
     with e.begin() as conn:
         conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))

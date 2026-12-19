@@ -39,7 +39,12 @@ from pmtool.state_machines import (  # noqa: E402
     round_can_transition,
 )
 
-TEST_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test"
+# 测试库名跟 conftest 一致：PMTOOL_TEST_DSN 可覆盖（整条 DSN）。
+# 不硬编码库名是必须的——本机常有多个 pytest 进程并行跑，共用一个库会互相清库。
+TEST_DSN = os.environ.get(
+    "PMTOOL_TEST_DSN",
+    "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test",
+)
 
 
 
