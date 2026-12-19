@@ -16,8 +16,8 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
-UI = os.environ.get("UI_BASE", "http://127.0.0.1:5273")
-API = os.environ.get("API_BASE", "http://127.0.0.1:5800")
+UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
+API = os.environ.get("PMTOOL_API", "http://127.0.0.1:5800")
 
 FAILS = []
 PASSES = 0

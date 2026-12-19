@@ -277,7 +277,7 @@ function onClick(e) {
   border: 2px solid var(--pm-ground);
   display: grid;
   place-items: center;
-  font-size: 11px;
+  font-size: var(--pm-text-micro);
   font-weight: 500;
   line-height: 1;
   color: var(--pm-ink-soft);
