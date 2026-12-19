@@ -7,6 +7,14 @@
       计算时间 <span class="tabular-nums">{{ formatDateTime(meta.computed_at) }}</span>。
     </div>
 
+    <!-- 统计窗口：数字的含义由它决定，不显示就没法解释这些比率。
+         后端不传窗口参数时默认「本季度」，所以窗口会随时间自己漂移 ——
+         三个月前看到的 33.3% 和今天看到的 33.3% 可能不是同一批数据。 -->
+    <div v-if="windowText" class="note" style="margin-top: -4px">
+      统计窗口 <b class="tabular-nums">{{ windowText }}</b>
+      <span v-if="!windowPinned">（未指定，取本季度）</span>
+    </div>
+
     <n-space style="margin-bottom: 12px">
       <n-button :type="tab === 'team' ? 'primary' : 'default'" @click="setTab('team')">
         团队层
@@ -42,6 +50,11 @@
           <div class="note tabular-nums">
             {{ team.first_pass_rate?.numerator ?? 0 }} ÷ {{ team.first_pass_rate?.denominator ?? 0 }}
           </div>
+          <!-- 后端写好的说明：分母为 0 时「—」和「0.0%」长得不一样，
+               不显示这句话用户只能靠猜 -->
+          <div v-if="team.first_pass_rate?.note" class="note">
+            {{ team.first_pass_rate.note }}
+          </div>
         </n-card>
         <n-card title="平均验收轮次" style="width: 230px">
           <div class="big stat-value">
@@ -49,6 +62,9 @@
           </div>
           <div class="note tabular-nums">
             样本数 {{ team.avg_acceptance_rounds?.sample_size ?? 0 }}
+          </div>
+          <div v-if="team.avg_acceptance_rounds?.note" class="note">
+            {{ team.avg_acceptance_rounds.note }}
           </div>
         </n-card>
         <!-- 返工率：轮次维度（打回轮次 ÷ 验收总轮次），
@@ -77,6 +93,32 @@
           </div>
         </n-card>
       </n-space>
+
+      <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
+           填了就是钉死一个区间，比率才可复现、可比较。 -->
+      <div class="inline-form" style="margin-bottom: 8px">
+        <div>
+          <label class="field-label" for="metric-start">窗口起</label>
+          <n-input
+            :input-props="{ id: 'metric-start' }"
+            v-model:value="windowStart"
+            placeholder="YYYY-MM-DD"
+            style="width: 150px"
+          />
+        </div>
+        <div>
+          <label class="field-label" for="metric-end">窗口止</label>
+          <n-input
+            :input-props="{ id: 'metric-end' }"
+            v-model:value="windowEnd"
+            placeholder="YYYY-MM-DD"
+            style="width: 150px"
+          />
+        </div>
+        <div class="note" style="margin: 0; align-self: flex-end; padding-bottom: 6px">
+          两项都填才生效；清掉就回到「本季度」。
+        </div>
+      </div>
 
       <!-- 保存视图：存的是完整的可复现配置（tab + 时间窗口），
            不再只存 {tab} 那种空壳；列表可加载可删除 -->
@@ -173,7 +215,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { confirm, errorText, notify } from '../feedback.js'
@@ -195,8 +237,34 @@ const targetUserId = computed({
   set: (v) => router.replace({ query: { ...route.query, user: v || undefined } }),
 })
 
+/**
+ * 统计窗口：写进 URL 的是**用户指定的**窗口；不指定时后端取本季度，
+ * 而本季度会随时间自己漂移 —— 所以「这个比率是哪段时间的」必须在界面上看得见。
+ *
+ * 存进保存视图的 config 后，应用视图时会把窗口一起回传，
+ * 视图才是真的可复现（原来只存 tab，季度一换，旧的视图就静默指向新数据）。
+ */
+const windowStart = computed({
+  get: () => route.query.start || '',
+  set: (v) => router.replace({ query: { ...route.query, start: v || undefined } }),
+})
+const windowEnd = computed({
+  get: () => route.query.end || '',
+  set: (v) => router.replace({ query: { ...route.query, end: v || undefined } }),
+})
+
+/** 有没有指定窗口（没指定就是「后端取的默认窗口」） */
+const windowPinned = computed(() => Boolean(windowStart.value && windowEnd.value))
+
 const team = ref({})
 const meta = reactive({ caliber_version: '', computed_at: '' })
+
+/** 窗口文字：给界面看的一段话 */
+const windowText = computed(() => {
+  const w = team.value?.window
+  if (!w?.start || !w?.end) return ''
+  return `${formatDateTime(w.start).slice(0, 10)} ~ ${formatDateTime(w.end).slice(0, 10)}`
+})
 const savedViews = ref([])
 const viewName = ref('')
 const personal = ref(null)
@@ -210,7 +278,11 @@ const memberOptions = ref([])
 async function load() {
   loading.value = true
   try {
-    const res = await api.teamMetrics()
+    // 指定了窗口就带上：不带的话后端取本季度，窗口会随时间漂移
+    const res = await api.teamMetrics(
+      windowPinned.value ? windowStart.value : undefined,
+      windowPinned.value ? windowEnd.value : undefined
+    )
     team.value = res
     meta.caliber_version = res.caliber_version
     meta.computed_at = res.computed_at
@@ -261,7 +333,13 @@ async function loadPersonal() {
   }
 }
 
-/** 保存的是完整可复现的配置：tab + 时间窗口 + 选中成员 */
+/**
+ * 保存的是完整可复现的配置：tab + 统计窗口 + 选中成员。
+ *
+ * 窗口是唯一决定数字含义的变量（docs/11 §1.5：窗口两种不可混用，
+ * 看板必须标注用的是哪种），不存它，季度一换，旧的「本季度团队看板」
+ * 就会静默指向新季度的数据 —— 名字还在，数字的含义已经变了。
+ */
 async function saveView() {
   const name = viewName.value.trim()
   if (!name) {
@@ -277,6 +355,10 @@ async function saveView() {
       config: {
         tab: tab.value,
         user: targetUserId.value || undefined,
+        // 没指定窗口时存后端给的实际窗口（那是这个视图真正的口径），
+        // 而不是存空 —— 否则视图重新打开还是「当前季度」，仍然不可复现。
+        start: windowPinned.value ? windowStart.value : team.value?.window?.start || null,
+        end: windowPinned.value ? windowEnd.value : team.value?.window?.end || null,
       },
     })
     viewName.value = ''
@@ -299,6 +381,14 @@ function applyView(v) {
     else delete query.user
   } else {
     query.tab = 'team'
+  }
+  // 窗口一起还原：视图要能复现当时的数字
+  if (cfg.start && cfg.end) {
+    query.start = cfg.start
+    query.end = cfg.end
+  } else {
+    delete query.start
+    delete query.end
   }
   router.replace({ query })
   notify.info(`已切到视图「${v.name}」`)
@@ -324,6 +414,11 @@ onMounted(() => {
   load()
   loadMembers()
   if (tab.value === 'personal' && targetUserId.value) loadPersonal()
+})
+
+// 窗口变了要重拉：比率的口径由它决定
+watch([windowStart, windowEnd], () => {
+  if (tab.value === 'team') load()
 })
 </script>
 

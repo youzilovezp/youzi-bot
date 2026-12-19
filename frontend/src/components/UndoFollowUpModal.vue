@@ -5,7 +5,12 @@
        （修复时长、返工周期等指标）的输入。没有理由的改写等于悄悄改数据。
        撤销会留审计（谁、何时、从哪到哪、为什么），并在工单时间线上留一条
        「撤销」事件。 -->
-  <n-modal :show="show" :mask-closable="false" @update:show="onUpdateShow">
+  <n-modal
+    :show="show"
+    :mask-closable="false"
+    :close-on-esc="!hasContent"
+    @update:show="onUpdateShow"
+  >
     <n-card title="撤销上一次移动" style="width: min(520px, 94vw)">
       <div class="note">
         把工单退回上一次移动前的状态。撤销会留审计并在时间线上留一条「撤销」事件。
@@ -55,7 +60,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 
@@ -69,6 +74,14 @@ const reason = ref('')
 const error = ref('')
 const submitting = ref(false)
 const liveMessage = ref('')
+
+/**
+ * 有没有填过内容。填了就禁 Esc 关闭：撤销理由是必填的审计依据，
+ * 按 Esc 静默丢掉它等于悄悄改数据（实测过：填好理由按 Esc，
+ * 弹窗关闭、内容丢弃、无任何提示）。
+ * 空的时候 Esc 照常能关，那正是用户想干的事。
+ */
+const hasContent = computed(() => Boolean(reason.value.trim()))
 
 function onUpdateShow(v) {
   emit('update:show', v)

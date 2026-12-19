@@ -14,11 +14,11 @@
     :data-fid="item.id"
     :data-status="item.status"
     :aria-busy="pending ? 'true' : undefined"
-    role="button"
+    :aria-label="cardLabel"
+    role="group"
     tabindex="0"
     @click="onClick"
-    @keydown.enter.prevent="emit('open', item)"
-    @keydown.space.prevent="emit('open', item)"
+    @keydown="onKeydown"
   >
     <div class="wi-head">
       <span class="wi-glyph" :class="`pm-src--${sourceKey}`" aria-hidden="true">
@@ -42,7 +42,13 @@
       <span class="wi-id">{{ shortId }}</span>
     </div>
 
-    <p class="wi-title card-title">{{ item.title }}</p>
+    <!-- 标题是真按钮：「打开详情」要有一个原生可聚焦、可 Enter/Space 激活的控件。
+         原来这个语义挂在卡片根的 role="button" 上（见上方注释），导致内层
+         「改状态…」「撤销」的 keydown 冒泡到卡片根抢先触发打开详情，
+         撤销路径对键盘用户完全不可达。 -->
+    <button type="button" class="wi-title card-title" @click.stop="emit('open', item)">
+      {{ item.title }}
+    </button>
 
     <div class="wi-meta">
       <!-- 优先级：三根递增的条，色只落在条上 -->
@@ -112,8 +118,13 @@
       </span>
     </div>
 
-    <!-- 动作区：点它不触发卡片本身（卡片点击 = 打开详情） -->
-    <div class="wi-actions" @click.stop>
+    <!-- 动作区：点它不触发卡片本身（卡片点击 = 打开详情）。
+         keydown 要在这里停：keydown 从内层按钮冒泡到卡片根时，卡片根的
+         处理器会抢先吃掉 Enter/Space（并 preventDefault 掉按钮自己的
+         激活），于是「撤销」「改状态…」在键盘下走不通。
+         只停 Enter/Space 这两个键——其余键（Tab、方向键）要放行，
+         否则动作区里的控件会收不到。 -->
+    <div class="wi-actions" @click.stop @keydown="onActionsKeydown">
       <slot name="actions" />
     </div>
   </div>
@@ -140,6 +151,14 @@ const emit = defineEmits(['open'])
 const shortId = computed(() => String(props.item.id || '').replace(/-/g, '').slice(0, 8))
 
 /**
+ * 卡片的无障碍名：编号 + 标题 + 状态。
+ * 卡片根是 role="group"，需要自己的名字，读屏才知道这一组是什么。
+ */
+const cardLabel = computed(
+  () => `工单 ${shortId.value} ${props.item.title || ''}，状态 ${props.item.status || '未知'}`
+)
+
+/**
  * 来源 → CSS 类后缀。颜色在 plane.css 的 --pm-src-* token 里，
  * JS 这边不写色值——之前这里硬编码了 8 个十六进制，改 CSS 不会改 JS。
  * 未知来源归到「日常」。
@@ -158,6 +177,32 @@ function onClick(e) {
   // 点了动作区（改状态/撤销）不打开详情
   if (e?.target?.closest('.wi-actions')) return
   emit('open', props.item)
+}
+
+/**
+ * 卡片根的键盘处理：只在「焦点就在卡片根上」时才响应 Enter/Space。
+ *
+ * 为什么加这道判断：卡片根是 role="group"，聚焦它是为了让键盘用户
+ * 能到达这张卡；但如果无条件处理 Enter/Space，内层按钮（「撤销」
+ * 「改状态…」）的 keydown 冒泡上来就会被卡片根抢走 —— 按钮自己的
+ * 激活被 preventDefault 掉，用户想撤销却打开了详情弹窗。
+ * e.target !== e.currentTarget 说明事件来自内层控件，交给它自己处理。
+ */
+function onKeydown(e) {
+  if (e.target !== e.currentTarget) return
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  e.preventDefault()
+  emit('open', props.item)
+}
+
+/**
+ * 动作区的键盘处理：只把 Enter/Space 停在这里，其余键放行。
+ *
+ * @keydown.stop 只能整体停冒泡，那会让动作区里的控件收不到方向键、
+ * Tab 之类的键——所以这里改用手动判断，只停那两个会触发卡片打开的键。
+ */
+function onActionsKeydown(e) {
+  if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
 }
 </script>
 
@@ -215,14 +260,27 @@ function onClick(e) {
   text-overflow: ellipsis;
 }
 
-/* 标题 */
+/* 标题：真按钮（打开详情）。
+   浏览器给 button 的默认外观要清干净：底色、边框、字号、字体继承。
+   padding 0 + text-align left 才能和原来的 <p> 占位一致。 */
 .wi-title {
+  display: block;
+  width: 100%;
   margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
   font-size: var(--pm-text-title);
   font-weight: 500;
   line-height: 22px;
   color: var(--pm-ink);
+  text-align: left;
   word-break: break-word;
+  cursor: pointer;
+}
+.wi-title:hover {
+  color: var(--pm-accent);
 }
 
 /* meta 行 */

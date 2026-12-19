@@ -5,7 +5,12 @@
          - 不覆盖原值（服务端写新记录 + superseded_by）
          - 仅 lead，且必须填理由
        界面层只负责收集「要改什么 + 新值 + 理由」，真正的落库与留痕在服务端。 -->
-  <n-modal :show="show" :mask-closable="false" @update:show="onUpdateShow">
+  <n-modal
+    :show="show"
+    :mask-closable="false"
+    :close-on-esc="!hasContent"
+    @update:show="onUpdateShow"
+  >
     <n-card title="纠错" style="width: min(620px, 94vw)">
       <div class="note">
         纠错不覆盖原值：原记录保留，另写一条新记录并标记「已被纠错取代」，
@@ -167,6 +172,13 @@ const severityOptions = ['P0', 'P1', 'P2', 'P3'].map((v) => ({
 }))
 
 const pickedCount = computed(() => Object.values(picked).filter(Boolean).length)
+
+/**
+ * 有没有填过内容。填了就禁 Esc 关闭：纠错理由是必填的审计依据，
+ * 按 Esc 静默丢掉它（连同已选的字段）等于悄悄改数据。
+ * 空的时候 Esc 照常能关。
+ */
+const hasContent = computed(() => Boolean(reason.value.trim()) || pickedCount.value > 0)
 
 function setPick(key, v) {
   picked[key] = v

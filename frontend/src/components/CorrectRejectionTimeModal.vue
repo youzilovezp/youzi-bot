@@ -4,7 +4,12 @@
        为什么单独一个弹窗：rejected_at 在 rejections 表上，不在 follow_ups 上。
        它是「被打回轮次 / 打回问题数」所有时间窗口的口径输入，改错会连带
        影响指标（docs/01 §3.5、docs/11）。 -->
-  <n-modal :show="show" :mask-closable="false" @update:show="onUpdateShow">
+  <n-modal
+    :show="show"
+    :mask-closable="false"
+    :close-on-esc="!hasContent"
+    @update:show="onUpdateShow"
+  >
     <n-card title="纠打回时间" style="width: min(520px, 94vw)">
       <div class="note">
         打回时间是业绩字段：所有「被打回轮次 / 打回问题数」的时间窗口都以它为准。
@@ -78,6 +83,21 @@ const liveMessage = ref('')
 
 const originalText = computed(() => formatDateTime(props.target?.rejected_at) || '空')
 
+/**
+ * 有没有填过内容。填了就禁 Esc 关闭：纠错理由是必填的审计依据，
+ * 按 Esc 静默丢掉它（连同新填的时间）等于悄悄改数据。
+ * 空的时候 Esc 照常能关。
+ *
+ * 时间是**预填原值**的，所以不能拿「非空」当判据 —— 那会让 Esc 永远
+ * 关不掉。这里跟预填值比：没改过就是没填过。
+ */
+const hasContent = computed(
+  () => Boolean(reason.value.trim()) || Boolean(newTime.value.trim() && newTime.value !== prefilledTime.value)
+)
+
+/** 打开时预填的原时间：用来判断用户有没有真的改过它 */
+const prefilledTime = ref('')
+
 function onUpdateShow(v) {
   emit('update:show', v)
 }
@@ -92,6 +112,7 @@ watch(
     // 预填原时间（改这个值，不是填空白）
     const t = props.target.rejected_at
     newTime.value = t ? formatDateTime(t).replace('T', ' ').slice(0, 16) : ''
+    prefilledTime.value = newTime.value
   },
   { immediate: true }
 )

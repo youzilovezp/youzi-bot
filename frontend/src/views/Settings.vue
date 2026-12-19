@@ -86,7 +86,15 @@ import { notify } from '../feedback.js'
 const router = useRouter()
 const me = ref(null)
 const mockOpenId = ref('')
-const isMock = ref(true)
+/**
+ * mock 模式（后端 FEISHU_MOCK=1）才允许「以谁的身份登录」。
+ *
+ * 原来这里是写死的 true —— 于是在**非 mock 部署**里这个输入框照样显示，
+ * 而后端的 mock 后端确实接受 as_user，任何登录用户都能用别人的
+ * feishu_open_id 登录（身份伪造入口）。
+ * 问一次后端 /api/auth/mode：这个接口早就存在，前端只是没调用。
+ */
+const isMock = ref(false)
 const loggingIn = ref(false)
 const loggingOut = ref(false)
 const refreshing = ref(false)
@@ -150,6 +158,20 @@ async function refreshMe() {
   }
 }
 
+/**
+ * 问后端当前是不是 mock 模式（FEISHU_MOCK=1）。
+ * 问不到就当**不是** mock：宁可少显示一个开发用的输入框，
+ * 也不能在真实部署里留一个身份伪造入口。
+ */
+async function loadAuthMode() {
+  try {
+    const mode = await api.authMode()
+    isMock.value = Boolean(mode?.mock)
+  } catch {
+    isMock.value = false
+  }
+}
+
 onMounted(async () => {
   // 登录回调 302 回来后带着 ?login=ok，清掉 query 并刷新登录态
   const params = new URLSearchParams(window.location.search)
@@ -157,6 +179,7 @@ onMounted(async () => {
   if (fromLogin) {
     window.history.replaceState({}, '', '/settings')
   }
+  await loadAuthMode()
   await refreshMe()
   if (me.value) {
     notify.success(`已登录：${me.value.name}`)
