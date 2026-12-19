@@ -52,6 +52,14 @@
     <!-- 字段区：两列，标签在上 -->
     <dl class="fu-fields">
       <div class="fu-field">
+        <dt>来源</dt>
+        <dd>{{ item?.source || '—' }}</dd>
+      </div>
+      <div class="fu-field">
+        <dt>优先级</dt>
+        <dd>{{ item?.priority || item?.severity || '—' }}</dd>
+      </div>
+      <div class="fu-field">
         <dt>严重度</dt>
         <dd>
           <span class="pm-dot" :class="`pm-dot--${item?.severity || 'P3'}`" />

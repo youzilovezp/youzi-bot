@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""看板卡片回归：Plane 画布签名件搬进前端后的真实浏览器验证。
+
+覆盖：
+  - 卡片结构（标识行 / 标题 / meta 行）
+  - 画布的排版数值（字号、字重、行高、圆角、内边距、边距）
+  - 状态与严重度只由小圆点承载，不铺面
+  - 键盘可达（tabindex / 焦点态可见）
+  - 点卡片打开详情、点动作区不打开
+  - 拖拽改状态仍然可用
+"""
+
+import os
+import re
+import sys
+
+from playwright.sync_api import sync_playwright
+
+UI = os.environ.get("UI_BASE", "http://127.0.0.1:5273")
+API = os.environ.get("API_BASE", "http://127.0.0.1:5800")
+
+FAILS = []
+PASSES = 0
+
+
+def ok(cond, msg):
+    global PASSES
+    if cond:
+        PASSES += 1
+        print(f"  ✅ {msg}")
+    else:
+        FAILS.append(msg)
+        print(f"  ❌ {msg}")
+
+
+def px(v):
+    """取 px 数值：接受 '8px' 或 8.0 两种形式。"""
+    if isinstance(v, str):
+        v = v.removesuffix("px")
+    return round(float(v), 1)
+
+
+def main():
+    global PASSES
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 960})
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+
+        # 登录
+        page.goto(f"{UI}/login", wait_until="networkidle")
+        page.fill('input[placeholder*="账号"]', "admin")
+        page.fill('input[type="password"]', "admin")
+        page.click('button:has-text("登录")')
+        page.wait_for_url(re.compile(r"/(projects|followups)"), timeout=15000)
+
+        # 看板视图
+        page.goto(f"{UI}/follow-ups?view=board", wait_until="networkidle")
+        page.wait_for_selector(".card", timeout=15000)
+
+        cards = page.locator(".card")
+        n = cards.count()
+        ok(n >= 1, f"看板有卡片（{n}）")
+
+        # 卡片结构：标识行 / 标题 / meta
+        ok(cards.first.locator(".wi-glyph").count() == 1, "卡片有标识图标块")
+        ok(cards.first.locator(".card-title").count() == 1, "卡片有标题")
+        ok(cards.first.locator(".wi-meta").count() == 1, "卡片有 meta 行")
+        ok(cards.first.locator(".wi-id").count() == 1, "卡片有编号")
+
+        # 标识图标块 22×22，圆角 4
+        box = cards.first.locator(".wi-glyph").bounding_box()
+        ok(px(box["width"]) == 22.0, f"图标块宽 22（实测 {px(box['width'])}）")
+        ok(px(box["height"]) == 22.0, f"图标块高 22（实测 {px(box['height'])}）")
+
+        # 卡片：白底、1px 发丝线、圆角 8、内边距 12
+        style = cards.first.evaluate(
+            "el => { const s = getComputedStyle(el); return {"
+            "bg: s.backgroundColor, border: s.borderTopWidth + ' ' + s.borderTopStyle, "
+            "radius: s.borderTopLeftRadius, pad: s.paddingTop } }"
+        )
+        ok(style["bg"] == "rgb(255, 255, 255)", f"卡片白底（{style['bg']}）")
+        ok(style["border"].startswith("1px"), f"卡片 1px 边（{style['border']}）")
+        ok(px(style["radius"]) == 8.0, f"卡片圆角 8（实测 {px(style['radius'])}）")
+        ok(px(style["pad"]) == 12.0, f"卡片内边距 12（实测 {px(style['pad'])}）")
+
+        # 标题 14/22 500
+        title_style = cards.first.locator(".card-title").evaluate(
+            "el => { const s = getComputedStyle(el); return {"
+            "size: s.fontSize, weight: s.fontWeight, lh: s.lineHeight } }"
+        )
+        ok(title_style["size"] == "14px", f"标题 14px（{title_style['size']}）")
+        ok(title_style["weight"] == "500", f"标题 500（{title_style['weight']}）")
+        ok(title_style["lh"] == "22px", f"标题行高 22（{title_style['lh']}）")
+
+        # 编号 12px 500 灰
+        id_style = cards.first.locator(".wi-id").evaluate(
+            "el => { const s = getComputedStyle(el); return {"
+            "size: s.fontSize, weight: s.fontWeight, color: s.color } }"
+        )
+        ok(id_style["size"] == "12px", f"编号 12px（{id_style['size']}）")
+        ok(id_style["weight"] == "500", f"编号 500（{id_style['weight']}）")
+        ok(id_style["color"] == "rgb(101, 106, 109)", f"编号灰色 #656a6d（{id_style['color']}）")
+
+        # meta 文字 13px
+        meta_style = cards.first.locator(".wi-chip").first.evaluate(
+            "el => { const s = getComputedStyle(el); return {size: s.fontSize, lh: s.lineHeight} }"
+        )
+        ok(meta_style["size"] == "13px", f"meta 13px（{meta_style['size']}）")
+        ok(meta_style["lh"] == "20px", f"meta 行高 20（{meta_style['lh']}）")
+
+        # 标题与标识行的间距 12，meta 与标题的间距 12
+        gap_head = cards.first.evaluate(
+            "el => { const t = el.querySelector('.card-title'); "
+            "return parseFloat(getComputedStyle(t).marginTop) }"
+        )
+        ok(px(gap_head) == 12.0, f"标题上间距 12（实测 {px(gap_head)}）")
+        gap_meta = cards.first.evaluate(
+            "el => { const m = el.querySelector('.wi-meta'); "
+            "return parseFloat(getComputedStyle(m).marginTop) }"
+        )
+        ok(px(gap_meta) == 12.0, f"meta 上间距 12（实测 {px(gap_meta)}）")
+
+        # 状态只用小圆点/虚线圈承载，不铺面：meta 里不能有大面积底色
+        painted = cards.first.evaluate(
+            "el => Array.from(el.querySelectorAll('.wi-chip')).filter(c => { "
+            "const bg = getComputedStyle(c).backgroundColor; "
+            "return bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' }).length"
+        )
+        ok(painted == 0, f"meta 元素没有铺面底色（实测 {painted} 个有底色）")
+
+        # 严重度用 pm-dot 小圆点
+        ok(cards.first.locator(".wi-meta .pm-dot").count() >= 1, "严重度由小圆点承载")
+
+        # 状态虚线圈
+        ok(
+            cards.first.locator('.wi-chip svg circle[stroke-dasharray]').count() >= 1,
+            "状态是虚线圈（画布 column-header 的画法）",
+        )
+
+        # 头像：22px 圆 + 2px 白边（画布里量到的填色直径是 22，外框 26）
+        face = cards.first.locator(".wi-face")
+        if face.count():
+            fb = face.bounding_box()
+            fcss = face.evaluate(
+                "el => { const s = getComputedStyle(el); return {border: s.borderTopWidth} }"
+            )
+            fill = px(fb["width"]) - 2 * px(fcss["border"])
+            ok(fill == 22.0, f"头像填色直径 22（实测 {fill}）")
+            radius = face.evaluate("el => getComputedStyle(el).borderRadius")
+            ok("50%" in radius or radius == "11px", f"头像圆形（{radius}）")
+
+        # 列头：状态点 + 名字 + 计数
+        ok(page.locator(".col-state").count() == 4, "四个列头都有状态点")
+        col_style = page.locator(".col h3").first.evaluate(
+            "el => { const s = getComputedStyle(el); return {size: s.fontSize, weight: s.fontWeight} }"
+        )
+        ok(col_style["size"] == "13px", f"列头 13px（{col_style['size']}）")
+        ok(col_style["weight"] == "500", f"列头 500（{col_style['weight']}）")
+
+        # 列是「井」：f3f3f4
+        col_bg = page.locator(".col").first.evaluate("el => getComputedStyle(el).backgroundColor")
+        ok(col_bg == "rgb(243, 243, 244)", f"列底色 #f3f3f4（{col_bg}）")
+
+        # 卡片间距 8
+        gap = page.locator(".list").first.evaluate("el => getComputedStyle(el).gap")
+        ok(gap == "8px", f"卡片间距 8（{gap}）")
+
+        # 键盘可达：卡片可聚焦
+        first_id = cards.first.get_attribute("data-fid")
+        page.locator(f".card[data-fid='{first_id}']").focus()
+        focused = page.evaluate("document.activeElement?.className || ''")
+        ok("wi-card" in focused, f"卡片可聚焦（activeElement={focused[:40]}）")
+
+        # 点标题打开详情；点动作区不打开
+        page.locator(".card .card-title").first.click()
+        page.wait_for_selector(".fu-modal", timeout=8000)
+        ok(True, "点卡片标题打开工单详情弹窗")
+        # 弹窗里有来源/优先级字段
+        ok(page.locator(".fu-modal").get_by_text("来源").count() >= 1, "弹窗有来源字段")
+        ok(page.locator(".fu-modal").get_by_text("优先级").count() >= 1, "弹窗有优先级字段")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+
+        # 点动作区不打开详情
+        page.locator(".card").first.locator('button:has-text("改状态")').click()
+        page.wait_for_timeout(600)
+        ok(page.locator(".fu-modal").count() == 0, "点「改状态」不打开详情弹窗")
+        ok(page.locator(".n-dropdown-option").count() >= 1, "「改状态」菜单有合法目标")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(300)
+
+        # 拖拽改状态仍然可用
+        src = page.locator('[data-col="待处理"] .card')
+        dst = page.locator('[data-col="处理中"]')
+        if src.count() and dst.count():
+            a = src.first.bounding_box()
+            b = dst.bounding_box()
+            page.mouse.move(a["x"] + a["width"] / 2, a["y"] + 12)
+            page.mouse.down()
+            page.mouse.move(b["x"] + b["width"] / 2, b["y"] + 60, steps=22)
+            page.mouse.up()
+            page.wait_for_timeout(1200)
+            moved = page.locator('[data-col="处理中"] .card').count()
+            ok(moved >= 1, f"拖拽后工单进了「处理中」列（{moved} 张）")
+
+        real_errors = [e for e in errors if "401" not in e and "Failed to load resource" not in e]
+        ok(not real_errors, f"没有 console 错误（{real_errors[:2]}）")
+
+        page.screenshot(path="/tmp/shot_board_plane.png", full_page=False)
+        browser.close()
+
+    print()
+    print(f"通过 {PASSES} 项，失败 {len(FAILS)} 项")
+    if FAILS:
+        for f in FAILS:
+            print(f"  ❌ {f}")
+        sys.exit(1)
+    print("✅ 看板卡片（Plane 画布签名件）回归通过")
+
+
+if __name__ == "__main__":
+    main()

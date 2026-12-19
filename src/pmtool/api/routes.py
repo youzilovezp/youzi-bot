@@ -295,6 +295,11 @@ def api_follow_ups(
                 "title": f.title,
                 "severity": f.severity,
                 "status": f.status,
+                # 来源与优先级：卡片要按来源区分图标底色、按优先级画条
+                "source": f.source,
+                "priority": f.priority,
+                # 创建时间：卡片 meta 行要有日期（画布签名件里是日历 + 日期）
+                "created_at": f.created_at.isoformat() if f.created_at else None,
                 "responsibility": f.responsibility,
                 "assignee_id": f.assignee_id,
                 "assignee_name": names.get(f.assignee_id),

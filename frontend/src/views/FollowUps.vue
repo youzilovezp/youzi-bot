@@ -91,6 +91,9 @@
         :aria-label="`${col.key}列`"
       >
         <h3>
+          <span class="col-state" :style="`color: ${stateColor(col.key)}`" aria-hidden="true">
+            <i />
+          </span>
           {{ col.title }}
           <span class="count">{{ board[col.key].length }}</span>
         </h3>
@@ -108,28 +111,15 @@
           @start="onDragStart"
           @end="onDragEnd"
         >
-          <div
+          <WorkItemCard
             v-for="item in board[col.key]"
             :key="item.id"
-            class="card"
-            :class="{ 'card-pending': pendingIds.includes(item.id) }"
-            :data-fid="item.id"
-            :data-status="item.status"
-            :aria-busy="pendingIds.includes(item.id) ? 'true' : undefined"
-            role="button"
-            tabindex="0"
-            @click="onCardClick(item, $event)"
-            @keydown.enter.prevent="openDetail(item)"
-            @keydown.space.prevent="openDetail(item)"
+            :item="item"
+            :pending="pendingIds.includes(item.id)"
+            @open="onCardOpen"
           >
-            <div class="card-head">
-              <n-tag size="small" :type="item.severity === 'P0' ? 'error' : 'default'">
-                {{ item.severity }}
-              </n-tag>
-              <span class="card-title">{{ item.title }}</span>
-            </div>
             <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
-            <div class="card-actions">
+            <template #actions>
               <n-dropdown
                 :options="nextOptions(item)"
                 trigger="click"
@@ -148,8 +138,8 @@
               <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
                 提交中…
               </span>
-            </div>
-          </div>
+            </template>
+          </WorkItemCard>
         </VueDraggable>
       </div>
     </div>
@@ -176,6 +166,7 @@ import { errorText, notify } from '../feedback.js'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
+import WorkItemCard from '../components/WorkItemCard.vue'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { nextTransitions, runTransition } from '../followUpState.js'
 
@@ -194,6 +185,18 @@ const columns = [
   { key: '待确认', title: '待确认' },
   { key: '已关闭', title: '已关闭' },
 ]
+
+/** 列头状态点颜色：与卡片 meta 里的状态点同一套，不另造。 */
+function stateColor(status) {
+  return (
+    {
+      待处理: '#8b8b8b',
+      处理中: '#006b9e',
+      待确认: '#b26b00',
+      已关闭: '#3c8c4e',
+    }[status] || '#8b8b8b'
+  )
+}
 const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
 
 const { data, loading, error, stale, run } = useAsyncList((signal) =>
@@ -255,11 +258,11 @@ function openDetail(item) {
 
 /**
  * 点卡片打开详情。
- * 三种情况不打开：刚拖完（拖拽自带 click）、点在操作按钮上、正在提交。
+ * 两种情况不打开：刚拖完（拖拽自带 click）、正在提交。
+ * 「点在操作按钮上」由卡片组件自己挡（它把动作区排除在点击之外）。
  */
-function onCardClick(item, e) {
+function onCardOpen(item) {
   if (dragging.value) return
-  if (e?.target?.closest('.card-actions')) return
   if (pendingIds.value.includes(item.id)) return
   openDetail(item)
 }
@@ -427,73 +430,64 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* 看板样式取自 taste/plane 画布的 layout / column-header 两个 piece：
+   列是「井」（f3f3f4），列头是状态点 + 名字 + 计数，卡片是白底 8px 圆角。
+   画布规则：状态色只由小圆点承载，不铺面。 */
 .board {
   display: flex;
-  gap: 12px;
+  gap: 24px;
   align-items: stretch;
 }
 .col {
   flex: 1;
-  background: var(--pm-surface);
-  border: 1px solid var(--pm-border);
-  border-radius: 6px;
+  min-width: 0;
+  background: var(--pm-canvas);
+  border-radius: var(--pm-radius-lg);
   padding: 8px;
   min-height: 320px;
 }
 .col h3 {
-  font-size: 0.8125rem;
-  margin: 0 0 8px;
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  line-height: 20px;
+  margin: 0;
+  padding: 6px 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+  color: var(--pm-ink);
+}
+/* 列头状态点：画布里是一个虚线圈，列头用实心点（更小，够用） */
+.col-state {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.col-state i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px dashed currentColor;
+  display: block;
 }
 .count {
-  font-weight: 400;
-  color: var(--pm-text-muted);
+  font-weight: 500;
+  color: var(--pm-ink-ghost);
+  padding-left: 8px;
   font-variant-numeric: tabular-nums;
 }
 /* 列表撑满整列：可拖放面积 = 用户看到的那一列（否则空列只有 0 高度，拖上去没反应） */
 .list {
   min-height: 260px;
-  height: calc(100% - 28px);
+  height: calc(100% - 32px);
+  display: grid;
+  gap: 8px;
+  align-content: start;
 }
-.card {
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  padding: 8px;
-  margin-bottom: 6px;
-  background: var(--pm-surface-alt);
-  cursor: grab;
-  font-size: 0.8125rem;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-}
-.card-title {
-  flex: 1;
-  word-break: break-word;
-}
-.card-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.card-chosen {
-  cursor: grabbing;
-  border-color: var(--pm-accent);
-}
+/* vuedraggable 的拖拽幽灵态：半透明，占位不变 */
 .card-ghost {
   opacity: 0.45;
-}
-/* 乐观更新中的卡片：降低对比度 + 禁止再拖 */
-.card-pending {
-  opacity: 0.6;
-  pointer-events: none;
 }
 </style>
