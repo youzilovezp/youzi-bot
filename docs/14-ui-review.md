@@ -188,6 +188,37 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - 表格滚动监听真实 overflow 容器（`[data-scroll-container] .n-layout-scroll-container`），
   不用 window scroll。
 - 写请求按 `method + path + body` 做在途去重：台账接口没有幂等键，连点不能产生重复记录。
+- **通知订阅按事件类型串行化**（2026-12-20 修）。连点「订阅 → 退订 → 订阅」，
+  旧实现界面显示「已订阅」而服务端实际是「已退订」—— 通知静默丢失。
+  两层原因叠在一起：
+
+  1. **请求乱序**。后端 `set_subscription` 是按 (user, event_type) 的 upsert，
+     **后到的请求赢**。前端各发各的，到达顺序不保证 ——
+     界面显示的是「最后点的」，服务端存的是「最后到达的」，两者可能相反。
+  2. **被在途去重吞掉**（更隐蔽）。`api/index.js` 的 `post()` 按
+     「method + path + body」去重，而第 1 次点击（订阅）与第 3 次点击（订阅）
+     body 完全相同 —— 第 3 次被第 1 次的在途 Promise 吞掉，
+     服务端只收到两个请求。
+
+  修法：同一个 event_type 的操作排成一条队（`subsQueue`），
+  后发的排在后面 —— 到达顺序 = 发起顺序，服务端最终状态 = 用户最后的意图；
+  而且第 3 个请求发出时前两个已落地，在途去重的窗口已过，不会被吞。
+  不同 event_type 互不阻塞（实测三个不同类型 113ms 内都发出去了）。
+
+  回滚也不能用「当前值」：连点时读到的是上一次的乐观值，不是操作前的真实值。
+  改成按操作序号记账（`subsSeq`），只有仍是该 key 的**最后一次**意图时才回滚；
+  回滚时重新拉服务端状态（`loadSubs({ keepOptimistic })`），
+  而不是用本地猜的值。
+
+  断言在 `scripts/ui_test_p2_subs.py`（9 项，含「同时最多一个请求在飞」
+  「界面与服务端一致」）。变异验证过：旧实现下「界面与服务端一致」失败
+  （界面「已订阅」vs 服务端 `unsubscribed`）。
+
+  测这个 bug 有个前提：请求必须**真的重叠**。本地接口 80ms，
+  点间隔 40ms 时前一个响应早回来了，顺序问题根本不出现 ——
+  旧实现也能通过测试。要在浏览器里给 fetch 加 250ms 延迟才测得出。
+  （Playwright 的 route handler 做不了这个：同步 API 一 sleep 就阻塞事件循环，
+  写成 async def 则是「coroutine was never awaited」，协程根本没执行。）
 - **加载遮罩有延迟，不闪**（2026-12-20 修）。
   `n-spin` 默认「一 loading 就上遮罩」，而遮罩带 0.2s 淡入 + 0.2s 淡出。
   实测点一次「刷新」：遮罩 79ms 出现、546ms 消失 —— 470ms 里 400ms 是过渡动画，
