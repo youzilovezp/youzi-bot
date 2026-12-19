@@ -19,8 +19,76 @@ PY="$ROOT/.venv/bin/python"
 # 库里就留一堆孤儿库；按端口取名则重跑还是同一个名字，cleanup 一定收得掉。
 # 端口本身保持稳定：ui_full_reset.sh 要按端口重启同一套服务。
 # 要跑别的端口用 PMTOOL_UI_PORT / PMTOOL_API_PORT 指定。
-UI_PORT="${PMTOOL_UI_PORT:-5273}"
-API_PORT="${PMTOOL_API_PORT:-5800}"
+#
+# 默认端口不能是固定值（原来 UI=5273 / API=5800）：本机常有多个验证并行，
+# 两套若撞在同一端口，第二套启动时会 kill -9 掉第一套的进程并 DROP 掉它的库
+# —— 表现为跑到一半突然「database does not exist」，或者后端被踢掉后连接拒绝。
+# 这里默认从一段空闲区间里各挑一个没被占用的端口，端口跟库名仍然一一对应，
+# cleanup 照样收得掉；确实要固定端口时用 PMTOOL_UI_PORT / PMTOOL_API_PORT 指定。
+# 端口空闲**不等于**这个端口能用：还要看同名库是不是已经被另一套占了。
+# 两套并行启动时可能都看到 5800 端口空闲，于是都挑了 5800（库名由端口派生，
+# 两套的库名也就撞成同一个），后启动的那套 DROP 掉先启动那套的库 ——
+# 表现为「建库失败」或「database does not exist」。
+#
+# 只靠「检查再选」不够：两套同时启动时，可能都在对方占端口之前检查完，
+# 于是都选到同一个端口（实测并行跑两套，两套都挑了 5800 与 5282）。
+# 所以选端口要**原子地占住**：
+#   - 用 mkdir 抢锁目录（mkdir 是原子的，只有一个能建成功）；
+#   - 锁目录名带端口号，跨进程可见；
+#   - cleanup 时删掉自己那两个锁目录。
+# 锁的存活期靠 pid 文件判：进程没了锁就是残留的，可以抢（先删再试 mkdir）。
+LOCK_DIR="${PMTOOL_ISO_LOCK_DIR:-/tmp/pmtool_iso_locks}"
+mkdir -p "$LOCK_DIR"
+# 锁里要记**主脚本**的 pid，不能用 $$：选端口是在命令替换（子 shell）里做的，
+# bash 的 $$ 在子 shell 里是子 shell 自己的 pid，而它选完端口就退出了 ——
+# 别的实例看锁里的 pid 已死，会当成残留锁抢走端口（实测会撞）。
+# BASHPID 在子 shell 里是子 shell 的 pid，父 shell 里才是父的，也不对。
+# 正确做法：把主脚本 pid 显式传进去，且必须 export ——
+# 命令替换是子 shell，不继承未导出的普通变量（不 export 时子 shell 读到空值）。
+export MAIN_PID=$$
+port_is_free() {
+  local p="$1" lock="$LOCK_DIR/port_$p"
+  # 1) 端口没人监听
+  lsof -tiTCP:"$p" -sTCP:LISTEN -P >/dev/null 2>&1 && return 1
+  # 2) 同名库不存在（残留库会让 DROP/CREATE 序列出现奇异的连锁错误）
+  if PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
+      -tAc "SELECT 1 FROM pg_database WHERE datname='pmtool_verify_iso_${p}'" \
+      2>/dev/null | grep -q 1; then
+    return 1
+  fi
+  # 3) 原子抢锁：锁目录里写着占用者的 pid；pid 不在了就是残留锁，删掉重抢
+  if ! mkdir "$lock" 2>/dev/null; then
+    local owner
+    owner=$(cat "$lock/pid" 2>/dev/null || echo "")
+    if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+      return 1   # 活着的占用者，让给别人
+    fi
+    rm -rf "$lock" 2>/dev/null
+    mkdir "$lock" 2>/dev/null || return 1
+  fi
+  echo "$MAIN_PID" > "$lock/pid"
+  return 0
+}
+pick_free_port() {
+  local base="$1" span="$2" p
+  for ((p = base; p < base + span; p++)); do
+    if port_is_free "$p"; then
+      echo "$p"
+      return 0
+    fi
+  done
+  return 1
+}
+UI_PORT="${PMTOOL_UI_PORT:-$(pick_free_port 5273 200)}"
+API_PORT="${PMTOOL_API_PORT:-$(pick_free_port 5800 200)}"
+if [ -z "$UI_PORT" ] || [ -z "$API_PORT" ]; then
+  echo "✗ 找不到空闲端口（5273-5472 / 5800-5999 都被占了）"; exit 1
+fi
+# UI 与 API 不能落在同一端口：两个服务抢同一个端口，vite 的 --strictPort
+# 会直接退出，表现为 UI 起不来 / 回归跑到一半连接拒绝。
+if [ "$UI_PORT" = "$API_PORT" ]; then
+  echo "✗ UI 与 API 端口撞了（都是 ${UI_PORT}），请用 PMTOOL_UI_PORT / PMTOOL_API_PORT 指定"; exit 1
+fi
 SCRIPT="${1:-ui_full_regression.py}"
 UI="http://127.0.0.1:${UI_PORT}"
 API="http://127.0.0.1:${API_PORT}"
@@ -56,31 +124,38 @@ cleanup() {
     echo "→ KEEP_STACK=1：服务与库保留在 ${PMTOOL_DB_NAME}（UI=${UI} API=${API}）"
     return
   fi
-  # 按端口收摊：setsid 在 macOS 上会 fork，$! 是那个短命的父进程，
-  # 拿它 kill 杀不到真正的服务。
+  # 按 pid 收摊，不按端口收摊。
+  #
+  # 为什么不能按端口：端口是本机共享资源，并发的另一套验证可能刚好占着同一个
+  # 端口（默认端口曾经是固定的 5273/5800），按端口 kill 会把**别人**的服务
+  # 杀掉 —— 表现为对方跑到一半 Connection refused，或者库被 DROP 掉后
+  # 突然「database does not exist」。现在端口默认自动选空闲的，且只杀
+  # 自己拉起来的 pid，两套并行互不干扰。
   #
   # 用 kill -9 而不是 kill：SIGTERM 会让 uvicorn 走优雅关闭，
   # 脚本退出那一刻它可能还活着，下一次运行就撞上 “address already in use”。
-  for port in "$UI_PORT" "$API_PORT"; do
-    pids=$(lsof -tiTCP:"$port" -sTCP:LISTEN -P 2>/dev/null || true)
-    [ -n "$pids" ] && kill -9 $pids 2>/dev/null
+  for pf in "${ISO_LOG_PREFIX}_api.pid" "${ISO_LOG_PREFIX}_ui.pid"; do
+    if [ -f "$pf" ]; then
+      pid=$(cat "$pf" 2>/dev/null)
+      [ -n "$pid" ] && kill -9 "$pid" 2>/dev/null
+      rm -f "$pf"
+    fi
   done
   sleep 1
   wait 2>/dev/null
   # 验证库用完就删：留着会和别人的测试互相干扰
   PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
     -c "DROP DATABASE IF EXISTS ${PMTOOL_DB_NAME};" >/dev/null 2>&1
+  # 释放端口锁：留着会让后面重跑以为端口被占（锁里记的 pid 已经不在了，
+  # 下一套会先删残留锁再抢，但少一道清理更干净）。
+  rm -rf "$LOCK_DIR/port_${UI_PORT}" "$LOCK_DIR/port_${API_PORT}" 2>/dev/null
 }
 trap cleanup EXIT
 
 echo "→ 建独立验证库 ${PMTOOL_DB_NAME}"
-# 先赶走占着端口的旧进程：DROP DATABASE 遇到还有连接就会失败，
-# 而失败后 CREATE 也建不出来，表现为 API 报「database does not exist」。
-for port in "$UI_PORT" "$API_PORT"; do
-  pids=$(lsof -tiTCP:"$port" -sTCP:LISTEN -P 2>/dev/null || true)
-  [ -n "$pids" ] && kill -9 $pids 2>/dev/null
-done
-sleep 1
+# 不再按端口赶人：端口可能是别人正在用的（默认端口曾固定），杀了对方的服务
+# 就会让对方跑到一半连接拒绝。现在端口默认自动挑空闲的，真撞上了就换个端口，
+# 而不是把对方踢掉。
 # DROP DATABASE 有别的连接时会失败；有连接就得先踢掉（FORCE），
 # 否则 DROP 静默失败、后面的 CREATE 撞上旧库，表现为怪异的连锁错误。
 PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
@@ -123,16 +198,20 @@ env = dict(os.environ)
 env["OUTBOX_AUTOSTART"] = "0"
 env["FEISHU_MOCK"] = "1"
 with open(os.environ["PMTOOL_ISO_API_LOG"], "wb") as log:
-    subprocess.Popen(
+    proc = subprocess.Popen(
         [sys.executable, runner],
         cwd=os.environ["PMTOOL_ISO_ROOT"],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env=env, start_new_session=True,
     )
+# 把真实服务 pid 告诉父脚本：cleanup 按 pid 收摊才不会误杀别人占用同端口的进程。
+with open(os.environ["PMTOOL_ISO_API_PIDFILE"], "w") as f:
+    f.write(str(proc.pid))
 PY
 PMTOOL_ISO_API_PORT="$API_PORT" PMTOOL_ISO_ROOT="$ROOT" PMTOOL_ISO_SRC="$ROOT/src" \
   PMTOOL_ISO_API_LOG="${ISO_LOG_PREFIX}_api.log" \
   PMTOOL_ISO_API_RUNNER="${ISO_LOG_PREFIX}_api_entry.py" \
+  PMTOOL_ISO_API_PIDFILE="${ISO_LOG_PREFIX}_api.pid" \
   LOGIN_SUCCESS_REDIRECT="$UI/settings?login=ok" \
   "$PY" "${ISO_LOG_PREFIX}_api_run.py"
 
@@ -143,7 +222,7 @@ import os, subprocess
 # 同理：ui_full_reset.sh 会 `pkill -f "vite --host"`，所以命令行里
 # 不写 "--host"（写成 --host=127.0.0.1，模式就不匹配了）。
 with open(os.environ["PMTOOL_ISO_UI_LOG"], "wb") as log:
-    subprocess.Popen(
+    proc = subprocess.Popen(
         ["npx", "vite", "--port", os.environ["PMTOOL_ISO_UI_PORT"],
          "--strictPort", "--host=127.0.0.1", "--bypass-lock"],
         cwd=os.environ["PMTOOL_ISO_FE"],
@@ -151,9 +230,13 @@ with open(os.environ["PMTOOL_ISO_UI_LOG"], "wb") as log:
         env={**os.environ, "VITE_API_TARGET": os.environ["PMTOOL_ISO_API"]},
         start_new_session=True,
     )
+# 同上：把 vite 的 pid 报给父脚本，cleanup 按 pid 杀。
+with open(os.environ["PMTOOL_ISO_UI_PIDFILE"], "w") as f:
+    f.write(str(proc.pid))
 PY
 PMTOOL_ISO_UI_PORT="$UI_PORT" PMTOOL_ISO_FE="$ROOT/frontend" PMTOOL_ISO_API="$API" \
   PMTOOL_ISO_UI_LOG="${ISO_LOG_PREFIX}_ui.log" \
+  PMTOOL_ISO_UI_PIDFILE="${ISO_LOG_PREFIX}_ui.pid" \
   "$PY" "${ISO_LOG_PREFIX}_ui_run.py"
 
 echo "→ 播种"
