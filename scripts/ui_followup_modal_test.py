@@ -73,7 +73,20 @@ def click_title_cell(page):
     vxe-table 会同时渲染固定列的副本（一份隐藏），所以不能用
     `.vxe-body--row` 的第一个 td，那可能落在隐藏副本上。
     按可见性挑：标题是第一条可见的非操作列。
+
+    先等表格真的有数据：工单是异步拉的，页面结构先渲染、
+    行后到，直接找会扑空（报「找不到可见的标题单元格」）。
     """
+    page.wait_for_function(
+        """() => [...document.querySelectorAll('.vxe-body--row td')].some((el) => {
+             const r = el.getBoundingClientRect();
+             if (r.width <= 0 || r.height <= 0) return false;
+             const txt = el.innerText.trim();
+             return txt && txt !== '开始处理' && txt !== '提交复验'
+               && txt !== '通过' && txt !== '不通过';
+           })""",
+        timeout=15000,
+    )
     page.evaluate(
         """() => {
       const td = [...document.querySelectorAll('.vxe-body--row td')].find((el) => {

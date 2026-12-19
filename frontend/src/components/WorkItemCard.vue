@@ -235,8 +235,25 @@ function onActionsKeydown(e) {
 }
 .wi-card--pending,
 .card-pending {
-  opacity: 0.6;
+  /* 不用整体 opacity。
+   *
+   * 整体 opacity 会把正文一起压暗：13px 正文在 0.6 下对白底只有约 2.78:1，
+   * 编号那行更低（约 2.45:1）—— 低于 WCAG AA 正文的 4.5:1。
+   * 而这恰恰是用户盯着卡片确认「操作生效了」的那几秒，
+   * 是最不该看不清的时候。
+   *
+   * 改成只降装饰层（边框、背景、图标），文字保持满对比度。
+   * pending 的语义由 aria-busy 与图标上的等待态承载，不靠压暗文字。 */
+  background: var(--pm-layer);
+  border-color: var(--pm-line);
   pointer-events: none;
+}
+
+/* pending 时的装饰层降饱和：图标与状态点淡一点，文字不动 */
+.card-pending .wi-glyph,
+.card-pending .wi-meta,
+.card-pending .status-dot {
+  opacity: 0.65;
 }
 
 /* 标识行 */

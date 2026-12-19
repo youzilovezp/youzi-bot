@@ -77,6 +77,11 @@ def main() -> None:
         ok(anon_page.locator("#login-password").count() == 1, "登录页有密码输入框")
         ok(anon_page.locator(".n-menu").count() == 0, "登录页不显示侧边导航")
         ok(anon_page.locator(".retry-bar").count() == 0, "不是只画一条 401 错误条")
+        # 登录页默认走飞书，账号密码折叠在备用入口后面（v-show）：
+        # 输入框存在但不可见，要先展开才能填。
+        if not anon_page.locator("#login-username").is_visible():
+            anon_page.locator(".login-alt-toggle").click()
+            anon_page.wait_for_timeout(500)
         # 密码错了要给提示，且停在登录页
         anon_page.locator("#login-username").fill(accounts["pm"]["username"])
         anon_page.locator("#login-password").fill("wrong-password")
@@ -103,6 +108,9 @@ def main() -> None:
         admin_page = admin_ctx.new_page()
         admin_page.goto(f"{UI}/login")
         admin_page.wait_for_timeout(1200)
+        if not admin_page.locator("#login-username").is_visible():
+            admin_page.locator(".login-alt-toggle").click()
+            admin_page.wait_for_timeout(500)
         admin_page.locator("#login-username").fill(accounts["admin"]["username"])
         admin_page.locator("#login-password").fill(accounts["admin"]["password"])
         admin_page.locator('.n-button:has-text("登录")').click()

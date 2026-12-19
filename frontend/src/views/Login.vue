@@ -12,6 +12,10 @@
         用账号密码登录。账号由管理员开通，初始密码见交付说明。
       </div>
 
+      <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
+           之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
+      <h1 id="page-title" class="login-title">登录</h1>
+
       <n-space vertical :size="12">
         <div>
           <label class="field-label" for="login-username">账号</label>
@@ -157,5 +161,13 @@ async function submit() {
 .login-error {
   color: var(--pm-danger);
   font-size: 0.8125rem;
+}
+/* 登录页标题：视觉上不抢（品牌名已经是最大的字），
+   但要有正确的语义层级与可读的对比度。 */
+.login-title {
+  font-size: var(--pm-text-page);
+  font-weight: 600;
+  color: var(--pm-ink);
+  margin-bottom: var(--pm-gap-sm);
 }
 </style>

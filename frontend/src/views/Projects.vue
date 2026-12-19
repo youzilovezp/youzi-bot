@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2>项目台账</h2>
+    <h2 id="page-title">项目台账</h2>
     <div class="note">
       健康度信号做成列（未关 P0/P1、逾期里程碑、停留天数），点表头可按风险排序。
       点行进入项目详情。
@@ -380,10 +380,5 @@ onMounted(() => {
 }
 .filters .field-label {
   margin: 0;
-}
-.field-error {
-  color: var(--pm-danger);
-  font-size: 0.8125rem;
-  margin-top: 0.25rem;
 }
 </style>

@@ -56,10 +56,26 @@ const T = tokens([
   '--pm-radius-lg',
   '--pm-font',
   '--pm-font-mono',
+  '--pm-control-h',
   '--pm-text-caption',
   '--pm-text-body',
   '--pm-text-title',
   '--pm-text-card-title',
+  '--pm-tag-warning-fg',
+  '--pm-tag-warning-bg',
+  '--pm-tag-warning-border',
+  '--pm-tag-error-fg',
+  '--pm-tag-error-bg',
+  '--pm-tag-error-border',
+  '--pm-tag-success-fg',
+  '--pm-tag-success-bg',
+  '--pm-tag-success-border',
+  '--pm-tag-info-fg',
+  '--pm-tag-info-bg',
+  '--pm-tag-info-border',
+  '--pm-tag-default-fg',
+  '--pm-tag-default-bg',
+  '--pm-tag-default-border',
   '--pm-shadow-popover',
   '--pm-shadow-focus',
 ])
@@ -81,6 +97,7 @@ const RADIUS = T['--pm-radius']
 const RADIUS_LG = T['--pm-radius-lg']
 const FONT = T['--pm-font']
 const FONT_MONO = T['--pm-font-mono']
+const CONTROL_H = T['--pm-control-h']
 const TEXT_CAPTION = T['--pm-text-caption']
 const TEXT_BODY = T['--pm-text-body']
 const TEXT_TITLE = T['--pm-text-title']
@@ -91,12 +108,15 @@ const SHADOW_FOCUS = T['--pm-shadow-focus']
 /**
  * 控件按钮（默认/次要）：白底、发丝线、6px 圆角、28px 高。
  * naive-ui 的 secondary 默认是灰底（--n-color），Plane 的次要按钮是描边的。
+ *
+ * 高度来自 --pm-control-h（rem）：字阶已经换成 rem，控件高度跟着走，
+ * 用户把字号调大时按钮会一起长高，字不会被 28px 的固定高裁掉。
  */
 const controlCommon = {
   fontSizeMedium: TEXT_BODY,
   fontSizeSmall: TEXT_CAPTION,
-  heightMedium: '28px',
-  heightSmall: '28px',
+  heightMedium: CONTROL_H,
+  heightSmall: CONTROL_H,
   borderRadiusMedium: RADIUS,
   borderRadiusSmall: RADIUS,
   borderRadiusLarge: RADIUS,
@@ -194,9 +214,9 @@ export function planeThemeOverrides() {
     },
     Input: {
       borderRadius: RADIUS,
-      heightMedium: '28px',
-      heightLarge: '28px',
-      heightSmall: '28px',
+      heightMedium: CONTROL_H,
+      heightLarge: CONTROL_H,
+      heightSmall: CONTROL_H,
       fontSizeMedium: TEXT_BODY,
       fontSizeSmall: TEXT_CAPTION,
       color: GROUND,
@@ -212,8 +232,8 @@ export function planeThemeOverrides() {
     },
     InternalSelection: {
       borderRadius: RADIUS,
-      heightMedium: '28px',
-      heightSmall: '28px',
+      heightMedium: CONTROL_H,
+      heightSmall: CONTROL_H,
       fontSizeMedium: TEXT_BODY,
       fontSizeSmall: TEXT_CAPTION,
       color: GROUND,
@@ -246,6 +266,33 @@ export function planeThemeOverrides() {
       fontSizeMedium: TEXT_CAPTION,
       heightMedium: '20px',
       heightSmall: '20px',
+      // 状态色的文字与底色：naive-ui 默认给的是橙字配 12% 橙底，
+      // 实测对比度只有 1.97:1（状态色当正文用，达不到 WCAG AA 的 4.5:1）。
+      // 这里换成 plane.css 里算好的一对，文字是状态色加深版，≥4.5:1。
+      textColorWarning: T['--pm-tag-warning-fg'],
+      colorWarning: T['--pm-tag-warning-bg'],
+      colorBorderedWarning: T['--pm-tag-warning-bg'],
+      borderWarning: `1px solid ${T['--pm-tag-warning-border']}`,
+
+      textColorError: T['--pm-tag-error-fg'],
+      colorError: T['--pm-tag-error-bg'],
+      colorBorderedError: T['--pm-tag-error-bg'],
+      borderError: `1px solid ${T['--pm-tag-error-border']}`,
+
+      textColorSuccess: T['--pm-tag-success-fg'],
+      colorSuccess: T['--pm-tag-success-bg'],
+      colorBorderedSuccess: T['--pm-tag-success-bg'],
+      borderSuccess: `1px solid ${T['--pm-tag-success-border']}`,
+
+      textColorInfo: T['--pm-tag-info-fg'],
+      colorInfo: T['--pm-tag-info-bg'],
+      colorBorderedInfo: T['--pm-tag-info-bg'],
+      borderInfo: `1px solid ${T['--pm-tag-info-border']}`,
+
+      textColorDefault: T['--pm-tag-default-fg'],
+      colorDefault: T['--pm-tag-default-bg'],
+      colorBorderedDefault: T['--pm-tag-default-bg'],
+      borderDefault: `1px solid ${T['--pm-tag-default-border']}`,
     },
     Timeline: {
       dotSize: '8px',

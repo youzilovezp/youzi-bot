@@ -1,0 +1,156 @@
+/* vxe-table 接管层：把表格拉进同一套字阶与配色。
+ *
+ * 为什么需要这个文件：vxe-table 自带一整套 CSS 变量当默认样式，
+ * 它的字体族是系统栈（-apple-system…）、字号固定 14px、表头字重 700、
+ * 正文颜色 rgba(0,0,0,0.7)。这些值和 plane.css 的设计系统对不上：
+ *   - 字体族不同（表格不是 Inter）
+ *   - 字号是 px，用户改浏览器字号对表格无效
+ *   - 表头 700 字重违反画布「weights above 600」的规则
+ *   - 正文 rgba(0,0,0,0.7) 是纯黑掺白，不是画布的墨色四级
+ * 之前没人覆盖过，于是全站表格是「第二套字体系统」。
+ *
+ * 这里只覆盖变量，不写组件选择器 —— vxe 的结构类名会变，
+ * 变量是它自己公开的接入点。
+ *
+ * 加载顺序：必须在 vxe-table/es/style.css 之后导入（main.js 里第 5 行）。
+ * 同一优先级的 :root 规则，后导入的赢。
+ */
+
+:root {
+  /* 字体族：跟正文一致（画布规则：全站一个字体） */
+  --vxe-ui-font-family: var(--pm-font);
+
+  /* 字号：跟字阶 token 走 rem，用户改浏览器字号时表格一起变。
+     基准换算：vxe 默认 14px → --pm-text-title（14px）；
+     小号 12px → --pm-text-caption（12px）。 */
+  --vxe-ui-font-size-default: var(--pm-text-title);
+  --vxe-ui-font-size-medium: var(--pm-text-title);
+  --vxe-ui-font-size-small: var(--pm-text-caption);
+  --vxe-ui-font-size-mini: var(--pm-text-micro);
+  --vxe-ui-font-size-large: var(--pm-text-title);
+  --vxe-ui-font-size-xlarge: var(--pm-text-card-title);
+
+  /* 正文颜色：画布的墨色四级，不用纯黑掺白 */
+  --vxe-ui-font-color: var(--pm-ink);
+  --vxe-ui-font-tinge-color: var(--pm-ink-soft);
+  --vxe-ui-font-lighten-color: var(--pm-ink-faint);
+  --vxe-ui-font-darken-color: var(--pm-ink-ghost);
+  --vxe-ui-font-disabled-color: var(--pm-ink-ghost);
+
+  /* 表头：字重收到 500（画布：500 给卡片与列标题，600 是上限） */
+  --vxe-ui-table-header-font-weight: 500;
+  --vxe-ui-table-header-font-color: var(--pm-ink-soft);
+  --vxe-ui-table-header-background-color: var(--pm-layer);
+
+  /* 行高：40px。原来 48px 是为了塞下 44px 的操作按钮，
+     现在按钮改用伪元素撑命中区（视觉仍是 28px），行高可以降回来。
+     用 rem：字号放大时行高跟着涨，否则字放不下会被裁。 */
+  --vxe-ui-table-row-height-default: 2.5rem;
+  --vxe-ui-table-row-height-medium: 2.5rem;
+  --vxe-ui-table-row-height-small: 2.25rem;
+  --vxe-ui-table-row-height-mini: 2.25rem;
+  --vxe-ui-table-row-height-large: 2.75rem;
+  --vxe-ui-table-row-height-xlarge: 2.75rem;
+
+  /* 行内文字的行高：必须跟着字号走。
+     vxe 默认 22px 是写死的（--vxe-ui-table-row-line-height），
+     单元格的 line-height 用它 —— 字号放大后行高还是 22px，
+     文字就溢出到相邻行上（实测 200% 时表头「严重度」压在数据行上）。
+     用 rem：13px 字号配 1.35 倍行高 ≈ 17.6px，向上取到 18px；
+     放大时按比例涨。 */
+  --vxe-ui-table-row-line-height: 1.35rem;
+
+  /* 行线：画布的发丝线 */
+  --vxe-ui-table-border-color: var(--pm-line);
+  --vxe-ui-table-border-hover-color: var(--pm-line-strong);
+}
+
+/* 行高用 min-height 而不是 height。
+ *
+ * vxe 自己给 .vxe-cell 写的是 height（固定高），字号放大后文字会被裁：
+ * 实测根字号 200% 时按钮的 scrollHeight 是 58px，而 cell 只有 28px，
+ * 下半截字不见了。min-height 让行跟着文字长，视觉尺寸在 100% 时不变。
+ *
+ * 表头与表体都要：表头如果还按固定高走，放大后文字会溢出到表体行上
+ * （实测 200% 时「严重度」「责任归属」两行压在第一行数据上）。
+ */
+.vxe-table .vxe-cell {
+  height: auto;
+  min-height: var(--vxe-ui-table-current-row-height);
+}
+
+/* 表头自己的行高变量（表头比表体矮一点，这里让它也按内容长） */
+.vxe-table .vxe-header--column .vxe-cell {
+  min-height: var(--vxe-ui-table-header-row-height, var(--vxe-ui-table-current-row-height));
+}
+
+/* 单元格内容层：原来固定 22px（行高 - 上下 padding），
+ * 按钮 28px 装不下，被 overflow:hidden 裁掉 4px。
+ *
+ * 哪些列可以放开：
+ *   - 操作列：内容是一排按钮，不能裁也不能省略号。
+ *   - 其余列（含 ellipsis 列）：vxe 的 `overflow:hidden` + 省略号要留着，
+ *     标题溢出显示省略号是 D05 判过的行为，撑破列宽反而是回归。
+ * 所以只按「里面有没有 .action-cell」来放开，不按列类名猜。
+ *
+ * 表头的内容层要放开（否则放大后表头文字溢出压到数据行上），
+ * 但表头的省略号要留着 —— vxe 的 ellipsis 规则挂在 .vxe-cell--wrapper 上，
+ * 所以表头内容层改成 auto + visible，文本省略交给内部的
+ * .vxe-cell--title 自己处理。 */
+.vxe-table .vxe-cell--wrapper {
+  height: auto;
+  min-height: 100%;
+  /* align-self: center —— 这一条是「行高能跟着字长大」的关键。
+   *
+   * .vxe-cell 是 display:flex 的容器，.vxe-cell--wrapper 是它的子项。
+   * 默认 align-items:stretch 会把 wrapper 拉伸到 cell 的内容盒高度，
+   * 而 cell 的高度又由 wrapper 的内容决定 —— 循环依赖，浏览器按
+   * min-height 截断，于是 wrapper 固定在 22px，字放不下就溢出。
+   *
+   * 实测 200% 时：wrapper 22px、标题实际 34px → 标题溢出压到数据行上；
+   * 操作列按钮 56px → 溢出到下一行。
+   *
+   * align-self:center 让 wrapper 保持自然高度（由内容决定），
+   * 同时在 cell 比内容高时仍然垂直居中（视觉与原来一致）。
+   * 这样 cell 的高度就跟着内容走，min-height 只当下限用。 */
+  align-self: center;
+}
+
+/* 表头容器：它的高度原本由内部 table 的行布局决定（表头行高 = 表体行高）。
+ * 字号放大后表头文字变高，表头容器还停在 40px 且 overflow:hidden，
+ * 于是表头文字被裁掉上半截（实测 200% 时「编号」「标题」只剩下半截）。
+ *
+ * 让表头容器按内容长：height:auto + min-height 给下限。
+ * 表头与表体都是纵向 flex 的一对，min-height 用同一个变量，
+ * 保证表头不会比表体矮。 */
+.vxe-table .vxe-table--header-wrapper {
+  height: auto;
+  min-height: var(--vxe-ui-table-current-row-height);
+  overflow: visible;
+}
+
+/* 内层也要放开：它默认 overflow-y:hidden，
+ * 表头容器变高之后内容仍会被它裁掉上半截。 */
+.vxe-table .vxe-table--header-inner-wrapper {
+  height: auto;
+  overflow-y: visible;
+}
+
+/* 表头内容层不再被拉伸（配合上面的 auto 高度按内容走） */
+.vxe-table .vxe-header--column .vxe-cell--wrapper {
+  overflow: visible;
+}
+
+.vxe-table .vxe-cell--wrapper:has(.action-cell) {
+  overflow: visible;
+}
+
+/* 上面那条（0,2,1）压不过 vxe 自己的省略号规则
+ * `.vxe-table--render-default .vxe-body--column:not(.col--active).col--ellipsis > .vxe-cell > .vxe-cell--wrapper`
+ * ——实测匹配成功但 computed overflow 仍是 hidden。
+ * 它的优先级是 (0,5,3)：:not(.col--active) 里的 .col--active 也计一个类。
+ * 这里用同样的类数量把优先级拉平：结构照抄，把 :not(.col--active) 换成
+ * :not(.col--active)（同样是类），再加 :has(.action-cell) 一个限定。 */
+.vxe-table--render-default .vxe-body--column:not(.col--active) > .vxe-cell > .vxe-cell--wrapper:has(.action-cell) {
+  overflow: visible;
+}

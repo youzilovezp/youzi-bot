@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2>人员</h2>
+    <h2 id="page-title">人员</h2>
     <div class="note">
       建号、改角色、停用与重置密码。只有 lead 能管理（角色是权限的根，
       其他人能改角色就等于能自己提权）。

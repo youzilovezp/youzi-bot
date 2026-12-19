@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2>设置</h2>
+    <h2 id="page-title">设置</h2>
     <div class="note">
       用户、通知订阅、飞书接入。默认用账号密码登录（登录页），飞书 OAuth 作为备选。
     </div>

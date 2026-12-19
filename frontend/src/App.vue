@@ -26,7 +26,16 @@
             data-scroll-container
             content-style="padding: 16px; overflow: auto"
           >
-            <main id="main-content" data-main tabindex="-1" class="main-content">
+            <!-- aria-labelledby 指向各视图的页面标题（id="page-title"）：
+                 路由切换后焦点被移到这里，读屏要能报出「这是哪一页」，
+                 光有一个空的 <main> 是没有名字的。 -->
+            <main
+              id="main-content"
+              data-main
+              tabindex="-1"
+              class="main-content"
+              aria-labelledby="page-title"
+            >
               <router-view />
             </main>
           </n-layout-content>
@@ -138,7 +147,18 @@ watch(
   white-space: nowrap;
 }
 .main-content {
+  /* 焦点落点必须看得见（WCAG 2.4.7）。
+   *
+   * 路由切换后焦点会被移到 <main>，它带着 tabindex="-1"，
+   * 所以 outline:none 会让焦点落点完全看不见 —— 键盘用户不知道自己在哪。
+   *
+   * 但 :focus-visible 只在键盘操作时出现：鼠标点进来不显示焦点框
+   * （那会很吵）。 */
   outline: none;
+}
+.main-content:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: -2px;
 }
 .note {
   font-size: 0.8125rem;

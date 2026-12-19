@@ -113,7 +113,7 @@ router.beforeEach(async (to, from) => {
 
 // 进入后还原：子组件的首屏数据是异步的，还原那一刻容器高度可能还是 0
 // （滚不动）。所以这里轮询几帧，直到能滚到目标位置或超时。
-router.afterEach((to) => {
+router.afterEach((to, from) => {
   const el = scrollContainer()
   if (el) {
     const saved = readPositions()[to.path]
@@ -133,11 +133,18 @@ router.afterEach((to) => {
     }
     requestAnimationFrame(() => requestAnimationFrame(tryRestore))
   }
-  // 焦点管理：路由切换后把焦点移回主内容起点，屏幕阅读器能读到新页面标题
-  requestAnimationFrame(() => {
-    const main = document.querySelector('main[data-main]')
-    if (main) main.focus({ preventScroll: true })
-  })
+  // 焦点管理：路由切换后把焦点移回主内容起点，屏幕阅读器能读到新页面标题。
+  //
+  // 只在**换了页面**时才做：同一页面改 query（切筛选、切 tab、改日期范围）
+  // 不该抢焦点 —— 实测用户在 select 上选筛选条件，焦点会被甩到 MAIN，
+  // 键盘用户直接丢了位置（WCAG 2.4.7：焦点落点必须可见可预期）。
+  // 判据用 path 是否变化：query 变化不算换页。
+  if (from.path && from.path !== to.path) {
+    requestAnimationFrame(() => {
+      const main = document.querySelector('main[data-main]')
+      if (main) main.focus({ preventScroll: true })
+    })
+  }
 })
 
 export default router

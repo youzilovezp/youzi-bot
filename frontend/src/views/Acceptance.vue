@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2>验收</h2>
+    <h2 id="page-title">验收</h2>
     <div class="note">
       待我验收 / 全部轮次（06-ui-reference 第 2 节：主导航一级入口之一）。
       判打回 / 判通过只在这里或项目详情里做，都要走命令接口。

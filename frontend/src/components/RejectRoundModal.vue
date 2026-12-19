@@ -334,13 +334,6 @@ function onUpdateShow(v) {
   margin-left: auto;
 }
 
-.field-error {
-  color: var(--pm-danger);
-  font-size: var(--pm-text-caption);
-  line-height: 14px;
-  margin-top: 6px;
-}
-
 /* 通知对象：淡底一层，和表单区隔开 */
 .rej-notify {
   margin-top: 14px;

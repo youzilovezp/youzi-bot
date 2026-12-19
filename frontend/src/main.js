@@ -3,6 +3,9 @@ import { createPinia } from 'pinia'
 import naive from './naive.js'
 import VxeTable from 'vxe-table'
 import 'vxe-table/es/style.css'
+// vxe-table 的变量覆盖层：必须在 vxe 的样式之后导入，
+// 把表格拉进与正文同一套字体/字号/配色（详见文件头注释）。
+import './styles/vxe-table.css'
 import '@fontsource-variable/inter/wght.css'
 import './styles/global.css'
 import './styles/plane.css'

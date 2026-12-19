@@ -125,6 +125,11 @@ def _login_in_page(page, username: str, password: str) -> None:
 
     先登出：**已登录时 /login 会自己跳回业务页**（Login.vue 的 onMounted 会
     resolveAuth 一次，拿到用户就 router.replace），所以直接填表会找不到输入框。
+
+    兼容两种登录页形态：
+      - 账号密码直接可见（旧版）
+      - 默认走飞书、账号密码折叠在「改用账号密码登录」开关后面（新版）
+    后者时输入框存在但不可见（v-show），必须先展开才能 fill。
     """
     page.request.post(f"{API}/api/auth/logout", timeout=5000)
     page.goto(f"{UI}/login")

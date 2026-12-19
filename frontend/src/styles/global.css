@@ -1,8 +1,11 @@
 /* 全局样式与设计 token。
  *
  * 之前全站 66 处内联 style、85 处硬编码 px，字号只有 12/13px 两档且写死，
- * 用户改浏览器字号不生效。这里给出：rem 字号、语义色 token、
- * tabular-nums、44px 触控最小高度、reduced-motion、focus-visible。
+ * 用户改浏览器字号不生效。现在字号与控件高度走 rem、语义色走 token、
+ * 命中区走独立的物理尺寸 token、tabular-nums、reduced-motion、focus-visible。
+ *
+ * 字号 token 的唯一出处是 styles/plane.css 的 --pm-text-*（rem）。
+ * 这里不再另抄一份字号。
  */
 
 :root {
@@ -26,7 +29,12 @@
   --pm-gap-md: 0.75rem;
   --pm-gap-lg: 1rem;
 
-  /* 触控最小命中区（gestures 技能：≥ 44×44） */
+  /* 触控最小命中区（gestures 技能：≥ 44×44）。
+     这是**物理尺寸**，不随字号缩放：用户把字号调大，命中区不该跟着涨到 88px
+     （那会撑破单元格、盖住相邻按钮）。
+     与 --pm-touch-min 分开：后者是给「整个控件撑高」用的，
+     那个应该跟着 rem 走。 */
+  --pm-hit-min: 44px;
   --pm-touch-min: 2.75rem;
 }
 
@@ -43,7 +51,21 @@ body {
   color: var(--pm-text);
 }
 
-/* 表格里的操作按钮：合并成一组 44px 命中区，不再用 6px margin 手写间距 */
+/* 表格里的操作按钮。
+ *
+ * 命中区与视觉尺寸分离：视觉保持画布的 28px 主力控件高，
+ * 命中区用伪元素撑到 44×44（WCAG 2.5.5 / gestures 技能的 ≥44×44）。
+ *
+ * 为什么用伪元素而不是把按钮撑高：
+ *   撑高会让行高跟着长（原来 44px 按钮 + 48px 行高就是这个循环），
+ *   表格因此比画布高一倍；而且按钮底边会被 vxe 单元格的 overflow:hidden
+ *   裁掉 3px，焦点环（outline-offset:2px）的下缘也被切。
+ *   伪元素不参与布局：按钮本身还是 28px，行高不变，
+ *   命中区向下溢出到相邻单元格，视觉上完全看不出来。
+ *
+ * 伪元素铺在按钮正下方并让父级 .action-cell 允许溢出
+ * （vxe 单元格的 overflow:hidden 挡不住单元格内部的溢出）。
+ */
 .action-cell {
   display: flex;
   flex-wrap: wrap;
@@ -51,14 +73,76 @@ body {
 }
 
 .action-cell .n-button {
-  min-height: var(--pm-touch-min);
-  padding-left: var(--pm-gap-md);
-  padding-right: var(--pm-gap-md);
+  position: relative;
+}
+
+/* 命中区：伪元素撑到 44×44，居中对齐到按钮上。
+ *
+ * 两个容易踩的点：
+ *   1. 尺寸用 px 不用 rem：44px 是物理尺寸的下限（WCAG 2.5.5），
+ *      不是随字号缩放的东西。用 rem 的话用户把字号调大，
+ *      命中区会涨到 88px，撑破单元格还会盖住相邻按钮。
+ *   2. 不能写 pointer-events:none：那样伪元素覆盖的那一圈就点不到按钮了，
+ *      点了等于点在旁边的行上。伪元素是按钮的子盒子，
+ *      事件会冒泡到按钮上，所以让它正常接收事件即可。
+ *      但它不能有背景色（只是扩大命中范围，不该画东西）。
+ */
+.action-cell .n-button::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--pm-hit-min));
+  height: var(--pm-hit-min);
+  transform: translate(-50%, -50%);
+  background: transparent;
 }
 
 /* 做成列表里的小按钮（不占满行）时保留自然宽度 */
-.action-cell .n-button--small {
+.action-cell .n-button--small-type {
   font-size: 0.8125rem;
+}
+
+/* 弹窗的关闭按钮：naive-ui 的 n-base-close 只有 18×18（--n-close-size），
+ * 低于 WCAG 2.5.8 要求的 24×24。
+ *
+ * naive-ui 自己给这个按钮留了一个 ::before（用于 hover 背景），
+ * 所以扩展命中区直接改那个伪元素 —— 不新增元素，也不影响 hover 效果。
+ * 伪元素原来就是 --n-close-size（18px），这里放大到 24px。 */
+.n-base-close::before {
+  width: 24px;
+  height: 24px;
+}
+
+/* 复选框：n-checkbox 的勾选框也是 16×16。
+ * 勾选框本体不能改大（画布规则：控件 28px、图标 16px），
+ * 所以用伪元素把可点区域撑出去，视觉尺寸不变。 */
+.n-checkbox__box {
+  position: relative;
+}
+
+.n-checkbox__box::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  background: transparent;
+}
+
+/* 字段级错误提示。
+ *
+ * 之前只有 RejectRoundModal 与 Projects 定义了它，另外 4 处
+ * （CorrectFollowUpModal / CorrectRejectionTimeModal / UndoFollowUpModal /
+ * Users / TestRunsTab）用了这个类名却没定义 —— 那些错误提示渲染成
+ * 普通灰字，与正常文字没有区别，用户看不出那是错误。
+ * 提到全局，一处定义处处生效。 */
+.field-error {
+  color: var(--pm-danger);
+  font-size: var(--pm-text-body);
+  margin-top: var(--pm-gap-xs);
 }
 
 /* 数字：等宽数字避免刷新时左右跳动 */

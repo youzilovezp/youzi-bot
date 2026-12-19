@@ -56,6 +56,33 @@
   --pm-src-client-bg: #f3e6ee;
   --pm-src-client-fg: #8c4a6b;
 
+  /* Tag 的文字与底色。
+     naive-ui 的 tag 用的是它自己的状态色：橙 #f0a020 配 rgba(...,0.12) 的底，
+     文字与底色的对比度只有 1.97:1（实测）—— 远低于 WCAG AA 正文要求的 4.5:1。
+     状态色当正文用是最实在的对比度失败。
+     这里给每个状态一对「文字色 + 底色」，文字色是对状态色加深后的版本，
+     保证在自己的底色上 ≥4.5:1（比例见注释里的实测值）。
+     底色仍然低饱和（画布规则：状态色只由小圆点承载，不铺面）。 */
+  --pm-tag-warning-fg: #975b00;   /* 在 #f3e9d9 底上 4.58:1 */
+  --pm-tag-warning-bg: rgba(178, 107, 0, 0.15);
+  --pm-tag-warning-border: rgba(178, 107, 0, 0.35);
+
+  --pm-tag-error-fg: #c62e4c;     /* 在 #f9e6ea 底上 4.51:1 */
+  --pm-tag-error-bg: rgba(208, 48, 80, 0.12);
+  --pm-tag-error-border: rgba(208, 48, 80, 0.3);
+
+  --pm-tag-success-fg: #347a44;   /* 在 #e8f1ea 底上 4.54:1 */
+  --pm-tag-success-bg: rgba(60, 140, 78, 0.12);
+  --pm-tag-success-border: rgba(60, 140, 78, 0.3);
+
+  --pm-tag-info-fg: #006b9e;      /* 在 #e0edf3 底上 4.90:1 */
+  --pm-tag-info-bg: rgba(0, 107, 158, 0.12);
+  --pm-tag-info-border: rgba(0, 107, 158, 0.3);
+
+  --pm-tag-default-fg: var(--pm-ink-soft);  /* 9.29:1 */
+  --pm-tag-default-bg: rgba(60, 63, 64, 0.08);
+  --pm-tag-default-border: rgba(60, 63, 64, 0.2);
+
   /* 圆角 */
   --pm-radius: 6px;
   --pm-radius-lg: 8px;
@@ -69,20 +96,31 @@
   --pm-shadow-popover: 0 12px 32px rgb(28 28 28 / 0.12);
   --pm-shadow-focus: 0 0 0 2px var(--pm-accent-subtle);
 
-  /* 字阶 */
+  /* 字阶
+     用 rem 而不是 px：浏览器「默认字体大小」设置改变的是根字号，
+     只有 rem 会跟着变。之前六档全是 px，用户把默认字号调大，
+     页面正文（body 走 rem）会变大而卡片标题、按钮、图例纹丝不动，
+     出现「标题比正文小」的层级倒挂。
+     基准：html 的 font-size 是 100%（16px），1rem = 16px。
+     画布给的是像素值，这里按 16px 基准折算成 rem，视觉尺寸不变。 */
   --pm-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, 'PingFang SC',
     'Microsoft YaHei', sans-serif;
   --pm-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  --pm-text-caption: 12px;
-  --pm-text-micro: 11px;
-  --pm-text-body: 13px;
-  --pm-text-title: 14px;
-  --pm-text-card-title: 15px;
-  --pm-text-page: 18px;
+  --pm-text-caption: 0.75rem;   /* 12px */
+  --pm-text-micro: 0.6875rem;   /* 11px */
+  --pm-text-body: 0.8125rem;    /* 13px */
+  --pm-text-title: 0.875rem;    /* 14px */
+  --pm-text-card-title: 0.9375rem; /* 15px */
+  --pm-text-page: 1.125rem;     /* 18px */
+  --pm-text-page-lg: 1.25rem;   /* 20px，页面主标题档（画布没有这一档，
+                                    但页面 h2 需要比 card title 高一档） */
 
-  /* 控件高度：28px 是主力尺寸 */
-  --pm-control-h: 28px;
-  --pm-icon: 16px;
+  /* 控件高度：28px 是主力尺寸。
+     用 rem 而不是 px：字号换成 rem 之后，控件高度也得跟着 rem，
+     否则用户把字号调大，文字会溢出 28px 的固定高度按钮里被裁掉。
+     基准 16px：28px = 1.75rem。 */
+  --pm-control-h: 1.75rem;
+  --pm-icon: 1rem;
   /* 控件最小宽度：画布 buttons 件的 button { min-width: 48px }。
      没有它的话短标签按钮（两字）只有 46px（文字 26 + padding 20），比画布窄。
      naive-ui 的 Button 主题没有 width/minWidth 项（只有内部的 --n-width，
@@ -119,6 +157,49 @@ body {
   font-family: var(--pm-font);
   font-weight: 450;
   color: var(--pm-ink);
+}
+
+/* 标题字阶。
+ *
+ * 之前全仓没有任何 h1~h6 元素选择器，也没有 CSS reset：
+ * 页面标题 <h2> 用的是浏览器默认样式（实测 21px / 700 / margin 17.43px），
+ * 700 字重违反画布「weights above 600」的规则，上下 margin 由 UA 决定，
+ * 不受间距节律控制，项目名与栏目名还都是同一个 21px/700，看不出主次。
+ *
+ * 这里给四个标题档绑到 --pm-text-*，显式归零 margin（间距交给使用者决定）。
+ */
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--pm-font);
+  color: var(--pm-ink);
+  /* 标题行高给足：字号放大时行高要跟着涨，否则上下两行会贴住。
+     用无单位值，字号变了行高按比例走。 */
+  line-height: 1.4;
+}
+
+/* 页面主标题：每个视图顶部的那个标题 */
+h1,
+h2 {
+  font-size: var(--pm-text-page-lg);
+  font-weight: 600;
+  margin-bottom: var(--pm-gap-md);
+}
+
+/* 栏目标题：视图内部的分区标题 */
+h3 {
+  font-size: var(--pm-text-page);
+  font-weight: 600;
+  margin-bottom: var(--pm-gap-sm);
+}
+
+/* 小节标题 */
+h4 {
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  margin-bottom: var(--pm-gap-xs);
 }
 
 /* 状态小圆点：颜色只是辅助，旁边的文字仍然锚定语义 */
