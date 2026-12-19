@@ -50,9 +50,16 @@ def main():
 
         # 登录
         page.goto(f"{UI}/login", wait_until="networkidle")
+        # 登录页默认走飞书，账号密码折叠在备用入口后面（v-show）：
+        # 输入框存在但不可见，要先展开才能填。
+        if not page.locator("#login-username").is_visible():
+            page.locator(".login-alt-toggle").click()
+            page.wait_for_timeout(500)
         page.fill('input[placeholder*="账号"]', "admin")
         page.fill('input[type="password"]', "admin")
-        page.click('button:has-text("登录")')
+        # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
+        # 用文本匹配会命中两个（strict mode violation）。
+        page.click("#login-password-submit")
         page.wait_for_url(re.compile(r"/(projects|followups)"), timeout=15000)
 
         # 看板视图
