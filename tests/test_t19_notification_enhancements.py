@@ -379,6 +379,23 @@ def test_new_event_types_have_labels_and_descriptions():
         assert e.description, f"{e.key} 缺说明"
 
 
+# ---------------------------------------------------------------------------
+# 6. 失败原因要能照着做（不是只丢个错误码）
+# ---------------------------------------------------------------------------
+def test_bot_capability_error_is_actionable():
+    """230006 要说清「去控制台开机器人能力」，不是只丢个数字。"""
+    msg = notify._explain_code(230006)
+    assert "230006" in msg
+    assert "机器人能力" in msg, f"要指出去哪一步：{msg}"
+
+
+def test_unknown_error_code_still_has_hint():
+    """没收录的错误码也要给个去处，不能只有「None」。"""
+    msg = notify._explain_code(99999999)
+    assert "99999999" in msg
+    assert "文档" in msg
+
+
 def test_payload_events_have_default_hint():
     """不是按角色广播的事件要说明默认通知谁。"""
     for key in ("dev.assigned", "blocker.added", "blocker.cleared"):

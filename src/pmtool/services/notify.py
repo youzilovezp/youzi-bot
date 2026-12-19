@@ -234,6 +234,28 @@ def enqueue_alert(
 # ---------------------------------------------------------------------------
 # 发送器：接口 + mock + 真实实现（用官方 SDK / open-apis）
 # ---------------------------------------------------------------------------
+# 官方文档里的常见错误码 → 人话（发送记录页直接给人看，别只丢个数字）
+# 来源：doc-fetch/im-v1_message_create.md 的错误码表
+_ERROR_HINTS: dict[int, str] = {
+    230006: "应用未启用机器人能力（控制台「添加应用能力」勾选机器人）且未发布版本",
+    230013: "目标用户不在机器人可用范围内（版本发布时要用范围要包含他）",
+    230020: "机器人不在该群内，或群内没有发言权限",
+    99992351: "open_id 无效或不存在（检查 users.feishu_open_id 是否填对）",
+    99991672: "应用缺少所需权限（检查权限清单与已发布版本）",
+}
+
+
+def _explain_code(code: int | None) -> str:
+    """错误码 → 能直接照着做的说明。
+
+    界面上的「失败原因」是给人看的：只显示 230006 没人知道该干嘛。
+    """
+    hint = _ERROR_HINTS.get(code)
+    if hint:
+        return f"{code} — {hint}"
+    return f"{code} — 见飞书开放平台文档"
+
+
 class Notifier(Protocol):
     def send_to_user(self, open_id: str, title: str, text: str) -> str:
         """发给指定用户（私聊）。返回消息 id。"""
@@ -309,7 +331,7 @@ class FeishuNotifier:
         )
         resp = self._client.im.v1.message.create(req)
         if not resp.success():
-            raise RuntimeError(f"发送失败: code={resp.code} msg={resp.msg}")
+            raise RuntimeError(f"发送失败: {_explain_code(resp.code)}")
         return resp.data.message_id
 
 

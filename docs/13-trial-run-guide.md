@@ -142,11 +142,23 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 | 能力 | 权限 | 状态 |
 |---|---|---|
 | 换取 tenant_access_token | — | **可用** |
-| 发私聊消息 | `im:message:send_as_bot` | **已批可用**（探针走到了 open_id 参数校验层） |
+| 私聊消息接口**鉴权通过** | `im:message:send_as_bot` | **已批**（探针走到了 open_id 参数校验层） |
+| **真正发出消息** | 需开启**机器人能力** + 发布版本 | **未开**：接口返回 `230006 Bot ability is not activated` |
 | 查群列表 / 群 @ 人 | `im:chat:readonly` | **未批**（群 @ 通道做不了） |
 | 查通讯录拿 open_id | `contact:contact.base:readonly` | **未批**（所以 open_id 要人工填进 `users` 表） |
 
-**open_id 怎么来**：应用查不了通讯录，所以由 PM/lead 从飞书后台
+### 3.6 发出第一条真消息前要做的两件事（控制台操作）
+
+官方文档（`im-v1_message_create.md` 的「前提条件」）写明：**应用需要开启机器人能力，
+开启能力后需要发布版本才能生效**。没开就会报 `230006 Bot ability is not activated`。
+
+1. **开发者后台 → 应用 → 你的应用 →「添加应用能力」→ 勾选「机器人」**；
+2. **应用发布 → 版本管理与发布 → 创建版本 → 发布**（版本要带可用范围，
+   目标成员要在可用范围内，否则报 `230013 Bot has NO availability to this user`）。
+
+做完这两步，`.env` 里 `FEISHU_MOCK=0` + 凭据，通知就会真发。
+
+**open_id 怎么来**：应用查不了通讯录（权限未批），所以由 PM/lead 从飞书后台
 （成员管理页 → 成员详情 → 复制 open_id）拿到后手工填进 `users.feishu_open_id`。
 
 **没有飞书凭据也能用**：账号密码是默认登录方式（登录页），飞书 OAuth 是备选。
