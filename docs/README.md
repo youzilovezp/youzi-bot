@@ -144,9 +144,11 @@ bash scripts/ui_verify_isolated.sh ui_stage5_metrics.py     # 单个脚本
 | `10-v1-ui-spike.md` | V1 UI 叠层验证报告（含 3 个阻塞级坑） | 实施者 |
 | `11-caliber-v1.md` | **指标口径表 v1**：核心指标 + 12 个口径冻结 + 手算对账 | 全员 |
 | `12-deploy-backup.md` | 部署与备份恢复演练记录 | 运维 |
+| `13-trial-run-guide.md` | **试运行启动与录入说明** | 用户 |
+| [`14-ui-review.md`](14-ui-review.md) | UI 复查报告：逐维度结论与遗留清单 | 设计与实施 |
+| [`../CLAUDE.md`](../CLAUDE.md) | **agent 协作约定**：提交推送工作流、验证命令、各层改动前的检查项 | 实施者（写代码的 agent） |
 | [`assets/BRAND-GUIDELINES.md`](assets/BRAND-GUIDELINES.md) | **品牌使用指南**：颜色、留白、最小尺寸、禁忌 | 全员 |
 | [`assets/FONT-LICENSES.md`](assets/FONT-LICENSES.md) | 字体素材来源与许可（OFL） | 全员 |
-| `13-trial-run-guide.md` | **试运行启动与录入说明** | 用户 |
 
 ## 需求来源（原文，不要改动这个意图）
 
