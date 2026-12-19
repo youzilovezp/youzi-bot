@@ -31,7 +31,7 @@
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
-    <n-spin :show="loading">
+    <n-spin :show="loading" :delay="SPIN_DELAY_MS">
       <n-empty v-if="!entries.length" :description="emptyText" />
       <n-timeline v-else>
         <n-timeline-item
@@ -51,6 +51,7 @@ import { computed, ref, watch } from 'vue'
 import api from '../../api/index.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDateTime } from '../../utils/format.js'
+import { SPIN_DELAY_MS } from '../../utils/spin.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 

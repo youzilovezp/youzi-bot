@@ -18,7 +18,7 @@
         <n-button size="small" @click="loadSubs">重试</n-button>
       </div>
 
-      <n-spin :show="subsLoading">
+      <n-spin :show="subsLoading" :delay="SPIN_DELAY_MS">
         <div
           v-for="e in events"
           :key="e.key"
@@ -141,6 +141,7 @@ import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { SPIN_DELAY_MS } from '../utils/spin.js'
 
 const events = ref([])
 const subs = ref({})          // { event_type: 'subscribed' | 'unsubscribed' | null }

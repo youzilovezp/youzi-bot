@@ -188,6 +188,22 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - 表格滚动监听真实 overflow 容器（`[data-scroll-container] .n-layout-scroll-container`），
   不用 window scroll。
 - 写请求按 `method + path + body` 做在途去重：台账接口没有幂等键，连点不能产生重复记录。
+- **加载遮罩有延迟，不闪**（2026-12-20 修）。
+  `n-spin` 默认「一 loading 就上遮罩」，而遮罩带 0.2s 淡入 + 0.2s 淡出。
+  实测点一次「刷新」：遮罩 79ms 出现、546ms 消失 —— 470ms 里 400ms 是过渡动画，
+  而接口只要 89ms。遮罩期间整表 `pointer-events: none`（点不动）、
+  `opacity: 0.5`（变灰）。
+  数据早就回来了，用户看到的却是一张点不动的灰表在慢慢淡出 ——
+  那 400ms 的「假等待」比接口本身长 4 倍。
+  改成给 `n-spin` 加 `delay`（`utils/spin.js` 的 `SPIN_DELAY_MS = 200`）：
+  加载超过 200ms 才真的上遮罩。
+  实测四个页面的接口都在 150ms 以内（项目 89ms、验收 84ms、通知 119ms、工单 79ms），
+  200ms 刚好把它们全滤掉；接口真的慢（2 秒）时遮罩照常出现，信号没少。
+  断言在 `scripts/ui_full_regression.py` 的项目列表段（变异验证过：
+  去掉 delay 则「快速刷新全程不闪遮罩」失败）。
+
+  断言要用 MutationObserver 盯**整个刷新周期**，不能在某个时刻采样 ——
+  采样会漏（遮罩 79ms 才出现，早一点采样什么都看不到），而且会 flaky。
 
 ### D12 状态连续性（通过）
 

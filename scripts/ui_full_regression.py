@@ -173,6 +173,45 @@ def main() -> None:
         ok(page.locator(".vxe-header--column:has-text('逾期里程碑')").count() == 1, "有「逾期里程碑」列")
         ok(page.locator(".vxe-header--column:has-text('停留天数')").count() == 1, "有「停留天数」列")
 
+        # 刷新时不该闪遮罩。
+        #
+        # n-spin 默认「一 loading 就上遮罩」，遮罩带 0.2s 淡入 + 0.2s 淡出，
+        # 而接口只要 89ms —— 实测遮罩从 79ms 亮到 546ms，470ms 里 400ms
+        # 是过渡动画。遮罩期间整表 pointer-events:none（点不动）。
+        # 加 delay 后短暂加载不上遮罩。
+        #
+        # 用 MutationObserver 盯整个刷新周期，而不是在某个时刻采样：
+        # 采样会漏（遮罩 79ms 才出现，早一点采样什么都看不到），
+        # 而且会 flaky（机器慢时接口超过 delay，遮罩本来就该出现）。
+        page.evaluate(
+            """()=>{
+              window.__spinSeen = false;
+              const obs=new MutationObserver(()=>{
+                if(document.querySelector('.n-spin-body')) window.__spinSeen = true;
+              });
+              obs.observe(document.body,{subtree:true,childList:true});
+            }"""
+        )
+        page.locator('button:has-text("刷新")').click()
+        page.wait_for_timeout(1200)
+        spin_seen = page.evaluate("()=>window.__spinSeen")
+        spin_state = page.evaluate(
+            """()=>{
+              const t=document.querySelector('.vxe-table');
+              const cs=t?getComputedStyle(t):null;
+              return {spin: !!document.querySelector('.n-spin-body'),
+                      pe: cs?cs.pointerEvents:null};
+            }"""
+        )
+        ok(
+            not spin_seen,
+            f"快速刷新全程不闪遮罩（实测出现过遮罩: {spin_seen}）",
+        )
+        ok(
+            spin_state["pe"] != "none",
+            f"刷新后表格恢复可点（实测 {spin_state}）",
+        )
+
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
         page.locator(".n-modal input").first.fill("点击验证-新建项目")

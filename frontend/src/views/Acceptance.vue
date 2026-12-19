@@ -23,7 +23,7 @@
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
-    <n-spin :show="loading">
+    <n-spin :show="loading" :delay="SPIN_DELAY_MS">
       <vxe-table
         ref="acceptanceTable"
         border
@@ -88,6 +88,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { SPIN_DELAY_MS } from '../utils/spin.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 
 const route = useRoute()
