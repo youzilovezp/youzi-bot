@@ -525,6 +525,126 @@ def main():
                 f"Esc 取消后 DOM 回到拖前布局（{dom_before} → {dom_after}）",
             )
 
+        # ---- 「减少动态效果」：拖拽落位不该有补间 ----
+        #
+        # 这条锁的是真缺口：CSS 的 @media (prefers-reduced-motion: reduce)
+        # 只压 CSS 动画与过渡，压不住 JS 驱动的动画 —— 看板拖拽用的
+        # FLIP 补间（Web Animations API 的 el.animate()）与 SortableJS 的
+        # 让位补间都不在 CSS 那条媒体查询的管辖范围内。
+        # 结果是：开了「减少动态效果」的用户拖拽时照样看到卡片滑过去，
+        # 而 CSS 里那条规则给了「已经处理好了」的错觉。
+        #
+        # 做法：新开一个 page，用 Playwright 的 emulate_media 模拟这个偏好，
+        # 拖一张卡，采样卡片上有没有正在跑的 Web Animation。
+        #
+        # 两条一起断言（reduced 与默认各一条），是为了防止这条断言写成永真：
+        # 只测 reduced 那侧，读者无法判断「没动画」是实现对还是根本没动画。
+        def flip_animations(reduced):
+            """拖一张卡，返回落位期间卡片上的 Web Animation 数量。"""
+            pg = browser.new_page(viewport={"width": 1440, "height": 900})
+            if reduced:
+                pg.emulate_media(reduced_motion="reduce")
+            else:
+                pg.emulate_media(reduced_motion="no-preference")
+            pg.goto(f"{UI}/login", wait_until="networkidle")
+            # 登录页默认走飞书，账号密码折叠在备用入口后面（v-show）：
+            # 输入框存在但不可见，要先展开才能填。
+            if not pg.locator("#login-username").is_visible():
+                pg.locator(".login-alt-toggle").click()
+                pg.wait_for_timeout(500)
+            pg.fill('input[placeholder*="账号"]', "admin")
+            pg.fill('input[type="password"]', "admin")
+            pg.click("#login-password-submit")
+            pg.wait_for_url(lambda u: "/login" not in u, timeout=15000)
+            pg.goto(f"{UI}/follow-ups?view=board", wait_until="networkidle")
+            pg.wait_for_selector(".board .card", timeout=15000)
+            # 源列和目标列必须**不同**，否则是同列排序，不触发跨列补间。
+            #
+            # 也不能固定取「第一列 → 第二列」：前面的断言可能已经把第一列
+            # 搬空了（实测「待处理」列拖完是空的），那样取到的第一张卡
+            # 反而在第二列，于是「源列 = 第二列 = 目标列」，永远测不到补间。
+            # 所以按实际卡片数挑：源列取第一张卡所在的列，目标列取另一个有列位的。
+            #
+            # 目标列还必须是**状态机允许的下一状态**那一列：转移表是
+            # 待处理→处理中、处理中→待确认、待确认→已关闭/处理中。
+            # 拖到不允许的列会被 applyCommand 直接挡掉（卡片压根没动），
+            # 自然也没有补间 —— 那就白测了。实测「处理中 → 待处理」
+            # 就是这样：拿不到任何补间。
+            cols3 = pg.locator(".board .col")
+            col_info = pg.evaluate(
+                """()=>Array.from(document.querySelectorAll('.board .col')).map((c,i)=>({
+                    i, col:c.dataset.col||'', cards:c.querySelectorAll('.card').length,
+                    r:c.getBoundingClientRect().toJSON()}))"""
+            )
+            # 状态机的合法下一状态（与 followUpState.js 的 TRANSITIONS 一致）
+            NEXT = {"待处理": "处理中", "处理中": "待确认", "待确认": "已关闭"}
+            src_col = next((c for c in col_info if c["cards"] > 0), None)
+            assert src_col, f"看板上没有任何卡片：{col_info}"
+            want = NEXT.get(src_col["col"])
+            dst_col = next(
+                (c for c in col_info if c["col"] == want and c["r"]["width"] > 0),
+                None,
+            )
+            assert dst_col, f"看板没有「{want}」列（源在「{src_col['col']}」）：{col_info}"
+            src3 = pg.locator(
+                f".board .col[data-col='{src_col['col']}'] .card"
+            ).first
+            dst3 = cols3.nth(dst_col["i"])
+            fid3 = src3.get_attribute("data-fid")
+            a3 = src3.bounding_box()
+            b3 = dst3.bounding_box()
+            pg.mouse.move(a3["x"] + a3["width"] / 2, a3["y"] + 20)
+            pg.mouse.down()
+            for i in range(1, 25):
+                pg.mouse.move(
+                    a3["x"] + a3["width"] / 2
+                    + (b3["x"] + b3["width"] / 2 - a3["x"] - a3["width"] / 2) * i / 24,
+                    a3["y"] + 20,
+                )
+                pg.wait_for_timeout(20)
+            # 采样器**在松手之前**就装进页面。
+            #
+            # 为什么不能松手后再用 pg.evaluate 轮询：补间只有 150ms
+            # （FLIP 的 DURATION_MS），而每次 evaluate 往返有十几毫秒开销，
+            # 头两次采样就把它错过了 —— 实测松手后轮询拿到的是 0，
+            # 而装在页面里采样能稳定拿到 4（持续约 18 个 8ms 采样点）。
+            #
+            # 只数 Web Animations API 建的补间（el.animate 产生的
+            # Animation），要排掉 CSSTransition —— 它是 Animation 的子类，
+            # instanceof 挡不住。鼠标划过卡片会触发四条 border-color 过渡，
+            # 数进来的话这条断言就变成「有没有 hover 到卡片」，测不到 FLIP。
+            pg.evaluate(
+                """(fid)=>{
+                  window.__anims = [];
+                  const timer = setInterval(() => {
+                    const el = document.querySelector(`.card[data-fid='${fid}']`);
+                    window.__anims.push(el
+                      ? el.getAnimations().filter(
+                          a => a.constructor.name === 'Animation').length
+                      : -1);
+                  }, 8);
+                  setTimeout(() => clearInterval(timer), 1500);
+                }""",
+                fid3,
+            )
+            pg.mouse.up()
+            pg.wait_for_timeout(1500)
+            seq = pg.evaluate("window.__anims")
+            peak = max(seq) if seq else 0
+            pg.close()
+            return peak
+
+        anim_default = flip_animations(False)
+        ok(
+            anim_default > 0,
+            f"默认偏好下拖拽落位有补间（实测 {anim_default} 个动画）",
+        )
+        anim_reduced = flip_animations(True)
+        ok(
+            anim_reduced == 0,
+            f"「减少动态效果」下拖拽落位无补间（实测 {anim_reduced} 个动画）",
+        )
+
         real_errors = [e for e in errors if "401" not in e and "Failed to load resource" not in e]
         ok(not real_errors, f"没有 console 错误（{real_errors[:2]}）")
 

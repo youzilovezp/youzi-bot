@@ -224,6 +224,8 @@ const flip = useFlipMove({})
  * 的 JS 补间，CSS 的 @media (prefers-reduced-motion: reduce) 压不住它
  * （那条只管 animation-duration / transition-duration）。
  * 置 0 之后拖拽时其它卡片直接让位，不做滑行。
+ *
+ * FLIP 自己那侧在 useFlipMove 里已经判了，这里补的是 SortableJS 这侧。
  */
 const sortableAnimation = computed(() => (prefersReducedMotion() ? 0 : 150))
 
