@@ -396,6 +396,40 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 断言在 `scripts/ui_board_card_test.py`（73 项，含「拖完没有重复卡片」
 「列头计数与实际卡片数一致」「卡片高度一致」三条）。
 
+### 看板跨列移动的过渡与失败反馈（2026-12-20 修）
+
+**落位是硬切**。拖拽松手后卡片从旧位置**瞬移**到新列：实测拖动中 x=366，
+松手后第 2ms 已到 x=532 / y=356，中间没有过渡帧。原因两层：
+SortableJS 直接搬 DOM 节点，我们把它摘掉让 Vue 重画（见上一节），
+新节点没有「旧位置」，SortableJS 的 `animation=150` 也失去了补间目标。
+
+修法：FLIP 做在 Vue 这一侧（`frontend/src/composables/useFlipMove.js`）——
+First 在 `onDragStart` 量（那时节点还在原列；按钮/下拉路径在 `applyCommand` 前量），
+`nextTick` 之后量 Last，位移差用 `el.animate()` 150ms `cubic-bezier(0.2, 0, 0, 1)` 补回。
+
+两个测量上的坑：
+- **用 `offsetLeft/offsetTop` 而不是 `getBoundingClientRect`** —— 后者**含 transform**：
+  上一段补间没停时量到的是动画中间点，回滚方向就错了。
+- **`prefers-reduced-motion` 要在 JS 里查**（`useReducedMotion.js` 的 `matchMedia`）——
+  CSS 的 `@media` 压不住 Web Animations API 的 `el.animate()`，也不压 SortableJS
+  逐帧改 transform 的让位补间；开了「减少动态效果」照样看到卡片滑过去。
+
+**命令失败只在顶部 toast 说原因**。改状态命令失败（500 / 409）时，原因只在屏幕顶部
+居中的 toast，离出错卡片 356px —— 用户在看第四列时提示在视野外，只看到卡片跳回去、
+不知道为什么。修法：错误落在出错那张卡上（`role="alert"`），toast 保留但不再是唯一通道。
+
+断言在 `scripts/ui_test_p2_c5.py`（9 项）：「落位有补间」用
+`Element.prototype.animate` 计数器（补间只有 150ms，轮询采样会漏）；
+「命令失败」用 `page.route("**/api/commands/**", 500)` 拦命令。
+两个方向都做了变异验证：关掉 `play()` 的补间 → 动画断言失败；
+不写 `cardErrors` → 就地错误两条断言失败。
+
+写测试时踩到的一个坑：**不能按「第一列」取卡**。种子（`ui_full_seed.py`）里
+「待处理」只有 1 张卡，第一段拖走之后第二段 `.board .col .card` 抓到的「第一张」
+其实在「处理中」列，往同列拖 `to === from` 根本不发命令 —— 失败路径没被触发
+（表现是 route 命中 0 次）。用明确的列选择器 `[data-col="…"] .card`，第二段改用
+「处理中 → 待确认」。
+
 ### D13 文案与语气（通过）
 
 按钮文案说**这一步做什么**，不是只说目标状态：「开始处理」/「提交复验」/「通过」/「不通过」，
@@ -408,7 +442,10 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 ### D15 动效与过渡（通过）
 
-- `global.css` 里有 `@media (prefers-reduced-motion: reduce)`。
+- `global.css` 里有 `@media (prefers-reduced-motion: reduce)`；
+  **JS 驱动的动画另查一次**（`useReducedMotion.js`）：FLIP 的 `el.animate()`
+  与 SortableJS 的让位补间都是 JS 定的时长，CSS 的媒体查询管不到它们。
+  回归断言：`ui_board_card_test.py`「默认偏好下拖拽落位有补间」「『减少动态效果』下拖拽落位无补间」。
 - 动效只用在拖拽落位、状态切换这类需要连续性的地方，不做装饰性动画。
 
 ### D16 登录页（2026-12-20 改：飞书为主路径）
