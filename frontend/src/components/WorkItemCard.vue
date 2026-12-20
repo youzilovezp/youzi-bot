@@ -254,7 +254,7 @@ function onActionsKeydown(e) {
   background: var(--pm-ground);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-lg);
-  padding: 12px;
+  padding: var(--pm-gap-12);
   cursor: grab;
   transition: border-color var(--pm-dur) var(--pm-ease);
 }
@@ -295,7 +295,7 @@ function onActionsKeydown(e) {
 
 /* 内联错误：贴在卡上，不是屏幕顶上那条 toast */
 .wi-error {
-  margin: 8px 0 0;
+  margin: var(--pm-gap-8) 0 0;
   font-size: var(--pm-text-caption);
   line-height: 1.5;
   color: var(--pm-danger);
@@ -305,7 +305,7 @@ function onActionsKeydown(e) {
 .wi-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--pm-gap-8);
 }
 .wi-glyph {
   width: 22px;
@@ -334,7 +334,7 @@ function onActionsKeydown(e) {
 .wi-title {
   display: block;
   width: 100%;
-  margin: 12px 0 0;
+  margin: var(--pm-gap-12) 0 0;
   padding: 0;
   border: 0;
   background: none;
@@ -362,16 +362,16 @@ function onActionsKeydown(e) {
 
 /* meta 行 */
 .wi-meta {
-  margin-top: 12px;
+  margin-top: var(--pm-gap-12);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--pm-gap-10);
   flex-wrap: wrap;
 }
 .wi-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--pm-gap-6);
   font-size: var(--pm-text-body);
   font-weight: 450;
   line-height: 20px;
@@ -426,11 +426,11 @@ function onActionsKeydown(e) {
 
 /* 动作区 */
 .wi-actions {
-  margin-top: 10px;
+  margin-top: var(--pm-gap-10);
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: var(--pm-gap-6);
   min-height: 24px;
 }
 </style>

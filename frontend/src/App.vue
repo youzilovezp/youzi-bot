@@ -129,8 +129,8 @@ watch(
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--pm-border);
+  padding: var(--pm-gap-12) var(--pm-gap-14);
+  border-bottom: 1px solid var(--pm-line);
 }
 .brand-mark {
   border-radius: 5px;
@@ -143,7 +143,7 @@ watch(
 .brand-sub {
   margin-left: auto;
   font-size: 0.6875rem;
-  color: var(--pm-text-muted);
+  color: var(--pm-ink-ghost);
   white-space: nowrap;
 }
 .main-content {
@@ -162,7 +162,7 @@ watch(
 }
 .note {
   font-size: 0.8125rem;
-  color: var(--pm-text-muted);
-  margin-bottom: 8px;
+  color: var(--pm-ink-ghost);
+  margin-bottom: var(--pm-gap-8);
 }
 </style>

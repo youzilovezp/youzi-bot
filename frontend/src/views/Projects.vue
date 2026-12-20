@@ -405,8 +405,8 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 12px;
+  gap: var(--pm-gap-8);
+  margin-bottom: var(--pm-gap-12);
 }
 .filters .field-label {
   margin: 0;

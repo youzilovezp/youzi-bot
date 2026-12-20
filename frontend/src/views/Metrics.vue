@@ -96,7 +96,7 @@
 
       <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
            填了就是钉死一个区间，比率才可复现、可比较。 -->
-      <div class="inline-form" style="margin-bottom: 8px">
+      <div class="inline-form">
         <div>
           <label class="field-label" for="metric-start">窗口起</label>
           <n-input
@@ -435,22 +435,15 @@ watch([windowStart, windowEnd], () => {
   font-size: 1.625rem;
   font-weight: 600;
 }
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem;
-  margin-bottom: 8px;
-}
 .saved-views {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--pm-gap-8);
 }
 .saved-view {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--pm-gap-4);
 }
 </style>

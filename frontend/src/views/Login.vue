@@ -244,8 +244,8 @@ async function submit() {
 .login-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: var(--pm-gap-10);
+  margin-bottom: var(--pm-gap-14);
 }
 .login-brand img {
   border-radius: 8px;
@@ -258,7 +258,7 @@ async function submit() {
 }
 .login-brand-sub {
   font-size: 0.75rem;
-  color: var(--pm-text-muted);
+  color: var(--pm-ink-ghost);
 }
 .login-error {
   color: var(--pm-danger);
@@ -270,15 +270,15 @@ async function submit() {
   font-size: var(--pm-text-page);
   font-weight: 600;
   color: var(--pm-ink);
-  margin-bottom: var(--pm-gap-sm);
+  margin-bottom: var(--pm-gap-8);
 }
 .login-submit {
   width: 100%;
 }
 /* 备用路径的展开开关：像一个链接，不像一个主按钮。 */
 .login-alt {
-  border-top: 1px solid var(--pm-border);
-  padding-top: var(--pm-gap-sm);
+  border-top: 1px solid var(--pm-line);
+  padding-top: var(--pm-gap-8);
 }
 .login-alt-toggle {
   background: none;
@@ -301,6 +301,6 @@ async function submit() {
   border-radius: 2px;
 }
 .login-form {
-  padding-top: var(--pm-gap-sm);
+  padding-top: var(--pm-gap-8);
 }
 </style>

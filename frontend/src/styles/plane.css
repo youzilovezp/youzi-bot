@@ -199,21 +199,21 @@ h1,
 h2 {
   font-size: var(--pm-text-page-lg);
   font-weight: 600;
-  margin-bottom: var(--pm-gap-md);
+  margin-bottom: var(--pm-gap-12);
 }
 
 /* 栏目标题：视图内部的分区标题 */
 h3 {
   font-size: var(--pm-text-page);
   font-weight: 600;
-  margin-bottom: var(--pm-gap-sm);
+  margin-bottom: var(--pm-gap-8);
 }
 
 /* 小节标题 */
 h4 {
   font-size: var(--pm-text-card-title);
   font-weight: 600;
-  margin-bottom: var(--pm-gap-xs);
+  margin-bottom: var(--pm-gap-4);
 }
 
 /* 状态小圆点：颜色只是辅助，旁边的文字仍然锚定语义 */

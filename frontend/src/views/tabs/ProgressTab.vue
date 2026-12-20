@@ -110,13 +110,3 @@ watch(
 )
 defineExpose({ load })
 </script>
-
-<style scoped>
-.inline-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.5rem;
-  margin-bottom: 12px;
-}
-</style>

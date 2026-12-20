@@ -125,16 +125,16 @@ async function submit() {
 
 <style scoped>
 .field-row {
-  margin: 10px 0;
+  margin: var(--pm-gap-10) 0;
 }
 .undo-flow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin: 8px 0 2px;
+  gap: var(--pm-gap-8);
+  margin: var(--pm-gap-8) 0 2px;
 }
 .arrow {
-  color: var(--pm-text-muted, #6b7280);
+  color: var(--pm-ink-ghost);
   font-size: 0.8125rem;
 }
 </style>

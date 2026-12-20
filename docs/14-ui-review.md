@@ -694,6 +694,46 @@ and the selected item`（`taste/plane/index.html:44`）—— 看到蓝点分不
 图例四项都是虚线圈、圆环尺寸与列头一致、颜色与列头同色。
 变异验证：把两个 token 改回旧值 → 两条新断言挂（实测失败 2 项）。
 
+### 间距刻度收敛与重复 token 清理（D2，2026-12-20 修）
+
+**4px 间距 token 是死 token**：`--pm-gap-xs/sm/md/lg` 定义在 `global.css`，
+但全仓引用只有 `global.css` / `plane.css` / `Login.vue` 三个文件、20 处；
+看板、卡片、弹窗、表单全部写字面量（66 行），散在 5 个文件里。三个具体缺陷：
+
+- 容器内边距小于内容内边距：看板列 `padding: 8px` < 卡片 `padding: 12px` ——
+  外框比内容更紧，破坏「井比白卡更松」的图底关系。
+- `.inline-form` 在 Metrics / DocsTab / OverviewTab / ProgressTab / TestRunsTab
+  **5 份副本**，下间距 8 / 12 / 8 / 12 / 10 三种。
+- 6/10/14/18 这些画布原值（看板列 gap 24、meta gap 10、chip gap 6、图例项 gap 14、
+  控件内 gap 4）不在 4 的倍数刻度上。
+
+改动：
+
+- 间距刻度改数字命名（数字 = 16px 基准下的像素，值仍写 rem 随字号走），
+  补 6/10/14/18/20/24 半档：`--pm-gap-{4,6,8,10,12,14,16,18,20,24}`。
+  19 个文件的间距字面量换 token。7px（图例点与文字，画布 `.states` 原值）与
+  9px（时间线行距）是画布/表格特例，不成档，就地保留并加注释。
+- `.inline-form` 收到 `global.css` 一处，统一 `margin-bottom: var(--pm-gap-12)`；
+  删 5 份本地副本与 Metrics 那处 `style="margin-bottom: 8px"` 内联覆盖。
+- 看板列 `padding` 8 → 12（`var(--pm-gap-12)`），与卡片内边距对齐。
+- **删 `global.css` 的重复 token**：`--pm-text` / `--pm-text-secondary` /
+  `--pm-text-muted` / `--pm-border` / `--pm-surface-alt` —— 它们与 plane.css 的
+  `--pm-ink*` / `--pm-line*` 各有一份相近但不同的值（同屏两套灰，改一处必漏另一处）。
+  迁移：`--pm-text`→`--pm-ink`、`--pm-text-secondary`→`--pm-ink-faint`、
+  `--pm-text-muted`→`--pm-ink-ghost`、`--pm-border`→`--pm-line`；
+  `--pm-surface-alt` 无人引用，删。对比度重测：`#656a6d` 白底 5.47:1 /
+  `#fafafa` 上 5.25:1（仍 ≥ D04 的 5.1:1），`#525659` 7.41:1 / 7.10:1。
+
+断言在 `scripts/ui_test_d2.py`（12 项）：看板列 padding 12 与 gap 24、卡片
+padding 12 / meta gap 10、图例 gap 14、列计数用 `--pm-ink-ghost`、旧 token 已删、
+`.inline-form` margin-bottom 12 / gap 8、`.field-label` 用 `--pm-ink-faint`、
+详情页 tab 里的 inline-form 也是 12、无控制台错误。
+变异验证：把看板列 padding 改回 8px → 对应断言挂（实测失败 1 项）。
+
+回归：`ui_full_regression.py` 117/117、`ui_requirement_regression.py` 60/60、
+`ui_board_card_test.py` 86/86、`ui_design_audit.py` 36 项 0 问题、
+`ui_test_p1.py` 全过、`ui_test_p2_c5.py` 9/9、`ui_test_p2_c7.py` 11/11。
+
 ### 工单业务短码：编号要承载业务含义
 
 卡片标识行那个位置，之前是「工单 id 前 8 位」（去连字符）。够短、够唯一、

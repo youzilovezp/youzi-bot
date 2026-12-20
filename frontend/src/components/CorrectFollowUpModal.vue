@@ -275,13 +275,13 @@ async function submit() {
 .fields {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  border: 1px solid var(--pm-border);
+  gap: var(--pm-gap-12);
+  border: 1px solid var(--pm-line);
   border-radius: 4px;
-  padding: 10px 12px;
-  margin: 10px 0;
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  margin: var(--pm-gap-10) 0;
 }
 .field-row {
-  margin: 10px 0;
+  margin: var(--pm-gap-10) 0;
 }
 </style>

@@ -279,11 +279,11 @@ function onUpdateShow(v) {
 <style scoped>
 /* Plane 风格（taste/plane）：纸白底、8px 圆角、发丝线、唯一强调色。 */
 .rej-head {
-  margin-bottom: 12px;
+  margin-bottom: var(--pm-gap-12);
 }
 
 .rej-title {
-  margin: 0 0 4px;
+  margin: 0 0 var(--pm-gap-4);
   font-size: var(--pm-text-page);
   line-height: 26px;
   font-weight: 600;
@@ -302,15 +302,15 @@ function onUpdateShow(v) {
 .issue {
   border: 0;
   border-top: 1px solid var(--pm-line);
-  padding: 12px 0 0;
-  margin: 12px 0 0;
+  padding: var(--pm-gap-12) 0 0;
+  margin: var(--pm-gap-12) 0 0;
 }
 
 .issue-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: var(--pm-gap-8);
 }
 
 .issue-title {
@@ -336,8 +336,8 @@ function onUpdateShow(v) {
 
 /* 通知对象：淡底一层，和表单区隔开 */
 .rej-notify {
-  margin-top: 14px;
-  padding: 8px 12px;
+  margin-top: var(--pm-gap-14);
+  padding: var(--pm-gap-8) var(--pm-gap-12);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius);
   background: var(--pm-surface);
@@ -351,8 +351,8 @@ function onUpdateShow(v) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
+  gap: var(--pm-gap-16);
+  margin-top: var(--pm-gap-14);
   padding-top: 14px;
   border-top: 1px solid var(--pm-line);
 }

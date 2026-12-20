@@ -167,6 +167,6 @@ async function submit() {
 
 <style scoped>
 .field-row {
-  margin: 10px 0;
+  margin: var(--pm-gap-10) 0;
 }
 </style>

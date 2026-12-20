@@ -209,22 +209,22 @@ function onUpdateShow(v) {
 }
 
 .fu-head {
-  margin-bottom: 18px;
+  margin-bottom: var(--pm-gap-18);
 }
 
 .fu-head-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 6px;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-6);
 }
 
 /* 标识：淡色方形底 + 立方体图标 + 等宽 id */
 .fu-id {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--pm-gap-6);
   font-size: var(--pm-text-caption);
   line-height: 14px;
   font-weight: 500;
@@ -246,7 +246,7 @@ function onUpdateShow(v) {
 .fu-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--pm-gap-6);
   font-size: var(--pm-text-caption);
   line-height: 14px;
   color: var(--pm-ink-soft);
@@ -267,9 +267,9 @@ function onUpdateShow(v) {
 .fu-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px 24px;
-  margin: 0 0 20px;
-  padding: 14px 16px;
+  gap: var(--pm-gap-14) var(--pm-gap-24);
+  margin: 0 0 var(--pm-gap-20);
+  padding: var(--pm-gap-14) var(--pm-gap-16);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-lg);
   background: var(--pm-surface);
@@ -279,14 +279,14 @@ function onUpdateShow(v) {
   font-size: var(--pm-text-caption);
   line-height: 14px;
   color: var(--pm-ink-ghost);
-  margin-bottom: 4px;
+  margin-bottom: var(--pm-gap-4);
 }
 
 .fu-field dd {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--pm-gap-6);
   font-size: var(--pm-text-body);
   line-height: 20px;
   font-weight: 450;
@@ -295,7 +295,7 @@ function onUpdateShow(v) {
 
 /* 时间线 */
 .fu-section-title {
-  margin: 0 0 10px;
+  margin: 0 0 var(--pm-gap-10);
   font-size: var(--pm-text-body);
   line-height: 20px;
   font-weight: 500;
@@ -312,7 +312,8 @@ function onUpdateShow(v) {
 .fu-event {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: var(--pm-gap-10);
+  /* 时间线行内距 9px：不在间距刻度上（表格行距特例） */
   padding: 9px 0;
   border-bottom: 1px solid var(--pm-line);
   font-size: var(--pm-text-body);
@@ -359,9 +360,9 @@ function onUpdateShow(v) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
-  margin-bottom: 16px;
+  gap: var(--pm-gap-12);
+  padding: var(--pm-gap-8) var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
   border: 1px solid var(--pm-line-strong);
   border-radius: var(--pm-radius);
   background: var(--pm-layer);
@@ -374,8 +375,8 @@ function onUpdateShow(v) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-top: 20px;
+  gap: var(--pm-gap-16);
+  margin-top: var(--pm-gap-20);
   padding-top: 14px;
   border-top: 1px solid var(--pm-line);
 }

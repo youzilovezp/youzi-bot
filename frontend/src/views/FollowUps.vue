@@ -568,8 +568,8 @@ onUnmounted(() => {
 .state-legend {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-bottom: 12px;
+  gap: var(--pm-gap-14);
+  margin-bottom: var(--pm-gap-12);
 }
 .legend-label {
   font-size: var(--pm-text-caption);
@@ -580,6 +580,7 @@ onUnmounted(() => {
 .legend-item {
   display: flex;
   align-items: center;
+  /* 点与文字 7px：画布 .states div 的原值，不在间距刻度上 */
   gap: 7px;
   font-size: var(--pm-text-caption);
   font-weight: 450;
@@ -588,7 +589,7 @@ onUnmounted(() => {
 }
 .board {
   display: flex;
-  gap: 24px;
+  gap: var(--pm-gap-24);
   align-items: stretch;
 }
 .col {
@@ -596,7 +597,7 @@ onUnmounted(() => {
   min-width: 0;
   background: var(--pm-canvas);
   border-radius: var(--pm-radius-lg);
-  padding: 8px;
+  padding: var(--pm-gap-12);
   min-height: 320px;
 }
 .col h3 {
@@ -604,10 +605,10 @@ onUnmounted(() => {
   font-weight: 500;
   line-height: 20px;
   margin: 0;
-  padding: 6px 0;
+  padding: var(--pm-gap-6) 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--pm-gap-4);
   color: var(--pm-ink);
 }
 /* 列头状态点：画布里是一个虚线圈，列头用实心点（更小，够用） */
@@ -636,7 +637,7 @@ onUnmounted(() => {
   min-height: 260px;
   height: calc(100% - 32px);
   display: grid;
-  gap: 8px;
+  gap: var(--pm-gap-8);
   align-content: start;
 }
 /* vuedraggable 的拖拽幽灵态：半透明，占位不变 */

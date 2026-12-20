@@ -353,6 +353,6 @@ watch(showInactive, () => reload())
 
 <style scoped>
 .muted {
-  color: var(--pm-text-muted);
+  color: var(--pm-ink-ghost);
 }
 </style>

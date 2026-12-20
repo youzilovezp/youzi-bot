@@ -9,25 +9,31 @@
  */
 
 :root {
-  /* 语义色（对齐 docs/06 §4：仅保留 4 个状态色 + 严重度 4 级，不扩展） */
-  --pm-text: #1f1f1f;
-  --pm-text-secondary: #595959;
-  --pm-text-muted: #6b6b6b; /* 在 #fff / #fafafa 上均 ≥ 5.1:1（WCAG AA） */
-  --pm-border: #e5e5e5;
-  --pm-surface-alt: #fafafa;
-  /* --pm-surface 与 --pm-accent 不在这里定义：plane.css 里已有同名 token，
-     而 plane.css 在 main.js 里后导入，所以实际生效的一直是 plane 的值
-     （--pm-surface: #fcfcfc / --pm-accent: #006b9e）。
-     这里原来各写了一份不同的值（#ffffff / #2080f0），从来没生效过——
-     留着只会让人以为 accent 是那个蓝。现在唯一出处是 plane.css。 */
+  /* 语义色（对齐 docs/06 §4：仅保留 4 个状态色 + 严重度 4 级，不扩展）。
+     文字色与线色不在这里定义：唯一出处是 plane.css 的 --pm-ink* / --pm-line*。
+     这里原来各有一份相近但不同的值（--pm-text #1f1f1f / --pm-text-secondary #595959 /
+     --pm-text-muted #6b6b6b / --pm-border #e5e5e5 / --pm-surface-alt #fafafa），
+     与 plane 的墨色四级、发丝线并存——同屏两套灰，改一处必漏另一处。
+     --pm-surface 与 --pm-accent 也不在这里定义：plane.css 已同名定义
+     （--pm-surface: #fcfcfc / --pm-accent: #006b9e）。 */
   /* 错误色：之前三处 .field-error 各写一遍 #d03050，改成 token 后全局一致 */
   --pm-danger: #d03050;
 
-  /* 间距（4px 基准） */
-  --pm-gap-xs: 0.25rem;
-  --pm-gap-sm: 0.5rem;
-  --pm-gap-md: 0.75rem;
-  --pm-gap-lg: 1rem;
+  /* 间距刻度：唯一出处。名字里的数字 = 16px 基准下的像素（值写 rem，随字号走，
+     视觉尺寸不变）。4/6/8/10/12/14/16/18/20/24 来自画布：看板列 gap 24、
+     卡片 padding 12、meta gap 10、chip gap 6、图例项 gap 14、控件内 gap 4、
+     弹窗行距 18/20。画布本来就是 2px 步进，所以整档之外还有 6/10/14/18 这些半档。
+     7px（图例点与文字）、9px（时间线行内）是画布/表格的特例，不成档，就地保留。 */
+  --pm-gap-4: 0.25rem;
+  --pm-gap-6: 0.375rem;
+  --pm-gap-8: 0.5rem;
+  --pm-gap-10: 0.625rem;
+  --pm-gap-12: 0.75rem;
+  --pm-gap-14: 0.875rem;
+  --pm-gap-16: 1rem;
+  --pm-gap-18: 1.125rem;
+  --pm-gap-20: 1.25rem;
+  --pm-gap-24: 1.5rem;
 
   /* 触控最小命中区（gestures 技能：≥ 44×44）。
      这是**物理尺寸**，不随字号缩放：用户把字号调大，命中区不该跟着涨到 88px
@@ -48,7 +54,7 @@ body {
   font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 0.875rem;
   line-height: 1.5;
-  color: var(--pm-text);
+  color: var(--pm-ink);
 }
 
 /* 表格里的操作按钮。
@@ -69,7 +75,7 @@ body {
 .action-cell {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--pm-gap-sm);
+  gap: var(--pm-gap-8);
   align-items: center;
 }
 
@@ -151,7 +157,7 @@ body {
 .field-error {
   color: var(--pm-danger);
   font-size: var(--pm-text-body);
-  margin-top: var(--pm-gap-xs);
+  margin-top: var(--pm-gap-4);
 }
 
 /* 数字：等宽数字避免刷新时左右跳动 */
@@ -172,14 +178,14 @@ body {
   left: -9999px;
   top: 0;
   z-index: 9999;
-  padding: var(--pm-gap-sm) var(--pm-gap-md);
+  padding: var(--pm-gap-8) var(--pm-gap-12);
   background: var(--pm-surface);
-  border: 1px solid var(--pm-border);
+  border: 1px solid var(--pm-line);
   border-radius: 4px;
 }
 .skip-link:focus {
-  left: var(--pm-gap-sm);
-  top: var(--pm-gap-sm);
+  left: var(--pm-gap-8);
+  top: var(--pm-gap-8);
 }
 
 /* 屏幕阅读器专用（表单错误汇总的 aria-live 载体） */
@@ -199,8 +205,20 @@ body {
 .field-label {
   display: block;
   font-size: 0.8125rem;
-  color: var(--pm-text-secondary);
-  margin-bottom: var(--pm-gap-xs);
+  color: var(--pm-ink-faint);
+  margin-bottom: var(--pm-gap-4);
+}
+
+/* 行内表单条：筛选/输入 + 按钮 排一行的容器。
+   5 个视图（Metrics / DocsTab / OverviewTab / ProgressTab / TestRunsTab）
+   原来各抄了一份一样的 .inline-form，只有下间距不同（8/12/10）——
+   同一个视觉单元 3 种间距。收到这里、统一用 --pm-gap-12 一档。 */
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pm-gap-8);
+  margin-bottom: var(--pm-gap-12);
 }
 
 /* 状态色圆点（图底关系：不靠颜色单独传意，旁边的文字仍然锚定语义） */
@@ -209,7 +227,7 @@ body {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  margin-right: var(--pm-gap-xs);
+  margin-right: var(--pm-gap-4);
   vertical-align: middle;
 }
 
@@ -222,14 +240,14 @@ body {
 .retry-bar {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-sm);
-  padding: var(--pm-gap-sm) var(--pm-gap-md);
-  margin-bottom: var(--pm-gap-md);
+  gap: var(--pm-gap-8);
+  padding: var(--pm-gap-8) var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-12);
   background: #fff7e6;
   border: 1px solid #ffd591;
   border-radius: 4px;
   font-size: 0.8125rem;
-  color: var(--pm-text-secondary);
+  color: var(--pm-ink-faint);
 }
 
 @media (prefers-reduced-motion: reduce) {

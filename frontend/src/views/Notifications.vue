@@ -330,9 +330,9 @@ onMounted(reload)
 .sub-row {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--pm-border);
+  gap: var(--pm-gap-10);
+  padding: var(--pm-gap-8) 0;
+  border-bottom: 1px solid var(--pm-line);
 }
 .sub-row:last-child {
   border-bottom: none;
@@ -344,7 +344,7 @@ onMounted(reload)
 .sub-title {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--pm-gap-8);
   flex-wrap: wrap;
 }
 .err-text {
