@@ -855,6 +855,56 @@ padding 12 / meta gap 10、图例 gap 14、列计数用 `--pm-ink-ghost`、旧 t
 `ui_requirement_regression.py` 60/60、`ui_regression.py` 35/35、
 `ui_stage4_correct.py` 29/29、`ui_test_p2_scroll.py` 14/14。
 
+### 停留天数基准、打回表单字段与判通过确认（D6，2026-12-20 修）
+
+三条原证据：
+
+1. **停留天数没有任何基准**（A6-1）：界面上只有数字，用户能排序但判断不了
+   「算不算差」；筛选「只看有风险」的「任一风险」只覆盖前两个信号，不含停留天数（A6-3）。
+2. **打回表单不收 `reason_category` 与 `detail`**：后端 `RejectRoundIn.reason_category`、
+   `IssueIn.detail` 一直有，前端 `submit()` 只传 4 个字段 —— 口径表要求的分类落不进库里。
+3. **判通过确认框是纯断言**（A4-1）：「第 N 轮通过后不可再打回。」没说范围（这一轮还是
+   整个项目）、没说纠错改不了结论、也没给出路。
+
+改动：
+
+- **阈值基准 14 天**（`frontend/src/utils/health.js` 的 `STALL_DAYS` / `isStalled`）：
+  - 项目台账筛选条下写明「停留超过 14 天算「停滞」；「任一风险」= 未关 P0/P1、
+    逾期里程碑、停滞三者之一」；
+  - 停留天数列：超阈值时数值旁标「· 停滞」（**文字**不是颜色块，docs/06 的要求）；
+    列宽 110 → 130；
+  - 风险筛选加「停滞（停留 > 14 天）」一档；「任一风险」把停滞也算进来；
+  - 概览页「停留天数」卡片同样标「停滞」，并写明基准。
+- **打回表单**（`RejectRoundModal`）：
+  - 加「打回原因分类」`n-select`（可清空，`filterable` + `tag`：给
+    功能缺陷 / 环境问题 / 需求问题 / 体验问题 四个候选，也接受自填 ——
+    后端只限 64 字、无枚举）；
+  - 每条问题加「详情」textarea → `follow_up.detail`；
+  - 草稿读写带上 `reason_category`；旧草稿缺 `detail` 时用默认值补齐；
+  - 写入之后要能看见：`/api/follow-ups` 返回 `detail`（`FollowUpModal`
+    在标题下显示），`/api/rejections` 返回 `reason_category`（纠错页
+    「打回时间纠错」表加「原因分类」列）。
+- **判通过确认框**（两处共用 `frontend/src/roundVerdict.js` 的 `passConfirmText`）：
+  「第 N 轮通过后成为终态：不可再打回。纠错只能改问题的时间与责任，改不了本轮结论；
+  若判错了要重测，需重新提交新一轮验收（本轮「通过」保留）。」
+
+断言在 `scripts/ui_test_d6.py`（25 项）：基准文案可见、超阈值那行标「停滞」（20 天 ·
+停滞）、风险筛选有「停滞」档且写明阈值、按停滞筛出 1 行且写进 URL、「任一风险」覆盖
+停滞项目、概览页卡片标停滞并写明基准、判通过确认框含范围/纠错边界/出路且取消不改状态、
+项目详情页同一份文案、打回表单有原因分类与详情、提交后 `detail` 与 `reason_category`
+都落库、无控制台错误。
+
+变异验证：
+
+- `daysCell` 去掉「· 停滞」→ 两条停滞断言挂（22/25）；
+- 确认文案改回旧句子 → 4 条确认框断言挂（21/25）；
+- 提交载荷去掉 `detail` → 「issue detail 落库」挂（24/25）。
+
+回归：`ui_test_d6.py` 25/25、`ui_full_regression.py` 117/117、
+`ui_stage4_correct.py` 29/29、`ui_followup_modal_test.py` 23/23、
+`ui_design_audit.py` 36 项 0 问题、`ui_requirement_regression.py` 60/60、
+后端 pytest 455 passed。
+
 ### 工单业务短码：编号要承载业务含义
 
 卡片标识行那个位置，之前是「工单 id 前 8 位」（去连字符）。够短、够唯一、

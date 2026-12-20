@@ -188,6 +188,7 @@ import TestRunsTab from './tabs/TestRunsTab.vue'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import { runTransition } from '../followUpState.js'
+import { passConfirmText } from '../roundVerdict.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -274,7 +275,7 @@ async function onPass(row) {
   if (busyRoundId.value) return
   const ok = await confirm({
     title: '确认判通过？',
-    content: `第 ${row.round_no} 轮通过后不可再打回。`,
+    content: passConfirmText(row.round_no),
     positiveText: '判通过',
     type: 'info',
   })

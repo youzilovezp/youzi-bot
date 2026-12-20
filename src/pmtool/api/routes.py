@@ -295,6 +295,8 @@ def api_follow_ups(
                 # 业务短码（"BUG 001"）：卡片标识行显示它，不是不含业务含义的 id 片段
                 "code": f.code,
                 "title": f.title,
+                # 打回时填的问题详情（复现步骤/补充说明）：详情弹窗要能看
+                "detail": f.detail,
                 "severity": f.severity,
                 "status": f.status,
                 # 来源与优先级：卡片要按来源区分图标底色、按优先级画条

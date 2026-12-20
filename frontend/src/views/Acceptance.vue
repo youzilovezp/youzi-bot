@@ -85,6 +85,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
+import { passConfirmText } from '../roundVerdict.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 
 const route = useRoute()
@@ -151,7 +152,7 @@ async function onPass(row) {
   if (busyId.value) return
   const ok = await confirm({
     title: '确认判通过？',
-    content: `第 ${row.round_no} 轮通过后不可再打回。`,
+    content: passConfirmText(row.round_no),
     positiveText: '判通过',
     type: 'info',
   })

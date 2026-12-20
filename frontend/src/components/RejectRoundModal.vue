@@ -28,6 +28,20 @@
         maxlength="200"
       />
 
+      <!-- 打回原因分类（rejection.reason_category）：口径表要求的字段，
+           后端一直收，但表单之前不采集 —— 只能落在摘要自由文本里，统计不了。 -->
+      <span class="field-label">打回原因分类</span>
+      <n-select
+        v-model:value="form.reason_category"
+        :options="reasonCategoryOptions"
+        aria-label="打回原因分类"
+        placeholder="选择或输入（如：功能缺陷）"
+        filterable
+        tag
+        clearable
+        style="max-width: 280px"
+      />
+
       <!-- 每条问题作为一个 fieldset，错误就地显示（不弹 alert） -->
       <fieldset
         v-for="(issue, i) in form.issues"
@@ -76,6 +90,15 @@
             删掉这条
           </n-button>
         </div>
+        <!-- 问题详情（follow_up.detail）：复现步骤 / 补充说明，可选 -->
+        <label class="field-label" :for="`issue-detail-${i}`">问题 {{ i + 1 }} 详情</label>
+        <n-input
+          :input-props="{ id: `issue-detail-${i}` }"
+          v-model:value="issue.detail"
+          type="textarea"
+          placeholder="补充复现步骤或说明（可选）"
+          :autosize="{ minRows: 1, maxRows: 4 }"
+        />
         <div v-if="errors[i]" class="field-error" role="alert">{{ errors[i] }}</div>
       </fieldset>
 
@@ -123,22 +146,34 @@ const responsibilityOptions = ['研发', '需求', '环境', '第三方'].map((v
   label: v,
   value: v,
 }))
+// 打回原因分类：后端只限 64 字、无枚举（docs/11 的示例是「功能缺陷 / 环境问题」）。
+// 给几个常用项 + tag 可自由输入 —— 不会把人卡在没覆盖的选项上。
+const reasonCategoryOptions = ['功能缺陷', '环境问题', '需求问题', '体验问题'].map((v) => ({
+  label: v,
+  value: v,
+}))
 
 const draftKey = () => `pmtool_reject_draft_${props.round?.id || 'none'}`
 
-const form = reactive({ summary: '', issues: [emptyIssue()] })
+const form = reactive({ reason_category: null, summary: '', issues: [emptyIssue()] })
 const errors = reactive([])
 const submitting = ref(false)
 const liveMessage = ref('')
 
 const hasContent = computed(
   () =>
-    Boolean(form.summary.trim()) ||
-    form.issues.some((i) => i.title.trim() || i.assignee_id)
+    Boolean(form.summary.trim() || form.reason_category) ||
+    form.issues.some((i) => i.title.trim() || i.detail?.trim() || i.assignee_id)
 )
 
 function emptyIssue() {
-  return { title: '', severity: 'P2', responsibility: '研发', assignee_id: null }
+  return {
+    title: '',
+    detail: '',
+    severity: 'P2',
+    responsibility: '研发',
+    assignee_id: null,
+  }
 }
 
 const notifyTargets = computed(() => {
@@ -164,26 +199,40 @@ watch(
       try {
         const d = JSON.parse(raw)
         form.summary = d.summary || ''
-        form.issues = d.issues?.length ? d.issues : [emptyIssue()]
+        form.reason_category = d.reason_category || null
+        // 旧草稿没有 detail 字段：逐条补默认值，别让 n-input 拿到 undefined
+        form.issues = d.issues?.length
+          ? d.issues.map((x) => ({ ...emptyIssue(), ...x }))
+          : [emptyIssue()]
         return
       } catch {
         /* 草稿坏了就用空表单 */
       }
     }
     form.summary = ''
+    form.reason_category = null
     form.issues = [emptyIssue()]
   }
 )
 
 // 内容变化就存草稿（轻量，输入量不大）
 watch(
-  () => JSON.stringify({ summary: form.summary, issues: form.issues }),
+  () =>
+    JSON.stringify({
+      reason_category: form.reason_category,
+      summary: form.summary,
+      issues: form.issues,
+    }),
   () => {
     if (!props.show) return
     try {
       sessionStorage.setItem(
         draftKey(),
-        JSON.stringify({ summary: form.summary, issues: form.issues })
+        JSON.stringify({
+          reason_category: form.reason_category,
+          summary: form.summary,
+          issues: form.issues,
+        })
       )
     } catch {
       /* 配额满忽略 */
@@ -231,6 +280,7 @@ async function submit() {
   const issues = form.issues
     .map((i) => ({
       title: i.title.trim(),
+      detail: i.detail?.trim() || null,
       severity: i.severity,
       responsibility: i.responsibility,
       assignee_id: i.assignee_id || null,
@@ -240,6 +290,7 @@ async function submit() {
   try {
     await api.rejectRound(props.round.id, {
       issues,
+      reason_category: form.reason_category || null,
       summary: form.summary.trim() || null,
     })
     sessionStorage.removeItem(draftKey())

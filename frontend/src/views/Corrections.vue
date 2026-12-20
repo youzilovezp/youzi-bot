@@ -96,6 +96,9 @@
               <vxe-column field="round_no" title="轮次" width="80" />
               <vxe-column field="project_name" title="项目" min-width="180" />
               <vxe-column field="summary" title="打回摘要" min-width="220" />
+              <vxe-column field="reason_category" title="原因分类" width="120">
+                <template #default="{ row }">{{ row.reason_category || '—' }}</template>
+              </vxe-column>
               <vxe-column
                 field="rejected_at"
                 title="打回时间"

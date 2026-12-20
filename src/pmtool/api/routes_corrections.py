@@ -71,6 +71,8 @@ def api_rejections(
                 "rejected_at": r.rejected_at.isoformat() if r.rejected_at else None,
                 "rejected_by": r.rejected_by,
                 "rejected_by_name": names.get(r.rejected_by),
+                # 打回原因分类（口径表字段）：纠错页「打回时间纠错」表要能看
+                "reason_category": r.reason_category,
                 "summary": r.summary,
             }
         )

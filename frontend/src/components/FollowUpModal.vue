@@ -44,6 +44,9 @@
       <h2 class="fu-title">{{ item?.title || '工单详情' }}</h2>
     </header>
 
+    <!-- 问题详情：打回时填的复现步骤 / 补充说明（可为空） -->
+    <p v-if="item?.detail" class="fu-detail">{{ item.detail }}</p>
+
     <div v-if="error" class="fu-error" role="alert">
       <span>{{ errorText(error) }}</span>
       <n-button size="small" @click="load">重试</n-button>
@@ -260,6 +263,16 @@ function onUpdateShow(v) {
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--pm-ink);
+  word-break: break-word;
+}
+
+/* 问题详情（打回时填的补充说明）：保留换行 */
+.fu-detail {
+  margin: 0 0 var(--pm-gap-16);
+  font-size: var(--pm-text-body);
+  line-height: 1.6;
+  color: var(--pm-ink-soft);
+  white-space: pre-line;
   word-break: break-word;
 }
 

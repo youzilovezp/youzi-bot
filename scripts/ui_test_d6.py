@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""D6 实测：停留天数阈值基准 + 打回表单原因分类/详情 + 判通过确认框说明。"""
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from playwright.sync_api import sync_playwright
+
+import ui_testkit as M
+
+UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def shift_project_created_at(project_id, days):
+    """把项目创建时间拨回 N 天 → 它成为「停留 N 天」的项目。
+
+    选 project2 是因为它没有轮次/进展（_last_activity 只剩 created_at），
+    也没有 P0/P1 与逾期里程碑 —— 是一个纯「停滞」样本。
+    """
+    code = (
+        "import sys; sys.path.insert(0, 'src');"
+        "from datetime import datetime, timedelta, timezone;"
+        "from pmtool.db import make_engine, make_session_factory;"
+        "from pmtool.models import Project;"
+        "import os;"
+        "f = make_session_factory(make_engine(os.environ['DATABASE_URL']));"
+        "s = f();"
+        f"p = s.get(Project, {project_id!r});"
+        f"p.created_at = datetime.now(timezone.utc) - timedelta(days={days});"
+        "s.commit(); s.close(); print('ok')"
+    )
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"改库失败：{r.stderr[-400:]}")
+
+
+def main():
+    seed = json.load(open(M.seed_path()))
+    proj = seed["project"]
+    proj2 = seed["project2"]
+
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page(viewport={"width": 1440, "height": 900})
+        errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("console", lambda m: errs.append(m.text[:120]) if m.type == "error" else None)
+
+        # ================= A. 停留天数阈值基准 =================
+        shift_project_created_at(proj2, 20)
+
+        M.as_user(pg, "admin", "/projects")
+        pg.wait_for_timeout(600)
+
+        main_txt = pg.locator("main").inner_text()
+        M.ok("停留超过 14 天算「停滞」" in main_txt, "筛选条下写明阈值基准（14 天）")
+
+        stalled_rows = pg.locator(".vxe-body--row", has_text="停滞")
+        M.ok(
+            stalled_rows.count() == 1,
+            f"只有超阈值的那个项目标「停滞」（{stalled_rows.count()} 行）",
+        )
+        M.ok(
+            stalled_rows.count() == 1 and "20 天 · 停滞" in stalled_rows.first.inner_text(),
+            f"停留天数旁标「停滞」（{stalled_rows.first.inner_text()[:50] if stalled_rows.count() else ''}）",
+        )
+
+        # 风险筛选：有「停滞」档，且选项里写明阈值
+        pg.locator('[aria-label="风险筛选"]').click()
+        pg.wait_for_timeout(400)
+        opt = pg.locator('.n-base-select-option:has-text("停滞")')
+        M.ok(opt.count() >= 1, "风险筛选有「停滞」选项")
+        M.ok(
+            opt.count() >= 1 and "停留 > 14 天" in opt.first.inner_text(),
+            f"选项里写明阈值（{opt.first.inner_text() if opt.count() else ''}）",
+        )
+        opt.first.click()
+        pg.wait_for_timeout(700)
+        M.ok(
+            pg.locator(".vxe-body--row").count() == 1,
+            f"按「停滞」筛出 1 行（{pg.locator('.vxe-body--row').count()}）",
+        )
+        M.ok("risk=stalled" in pg.url, f"筛选写进 URL（{pg.url}）")
+
+        # 「任一风险」补齐滞留天数（原来只覆盖 P0/P1 与逾期里程碑）
+        pg.locator('[aria-label="风险筛选"]').click()
+        pg.wait_for_timeout(300)
+        pg.locator('.n-base-select-option:has-text("不限")').last.click()
+        pg.wait_for_timeout(500)
+        pg.locator('[aria-label="风险筛选"]').click()
+        pg.wait_for_timeout(300)
+        pg.locator('.n-base-select-option:has-text("任一风险")').click()
+        pg.wait_for_timeout(700)
+        body_txt = pg.locator("main").inner_text()
+        M.ok("停滞" in body_txt, "「任一风险」现在覆盖停滞项目")
+
+        # 概览页停留天数卡片同样标「停滞」+ 写明基准
+        pg.goto(f"{UI}/projects/{proj2}?tab=overview")
+        pg.wait_for_timeout(900)
+        otxt = pg.locator("main").inner_text()
+        M.ok("停滞" in otxt, "概览页停留天数卡片标「停滞」")
+        M.ok("停留超过 14 天算「停滞」" in otxt, "概览页写明阈值基准")
+
+        # ================= B. 判通过确认框（范围 + 纠错边界 + 出路） =================
+        M.as_user(pg, "qa", "/acceptance")
+        pg.wait_for_timeout(800)
+        pg.locator('.vxe-body--row button:has-text("判通过")').first.click()
+        pg.wait_for_timeout(600)
+        dlg = pg.locator(".n-dialog")
+        M.ok(dlg.count() == 1, "判通过弹出确认框")
+        dtext = dlg.inner_text() if dlg.count() else ""
+        M.ok("不可再打回" in dtext, "确认框写明不可再打回")
+        M.ok("终态" in dtext, "确认框说明范围：这一轮是终态")
+        M.ok("改不了本轮结论" in dtext, "确认框说明纠错边界（改不了本轮结论）")
+        M.ok("新一轮" in dtext, "确认框给出出路（重新提交新一轮验收）")
+        if dlg.count():
+            dlg.locator('button:has-text("取消")').click()
+            pg.wait_for_timeout(400)
+        rounds = M.api(f"/api/projects/{proj}/rounds", "qa")
+        rnd = next((r for r in rounds if r["id"] == seed["round_pending"]), None)
+        M.ok(rnd is not None and rnd["result"] == "待验收", "点取消后轮次仍是待验收")
+
+        # 项目详情页同一份文案
+        pg.goto(f"{UI}/projects/{proj}?tab=rounds")
+        pg.wait_for_timeout(900)
+        pg.locator('.vxe-body--row button:has-text("判通过")').first.click()
+        pg.wait_for_timeout(600)
+        dlg2 = pg.locator(".n-dialog")
+        M.ok(
+            dlg2.count() == 1 and "新一轮" in dlg2.inner_text(),
+            "项目详情页的确认框是同一份文案",
+        )
+        if dlg2.count():
+            dlg2.locator('button:has-text("取消")').click()
+            pg.wait_for_timeout(300)
+
+        # ================= C. 判打回：原因分类 + 每条问题的详情 =================
+        pg.goto(f"{UI}/acceptance")
+        pg.wait_for_timeout(900)
+        pg.locator('.vxe-body--row button:has-text("判打回")').first.click()
+        pg.wait_for_timeout(700)
+        M.ok(pg.locator(".n-modal").count() == 1, "判打回弹窗打开")
+        M.ok(pg.locator('.n-modal [aria-label="打回原因分类"]').count() == 1, "表单有「打回原因分类」")
+        M.ok(pg.locator("#issue-detail-0").count() == 1, "每条问题有「详情」输入")
+
+        pg.locator("#reject-summary").fill("D6-打回摘要")
+        pg.locator("#issue-title-0").fill("D6-问题一")
+        pg.locator("#issue-detail-0").fill("复现：进入设置页后白屏")
+        pg.locator('.n-modal [aria-label="打回原因分类"]').click()
+        pg.wait_for_timeout(400)
+        pg.locator('.n-base-select-option:has-text("功能缺陷")').first.click()
+        pg.wait_for_timeout(300)
+        pg.locator('.n-modal button:has-text("提交打回")').click()
+        pg.wait_for_timeout(1800)
+        M.ok(pg.locator(".n-modal").count() == 0, "提交打回后弹窗关闭")
+
+        fus = M.api(f"/api/follow-ups?project_id={proj}", "qa")
+        fu = next((f for f in fus if f["title"] == "D6-问题一"), None)
+        M.ok(fu is not None, "打回生成的问题落库")
+        M.ok(
+            fu is not None and fu.get("detail") == "复现：进入设置页后白屏",
+            f"issue detail 落库（{fu.get('detail') if fu else None}）",
+        )
+        rejs = M.api(f"/api/rejections?project_id={proj}", "qa")
+        M.ok(
+            any(r.get("reason_category") == "功能缺陷" for r in rejs),
+            "rejection.reason_category 落库（功能缺陷）",
+        )
+
+        # 401/403 是登录前时序，不算运行时错误
+        real = [e for e in errs if "401" not in e and "403" not in e]
+        M.ok(not real, f"无控制台错误（{real[:2]}）")
+        b.close()
+
+    print(f"\n通过 {len(M.passed)} 项，失败 {len(M.failed)} 项")
+    for x in M.failed:
+        print("  -", x)
+    sys.exit(1 if M.failed else 0)
+
+
+if __name__ == "__main__":
+    main()

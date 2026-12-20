@@ -33,6 +33,11 @@
       <n-button :loading="loading" @click="reload">刷新</n-button>
       <n-button v-if="canCreate" type="primary" @click="openCreate">建项目</n-button>
     </div>
+    <!-- 阈值基准写在界面上（不是只写在文档里）：没有它，「停留天数」只是个数字，
+         用户判断不了自己的项目算不算卡住（A6-1）。 -->
+    <div class="note">
+      停留超过 {{ STALL_DAYS }} 天算「停滞」；「任一风险」= 未关 P0/P1、逾期里程碑、停滞三者之一。
+    </div>
 
     <div v-if="error" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
@@ -74,7 +79,7 @@
         <vxe-column
           field="stay_days"
           title="停留天数"
-          width="110"
+          width="130"
           sortable
           align="right"
           :formatter="daysCell"
@@ -160,6 +165,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { isStalled, STALL_DAYS } from '../utils/health.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
 
 const route = useRoute()
@@ -239,6 +245,7 @@ const riskOptions = [
   { label: '不限', value: 'all' },
   { label: '有未关 P0/P1', value: 'high' },
   { label: '有逾期里程碑', value: 'overdue' },
+  { label: `停滞（停留 > ${STALL_DAYS} 天）`, value: 'stalled' },
   { label: '任一风险', value: 'any' },
 ]
 
@@ -250,9 +257,10 @@ const rows = computed(() =>
     if (pmFilter.value && r.pm_id !== pmFilter.value) return false
     if (riskFilter.value === 'high' && !(r.open_high_severity > 0)) return false
     if (riskFilter.value === 'overdue' && !(r.overdue_milestones > 0)) return false
+    if (riskFilter.value === 'stalled' && !isStalled(r.stay_days)) return false
     if (
       riskFilter.value === 'any' &&
-      !(r.open_high_severity > 0 || r.overdue_milestones > 0)
+      !(r.open_high_severity > 0 || r.overdue_milestones > 0 || isStalled(r.stay_days))
     )
       return false
     return true
@@ -281,7 +289,9 @@ function numCell({ cellValue }) {
   return cellValue == null ? '—' : String(cellValue)
 }
 function daysCell({ cellValue }) {
-  return cellValue == null ? '—' : `${cellValue} 天`
+  if (cellValue == null) return '—'
+  // 超阈值就在数值旁用文字标出（不做颜色块，docs/06）：用户不用自己心算
+  return isStalled(cellValue) ? `${cellValue} 天 · 停滞` : `${cellValue} 天`
 }
 
 function reload() {

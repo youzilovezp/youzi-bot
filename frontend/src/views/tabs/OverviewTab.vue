@@ -18,8 +18,12 @@
       </n-card>
       <n-card size="small" title="停留天数" style="width: 160px">
         <span class="stat-value">{{ data.health.stay_days ?? '—' }}</span>
+        <span v-if="isStalled(data.health.stay_days)" class="note" style="margin: 0 0 0 4px">
+          · 停滞
+        </span>
       </n-card>
     </n-space>
+    <div class="note">停留超过 {{ STALL_DAYS }} 天算「停滞」。</div>
 
     <h4>里程碑</h4>
     <div class="inline-form">
@@ -241,6 +245,7 @@ import { reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDate, formatDateTime } from '../../utils/format.js'
+import { isStalled, STALL_DAYS } from '../../utils/health.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
