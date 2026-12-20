@@ -28,7 +28,7 @@
 | 能力 | 状态 | 说明 |
 |---|---|---|
 | 账号密码登录 | 已实现 | 默认方式。PBKDF2-HMAC-SHA256、20 万次迭代、随机 salt、常量时间比较；密码哈希存储，库里没有明文。默认账号 `admin/admin` |
-| 人员管理 | 已实现 | 建号 / 改角色 / 停用启用 / 重置密码，**仅 lead 可操作**（角色是权限的根，PM 不能管人，否则能创建 `role=lead` 账号提权） |
+| 人员管理 | 已实现 | 建号 / 改角色 / 停用启用 / 重置密码 / **飞书 open_id 绑定与解绑**（人员表「飞书」列显示已绑定 / 未绑定），**仅 lead 可操作**（角色是权限的根，PM 不能管人，否则能创建 `role=lead` 账号提权） |
 | lead 纠错 | 已实现 | 改责任归属、严重度、修复/验证时间、打回时间。**理由必填、不覆盖原值**：原记录保留并标作废，新记录通过 `superseded_by` / `supersedes_id` 形成纠错链 |
 | 看板移动可逆 | 已实现 | **拖错了能退回去**：`POST /api/commands/undo-follow-up/{id}` 退回上一次移动前的状态。理由必填、留审计 + 时间线「撤销」事件；执行者本人或 lead 可撤。目标状态只来自真实轨迹（从审计找），不能凭空指定。详见 `14-ui-review.md` |
 | 审计与事件 | 已实现 | `audit_log`（字段级前后值）+ `follow_up_event`（工单时间线）+ 不可变时间戳触发器 |
@@ -69,7 +69,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 ## 验证怎么做
 
 ```bash
-# 后端单测（496 条）
+# 后端单测（500 条）
 .venv/bin/python -m pytest -q
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
@@ -77,7 +77,7 @@ bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 127 �
 bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 项
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
-python3 scripts/ui_stage1_users.py        # 25 项  人员管理
+python3 scripts/ui_stage1_users.py        # 31 项  人员管理
 python3 scripts/ui_stage2_testruns.py     # 22 项  测试了几次
 python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
 python3 scripts/ui_stage4_correct.py      # 29 项  lead 纠错

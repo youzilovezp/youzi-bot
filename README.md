@@ -202,7 +202,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 ## 验证
 
 ```bash
-# 后端单测（496 条）
+# 后端单测（500 条）
 .venv/bin/python -m pytest -q
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
@@ -210,7 +210,7 @@ bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 127 �
 bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 项
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
-python3 scripts/ui_stage1_users.py        # 25 项  人员管理
+python3 scripts/ui_stage1_users.py        # 31 项  人员管理
 python3 scripts/ui_stage2_testruns.py     # 22 项  测试了几次
 python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
 python3 scripts/ui_stage4_correct.py      # 29 项  lead 纠错
