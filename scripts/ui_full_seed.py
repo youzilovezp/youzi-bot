@@ -56,6 +56,13 @@ def main() -> None:
     s.add_all([pm, dev, dev2, qa, lead])
     s.flush()
 
+    # 本地 mock 飞书登录（FEISHU_MOCK=1）在登录页点「用飞书登录」时不带 as_user，
+    # 后端 mock 固定发 open_id=mock-open-id。绑定到 migration 预置的 admin（lead）：
+    # 否则回调必 403「open_id mock-open-id 不在白名单（请 PM 预先录入该成员）」。
+    admin = s.query(User).filter(User.username == "admin").one_or_none()
+    if admin is not None:
+        admin.feishu_open_id = "mock-open-id"
+
     # 两个项目：主项目铺满状态，第二个用来验证列表多行/筛选/排序
     proj = Project(name=f"全功能主项目 {tag}", description="回归用", pm_id=pm.id)
     proj2 = Project(name=f"第二个项目 {tag}", description="筛选排序用", pm_id=pm.id)
