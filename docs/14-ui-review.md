@@ -14,8 +14,8 @@ python3 scripts/ui_design_audit.py
 
 # 2. 回归（撤销功能 + 看板卡片 + 全量）
 python3 scripts/ui_stage8b_undo.py     # 18/18
-python3 scripts/ui_board_card_test.py  # 70/70
-python3 scripts/ui_full_regression.py   # 104/104
+python3 scripts/ui_board_card_test.py  # 86/86
+python3 scripts/ui_full_regression.py   # 117/117
 ```
 
 > 审查脚本早先开头会调 `ui_full_reset.sh` 重建库、并在 18000/5173 上起一套，
@@ -43,6 +43,34 @@ PMTOOL_UI_PORT=5395 PMTOOL_API_PORT=5825 \
   bash scripts/ui_verify_isolated.sh ui_regression.py      # 换一组端口再并行跑一套
 ```
 
+## 规则裁决：画布值 vs 无障碍下限（2026-12-20）
+
+审查发现两套规则在同一个属性上互相打架，且各自都被写进了注释：
+
+| 冲突 | 画布（`taste/plane/index.html`） | 仓库既有写法 |
+|---|---|---|
+| 控件高度 | buttons 件 `height: 28px; min-width: 48px`；控件高 28px 是主力尺寸 | `global.css` 给 `.action-cell .n-button` 写 `min-height: var(--pm-touch-min)`（`2.75rem` = 44px，WCAG 2.5.5 命中区） |
+| 字号单位 | 字阶全部以 px 写（12/13/14/18/20） | `global.css` 注释说「rem 基线」；`body` / `.note` 已是 rem |
+
+两条都成立，只是说的是不同的东西。裁决（用户 2026-12-20 拍板）——
+
+**1. 28px 是视觉尺寸，44px 是命中区，两者分离。**
+- 控件**看得到的**高度按画布：28px（`--pm-control-h: 1.75rem`，16px 基准）。
+- **命中区**按 WCAG 2.5.5：由伪元素撑到 ≥44×44（`.action-cell .n-button::after`，
+  `--pm-hit-min: 44px`，**px 不用 rem** —— 44 是物理尺寸下限，不随字号缩放）。
+- 按钮本体仍是 28px，行高不被撑高（48px → 40px）；断言要两条一起写：
+  命中区 ≥44×44 与 视觉高度 28px。把按钮撑到 44px 是错的，命中区不够 44 也是错的。
+- 例外：`n-base-close`（18×18）与 `n-checkbox`（16×16）够不到 44，
+  按 WCAG 2.5.8 补到 24×24（伪元素撑开，视觉不变）。
+
+**2. 字号一律 rem（跟随用户浏览器字号设置）。**
+- 画布的 px 值按 16px 基准折算：`11px→0.6875rem`、`12px→0.75rem`、
+  `13px→0.8125rem`、`14px→0.875rem`、`15px→0.9375rem`、`18px→1.125rem`、`20px→1.25rem`。
+- 控件高度、表格行高、行内 line-height 也跟着 rem（否则字号放大后文字溢出固定高度）。
+- 命中区（44px / 24px）是**例外**：物理像素，不跟字号走。
+
+这两条是 P1 B1/B2/B3 与 D1–D6 的前提；后续新增控件 / 字号照此办理。
+
 ## 15 个维度与结论
 
 ### D01 信息架构与导航（通过）
@@ -58,32 +86,36 @@ PMTOOL_UI_PORT=5395 PMTOOL_API_PORT=5825 \
 
 ### D02 视觉层级与排版（通过）
 
-字号体系用 rem（跟随用户浏览器设置），`global.css` 里有 rem 基线。
+**字号体系用 rem，跟随用户浏览器设置**（2026-12-20 修，P1 B2）。
+`plane.css` 的七档字号 token 原本是 px（`--pm-text-caption: 12px` 等），只有
+`body` 与 `.note` 是 rem —— 把根字号调到 200% 时，卡片标题、meta、按钮全部不变
+（14px 还是 14px），正文却变成 28px，出现层级倒挂。现在全部写成 rem：
+`--pm-text-micro 0.6875rem` / `caption 0.75rem` / `body 0.8125rem` /
+`title 0.875rem` / `card-title 0.9375rem` / `page 1.125rem` / `page-lg 1.25rem`。
+200% 根字号下整体等比放大（`scripts/ui_test_p1.py` 有断言）。
 
-本轮修掉：`frontend/src/components/FollowUpModal.vue` 两处 `font-size: 12px`
-→ `var(--pm-text-caption)`（该文件在本轮入库，见下「提交树必须自洽」）。
+**标题层级绑到字阶**（2026-12-20 修，P1 B3）。全仓原来没有任何 `h1~h6` 选择器，
+页面标题 `<h2>` 吃浏览器默认样式（实测 21px / 700 / margin 17.43px）。
+现在 `h1~h4` 绑到 `--pm-text-*`、显式归零 margin、字重 600 封顶。
 
-现在**提交树里**全仓 `.vue` 文件没有任何 `font-size: <数字>px`：
+**vxe-table 拉进同一套字阶**（2026-12-20 修，P1 B1）。表格原来是「第二套字体系统」：
+`font-family: -apple-system`、14px 固定、表头 700、正文 `rgba(0,0,0,.7)`。
+现在 `styles/vxe-table.css` 覆盖 vxe 的公开变量：字体族 = `--pm-font`、
+字号 = rem token、表头字重 500、正文 = 墨色 token；行高与行内 line-height
+也改 rem —— 200% 根字号下单元格文字换行、行高跟着长，不再把表头压在数据行上。
 
-```bash
-TREE=$(git write-tree) && git archive $TREE | tar x -C /tmp/tree
-# 扫 /tmp/tree/frontend/src 下的 font-size: <数字>px → 0 处
-```
+**`.note` 降到 caption 档**（2026-12-20 修，D3）：原来 13px 与正文同档，
+读不出哪句是说明；现在 `var(--pm-text-caption)`（12px）。
 
-另外：数字用 `tabular-nums`（刷新时不左右跳）、标题层级单一、字重只有 400/500/600。
-
-本轮后续（看板卡片）新增 `frontend/src/components/WorkItemCard.vue` 时又写死了
-一处 `font-size: 11px`（22px 头像圆里的首字，比 caption 还小一档）。
-已补 `--pm-text-micro: 11px` token 并改引用，**破例可以，但要在 token 层留名**，
-否则「全仓 0 处 px 字号」这条结论就名存实亡。
+现在全仓 `.vue` 没有写死的 px 字号：
 
 ```bash
 grep -rn "font-size: [0-9]" frontend/src --include="*.vue" | grep -v rem
 # → 0 处
 ```
 
-> 工作区的 `Login.vue` / `App.vue`（并行任务正在改的品牌化版本）里也有两处 px 字号，
-> 已就地改成 rem，但那两个文件属于并行任务、**未进本轮提交**。
+另外：数字用 `tabular-nums`（刷新时不左右跳）、字重只有 400/500/600。
+`--pm-text-micro`（`0.6875rem`）是看板头像首字那一档的留名 token。
 
 ### D03 布局与密度（人工确认）
 
@@ -97,40 +129,73 @@ grep -rn "font-size: [0-9]" frontend/src --include="*.vue" | grep -v rem
 
 ### D04 颜色与对比度（通过）
 
-错误色统一走语义 token `--pm-danger`（`global.css`）。
-本轮修掉了 3 处硬编码 `#d03050`：`Login.vue`、`Projects.vue`、
-`RejectRoundModal.vue`（后者用 git blob 技巧只暂存那一行，没混进并行进程的改动）。
+**语义色分层**（2026-12-20 修，D1）：
+- 唯一强调色 `--pm-accent: #006b9e` 只给主操作与选中项。原来 `--pm-state-active`
+  与它同值，一屏里主按钮、侧栏选中、当前 Tab、「处理中」状态点、P2 严重度点全是同一个蓝。
+  现在 `--pm-state-active: #4f5fd6`（靛；画布底 `#f3f3f4` 上 4.81:1，ΔE 46.9）。
+- `--pm-state-danger: #de3131` 与 `--pm-danger: #d03050` 拆成两个语义
+  （状态色 vs 错误文本/边框）。
 
-`RejectRoundModal.vue` 的那一行用 blob 暂存：
+**状态 Tag 的文字对比度**（2026-12-20 修，P1 B4）：naive-ui 的 `Tag` 状态色原先
+没覆盖，warning 橙字在浅橙底上只有 1.97:1。`planeTheme.js` 覆盖 `Tag` 的
+`textColor*`，对应 `plane.css` 的 `--pm-tag-*-fg`（warning 4.58 / error 4.50 /
+success 4.54:1）。
 
-```bash
-git show HEAD:frontend/src/components/RejectRoundModal.vue > /tmp/x.vue
-# 只改 color: #d03050 → var(--pm-danger)
-git hash-object -w /tmp/x.vue
-git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundModal.vue
-```
+**硬编码色值清零 + 审计扩面**（2026-12-20 修，D4）：
+- `WorkItemCard` 的 10 个色值（来源色 4×2 + 头像调色板 6）已清掉 ——
+  来源色提进 `--pm-src-*`，头像改统一底色 + 首字；
+- 审计脚本 D04 原先只认 `color: #rrggbb`，`background:` / `border:` / `box-shadow:`
+  与 `rgb()/rgba()/hsl()` 都是盲区；现在 `d04_hardcoded_colors()` 覆盖全部颜色属性
+  与全部字面量写法（含 `var(--token, #hex)` 的 fallback），扫出并清掉
+  `Notifications.vue` 的一处 `var(--pm-danger, #d03050)`。
 
-证据：`scripts/ui_design_audit.py` 的 D04 检查项（无硬编码 color）；浏览器实测错误态
-文字为 `#d03050` 渲染（`--pm-danger` 的值）。
+**墨色对比度**：`--pm-ink-ghost: #656a6d` 白底 5.47:1 / `#fafafa` 5.25:1；
+`--pm-ink-faint: #525659` 7.41:1。`.note` 用 `--pm-ink-ghost`
+（实测 `rgb(101, 106, 109)`）。
+
+证据：`scripts/ui_design_audit.py` D04 两项（静态无硬编码色值 + 浏览器实测 `.note`
+色值）；`scripts/ui_test_d4.py` 17 项（含合成用例与误报用例）；
+`scripts/ui_board_card_test.py`（状态色与强调色不同值）。
 
 ### D05 表格与数据呈现（通过）
 
-- 所有 `vxe-table` 都配了 `show-overflow="title"`，长文本有 tooltip。
+- **15 张 vxe-table 全部 `show-overflow="title"`**（长文本有 tooltip）。
 - **没有注册 `VxeTooltip`**：`docs/10-v1-ui-spike.md` 实测它会触发死循环，
   这条是硬约束，审查脚本把它列为检查项。
-- 派生列（`reopen_count`、`test_counts`）标题里写明「（派生）」，不让用户误以为是原始字段。
+- **表格与正文是同一套字阶**（2026-12-20 修，P1 B1）：`styles/vxe-table.css`
+  覆盖 `--vxe-ui-font-family` / `--vxe-ui-font-size-*`（rem）/ 表头字重 500 /
+  墨色 token / 行高与行内 line-height（rem）。200% 根字号下单元格文字换行、
+  行高跟着长，不再裁切（实测修前表头「严重度」压在数据行上）。
+- **操作列不裁命中区**（2026-12-20 修，P1 B1）：44px 命中区靠伪元素撑开，
+  操作列的 wrapper 要 `overflow: visible`，否则按钮下缘被 cell 裁掉
+  （实测命中区 41px、焦点环被切）。
+- **行高从 48px 降回 40px**：原来 48px 是为了塞下 44px 操作按钮；现在视觉 28px +
+  伪元素命中区，不再需要撑高行（`--vxe-ui-table-row-height-default: 2.5rem`）。
+- 派生列（`reopen_count`）标题里写明「（派生）」，不让用户误以为是原始字段。
 
-证据：`scripts/ui_design_audit.py` 的 D05 两项检查。
+证据：`scripts/ui_design_audit.py` D05 两项检查；`scripts/ui_test_p1.py`
+（200% 缩放、vxe 字体/行高/不裁切）；`scripts/ui_test_d2.py`（列 padding / gap）。
 
 ### D06 表单与输入（通过，1 项人工确认）
 
 - 必填项有内联校验：`.field-error` 就地提示 + `role="alert"`。
+- **`.field-error` 收到 `global.css` 一处**（2026-12-20 修，P1 B4）：原先 6 个组件
+  各写一遍、只有 2 处定义样式，其余 4 处渲染成普通灰字（与成功态无区别）。
 - 接口错误统一经 `feedback.js` 的 `errorText()` 转成人话，不把后端堆栈直接甩给用户。
 - 输入框的 `id` 通过 `:input-props` 传给 `n-input`；`n-select` 用 `aria-label`。
 - **没有** `n-select` 配 `<label for>`（`for` 指向不存在的原生 input id，点了没反应）。
+- **填了内容的弹窗不丢内容**（2026-12-20 修，P0）：撤销、纠错（两条）填了必填理由时
+  `:close-on-esc="!hasContent"`，把「按 Esc 静默丢审计理由」挡住；
+  判打回 / 建项目弹窗同样有 `hasContent` 判断 + 关闭前确认。
+- **打回表单补齐口径字段**（2026-12-20 修，D6）：`RejectRoundModal` 加
+  「打回原因分类」`n-select`（`filterable`+`tag`，候选 功能缺陷 / 环境问题 /
+  需求问题 / 体验问题，可自填）与每条问题的「详情」textarea；草稿随带新字段。
+  写入之后能看见：`/api/follow-ups` 返回 `detail`（工单弹窗显示）、
+  `/api/rejections` 返回 `reason_category`（纠错页加「原因分类」列）。
 
-**人工确认项**：`DocsTab.vue`、`ProgressTab.vue` 三处有 `required` 字样但没有显式必填标记，
-实际靠后端 422 + 内联错误提示兜底。可接受，未改。
+**人工确认项**：`DocsTab.vue`、`ProgressTab.vue` 被审计脚本报「缺必填标记」——
+那是**误报**：`required` 来自 `defineProps({ projectId: { type: String, required: true } })`，
+不是表单字段。表单字段的必填校验都有 `.field-error` 内联提示。
 （早期方案的 `FollowUpCorrectButton.vue` 已确认零引用并删除。）
 
 ### D07 反馈与错误处理（通过）
@@ -157,14 +222,17 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 「处理中」一律映射到 `verify(passed=false)`，服务端只接受「待确认」来源，
 界面上第一步永远 409）。
 
-**本轮新增**：撤销入口在表格和看板两处都出现，文案与行为一致。
+**三界面动作语义一致**（2026-12-20 修，C7）：三处动作统一由 `actionsFor()` 给出
+（`primary` 直出成按钮、`all` 供「改状态…」下拉、`terminal` 给终态说明），
+终态三处同一句 `terminalNote()`，不再显示 disabled 的「改状态…」。
+原来的不一致与实测过程见下节；断言 `scripts/ui_test_p2_c7.py`（11 项）。
 
-**本轮修掉**：拖拽中的「Esc 取消」原先是**假的** —— 按 Esc 不回滚，
-拖拽照常落库。详见「本轮修掉的问题：Esc 取消拖拽没有真的回滚」一节。
+**确认文案两处共用**（2026-12-20 修，D6）：判通过的确认由 `roundVerdict.js` 的
+`passConfirmText()` 给出（验收页与项目详情页同一份，说清范围、纠错边界与出路）。
 
-**本轮修掉**：三界的动作呈现原本各写各的（表格硬编码四个按钮、看板一个下拉、
-弹窗一组按钮），实测同一状态在三处的动作集合不一致。已统一由
-`actionsFor()` 给出，见下节。
+**撤销入口**在表格和看板两处都出现，文案与行为一致。
+**拖拽中的「Esc 取消」**原先是假的（按 Esc 不回滚、照常落库），已修 ——
+详见「本轮修掉的问题：Esc 取消拖拽没有真的回滚」一节。
 
 #### 三界面动作语义实测（探针 C7 / C7b，2026-12-20）
 
@@ -201,7 +269,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 本轮探针运行时该列是空的（实测的看板该列 0 张卡），
 所以这是代码路径的推断，不是复现出来的现象。
 
-**修复方向**：三处动作统一由 `followUpState.js` 的 `actionsFor()` 给出
+**修法**：三处动作统一由 `followUpState.js` 的 `actionsFor()` 给出
 （`primary` 直出成按钮、`all` 供「改状态…」下拉、`terminal` 给终态说明），
 看板按 `all.length` 决定要不要给「改状态…」，终态改说「已到终态」而不是留死按钮。
 
@@ -230,17 +298,29 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 
 ### D10 无障碍（通过，5 项检查）
 
-- 每个 `label[for]` 都有对应 input id（脚本全量比对）。
+- 每个 `label[for]` 都有对应 input id（脚本全量比对）。`CorrectFollowUpModal.vue`
+  两个指向不存在 id 的 `label[for]`（`n-select`）已改成 `<span class="field-label">`
+  + `aria-label`。
 - `n-select` 用 `aria-label` 不用 `label[for]`。
-- 有 `:focus-visible` 焦点样式。
-- 拖拽不是唯一入口：看板卡片提供「改状态…」菜单 + 键盘可达（`tabindex` + Enter/Space）。
-- 操作按钮**命中区 ≥44×44**（命中区与视觉尺寸分开断言，见下）。
+- **焦点管理**（2026-12-20 修，P1 B5）：路由切换后焦点只在**真正的换页**
+  （`from.path !== to.path`）时移回 `<main>`；同一页改 query（切筛选 / 切 Tab）
+  不再抢焦点（原来 `afterEach` 无条件 focus —— 实测用户在 select 上选完筛选，
+  焦点被甩到 MAIN，键盘用户丢了位置）。
+  `<main>` 带 `aria-labelledby="page-title"`（11 个视图都有 `id="page-title"` 的
+  `h1`/`h2`），`:focus-visible` 给出焦点落点可见的 outline。
+- **命中区与视觉尺寸分开**：操作按钮 `::after` 撑到 44×44（`--pm-hit-min`，px 不用 rem）；
+  `n-base-close`（原 18×18）与 `n-checkbox`（原 16×16）的伪元素撑到 24×24
+  （WCAG 2.5.8 的下限），勾选框本体保持 16×16。
+- **拖拽不是唯一入口**：看板卡片提供「改状态…」菜单 + 键盘可达（`tabindex` + Enter/Space）。
+  卡片根 `role="group"`、标题是真 `<button>`（2026-12-20 修，A1：原来根节点是
+  `role="button"`，内层「撤销」按钮的 keydown 冒泡被根节点抢走并 `preventDefault`，
+  键盘 Enter 打开的是详情弹窗而不是撤销弹窗 —— 已修）。
+- **字号可缩放**（2026-12-20 修，P1 B2）：字号 token 改 rem，200% 根字号下
+  正文/标题/表格等比放大且不裁切。
+- **减少动态效果**：`prefers-reduced-motion` 同时覆盖 CSS 过渡与 JS 的
+  `useFlipMove` / `useReducedMotion`（CSS 的 `@media` 压不住 Web Animations API）。
 
-**本轮修掉**：`CorrectFollowUpModal.vue` 里两个 `label[for]` 指向不存在的 id
-（`correct-responsibility`、`correct-severity`），它们是 `n-select`，
-`for` 无效。改成 `<span class="field-label">` + `aria-label`。
-
-浏览器实测：切页后焦点落在 `MAIN`；操作按钮**命中区 ≥44×44**，
+浏览器实测：切页后焦点落在 `MAIN`；操作按钮**命中区 ≥44×44**、
 **视觉高度 28px**（画布 buttons 件：height 28px; min-width 48px）。
 
 > 命中区与视觉尺寸是两件事，别混成一条断言：命中区 ≥44×44 是
@@ -363,6 +443,16 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
   而 `scrollToTopOnChange` 不在 vxe 的默认配置里，所以默认就是还原。
   实测：滚到 1176 → 刷新 → 还是 1176，视口顶行不变。
   真正会丢的是**组件重建**（新实例，`lastScrollTop` 归零）。
+- **全仓表格都接了滚动锚定**（2026-12-20 修，C1）：`useTableScroll` 覆盖 9 个视图文件、
+  15 张 vxe-table —— 原来只有项目详情页的 2 张表接了，其余 13 张离开路由再回来
+  位置归零。`useTableScroll` 同时盯 `tableRef`（表后挂载）与数据（数据后到）：
+  有条件重试并核对到位。
+- **度量页统计窗口可见、可存**（2026-12-20 修，C6）：`windowStart` / `windowEnd`
+  走 computed get/set 读写 URL query（`?start=&end=`）；未指定时页首写明
+  「（未指定，取本季度）」。保存视图的 `config` 带 `start` / `end`
+  （没指定窗口时存后端给的实际窗口，不存空）。度量卡的 `note`
+  （「分母为 0，不出值」「无样本」）也显示出来 —— 「算不出来」与「恰好等于零」
+  不再是同一个视觉位置。
 
 ### 看板拖拽与卡片排布（2026-12-20 修）
 
@@ -1069,7 +1159,7 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | 项 | 状态 | 归属 |
 |---|---|---|
 | `FollowUpCorrectButton.vue` 是早期「列表内纠错」方案的遗留文件 | 已删 | 全仓零代码引用（独立纠错页方案已不依赖它），确认后删除 |
-| `DocsTab.vue` / `ProgressTab.vue` 的必填标记 | 未改 | 靠后端 422 + 内联错误兜底，可接受 |
+| `DocsTab.vue` / `ProgressTab.vue` 的必填标记 | 误报 | 审计的 `required` 命中来自 `defineProps({ projectId: { required: true } })`，不是表单字段（见 D06）；表单字段都有 `.field-error` 内联提示 |
 | 107 处内联 style | 未改 | 人工确认无重复、无需抽取 |
 | 飞书自建应用未提审 | 阻塞在外部 | 用户暂缓（`T0b`） |
 | 12 个冻结指标只实现 5 个 | 缺口 | 见 `docs/README.md` 的对照表 |
@@ -1083,6 +1173,11 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 | `global.css` 与 `plane.css` 的**两个 token 重名**（`--pm-accent`、`--pm-surface`） | 已改 | 两个 token 在 `global.css` 里各写了一份**从未生效过**的值（`#2080f0` / `#ffffff`）。plane.css 后导入，实际一直是 plane 的值。已删掉 global.css 里的重复定义，唯一出处是 plane.css。**零视觉差异**（8 个页面 × 11 个受影响元素逐项对比无差异） |
 
 ## 审查基线（本轮结束时）
+
+> 这一节是 **2026-12-19 审查轮**结束时的快照。之后 P1 / C 系列 / D1–D6 又加了断言与
+> 新脚本（`ui_test_p1.py`、`ui_test_p2_scroll.py`、`ui_test_p2_c5.py`、
+> `ui_test_p2_c7.py`、`ui_test_p2_subs.py`、`ui_test_d2.py` … `ui_test_d6.py`、
+> `ui_followup_modal_test.py`），当前数字见各小节结尾的「回归」行。
 
 所有数字都是在**干净 clone**（`git clone` 到临时目录）上跑出来的，不是工作区，
 工作区含并行任务的未提交改动，在那儿跑绿不能说明提交树是好的。
