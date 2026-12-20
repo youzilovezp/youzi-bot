@@ -14,27 +14,23 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
 import sys
-import time
-import urllib.error
-import urllib.request
 
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
-    API,
     UI,
     api,
     as_user,
     failed,
     ok,
     passed,
+    reset_db as reset_db_shared,
     seed_path,
     set_accounts,
-    switch_to,
-    toast_text,
+    switch_to,  # noqa: F401  （回归里还没用上，先留着）
+    toast_text,  # noqa: F401  （同上）
 )
 
 ROOT = os.path.join(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -81,19 +77,7 @@ def check(cond: bool, req_id: str, msg: str) -> None:
 
 def reset_db() -> None:
     """重建数据库并等后端健康检查通过（回归脚本会消耗种子数据）。"""
-    subprocess.run(
-        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    for _ in range(40):
-        try:
-            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
-            return
-        except (urllib.error.URLError, OSError):
-            time.sleep(1)
-    raise RuntimeError("后端 18000 起不来")
+    reset_db_shared()
 
 
 def main() -> int:

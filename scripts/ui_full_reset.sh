@@ -38,6 +38,33 @@ UI_PORT="${PMTOOL_UI_PORT:-5173}"
 # 解析出来的库名要给下面起后端的 heredoc 用（它读不到 shell 变量）。
 export DB_NAME API_PORT UI_PORT
 
+# 标准栈（5173/18000）是平时开发用的那套，它的前端不该被别处的重置顺手杀掉。
+#
+# 起因：隔离验证里跑的那些回归脚本（ui_stage*.py、ui_requirement_regression.py）
+# 调这个脚本时**没把端口传下来**，于是这里退回默认值 18000/5173，
+# kill_port 把标准栈的前端杀了、又在这两个端口上另起一套自己的 —— 表现为
+# 开发中的前端莫名其妙换成了另一个进程（端口还通，但日志/数据都是另一套）。
+#
+# 所以：只要请求的端口跟标准栈一样、又没有显式说「就是要动标准栈」，
+# 就只重建库、**不碰**标准栈上已有的服务 —— 改成在别的端口上起自己的那套。
+# 想要真的重建标准栈，显式传 PMTOOL_ALLOW_STANDARD_STACK=1。
+STD_UI_PORT=5173
+STD_API_PORT=18000
+ALLOW_STD="${PMTOOL_ALLOW_STANDARD_STACK:-0}"
+_want_std() { [ "$1" = "$STD_UI_PORT" ] || [ "$1" = "$STD_API_PORT" ]; }
+_std_conflict=0
+if [ "$ALLOW_STD" != "1" ]; then
+  _want_std "$UI_PORT" && _std_conflict=1
+  _want_std "$API_PORT" && _std_conflict=1
+  if [ "$_std_conflict" = "1" ]; then
+    UI_PORT=$(( STD_UI_PORT + 1000 ))
+    API_PORT=$(( STD_API_PORT + 1000 ))
+    export UI_PORT API_PORT
+    echo ">> 目标是标准栈端口（${STD_UI_PORT}/${STD_API_PORT}），已改到 ${UI_PORT}/${API_PORT}" >&2
+    echo ">> 标准栈上的服务不会被碰；要重建标准栈请显式传 PMTOOL_ALLOW_STANDARD_STACK=1" >&2
+  fi
+fi
+
 echo "== 1/5 重建 ${DB_NAME} =="
 # 先停**本端口**的后端，否则旧连接会让 DROP DATABASE 报「being accessed by other users」。
 # 按监听端口杀，不按命令行匹配：隔离验证（scripts/ui_verify_isolated.sh）起的

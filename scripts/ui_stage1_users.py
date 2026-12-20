@@ -21,7 +21,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, seed_path  # noqa: E402
+from ui_testkit import expand_password_form, reset_db as reset_db_shared, seed_path  # noqa: E402
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
@@ -102,23 +102,7 @@ def reset_db() -> None:
     ui_seed.py 的种子用户没有密码（只能飞书 mock 登录），本脚本要测
     真实账号密码链路，所以必须用 ui_full 的种子。
     """
-    import subprocess
-    import time
-    import urllib.error
-
-    subprocess.run(
-        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    for _ in range(30):
-        try:
-            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
-            return
-        except (urllib.error.URLError, OSError):
-            time.sleep(1)
-    raise RuntimeError("后端 18000 起不来")
+    reset_db_shared()
 
 
 def main() -> int:

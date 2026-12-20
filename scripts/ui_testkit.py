@@ -213,6 +213,47 @@ def toast_text(page) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 重建库
+# ---------------------------------------------------------------------------
+def reset_db(timeout_s: int = 40) -> None:
+    """重建库并等后端健康检查通过（回归脚本会消耗种子数据）。
+
+    必须把端口/库名传下去给 scripts/ui_full_reset.sh：不传的话它会退回
+    默认值 18000/5173，跟标准栈撞上 —— 表现为标准栈的前端被这个脚本的
+    kill_port 杀掉、又在同端口上另起一套（开发中的前端莫名换了进程）。
+
+    端口从 PMTOOL_API / PMTOOL_UI 的 URL 里取（隔离验证导出的就是这两个），
+    取不到就退回 18000/5173。库名/种子文件直接沿用环境变量。
+    """
+    import subprocess
+
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    env = dict(os.environ)
+    for var, base in (("PMTOOL_API_PORT", API), ("PMTOOL_UI_PORT", UI)):
+        if var in env:
+            continue
+        port = base.rsplit(":", 1)[-1]
+        if port.isdigit():
+            env[var] = port
+    subprocess.run(
+        ["bash", os.path.join(root, "scripts", "ui_full_reset.sh")],
+        env=env,
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
+            return
+        except (urllib.error.URLError, OSError):
+            if time.monotonic() >= deadline:
+                raise RuntimeError(f"后端 {API} 起不来")
+            time.sleep(1)
+
+
+# ---------------------------------------------------------------------------
 # 滚动位置还原
 # ---------------------------------------------------------------------------
 SCROLL_CONTAINER = "[data-scroll-container] .n-layout-scroll-container"

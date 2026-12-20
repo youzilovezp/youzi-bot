@@ -20,7 +20,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-from ui_testkit import expand_password_form  # noqa: E402
+from ui_testkit import expand_password_form, reset_db as reset_db_shared  # noqa: E402
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
@@ -115,24 +115,7 @@ def reset_db() -> None:
     上一轮脚本留下的 test_run 会让「查到 N 条」这类断言飘。
     回归脚本的约定就是每次执行前重建（scripts/ui_full_reset.sh）。
     """
-    import subprocess
-    import time
-    import urllib.error
-
-    subprocess.run(
-        ["bash", os.path.join(ROOT, "scripts", "ui_full_reset.sh")],
-        check=True,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    # reset 脚本会重启后端，等它真的能应答再开浏览器
-    for _ in range(30):
-        try:
-            urllib.request.urlopen(f"{API}/api/health", timeout=2).read()
-            return
-        except (urllib.error.URLError, OSError):
-            time.sleep(1)
-    raise RuntimeError("后端 18000 起不来")
+    reset_db_shared()
 
 
 def main() -> int:
