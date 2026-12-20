@@ -147,6 +147,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 - 加载失败有重试按钮，保留上一次的数据并标 `stale`（不白屏）。
 - 空状态文案说人话（「还没有工单。验收判打回时会自动生成。」），不写「暂无数据」。
 
+### D09 交互一致性（通过）
 
 同一动作在表格、看板、详情弹窗里是同一个函数：
 状态机只有 `frontend/src/followUpState.js` 一份（之前写了两份，走偏过一次，
