@@ -231,7 +231,7 @@ def personal_facts(
     rejected_rows = []
     if my_assignment_ids:
         rejected_rows = session.execute(
-            select(FollowUp)
+            select(FollowUp, Rejection)
             .join(Rejection, FollowUp.rejection_id == Rejection.id)
             .where(
                 FollowUp.origin_assignment_id.in_(my_assignment_ids),
@@ -241,7 +241,7 @@ def personal_facts(
                 Rejection.rejected_at < end,
             )
             .order_by(Rejection.rejected_at, FollowUp.id)
-        ).scalars().all()
+        ).all()
 
     # 事实清单：每条接手 + 对应轮次结果
     facts = []
@@ -272,6 +272,14 @@ def personal_facts(
             }
         )
 
+    rej_project_names = {}
+    rej_project_ids = {f.project_id for f, _rej in rejected_rows}
+    if rej_project_ids:
+        rej_project_names = {
+            p.id: p.name
+            for p in session.query(Project).filter(Project.id.in_(rej_project_ids))
+        }
+
     return {
         **CaliberMeta().as_dict(),
         "user": {"id": user.id, "name": user.name},
@@ -288,11 +296,14 @@ def personal_facts(
             {
                 "follow_up_id": f.id,
                 "title": f.title,
+                "project_id": f.project_id,
+                "project_name": rej_project_names.get(f.project_id),
+                "rejected_at": rej.rejected_at.isoformat() if rej.rejected_at else None,
                 "severity": f.severity,
                 "status": f.status,
                 "origin_assignment_id": f.origin_assignment_id,
             }
-            for f in rejected_rows
+            for f, rej in rejected_rows
         ],
     }
 

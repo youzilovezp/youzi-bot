@@ -82,7 +82,7 @@
 
       <div class="personal-section-head">
         <h3 class="pm-section-title">接手记录</h3>
-        <span class="note">点一行查看该项目的轮次明细</span>
+        <span class="note">点一行或点「查看轮次」查看该项目的轮次明细</span>
       </div>
       <div class="table-panel">
       <vxe-table
@@ -100,20 +100,32 @@
           </template>
         </vxe-column>
         <vxe-column field="role" title="角色" width="90" />
-        <vxe-column field="assigned_at" title="接手时间" width="180">
+        <vxe-column field="assigned_at" title="接手时间" width="170">
           <template #default="{ row }">
             <span class="tabular-nums">{{ formatDateTime(row.assigned_at) }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="ended_at" title="结束时间" width="180">
+        <vxe-column field="ended_at" title="结束时间" width="170">
           <template #default="{ row }">
             <span class="tabular-nums">{{ row.ended_at ? formatDateTime(row.ended_at) : '在办' }}</span>
           </template>
         </vxe-column>
-        <vxe-column title="轮次" min-width="220">
+        <vxe-column title="轮次" min-width="200">
           <template #default="{ row }">
             <span v-if="row.rounds?.length" class="tabular-nums rounds-text">{{ roundsText(row.rounds) }}</span>
             <span v-else class="note" style="margin: 0">—</span>
+          </template>
+        </vxe-column>
+        <vxe-column title="操作" width="104">
+          <template #default="{ row }">
+            <n-button
+              size="small"
+              quaternary
+              :aria-label="`查看 ${row.project_name} 的轮次明细`"
+              @click.stop="toggleFact(row)"
+            >
+              {{ picked && picked.assignment_id === row.assignment_id ? '收起' : '查看轮次' }}
+            </n-button>
           </template>
         </vxe-column>
       </vxe-table>
@@ -151,7 +163,17 @@
         :height="rejectedHeight"
         empty-text="该时间窗口内没有归属到本人的打回问题。"
       >
-        <vxe-column field="title" title="工单" min-width="220" />
+        <vxe-column field="project_name" title="项目" min-width="200">
+          <template #default="{ row }">
+            <span class="cell-main">{{ row.project_name || '—' }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="title" title="工单" min-width="230" />
+        <vxe-column field="rejected_at" title="打回时间" width="180">
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ formatDateTime(row.rejected_at) }}</span>
+          </template>
+        </vxe-column>
         <vxe-column field="severity" title="严重度" width="90">
           <template #default="{ row }">
             <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
@@ -220,8 +242,13 @@ function onPick(v) {
   router.push(`/personal/${v}`)
 }
 
+function toggleFact(row) {
+  picked.value =
+    picked.value && picked.value.assignment_id === row.assignment_id ? null : row
+}
+
 function onFactClick({ row }) {
-  picked.value = row
+  toggleFact(row)
 }
 
 let seq = 0

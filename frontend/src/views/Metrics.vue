@@ -33,7 +33,7 @@
             个人层
           </button>
         </div>
-        <n-button :loading="loading" @click="reload">刷新</n-button>
+        <n-button :loading="activeLoading" @click="reload">刷新</n-button>
       </div>
     </header>
 
@@ -195,21 +195,25 @@
               <label class="field-label" for="metric-start">窗口起</label>
               <n-input
                 :input-props="{ id: 'metric-start' }"
-                v-model:value="windowStart"
+                v-model:value="startInput"
                 placeholder="YYYY-MM-DD"
                 style="width: 150px"
+                @blur="commitWindow"
+                @keyup.enter="commitWindow"
               />
             </div>
             <div>
               <label class="field-label" for="metric-end">窗口止</label>
               <n-input
                 :input-props="{ id: 'metric-end' }"
-                v-model:value="windowEnd"
+                v-model:value="endInput"
                 placeholder="YYYY-MM-DD"
                 style="width: 150px"
+                @blur="commitWindow"
+                @keyup.enter="commitWindow"
               />
             </div>
-            <div class="note metric-note">两项都填才生效；清掉就回到「本季度」。</div>
+            <div class="note metric-note">填好后按回车或移开焦点生效；清掉就回到「本季度」。</div>
           </div>
         </div>
 
@@ -414,6 +418,51 @@ const windowEnd = computed({
 /** 有没有指定窗口（没指定就是「后端取的默认窗口」） */
 const windowPinned = computed(() => Boolean(windowStart.value && windowEnd.value))
 
+/**
+ * 窗口输入先在本地编辑，失焦 / 回车才写 URL。
+ * 直接 v-model 到 URL 会在输入「2026-10-」时逐键发请求，后端 422 刷错误提示。
+ */
+const startInput = ref(windowStart.value)
+const endInput = ref(windowEnd.value)
+
+function parseWindowDate(v) {
+  const t = String(v || '').trim()
+  if (!t) return ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return null
+  const [y, m, d] = t.split('-').map(Number)
+  const dt = new Date(`${t}T00:00:00`)
+  if (
+    Number.isNaN(dt.getTime()) ||
+    dt.getFullYear() !== y ||
+    dt.getMonth() + 1 !== m ||
+    dt.getDate() !== d
+  ) {
+    return null
+  }
+  return t
+}
+
+function commitWindow() {
+  const s = parseWindowDate(startInput.value)
+  const e = parseWindowDate(endInput.value)
+  if (s === null || e === null) {
+    notify.warning('日期格式应为 YYYY-MM-DD')
+    return
+  }
+  if ((s && !e) || (!s && e)) {
+    // 只填了一边：静默等待另一边，不打断输入；原来已有窗口时恢复原值
+    if (windowPinned.value) {
+      startInput.value = windowStart.value
+      endInput.value = windowEnd.value
+    }
+    return
+  }
+  if (s === windowStart.value && e === windowEnd.value) return
+  router.replace({
+    query: { ...route.query, start: s || undefined, end: e || undefined },
+  })
+}
+
 const team = ref({})
 const meta = reactive({ caliber_version: '', computed_at: '' })
 
@@ -478,7 +527,12 @@ async function load() {
 
 function reload() {
   load()
+  if (tab.value === 'personal' && targetUserId.value) loadPersonal()
 }
+
+const activeLoading = computed(
+  () => loading.value || (tab.value === 'personal' && loadingPersonal.value)
+)
 
 /** 成员列表：dev / pm / qa / lead 全部（个人层能看谁由后端权限决定） */
 const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
@@ -499,18 +553,28 @@ async function loadMembers() {
   }
 }
 
+let personalSeq = 0
 async function loadPersonal() {
-  if (!targetUserId.value || loadingPersonal.value) return
+  const uid = targetUserId.value
+  if (!uid) {
+    personal.value = null
+    personalError.value = null
+    return
+  }
+  const mine = ++personalSeq
   loadingPersonal.value = true
   personalError.value = null
   try {
-    personal.value = await api.personalFacts(targetUserId.value)
+    const res = await api.personalFacts(uid)
+    if (mine !== personalSeq) return
+    personal.value = res
   } catch (e) {
+    if (mine !== personalSeq) return
     personalError.value = e
     personal.value = null
     notify.error(e)
   } finally {
-    loadingPersonal.value = false
+    if (mine === personalSeq) loadingPersonal.value = false
   }
 }
 
@@ -599,7 +663,20 @@ onMounted(() => {
 
 // 窗口变了要重拉：比率的口径由它决定
 watch([windowStart, windowEnd], () => {
+  startInput.value = windowStart.value
+  endInput.value = windowEnd.value
   if (tab.value === 'team') load()
+})
+
+// 切层 / 换成员时加载对应数据：个人层不能继续展示上一个人的事实清单
+watch([tab, targetUserId], ([t, uid]) => {
+  if (t === 'personal') {
+    personal.value = null
+    personalError.value = null
+    if (uid) loadPersonal()
+  } else {
+    load()
+  }
 })
 </script>
 

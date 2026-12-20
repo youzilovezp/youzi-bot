@@ -39,9 +39,9 @@
 
     <div class="kpi-strip" aria-label="验收轮次摘要">
       <div class="kpi">
-        <span class="kpi-label">当前列表</span>
-        <span class="kpi-value">{{ rows.length }}</span>
-        <span class="kpi-sub">{{ filter === 'pending' ? '待验收轮次' : '全部轮次' }}</span>
+        <span class="kpi-label">全部轮次</span>
+        <span class="kpi-value">{{ summary.total }}</span>
+        <span class="kpi-sub">含待验收与已结束</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">待验收</span>
@@ -72,23 +72,37 @@
         :empty-text="emptyText"
         @cell-click="onCellClick"
       >
-        <vxe-column field="round_no" title="轮次" width="80" />
-        <vxe-column field="project_name" title="项目" min-width="220">
+        <vxe-column field="round_no" title="轮次" width="64" />
+        <vxe-column field="project_name" title="项目" min-width="160">
           <template #default="{ row }">
-            <span class="cell-main">{{ row.project_name }}</span>
+            <router-link
+              class="cell-main project-link"
+              :to="`/projects/${row.project_id}`"
+              @click.stop
+            >
+              {{ row.project_name }}
+            </router-link>
           </template>
         </vxe-column>
-        <vxe-column field="doc_version" title="依据文档版本" width="130">
+        <vxe-column field="doc_version" title="依据文档版本" width="100">
           <template #default="{ row }">
             <span class="mono-code">{{ row.doc_version || '—' }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="submitted_at" title="提交时间" min-width="190">
+        <vxe-column title="测试次数" width="140">
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ row.test_counts?.total ?? 0 }} 次</span>
+            <span v-if="countsText(row)" class="note counts-sub">
+              {{ countsText(row) }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="submitted_at" title="提交时间" min-width="150">
           <template #default="{ row }">
             <span class="tabular-nums">{{ formatDateTime(row.submitted_at) }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="result" title="结论" width="156">
+        <vxe-column field="result" title="结论" width="140">
           <template #default="{ row }">
             <span class="result-cell">
               <span class="stage-pill" :class="`stage-pill--${row.result}`">
@@ -106,7 +120,7 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="220">
+        <vxe-column title="操作" width="188">
           <template #default="{ row }">
             <div class="action-cell">
               <template v-if="row.result === '待验收'">
@@ -167,13 +181,19 @@ const filter = computed({
 })
 
 const { data, loading, error, stale, run } = useAsyncList((signal) =>
-  api.rounds(filter.value, { signal })
+  api.rounds('all', { signal })
 )
-const rows = computed(() => data.value || [])
+const allRows = computed(() => data.value || [])
+const rows = computed(() =>
+  filter.value === 'pending'
+    ? allRows.value.filter((r) => r.result === '待验收')
+    : allRows.value
+)
 const summary = computed(() => ({
-  pending: rows.value.filter((r) => r.result === '待验收').length,
-  overdue: rows.value.filter((r) => r.is_overdue).length,
-  closed: rows.value.filter((r) => r.result !== '待验收').length,
+  total: allRows.value.length,
+  pending: allRows.value.filter((r) => r.result === '待验收').length,
+  overdue: allRows.value.filter((r) => r.is_overdue).length,
+  closed: allRows.value.filter((r) => r.result !== '待验收').length,
 }))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: acceptanceTable } = useTableScroll(rows, 'acceptance')
@@ -215,6 +235,11 @@ async function loadAssignees() {
   }
 }
 
+function countsText(row) {
+  const by = row.test_counts?.by_type || {}
+  return Object.entries(by).map(([t, n]) => `${t} ${n}`).join(' / ')
+}
+
 function openReject(row) {
   currentRound.value = row
   rejectModal.value = true
@@ -247,8 +272,7 @@ async function onPass(row) {
   }
 }
 
-// 筛选变化就重拉（useAsyncList 会取消上一笔，旧的晚到响应被丢弃）
-watch(filter, () => run(), { immediate: false })
+// 数据一次拉全，筛选在本地切换；保留 error 提示监听
 watch(error, (e) => {
   if (e) notify.error(e)
 })
@@ -268,5 +292,23 @@ onMounted(() => {
 }
 .table-panel :deep(.vxe-body--row) {
   cursor: pointer;
+}
+.project-link {
+  color: var(--pm-ink);
+  text-decoration: none;
+}
+.project-link:hover {
+  color: var(--pm-accent);
+  text-decoration: underline;
+}
+.project-link:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.counts-sub {
+  display: block;
+  margin: 2px 0 0;
+  line-height: 1.25;
 }
 </style>

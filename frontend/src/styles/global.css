@@ -408,7 +408,8 @@ textarea {
 .stage-pill--研发中,
 .stage-pill--返工中,
 .stage-pill--待验收,
-.stage-pill--处理中 {
+.stage-pill--处理中,
+.stage-pill--进行中 {
   color: var(--pm-status-active-fg);
   background: var(--pm-status-active-bg);
 }
@@ -420,7 +421,8 @@ textarea {
 .stage-pill--验收通过,
 .stage-pill--已验收,
 .stage-pill--已关闭,
-.stage-pill--通过 {
+.stage-pill--通过,
+.stage-pill--已完成 {
   color: var(--pm-status-done-fg);
   background: var(--pm-status-done-bg);
 }
@@ -430,7 +432,8 @@ textarea {
   background: var(--pm-tag-error-bg);
 }
 .stage-pill--待处理,
-.stage-pill--已结束 {
+.stage-pill--已结束,
+.stage-pill--未开始 {
   color: var(--pm-status-idle-fg);
   background: var(--pm-status-idle-bg);
 }

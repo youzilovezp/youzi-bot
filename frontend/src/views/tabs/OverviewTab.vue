@@ -76,7 +76,14 @@
       empty-text="还没有里程碑。填上面的表单加第一个。"
     >
       <vxe-column field="name" title="名称" min-width="180" />
-      <vxe-column field="status" title="状态" width="100" />
+      <vxe-column field="status" title="状态" width="110">
+        <template #default="{ row }">
+          <span class="stage-pill" :class="`stage-pill--${row.status}`">
+            <i class="pm-dot" aria-hidden="true" />
+            {{ row.status }}
+          </span>
+        </template>
+      </vxe-column>
       <vxe-column
         field="planned_at"
         title="计划"

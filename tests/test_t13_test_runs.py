@@ -245,6 +245,12 @@ def test_rounds_endpoint_includes_test_counts(w):
     assert row["test_counts"]["total"] == 2
     assert row["test_counts"]["by_type"] == {"自测": 1, "验收": 1}
 
+    r_all = client.get("/api/rounds")
+    assert r_all.status_code == 200
+    listed = {x["id"]: x for x in r_all.json()}
+    assert listed[ctx["round"].id]["test_counts"]["total"] == 2
+    assert listed[ctx["round"].id]["test_counts"]["by_type"] == {"自测": 1, "验收": 1}
+
 
 def test_rounds_endpoint_test_counts_zero_when_no_runs(w):
     client, _f, ctx = w

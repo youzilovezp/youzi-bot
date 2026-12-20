@@ -78,6 +78,7 @@
           </svg>
           刷新
         </button>
+        <n-button type="primary" @click="createOpen = true">新建工单</n-button>
       </div>
     </header>
 
@@ -184,8 +185,8 @@
           <EmptyState
             :title="emptyTitle"
             :description="emptyDesc"
-            :action-label="hasActiveFilters ? '清除筛选' : ''"
-            @action="clearFilters"
+            :action-label="hasActiveFilters ? '清除筛选' : '新建工单'"
+            @action="onEmptyAction"
           />
         </template>
         <vxe-column field="title" title="标题" min-width="200">
@@ -281,8 +282,8 @@
         <EmptyState
           :title="emptyTitle"
           :description="emptyDesc"
-          :action-label="hasActiveFilters ? '清除筛选' : ''"
-          @action="clearFilters"
+          :action-label="hasActiveFilters ? '清除筛选' : '新建工单'"
+          @action="onEmptyAction"
         />
       </div>
 
@@ -378,6 +379,7 @@
       @changed="onModalChanged"
     />
 
+    <CreateFollowUpModal v-model:show="createOpen" @created="onCreated" />
     <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
   </div>
 </template>
@@ -393,6 +395,7 @@ import { useFlipMove } from '../composables/useFlipMove.js'
 import { prefersReducedMotion } from '../composables/useReducedMotion.js'
 import { errorText, notify } from '../feedback.js'
 import FollowUpModal from '../components/FollowUpModal.vue'
+import CreateFollowUpModal from '../components/CreateFollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
 import WorkItemCard from '../components/WorkItemCard.vue'
@@ -611,7 +614,7 @@ const emptyDesc = computed(() => {
   if (loading.value) return ''
   if (error.value) return '请点上方「重试」重新加载。'
   if (rawRows.value.length) return '调整或清除筛选条件，查看全部工单。'
-  return '验收判打回时会自动生成工单；日常、线上、客户来源的工单也在这里统一跟进。'
+  return '点右上角「新建工单」登记日常 / 线上 / 客户问题；验收判打回时会自动生成工单。'
 })
 
 function commitSearch() {
@@ -788,6 +791,8 @@ const cardErrors = ref({})
 /** 工单详情弹窗 */
 const detailModal = ref(false)
 const currentItem = ref(null)
+/** 新建工单弹窗 */
+const createOpen = ref(false)
 /** 撤销弹窗（看板移动要可逆） */
 const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => run())
 /** 拖拽中标记：Esc 取消时置 dragCancelled，松手时据此回滚 */
@@ -825,6 +830,18 @@ function setView(v) {
 
 function reload() {
   run()
+}
+
+function onEmptyAction() {
+  if (hasActiveFilters.value) clearFilters()
+  else createOpen.value = true
+}
+
+/** 新建成功后刷新列表；当前筛选下能看到就顺手打开详情 */
+async function onCreated(res) {
+  await run()
+  const created = (data.value || []).find((r) => r.id === res?.follow_up_id)
+  if (created) openDetail(created)
 }
 
 /**

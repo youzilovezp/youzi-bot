@@ -16,7 +16,14 @@
     <div class="pm-card sub-card">
       <div class="pm-card-head">
         <div class="sub-card-head">
-          <h3 class="pm-card-title">我的订阅</h3>
+          <div class="sub-head-left">
+            <h3 class="pm-card-title">我的订阅</h3>
+            <span class="sub-stats" aria-label="订阅状态统计">
+              <span>已订阅 <b class="tabular-nums">{{ subStats.subscribed }}</b></span>
+              <span>默认 <b class="tabular-nums">{{ subStats.defaults }}</b></span>
+              <span>已退订 <b class="tabular-nums">{{ subStats.unsubscribed }}</b></span>
+            </span>
+          </div>
           <span class="note sub-legend">
             半选＝按默认路由发送 · 勾选＝改为订阅 · 取消勾选＝退订
           </span>
@@ -191,6 +198,17 @@ const outboxEmpty = computed(() => {
   return '还没有通知发送记录。'
 })
 
+const subStats = computed(() => {
+  const out = { subscribed: 0, unsubscribed: 0, defaults: 0 }
+  for (const e of events.value) {
+    const s = subs.value[e.key]
+    if (s === 'subscribed') out.subscribed += 1
+    else if (s === 'unsubscribed') out.unsubscribed += 1
+    else out.defaults += 1
+  }
+  return out
+})
+
 function stateOf(key) {
   return subs.value[key] ?? null
 }
@@ -362,6 +380,23 @@ onMounted(reload)
   gap: var(--pm-gap-12);
   flex-wrap: wrap;
   width: 100%;
+}
+.sub-head-left {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-12);
+}
+.sub-stats {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--pm-gap-10);
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+}
+.sub-stats b {
+  font-weight: 600;
+  color: var(--pm-ink);
 }
 .sub-legend {
   margin: 0;

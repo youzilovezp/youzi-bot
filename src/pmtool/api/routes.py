@@ -15,7 +15,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pmtool.models import (
@@ -25,6 +25,7 @@ from pmtool.models import (
     Project,
     Rejection,
     TestRound,
+    TestRun,
     User,
 )
 from pmtool.services import audit as audit_svc
@@ -121,6 +122,15 @@ class VerifyFollowUpIn(BaseModel):
     verified_at: datetime | None = None
 
 
+class CreateFollowUpIn(BaseModel):
+    title: str
+    detail: str | None = None
+    source: str = "日常"
+    severity: str = "P2"
+    project_id: str | None = None
+    assignee_id: str | None = None
+
+
 # ---------------------------------------------------------------------------
 # 命令端点
 # ---------------------------------------------------------------------------
@@ -161,6 +171,33 @@ def api_reject_round(
         "round_id": res.round_id,
         "rejection_id": res.rejection_id,
         "follow_up_ids": res.follow_up_ids,
+    }
+
+
+@router.post("/commands/create-follow-up", status_code=201)
+def api_create_follow_up(body: CreateFollowUpIn, session: SessionDep, user: UserDep):
+    """新建日常 / 线上 / 客户来源的快速跟进工单。"""
+    from pmtool.services.follow_up_create import create_follow_up
+
+    try:
+        res = create_follow_up(
+            session,
+            user,
+            title=body.title,
+            detail=body.detail,
+            source=body.source,
+            severity=body.severity,
+            project_id=body.project_id,
+            assignee_id=body.assignee_id,
+        )
+    except cmd.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except cmd.CommandError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "follow_up_id": res.follow_up_id,
+        "code": res.code,
+        "status": res.status,
     }
 
 
@@ -485,6 +522,18 @@ def api_rounds(
     }
     from pmtool.services import sla as sla_svc
 
+    run_counts: dict[str, dict] = {}
+    if rows:
+        round_ids = {r.id for r in rows}
+        for round_id, run_type, cnt in session.execute(
+            select(TestRun.round_id, TestRun.type, func.count())
+            .where(TestRun.round_id.in_(round_ids))
+            .group_by(TestRun.round_id, TestRun.type)
+        ).all():
+            item = run_counts.setdefault(round_id, {"total": 0, "by_type": {}})
+            item["total"] += int(cnt)
+            item["by_type"][run_type] = int(cnt)
+
     now = datetime.now(timezone.utc)
     return [
         {
@@ -495,6 +544,7 @@ def api_rounds(
             "result": r.result,
             "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
             "doc_version": r.doc_version,
+            "test_counts": run_counts.get(r.id, {"total": 0, "by_type": {}}),
             "is_overdue": sla_svc.is_overdue(r, now),
         }
         for r in rows

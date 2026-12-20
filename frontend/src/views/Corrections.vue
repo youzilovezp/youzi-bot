@@ -22,7 +22,7 @@
     </div>
 
     <template v-else>
-      <n-tabs type="line" animated>
+      <n-tabs type="line" animated :value="activeTab" @update:value="setTab">
         <n-tab-pane name="followups" tab="工单纠错">
           <div class="corr-pane">
             <div class="corr-toolbar">
@@ -159,6 +159,7 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { currentUser } from '../auth.js'
@@ -170,6 +171,17 @@ import CorrectRejectionTimeModal from '../components/CorrectRejectionTimeModal.v
 
 const isLead = computed(() => currentUser.value?.role === 'lead')
 const meName = computed(() => currentUser.value?.name || '未知')
+
+const route = useRoute()
+const router = useRouter()
+// Tab 写进 URL：刷新 / 分享 / 后退都能回到同一个纠错视图
+const activeTab = computed(() =>
+  route.query.tab === 'rejections' ? 'rejections' : 'followups'
+)
+function setTab(v) {
+  if (v === activeTab.value) return
+  router.replace({ query: { ...route.query, tab: v } })
+}
 
 const followUps = ref([])
 const loadingFollowUps = ref(false)

@@ -222,6 +222,9 @@ def test_personal_facts_attribution_by_origin(db, seed_abc):
     # 张三背 1 次（FB1 origin=B1）
     zs = metrics.personal_facts(db, seed_abc["zhangsan"].id, Q1_START, Q1_END)
     assert zs["counts"]["rejects_attributed"] == 1
+    item = zs["rejected_items"][0]
+    assert item["project_name"] == "订单系统重构"
+    assert item["rejected_at"]
 
     # 王五背 1 次（FC1 origin=C1，FC2 是环境责任不计）
     ww = metrics.personal_facts(db, seed_abc["wangwu"].id, Q1_START, Q1_END)

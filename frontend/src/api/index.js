@@ -229,6 +229,7 @@ export const api = {
   retryNotification: (id) => post(`/notification/outbox/${id}/retry`, {}),
 
   // 四个命令（业绩字段只能经这些写入）
+  createFollowUp: (body) => post('/commands/create-follow-up', body),
   submitAcceptance: (body) => post('/commands/submit-acceptance', body),
   rejectRound: (roundId, body) =>
     post(`/commands/reject-round?round_id=${roundId}`, body),

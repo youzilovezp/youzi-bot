@@ -1,0 +1,113 @@
+"""命令：create_follow_up，新建日常 / 线上 / 客户来源的快速跟进工单。
+
+为什么需要这个命令：
+- 需求 4「快速跟进管理日常发现的问题」需要有入口；
+- 业绩字段（严重度、状态）的首次写入必须走命令并留审计
+  （docs/01-solution-v2 4.2），不能走通用 CRUD。
+
+与验收打回的分工：
+- 「验收打回」来源只能由 reject_round 命令生成（自动带轮次、责任归属、引入人）；
+- 这里只允许「日常 / 线上 / 客户」。责任归属先留空，由 lead 走纠错页补；
+  这样不会让非验收人通过日常入口填写业绩归属。
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from pmtool.models import FollowUp, Project, User
+from pmtool.services import audit as audit_svc
+from pmtool.services import follow_up_codes as codes_svc
+from pmtool.services.commands_base import CommandError, NotFound
+
+CREATABLE_SOURCES = ("日常", "线上", "客户")
+VALID_SEVERITIES = ("P0", "P1", "P2", "P3")
+
+
+@dataclass(frozen=True)
+class CreateFollowUpResult:
+    follow_up_id: str
+    code: str
+    status: str
+
+
+def create_follow_up(
+    session: Session,
+    actor: User,
+    *,
+    title: str,
+    detail: str | None = None,
+    source: str = "日常",
+    severity: str = "P2",
+    project_id: str | None = None,
+    assignee_id: str | None = None,
+) -> CreateFollowUpResult:
+    """新建一张快速跟进工单（登录成员都可登记日常问题）。"""
+    title = (title or "").strip()
+    if not title:
+        raise CommandError("问题标题不能为空")
+    if len(title) > 200:
+        raise CommandError(f"问题标题过长（{len(title)} 字，上限 200）")
+    if source not in CREATABLE_SOURCES:
+        raise CommandError("来源只能是日常 / 线上 / 客户")
+    if severity not in VALID_SEVERITIES:
+        raise CommandError(f"严重度非法: {severity}（只能 {'/'.join(VALID_SEVERITIES)}）")
+
+    detail_text = (detail or "").strip() or None
+    if detail_text and len(detail_text) > 5000:
+        raise CommandError("详情过长（上限 5000 字）")
+
+    if project_id:
+        if session.get(Project, project_id) is None:
+            raise NotFound(f"项目不存在: {project_id}")
+    else:
+        project_id = None
+
+    if assignee_id:
+        if session.get(User, assignee_id) is None:
+            raise CommandError("负责人不存在")
+    else:
+        assignee_id = None
+
+    code = codes_svc.reserve_codes(session, source, 1)[0]
+    fu = FollowUp(
+        code=code,
+        title=title,
+        detail=detail_text,
+        source=source,
+        project_id=project_id,
+        severity=severity,
+        priority=severity,
+        status="待处理",
+        assignee_id=assignee_id,
+        responsibility=None,
+    )
+    session.add(fu)
+    session.flush()
+
+    audit_svc.add_event(
+        session,
+        fu.id,
+        "状态转移",
+        actor_id=actor.id,
+        payload=json.dumps({"from": None, "to": "待处理"}, ensure_ascii=False),
+    )
+    audit_svc.record_changes(
+        session,
+        "follow_up",
+        fu.id,
+        {
+            "severity": (None, fu.severity),
+            "status": (None, fu.status),
+        },
+        actor.id,
+    )
+    return CreateFollowUpResult(
+        follow_up_id=fu.id, code=fu.code, status=fu.status
+    )
+
+
+__all__ = ["CREATABLE_SOURCES", "VALID_SEVERITIES", "CreateFollowUpResult", "create_follow_up"]
