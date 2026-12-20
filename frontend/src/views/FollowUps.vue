@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2 id="page-title">快速跟进</h2>
+    <h2 id="page-title">快速跟进工单</h2>
 
     <n-space style="margin-bottom: 12px">
       <n-button :type="view === 'board' ? 'primary' : 'default'" @click="setView('board')">

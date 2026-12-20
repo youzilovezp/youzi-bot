@@ -54,8 +54,11 @@
 
 <script setup>
 /**
- * 主导航 5 入口（docs/06-ui-reference.md 第 2 节）：
- * 项目 / 验收 / 快速跟进 / 度量 / 设置
+ * 主导航：两组。
+ *   业务 —— 项目 / 验收轮次 / 快速跟进工单（日常评审链）
+ *   管理 —— 度量 / 纠错(lead) / 通知 / 人员 / 设置
+ * 两个业务入口用**实体名**（验收轮次 / 快速跟进工单），不是动作词或模糊词：
+ * 原来「验收」像在说一个动作、「快速跟进」看不出跟的是什么（A1）。
  * 注：验收入口聚合在项目详情里，这里保留独立入口便于「待我验收」筛选。
  */
 import { computed, defineComponent, h, ref, watch } from 'vue'
@@ -79,20 +82,29 @@ const themeOverrides = planeThemeOverrides()
 const isPublic = computed(() => Boolean(route.meta?.public))
 
 const menuOptions = computed(() => {
-  const items = [
+  // 两组：业务（日常干活走的那条评审链）/ 管理（口径、配置与账号）。
+  // 原来 7/8 项同权重平铺，「验收」「快速跟进」两个相邻环节没有任何分组线索，
+  // 「度量/通知/人员/设置」这组系统管理项也混在业务项里（A1）。
+  // 组名用 n-menu 的 group 型选项渲染（画布 .caption 的 12px 说明体）。
+  const business = [
     { label: '项目', key: '/projects' },
-    { label: '验收', key: '/acceptance' },
-    { label: '快速跟进', key: '/follow-ups' },
-    { label: '度量', key: '/metrics' },
+    { label: '验收轮次', key: '/acceptance' },
+    { label: '快速跟进工单', key: '/follow-ups' },
+  ]
+  const manage = [{ label: '度量', key: '/metrics' }]
+  // 纠错是 lead 专属：非 lead 连菜单入口都不该看到
+  if (currentUser.value?.role === 'lead') {
+    manage.push({ label: '纠错', key: '/corrections' })
+  }
+  manage.push(
     { label: '通知', key: '/notifications' },
     { label: '人员', key: '/users' },
     { label: '设置', key: '/settings' },
+  )
+  return [
+    { type: 'group', key: 'group-business', label: '业务', children: business },
+    { type: 'group', key: 'group-manage', label: '管理', children: manage },
   ]
-  // 纠错是 lead 专属：非 lead 连菜单入口都不该看到
-  if (currentUser.value?.role === 'lead') {
-    items.splice(4, 0, { label: '纠错', key: '/corrections' })
-  }
-  return items
 })
 
 const activeKey = computed(() => {
@@ -104,7 +116,11 @@ const activeKey = computed(() => {
   if (p.startsWith('/corrections')) return '/corrections'
   if (p.startsWith('/notifications')) return '/notifications'
   if (p.startsWith('/users')) return '/users'
-  return '/settings'
+  if (p.startsWith('/settings')) return '/settings'
+  // 没有匹配项（catch-all 的 404 页）：返回 undefined，不高亮任何一项。
+  // 之前兜底 return '/settings'：坏链接/过期书签打开时，侧栏会高亮「设置」，
+  // 把用户引到一个跟当前地址无关的页面（A4）。
+  return undefined
 })
 
 function onMenu(key) {
@@ -156,6 +172,14 @@ watch(
   font-size: 0.6875rem;
   color: var(--pm-ink-ghost);
   white-space: nowrap;
+}
+/* 侧栏分组标题（业务 / 管理）：画布 .caption —— 12/14、450、--pm-ink-ghost */
+.n-menu-item-group-title {
+  font-size: var(--pm-text-caption);
+  line-height: 1.4;
+  color: var(--pm-ink-ghost);
+  padding-top: var(--pm-gap-8);
+  padding-bottom: var(--pm-gap-4);
 }
 /* 统一帮助入口：侧栏底部的小字按钮（键盘可达，focus-visible 有可见焦点环） */
 .sider-help {

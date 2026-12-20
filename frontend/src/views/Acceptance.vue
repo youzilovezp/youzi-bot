@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2 id="page-title">验收</h2>
+    <h2 id="page-title">验收轮次</h2>
 
     <n-space style="margin-bottom: 12px">
       <n-button :type="filter === 'pending' ? 'primary' : 'default'" @click="setFilter('pending')">

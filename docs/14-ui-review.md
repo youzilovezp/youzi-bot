@@ -49,9 +49,12 @@ PMTOOL_UI_PORT=5395 PMTOOL_API_PORT=5825 \
 
 主导航按角色过滤：纠错入口只给 lead（`App.vue` 的 `currentUser.role` 判断），
 非 lead 连菜单项都没有，不是「点进去再报权限错」。
-一级导航不超过 7 项，二级内容走页内 Tab。
+侧栏分「业务 / 管理」两组（2026-12-20 D5 改）：业务 = 项目 / 验收轮次 /
+快速跟进工单；管理 = 度量 / 纠错(lead) / 通知 / 人员 / 设置。
+未匹配的地址走 catch-all 渲染「页面不存在」，侧栏不高亮任何项。
 
-证据：`scripts/ui_design_audit.py` 的 D01 检查项；浏览器实测非 lead 登录后侧栏无「纠错」。
+证据：`scripts/ui_design_audit.py` 的 D01 检查项；`scripts/ui_test_d5.py` 18 项
+（分组 / 实体名 / 404 / 无高亮）；浏览器实测非 lead 登录后侧栏无「纠错」。
 
 ### D02 视觉层级与排版（通过）
 
@@ -812,6 +815,45 @@ padding 12 / meta gap 10、图例 gap 14、列计数用 `--pm-ink-ghost`、旧 t
 
 回归：`ui_test_d4.py` 17/17、`ui_design_audit.py` D04 pass（36 项 0 问题）、
 `ui_stage3_notify.py` 34/34、`ui_full_regression.py` 117/117。
+
+### 侧栏分组与未知路由兜底（D5，2026-12-20 修）
+
+原证据（A1 / A4）：
+
+- 侧栏 7/8 项同权重平铺（`App.vue` 的 `menuOptions`），`纠错` 还用
+  `items.splice(4, 0, …)` 插在度量与通知之间；「项目 / 验收 / 快速跟进」这组
+  业务类与「度量 / 通知 / 人员 / 设置」这组系统管理类没有分组线索。
+  「验收」是动作词，「快速跟进」看不出跟的是什么。
+- 没有 catch-all 路由：访问 `/nonexistent-page` → `main` 是空壳（注释占位）、
+  `document.title` 回落成站点名、侧栏高亮被 `activeKey` 末尾的
+  `return '/settings'` 兜底到「设置」——用户不知道发生了什么，还被引到无关页面。
+
+改动：
+
+- **侧栏两组**（`n-menu` 的 group 型选项）：业务 = 项目 / 验收轮次 / 快速跟进工单；
+  管理 = 度量 / 纠错(lead) / 通知 / 人员 / 设置。组名用画布 `.caption` 的
+  12px 说明体（`.n-menu-item-group-title`）。
+- **实体名**：验收 → 验收轮次；快速跟进 → 快速跟进工单（`docs/01` 的实体表
+  就叫「快速跟进工单」；保留「快速跟进」子串，R4 需求断言仍然成立）。
+  同步 `router.js` 的 `meta.title`、两个视图的 `h2`、口径说明条目名。
+- **catch-all 路由**：`path: '/:pathMatch(.*)*'` → `views/NotFound.vue`
+  （标题「页面不存在」+ 当前地址 +「回到项目台账」按钮）；`activeKey` 的无匹配
+  分支改为 `return undefined`（无匹配就不高亮任何项）。
+- `docs/06-ui-reference.md` 第 2 节同步成两组结构，并补上原先缺的「快速跟进」Tab。
+
+断言在 `scripts/ui_test_d5.py`（18 项）：侧栏两组与各自条目、h2 / document.title /
+高亮三处一致（验收轮次、快速跟进工单）、未知路由渲染「页面不存在」+ 标题 +
+侧栏零高亮、点「回到项目台账」能回去并高亮「项目」、非 lead 管理组没有纠错、
+无控制台错误。
+
+变异验证：
+
+- `activeKey` 兜底改回 `return '/settings'` → 「未知路由侧栏不高亮任何项」挂（17/18）；
+- 把 catch-all 路由的 path 改掉 → 「未知路由渲染「页面不存在」态」挂。
+
+回归：`ui_test_d5.py` 18/18、`ui_full_regression.py` 117/117、
+`ui_requirement_regression.py` 60/60、`ui_regression.py` 35/35、
+`ui_stage4_correct.py` 29/29、`ui_test_p2_scroll.py` 14/14。
 
 ### 工单业务短码：编号要承载业务含义
 

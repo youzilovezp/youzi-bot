@@ -54,12 +54,12 @@ const routes = [
   {
     path: '/acceptance',
     component: () => import('./views/Acceptance.vue'),
-    meta: { title: '验收' },
+    meta: { title: '验收轮次' },
   },
   {
     path: '/follow-ups',
     component: () => import('./views/FollowUps.vue'),
-    meta: { title: '快速跟进' },
+    meta: { title: '快速跟进工单' },
   },
   { path: '/metrics', component: () => import('./views/Metrics.vue'), meta: { title: '度量' } },
   {
@@ -81,6 +81,15 @@ const routes = [
     path: '/settings',
     component: () => import('./views/Settings.vue'),
     meta: { title: '设置' },
+  },
+  // catch-all：坏链接 / 过期书签要有一个明确的「页面不存在」态。
+  // 之前没有兜底路由：router-view 渲染空壳（main 的 innerHTML 是注释占位），
+  // document.title 只剩站点名，侧栏还把高亮兜到「设置」——用户不知道发生了什么，
+  // 还会被引到一个无关页面（A4）。
+  {
+    path: '/:pathMatch(.*)*',
+    component: () => import('./views/NotFound.vue'),
+    meta: { title: '页面不存在' },
   },
 ]
 

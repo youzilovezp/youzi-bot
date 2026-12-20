@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""D5 实测：侧栏分组（业务/管理）+ 实体名 + catch-all 404 与 activeKey 不高亮。"""
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from playwright.sync_api import sync_playwright
+
+import ui_testkit as M
+
+UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
+
+
+def menu_groups(pg):
+    return pg.evaluate(
+        """() => [...document.querySelectorAll('.n-menu-item-group')].map(g => ({
+            title: ((g.querySelector('.n-menu-item-group-title') || {}).innerText || '').trim(),
+            items: [...g.querySelectorAll('.n-menu-item-content')].map(e => e.innerText.trim()),
+        }))"""
+    )
+
+
+def selected(pg):
+    return [
+        e.inner_text().strip()
+        for e in pg.locator(".n-menu-item-content--selected").all()
+    ]
+
+
+def main():
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page(viewport={"width": 1440, "height": 900})
+        errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("console", lambda m: errs.append(m.text[:120]) if m.type == "error" else None)
+
+        M.as_user(pg, "admin", "/projects")
+
+        # 1. 侧栏分成两组：业务 / 管理
+        groups = menu_groups(pg)
+        M.ok([g["title"] for g in groups] == ["业务", "管理"], f"侧栏两组（业务/管理）（{groups}）")
+        biz = next((g for g in groups if g["title"] == "业务"), {"items": []})
+        mng = next((g for g in groups if g["title"] == "管理"), {"items": []})
+        M.ok(biz["items"] == ["项目", "验收轮次", "快速跟进工单"], f"业务组三项都是实体名（{biz['items']}）")
+        M.ok(
+            mng["items"] == ["度量", "纠错", "通知", "人员", "设置"],
+            f"管理组：度量/纠错/通知/人员/设置（{mng['items']}）",
+        )
+
+        # 2. 页面标题用同一套实体名（导航与 h2 一致）
+        M.as_user(pg, "admin", "/acceptance")
+        M.ok(pg.locator("#page-title").inner_text().strip() == "验收轮次", "验收页 h2 是「验收轮次」")
+        M.ok("验收轮次" in pg.title(), f"document.title 用「验收轮次」（{pg.title()}）")
+        M.ok(selected(pg) == ["验收轮次"], f"验收轮次高亮（{selected(pg)}）")
+
+        M.as_user(pg, "admin", "/follow-ups")
+        M.ok(pg.locator("#page-title").inner_text().strip() == "快速跟进工单", "快速跟进页 h2 是「快速跟进工单」")
+        M.ok("快速跟进工单" in pg.title(), f"document.title 用「快速跟进工单」（{pg.title()}）")
+        M.ok(selected(pg) == ["快速跟进工单"], f"快速跟进工单高亮（{selected(pg)}）")
+
+        # 3. 未知路由：明确的「页面不存在」态，不是空壳
+        pg.goto(f"{UI}/nonexistent-page")
+        pg.wait_for_timeout(1200)
+        main_txt = pg.locator("main").inner_text()
+        M.ok("页面不存在" in main_txt, "未知路由渲染「页面不存在」态")
+        M.ok(pg.locator("#page-title").inner_text().strip() == "页面不存在", "未知路由有页面标题")
+        M.ok("页面不存在" in pg.title(), f"document.title 是页面不存在（{pg.title()}）")
+        M.ok(pg.locator(".n-menu-item-content--selected").count() == 0, "未知路由侧栏不高亮任何项")
+
+        # 4. 回到项目台账按钮能走回正常页面
+        pg.locator("main button:has-text('回到项目台账')").click()
+        pg.wait_for_timeout(800)
+        M.ok(pg.url.endswith("/projects"), f"点「回到项目台账」回到 /projects（{pg.url}）")
+        M.ok(selected(pg) == ["项目"], f"回到项目后高亮「项目」（{selected(pg)}）")
+
+        # 5. 非 lead 的管理组没有纠错
+        M.as_user(pg, "dev", "/projects")
+        dev_groups = menu_groups(pg)
+        dev_mng = next((g for g in dev_groups if g["title"] == "管理"), {"items": []})
+        M.ok("纠错" not in dev_mng["items"], f"非 lead 管理组没有纠错（{dev_mng['items']}）")
+        M.ok(len(dev_mng["items"]) == 4, f"非 lead 管理组 4 项（{dev_mng['items']}）")
+
+        # 401 是登录前时序，不算运行时错误
+        real = [e for e in errs if "401" not in e and "403" not in e]
+        M.ok(not real, f"无控制台错误（{real[:2]}）")
+        b.close()
+
+    print(f"\n通过 {len(M.passed)} 项，失败 {len(M.failed)} 项")
+    for x in M.failed:
+        print("  -", x)
+    sys.exit(1 if M.failed else 0)
+
+
+if __name__ == "__main__":
+    main()
