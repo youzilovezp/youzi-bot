@@ -81,6 +81,20 @@ def check_metrics(c: Ctx) -> None:
     ok("返工率" in page.locator("body").inner_text(), "有返工率")
     ok("N 次内通过率" in page.locator("body").inner_text(), "有 N 次内通过率")
 
+    # docs/11 §3 其余口径的 6 张卡：卡片在，且卡上的数字 = 接口值（界面不另算一套）
+    body_text = page.locator("body").inner_text()
+    tm = c.api("/api/metrics/team", c.pm)
+    for title in ("在手项目数", "被打回轮次", "打回问题数", "研发被打回次数", "修复时长", "返工周期"):
+        ok(title in body_text, f"有「{title}」卡片")
+    for title, expect in (
+        ("在手项目数", tm["in_hand_projects"]["value"]),
+        ("被打回轮次", tm["blocked_rounds_count"]["value"]),
+        ("打回问题数", sum((tm["reject_issue_counts"] or {}).values())),
+        ("研发被打回次数", tm["dev_reject_counts"]["value"]),
+    ):
+        card = page.locator(".n-card", has_text=title).first
+        ok(str(expect) in card.inner_text(), f"「{title}」卡上的数字 = 接口值（{expect}）")
+
     # 保存视图
     page.locator("#view-name").fill("点击验证-我的视图")
     page.locator('button:has-text("保存当前视图")').click()

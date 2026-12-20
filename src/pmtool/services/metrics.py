@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from pmtool.models import (
@@ -169,6 +169,13 @@ def team_metrics(session: Session, start: datetime, end: datetime) -> dict:
             "n2": within_n_pass_rate(session, start, end, 2),
             "n3": within_n_pass_rate(session, start, end, 3),
         },
+        # docs/11 §3 其余口径（本轮补齐，窗口各按口径表）
+        "in_hand_projects": in_hand_projects(session, start, end),
+        "blocked_rounds_count": {"value": blocked_rounds_count(session, start, end)},
+        "reject_issue_counts": reject_issue_counts(session, start, end),
+        "dev_reject_counts": dev_reject_counts(session, start, end),
+        "fix_duration": fix_duration(session, start, end),
+        "rework_cycle": rework_cycle(session, start, end),
     }
 
 
@@ -447,3 +454,161 @@ def reject_issue_counts(session: Session, start: datetime, end: datetime) -> dic
         .group_by(FollowUp.severity)
     ).all()
     return {sev: cnt for sev, cnt in rows}
+
+
+# ---------------------------------------------------------------------------
+# 其余口径补齐（docs/11 §3）：在手项目数 / 研发被打回次数 / 修复时长 / 返工周期
+# ---------------------------------------------------------------------------
+def in_hand_projects(session: Session, start: datetime, end: datetime) -> dict:
+    """在手项目数 = 期末（窗口止）仍在手的接手记录数。
+
+    口径表公式：`count(assignment where ended_at is null)`，窗口是「时点值（期末）」。
+    对任意窗口的「期末」= `end` 时刻仍在手：`assigned_at < end` 且
+    `ended_at is null 或 ended_at > end`（窗口是半开区间 [start, end)）。
+
+    手算对账（docs/11 §4.4）：B2、C1 的 ended_at is null → 2。
+    """
+    total = session.execute(
+        select(func.count(DevAssignment.id)).where(
+            DevAssignment.assigned_at < end,
+            or_(DevAssignment.ended_at.is_(None), DevAssignment.ended_at > end),
+        )
+    ).scalar_one()
+    return {"value": total}
+
+
+def dev_reject_counts(session: Session, start: datetime, end: datetime) -> dict:
+    """研发被打回次数（按研发分列），事件队列：rejection.rejected_at 落在 [start, end)。
+
+    口径（docs/11 §3）：
+    - 只算 `responsibility == '研发'`（责任分类先行：需求/环境/第三方单列，不进研发打回）。
+    - 归属看 `origin_assignment_id`（转手后接手人不背前任轮次）→ 经 DevAssignment 找 dev。
+    - 已作废行（superseded_by 非空）不计：纠错后按新记录重算。
+    - 窗口按 rejection.rejected_at（与「打回问题数」同源），不是 follow_up.created_at。
+
+    手算对账（docs/11 §4.4）：张三 1（FB1）／王五 1（FC1）／李四 0。
+    """
+    rows = session.execute(
+        select(DevAssignment.dev_id, func.count(FollowUp.id))
+        .join(Rejection, FollowUp.rejection_id == Rejection.id)
+        .join(DevAssignment, FollowUp.origin_assignment_id == DevAssignment.id)
+        .where(
+            Rejection.rejected_at >= start,
+            Rejection.rejected_at < end,
+            FollowUp.responsibility == "研发",
+            FollowUp.superseded_by.is_(None),
+        )
+        .group_by(DevAssignment.dev_id)
+    ).all()
+
+    by_dev: dict[str, int] = {}
+    for dev_id, cnt in rows:
+        user = session.get(User, dev_id)
+        by_dev[user.name if user else dev_id] = cnt
+    return {"value": sum(by_dev.values()), "by_dev": by_dev}
+
+
+def _percentile(sorted_values: list[float], p: float) -> float:
+    """分位数（线性插值，与 Postgres `percentile_cont` 同定义）。
+
+    `sorted_values` 必须已升序。位置 `(n-1)*p`，落在相邻两值之间按比例插值。
+    """
+    if not sorted_values:
+        raise ValueError("空样本没有分位数")
+    if len(sorted_values) == 1:
+        return sorted_values[0]
+    pos = (len(sorted_values) - 1) * p
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_values) - 1)
+    frac = pos - lo
+    return sorted_values[lo] + (sorted_values[hi] - sorted_values[lo]) * frac
+
+
+def fix_duration(session: Session, start: datetime, end: datetime) -> dict:
+    """修复时长 = median 与 P90(`resolved_at − created_at`)，按 severity 分列。
+
+    口径（docs/11 §3）：
+    - 窗口「期内关闭的问题」：`status == '已关闭'` 且 `resolved_at` 落在 [start, end)。
+      （入窗按 resolved_at：公式的终点就是它；手算里 FC1/FC2 没有 verified_at 也在样本里。
+      同时要求 status='已关闭'，避免撤销复验后状态回退的工单仍被算成已关闭。）
+    - 已作废行（superseded_by 非空）不计。
+    - 单位：天（秒数 ÷ 86400）。
+
+    手算对账（docs/11 §4.4）：P0 2d；P1（3d、1d）median 2d；P2 1d。
+    """
+    rows = session.execute(
+        select(FollowUp.severity, FollowUp.created_at, FollowUp.resolved_at).where(
+            FollowUp.status == "已关闭",
+            FollowUp.resolved_at.is_not(None),
+            FollowUp.resolved_at >= start,
+            FollowUp.resolved_at < end,
+            FollowUp.superseded_by.is_(None),
+        )
+    ).all()
+
+    by_sev: dict[str, list[float]] = {}
+    for sev, created, resolved in rows:
+        if created is None or resolved is None:
+            continue
+        by_sev.setdefault(sev, []).append((resolved - created).total_seconds() / 86400)
+
+    out: dict[str, dict] = {}
+    sample_size = 0
+    for sev in sorted(by_sev):
+        vals = sorted(by_sev[sev])
+        out[sev] = {
+            "median_days": round(_percentile(vals, 0.5), 2),
+            "p90_days": round(_percentile(vals, 0.9), 2),
+            "sample_size": len(vals),
+        }
+        sample_size += len(vals)
+
+    if sample_size == 0:
+        return {"by_severity": {}, "sample_size": 0, "note": "期内无已关闭问题"}
+    return {"by_severity": out, "sample_size": sample_size}
+
+
+def rework_cycle(session: Session, start: datetime, end: datetime) -> dict:
+    """返工周期 = median(下一轮 submitted_at − rejection.rejected_at)。
+
+    口径（docs/11 §3）：
+    - 事件队列：`rejection.rejected_at` 落在 [start, end)。
+    - 「下一轮」= 同项目 `round_no` 大于被打回那轮的最小一轮。
+    - 没有下一轮的 rejection（最后一轮被打回后没再提交）不进样本。
+    - 单位：天。样本为 0 时不出值（返回 note）。
+
+    手算对账（docs/11 §4.4）：
+        B: 02-16 → 02-25 = 9d；C: 03-03 → 03-10 = 7d；03-11 → 03-20 = 9d
+        median([7, 9, 9]) = 9d
+    """
+    rows = session.execute(
+        select(Rejection.rejected_at, TestRound.project_id, TestRound.round_no)
+        .join(TestRound, Rejection.test_round_id == TestRound.id)
+        .where(
+            Rejection.rejected_at >= start,
+            Rejection.rejected_at < end,
+        )
+    ).all()
+
+    deltas: list[float] = []
+    for rejected_at, project_id, round_no in rows:
+        nxt = session.execute(
+            select(TestRound.submitted_at)
+            .where(
+                TestRound.project_id == project_id,
+                TestRound.round_no > round_no,
+            )
+            .order_by(TestRound.round_no)
+            .limit(1)
+        ).scalar_one_or_none()
+        if nxt is None:
+            continue
+        deltas.append((nxt - rejected_at).total_seconds() / 86400)
+
+    if not deltas:
+        return {"value": None, "sample_size": 0, "note": "期内无返工样本"}
+    deltas.sort()
+    return {
+        "value": round(_percentile(deltas, 0.5), 2),
+        "sample_size": len(deltas),
+    }

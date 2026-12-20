@@ -59,3 +59,9 @@ export function formatNumber(v, digits = 1) {
   if (v == null || Number.isNaN(v)) return '—'
   return Number(v).toFixed(digits)
 }
+
+/** 时长（天）：保留 1 位小数，空值显示 `—`。修复时长 / 返工周期用。 */
+export function formatDays(v) {
+  if (v == null || Number.isNaN(v)) return '—'
+  return `${Number(v).toFixed(1)} 天`
+}

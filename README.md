@@ -7,9 +7,9 @@
 
 <p align="center">
   <a href="#快速开始"><img alt="快速开始" src="https://img.shields.io/badge/快速开始-docker%20compose-3A78FF?style=for-the-badge&labelColor=0B0B0C"></a>
-  <a href="docs/11-caliber-v1.md"><img alt="指标口径 v1" src="https://img.shields.io/badge/口径表-12%20条冻结-D43DD0?style=for-the-badge&labelColor=0B0B0C"></a>
+  <a href="docs/11-caliber-v1.md"><img alt="指标口径 v1" src="https://img.shields.io/badge/口径表-11%20条冻结-D43DD0?style=for-the-badge&labelColor=0B0B0C"></a>
   <a href="docs/README.md"><img alt="文档" src="https://img.shields.io/badge/文档-16%20篇-7A4DFF?style=for-the-badge&labelColor=0B0B0C"></a>
-  <a href="#验证"><img alt="测试" src="https://img.shields.io/badge/测试-397%20passed-0E9FD8?style=for-the-badge&labelColor=0B0B0C"></a>
+  <a href="#验证"><img alt="测试" src="https://img.shields.io/badge/测试-470%20passed-0E9FD8?style=for-the-badge&labelColor=0B0B0C"></a>
 </p>
 
 **一个把研发过程度量说清楚的小团队工具。**
@@ -115,7 +115,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 
 ## 度量口径
 
-团队层 5 个指标（口径 v1 冻结 12 条，已实现 5 条）：
+团队层指标（口径 v1 冻结 11 条，全部实现）：
 
 | 指标 | 公式 | 窗口 |
 |---|---|---|
@@ -124,12 +124,15 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 | 平均验收轮次 | `avg(最终通过那轮的 round_no)`，只统计已通过项目 | 项目队列 |
 | 返工率 | `打回轮次 ÷ 验收总轮次`（**轮次维度**，≠ 1 − 一次通过率） | 轮次队列 |
 | N 次内通过率 | `最终通过且 round_no ≤ N 的项目数 ÷ 期内已通过项目数`（N=2、N=3） | 项目队列 |
+| 在手项目数 | 期末仍在手的接手记录数 | 时点值（期末） |
+| 被打回轮次 | `count(rejection)` | 事件队列（`rejected_at`） |
+| 打回问题数 | `count(follow_up where rejection_id not null)`，按 severity 分列 | 事件队列（`rejected_at`） |
+| 研发被打回次数 | `count(follow_up where responsibility=研发)`，按 `origin_assignment_id` 归人 | 事件队列（`rejected_at`） |
+| 修复时长 | `median / P90(resolved_at − created_at)`，按 severity 分列 | 期内关闭（`resolved_at`） |
+| 返工周期 | `median(下一轮 submitted_at − rejected_at)` | 事件队列（`rejected_at`） |
 
 个人层**只出事实清单，不出比率、不排名**。归属看 `origin_assignment_id`：
 转手后接手人**不背**前任的轮次。
-
-口径表里冻结但**还没实现**的 7 个：在手项目数、打回问题数（分 severity）、研发被打回次数、
-修复时长（median/P90，分 severity）、返工周期、一次通过率的项目数明细、跟进工单数。
 
 > 口径表是铁律：`11-caliber-v1.md` 里的手算对账是看板的验收基准，两者必须逐项一致。
 > 口径变更必须升版本并记录原因。
@@ -174,7 +177,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 | 文件 | 内容 | 读者 |
 |---|---|---|
 | [`docs/README.md`](docs/README.md) | **总入口**：需求 → 实现状态对照表、已知限制、代码结构 | 全员 |
-| [`docs/11-caliber-v1.md`](docs/11-caliber-v1.md) | **指标口径表 v1**：核心指标 + 12 条口径冻结 + 手算对账 | 全员 |
+| [`docs/11-caliber-v1.md`](docs/11-caliber-v1.md) | **指标口径表 v1**：核心指标 + 11 条口径冻结 + 手算对账 | 全员 |
 | [`docs/13-trial-run-guide.md`](docs/13-trial-run-guide.md) | 试运行启动与录入说明 | 用户 |
 | [`docs/01-solution-v2.md`](docs/01-solution-v2.md) | 方案 v2.3：七步答题、数据模型、失败模式、上线回滚 | 全员 |
 | [`docs/02-opensource.md`](docs/02-opensource.md) | 开源调研结论（32 个产品实测，含 fork 实测与事实更正） | 决策者 |

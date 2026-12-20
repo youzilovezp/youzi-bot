@@ -91,6 +91,64 @@
             {{ team.within_n_pass_rate?.n3?.denominator ?? 0 }}）
           </div>
         </n-card>
+        <!-- docs/11 §3 其余口径：窗口各不相同，卡片上各说各的 -->
+        <n-card title="在手项目数" style="width: 230px">
+          <div class="big stat-value">{{ team.in_hand_projects?.value ?? '—' }}</div>
+          <div class="note">期末（窗口止）仍在手的接手记录</div>
+        </n-card>
+        <n-card title="被打回轮次" style="width: 230px">
+          <div class="big stat-value">
+            {{ team.blocked_rounds_count?.value ?? '—' }}
+          </div>
+          <div class="note">按 rejection.rejected_at 入窗</div>
+        </n-card>
+        <n-card title="打回问题数" style="width: 230px">
+          <div class="big stat-value">{{ rejectIssueTotal }}</div>
+          <div class="note tabular-nums">
+            <span v-for="[sev, cnt] in rejectIssueRows" :key="sev">{{ sev }} {{ cnt }}　</span>
+            <span v-if="!rejectIssueRows.length">—</span>
+          </div>
+          <div class="note">按 severity 分列，不含已作废行</div>
+        </n-card>
+        <n-card title="研发被打回次数" style="width: 230px">
+          <div class="big stat-value">
+            {{ team.dev_reject_counts?.value ?? '—' }}
+          </div>
+          <div class="note">
+            <span
+              v-for="(v, k) in team.dev_reject_counts?.by_dev || {}"
+              :key="k"
+              class="tabular-nums"
+            >
+              {{ k }} {{ v }}　
+            </span>
+            <span v-if="!Object.keys(team.dev_reject_counts?.by_dev || {}).length">无</span>
+          </div>
+          <div class="note">责任=研发，归属看 origin_assignment_id</div>
+        </n-card>
+        <n-card title="修复时长" style="width: 230px">
+          <div class="note">按 severity：median / P90（天）</div>
+          <div
+            v-for="(v, sev) in team.fix_duration?.by_severity || {}"
+            :key="sev"
+            class="note tabular-nums"
+          >
+            {{ sev }} {{ formatNumber(v.median_days) }} / {{ formatNumber(v.p90_days) }}
+            （n={{ v.sample_size }}）
+          </div>
+          <div v-if="team.fix_duration?.note" class="note">
+            {{ team.fix_duration.note }}
+          </div>
+        </n-card>
+        <n-card title="返工周期" style="width: 230px">
+          <div class="big stat-value">{{ formatDays(team.rework_cycle?.value) }}</div>
+          <div class="note tabular-nums">
+            样本 {{ team.rework_cycle?.sample_size ?? 0 }} 次打回
+          </div>
+          <div v-if="team.rework_cycle?.note" class="note">
+            {{ team.rework_cycle.note }}
+          </div>
+        </n-card>
       </n-space>
 
       <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
@@ -220,7 +278,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
-import { formatDateTime, formatNumber, formatPercent } from '../utils/format.js'
+import { formatDateTime, formatDays, formatNumber, formatPercent } from '../utils/format.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -259,6 +317,15 @@ const windowPinned = computed(() => Boolean(windowStart.value && windowEnd.value
 
 const team = ref({})
 const meta = reactive({ caliber_version: '', computed_at: '' })
+
+/** 打回问题数卡片：按 P0→P3 顺序展示 + 合计（后端按 severity 分组返回，键顺序不稳） */
+const rejectIssueRows = computed(() => {
+  const m = team.value?.reject_issue_counts || {}
+  return ['P0', 'P1', 'P2', 'P3'].filter((k) => k in m).map((k) => [k, m[k]])
+})
+const rejectIssueTotal = computed(() =>
+  rejectIssueRows.value.reduce((sum, [, c]) => sum + c, 0)
+)
 
 /** 窗口文字：给界面看的一段话 */
 const windowText = computed(() => {

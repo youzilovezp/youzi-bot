@@ -211,6 +211,17 @@ def main() -> int:
     check("rework_rate" in m, "C4", "有返工率")
     check("within_n_pass_rate" in m, "C5", "有 N 次内通过率")
 
+    # 口径表 v1 其余口径（docs/11 §3）也补齐了
+    for _key, _label in (
+        ("in_hand_projects", "在手项目数"),
+        ("blocked_rounds_count", "被打回轮次"),
+        ("reject_issue_counts", "打回问题数"),
+        ("dev_reject_counts", "研发被打回次数"),
+        ("fix_duration", "修复时长"),
+        ("rework_cycle", "返工周期"),
+    ):
+        check(_key in m, "C8", f"有{_label}（口径表 v1 其余口径）")
+
     # 个人层：只出事实清单，不出比率
     pf = api(f"/api/metrics/personal/{dev_uid}", "qa")
     forbidden = [k for k in pf if any(w in k.lower() for w in ("rate", "ratio", "percent", "rank"))]
