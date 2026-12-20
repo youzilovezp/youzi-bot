@@ -166,6 +166,24 @@ def main():
         )
         ok(len(heights) == 1, f"卡片高度一致（实测 {heights}）")
 
+        # 终态说明不许换行：动作区只剩约 150px（「撤销」占一块），
+        # 终态说明一换行就把卡片撑高，同一屏出现两种高度（实测 158 / 177）。
+        # 文案因此必须短 —— 见 followUpState.js 的 terminalNote。
+        terminal_note = page.evaluate(
+            """() => {
+              const n = document.querySelector('.action-terminal')
+              if (!n) return null
+              const r = n.getBoundingClientRect()
+              const lh = parseFloat(getComputedStyle(n).lineHeight) || 20
+              return { w: Math.round(r.width), h: Math.round(r.height), lh: Math.round(lh) }
+            }"""
+        )
+        if terminal_note:
+            ok(
+                terminal_note["h"] <= terminal_note["lh"] + 2,
+                f"终态说明一行放得下（不撑高卡片，实测 {terminal_note}）",
+            )
+
         # 头像：22px 圆 + 2px 描边（画布里量到的填色直径是 22，外框 26）
         face = cards.first.locator(".wi-face")
         if face.count():

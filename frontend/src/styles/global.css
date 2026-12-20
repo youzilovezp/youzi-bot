@@ -70,6 +70,15 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: var(--pm-gap-sm);
+  align-items: center;
+}
+
+/* 终态说明：没有下一步动作时说清事实，而不是留一个 disabled 的按钮。
+ * 措辞与弹窗同一句（terminalNote），三处说同一件事。 */
+.action-terminal {
+  color: var(--pm-ink-ghost);
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
 }
 
 .action-cell .n-button {

@@ -99,7 +99,7 @@
       <div class="fu-foot-note">
         <!-- 状态机到终态后没有下一步操作 -->
         <span v-if="!actions.length" class="fu-muted">
-          已到终态，没有可用的状态流转。
+          {{ terminalNote(props.item?.status) }}
         </span>
         <span v-else class="fu-muted">下一步：</span>
       </div>
@@ -125,7 +125,7 @@ import { computed, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
-import { nextTransitions, runTransition } from '../followUpState.js'
+import { actionsFor, runTransition, terminalNote } from '../followUpState.js'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -141,8 +141,8 @@ const eventsLoading = ref(false)
 const error = ref(null)
 const busy = ref(false)
 
-/** 当前工单能去的下一状态（合法转移才出现在这里） */
-const actions = computed(() => nextTransitions(props.item?.status))
+/** 当前工单能做的动作（与表格、看板共用 actionsFor，三处语义一致） */
+const actions = computed(() => actionsFor(props.item).primary)
 
 /** 事件类型 → 人话。服务端写的是「状态转移」「复验不通过」「纠错」。 */
 function eventLabel(type) {

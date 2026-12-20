@@ -41,42 +41,33 @@
         <vxe-column title="操作" width="260">
           <template #default="{ row }">
             <div class="action-cell">
+              <!-- 动作集合与看板、弹窗共用 followUpState.js 的 actionsFor，
+                   三处不能各写各的：同一个状态在这里能做的，在那里也要能做。 -->
               <n-button
-                v-if="row.status === '待处理'"
+                v-for="a in actionsFor(row).primary"
+                :key="a.key"
                 size="small"
+                :type="a.tone === 'primary' ? 'primary' : 'default'"
                 :loading="pendingIds.includes(row.id)"
                 :disabled="pendingIds.includes(row.id)"
-                @click="start(row)"
+                @click="applyCommand(row.id, row.status, a.target)"
               >
-                开始处理
+                {{ a.label }}
               </n-button>
-              <n-button
-                v-if="row.status === '处理中'"
-                size="small"
-                :loading="pendingIds.includes(row.id)"
-                :disabled="pendingIds.includes(row.id)"
-                @click="resolve(row)"
+              <!-- 「改状态…」：列出全部合法转移。看板有、表格没有的话，
+                   用户在表格里学不到「还能去哪」。终态不显示死按钮，
+                   改说事实（与弹窗同一句文案）。 -->
+              <n-dropdown
+                v-if="actionsFor(row).all.length"
+                :options="statusOptions(row)"
+                trigger="click"
+                @select="(target) => applyCommand(row.id, row.status, target)"
               >
-                提交复验
-              </n-button>
-              <template v-if="row.status === '待确认'">
-                <n-button
-                  size="small"
-                  type="primary"
-                  :loading="pendingIds.includes(row.id)"
-                  :disabled="pendingIds.includes(row.id)"
-                  @click="verify(row, true)"
-                >
-                  通过
+                <n-button size="small" quaternary :disabled="pendingIds.includes(row.id)">
+                  改状态…
                 </n-button>
-                <n-button
-                  size="small"
-                  :disabled="pendingIds.includes(row.id)"
-                  @click="verify(row, false)"
-                >
-                  不通过
-                </n-button>
-              </template>
+              </n-dropdown>
+              <span v-else class="action-terminal">{{ actionsFor(row).terminal }}</span>
               <UndoButton :item="row" :disabled="pendingIds.includes(row.id)" @undo="openUndo(row)" />
             </div>
           </template>
@@ -135,15 +126,19 @@
             >
               <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
               <template #actions>
+                <!-- 终态不显示 disabled 的「改状态…」：死按钮让人以为功能坏了。
+                     说一句事实（与表格、弹窗同一句文案）。 -->
                 <n-dropdown
-                  :options="nextOptions(item)"
+                  v-if="actionsFor(item).all.length"
+                  :options="statusOptions(item)"
                   trigger="click"
                   @select="(target) => move(item, target)"
                 >
-                  <n-button size="small" quaternary :disabled="!nextOptions(item).length">
+                  <n-button size="small" quaternary :disabled="pendingIds.includes(item.id)">
                     改状态…
                   </n-button>
                 </n-dropdown>
+                <span v-else class="note action-terminal">{{ actionsFor(item).terminal }}</span>
                 <UndoButton
                   :item="item"
                   quaternary
@@ -185,7 +180,7 @@ import UndoButton from '../components/UndoButton.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
 import WorkItemCard from '../components/WorkItemCard.vue'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
-import { nextTransitions, runTransition } from '../followUpState.js'
+import { actionsFor, nextTransitions, runTransition } from '../followUpState.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -269,9 +264,15 @@ const emptyText = computed(() => {
  * 服务端只接受「待确认」来源，于是状态机第一步在界面上永远 409。
  */
 
-/** 这张卡片能去的下一列（菜单与合法性校验共用一份表） */
-function nextOptions(item) {
-  return nextTransitions(item.status).map((t) => ({
+/**
+ * 「改状态…」下拉的选项（看板与表格共用一份）。
+ *
+ * 文案是「改为「X」」而不是动作动词：下拉里的每一项都是一个**状态**，
+ * 和直出按钮的「开始处理」「提交复验」是两套语义（一个是目标，一个是动作）。
+ * 两者都指向同一条转移表（actionsFor），所以不会给出非法目标。
+ */
+function statusOptions(item) {
+  return actionsFor(item).all.map((t) => ({
     label: `改为「${t.target}」`,
     key: t.target,
   }))
@@ -375,18 +376,6 @@ function move(item, target) {
     return
   }
   applyCommand(item.id, from, target)
-}
-
-async function start(row) {
-  await applyCommand(row.id, row.status, '处理中')
-}
-
-async function resolve(row) {
-  await applyCommand(row.id, row.status, '待确认')
-}
-
-async function verify(row, passed) {
-  await applyCommand(row.id, row.status, passed ? '已关闭' : '处理中')
 }
 
 /**

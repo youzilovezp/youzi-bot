@@ -54,6 +54,45 @@ export function canTransition(from, to) {
 }
 
 /**
+ * 终态说明。
+ *
+ * 终态（已关闭）没有下一步，但界面要说清「为什么没有」——
+ * 留一个 disabled 的「改状态…」按钮会让人以为功能坏了，
+ * 说一句「已到终态」才是事实。
+ *
+ * 为什么要短：看板卡片的动作区只剩约 150px（「撤销」按钮占掉一块），
+ * 长句会换行，把卡片撑高，同一屏出现两种高度（实测 158 / 177）。
+ * 状态名由旁边的状态 chip 或列头给出，这里不必重复。
+ *
+ * @param {string} status 当前状态
+ * @returns {string} 终态说明文案；非终态返回空串
+ */
+export function terminalNote(status) {
+  if (nextTransitions(status).length) return ''
+  return '已到终态'
+}
+
+/**
+ * 一张工单在「表格 / 看板 / 弹窗」三处应该给出的动作。
+ *
+ * 三处共用这一份，避免各写各的：
+ *   - 表格：直出高频动作 + 「改状态…」下拉（列出全部合法转移）
+ *   - 看板：拖拽为主 + 「改状态…」下拉
+ *   - 弹窗：只有动作按钮
+ * 语义不一致就是模式错误（用户在一个地方学会的操作，换个地方就不认得了）。
+ *
+ * @param {object} item 工单对象
+ * @returns {{primary: Array, all: Array, terminal: string}}
+ *   primary  —— 建议直出成按钮的动作
+ *   all     —— 全部合法转移（含 primary），用于下拉菜单
+ *   terminal —— 终态说明；非终态是空串
+ */
+export function actionsFor(item) {
+  const all = nextTransitions(item?.status)
+  return { primary: all, all, terminal: terminalNote(item?.status) }
+}
+
+/**
  * 真正的命令调用。非法转移在这里就被挡住。
  * @param {string} from 当前状态
  * @param {string} to 目标状态

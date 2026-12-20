@@ -100,9 +100,19 @@ export PMTOOL_API="$API"
 # 路径要跟端口绑（不能是全局固定名）：本机常有多个验证并行，
 # 共用一个种子文件时，后来者会覆盖前者的 id，后者的回归脚本拿着
 # 别人的 id 去后端查就查不到（表现为 401/400、点不到「建项目」按钮）。
-export PMTOOL_SEED_FILE="${PMTOOL_SEED_FILE:-/tmp/pmtool_iso_seed_${API_PORT}.json}"
+#
+# 同样**无条件**自己定，不继承宿主环境里的同名变量：
+# 残留的 PMTOOL_SEED_FILE 会让所有子实例共用一份种子，后来者覆盖前者的 id，
+# 于是先跑的那套拿着别人的 id 去查后端 → 401/400、查无实据的失败。
+if [ -n "${PMTOOL_SEED_FILE:-}" ] && [ "$PMTOOL_SEED_FILE" != "/tmp/pmtool_iso_seed_${API_PORT}.json" ]; then
+  echo "⚠ 忽略外部的 PMTOOL_SEED_FILE=${PMTOOL_SEED_FILE}，本实例用 /tmp/pmtool_iso_seed_${API_PORT}.json"
+fi
+export PMTOOL_SEED_FILE="/tmp/pmtool_iso_seed_${API_PORT}.json"
 # 同理，日志也按端口分开：共用一份会被对方的输出覆盖，排查时看到的是别人的栈。
-ISO_LOG_PREFIX="${ISO_LOG_PREFIX:-/tmp/pmtool_iso_${API_PORT}}"
+if [ -n "${ISO_LOG_PREFIX:-}" ] && [ "$ISO_LOG_PREFIX" != "/tmp/pmtool_iso_${API_PORT}" ]; then
+  echo "⚠ 忽略外部的 ISO_LOG_PREFIX=${ISO_LOG_PREFIX}，本实例用 /tmp/pmtool_iso_${API_PORT}"
+fi
+ISO_LOG_PREFIX="/tmp/pmtool_iso_${API_PORT}"
 # 回归脚本内部会再调 scripts/ui_full_reset.sh 重建库。必须把端口和库名
 # 传下去，否则它会按默认值去重建 pmtool_dev、并在 18000/5173 上另起一套
 # 服务——跟这套隔离栈完全不是同一个库和端口，回归脚本再拿种子里的 id 去
@@ -117,7 +127,19 @@ export PMTOOL_RESET_API_PIDFILE="${ISO_LOG_PREFIX}_reset_api.pid"
 export PMTOOL_RESET_UI_PIDFILE="${ISO_LOG_PREFIX}_reset_ui.pid"
 # 本机常有多个验证并行：库名跟端口绑，避免互相 DROP/CREATE 对方的库。
 # （表现为建库后突然「database does not exist」——是别人把库删了。）
-export PMTOOL_DB_NAME="${PMTOOL_DB_NAME:-pmtool_verify_iso_${API_PORT}}"
+#
+# 库名**无条件**自己定，不继承宿主环境里的同名变量。
+# 以前是 ${PMTOOL_DB_NAME:-…}，于是宿主 shell 里残留的 PMTOOL_DB_NAME
+# 会被所有子实例继承：它们的库名全都一样，互相 DROP（表现为跑到一半
+# 「database does not exist」或 HTTP 500）。
+# 端口是本脚本挑的、外部无从预知，库名跟着端口走就是天然的隔离；
+# 要指定端口用 PMTOOL_UI_PORT / PMTOOL_API_PORT，库名会跟着变。
+# 想手动用自己的库，走 ui_full_reset.sh（它自己读 PMTOOL_DB_NAME），
+# 不经过这个脚本。
+if [ -n "${PMTOOL_DB_NAME:-}" ] && [ "$PMTOOL_DB_NAME" != "pmtool_verify_iso_${API_PORT}" ]; then
+  echo "⚠ 忽略外部的 PMTOOL_DB_NAME=${PMTOOL_DB_NAME}，本实例用 pmtool_verify_iso_${API_PORT}"
+fi
+export PMTOOL_DB_NAME="pmtool_verify_iso_${API_PORT}"
 # 库名定了再拼连接串，顺序不能反
 export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${PMTOOL_DB_NAME}"
 # 把宿主环境里的 PMTOOL_TEST_DSN 清掉：它是「后端单测用的库」，
