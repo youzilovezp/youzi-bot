@@ -38,13 +38,36 @@ export function useFlipMove({ before, after }) {
    */
   let firstPositions = new Map()
 
-  /** 量一次所有可见卡片的位置 */
+  /**
+   * 量一次所有可见卡片的位置。
+   *
+   * 用 offsetLeft/offsetTop 而不是 getBoundingClientRect：
+   * 后者**包含 transform 的影响** —— 补间进行中量到的是动画中间的位置，
+   * 不是布局位置。回滚时正好会踩这个坑：上一段补间还没停，
+   * 此时量到的起点是「动画中间点」，回滚的补间就从那里开始，方向错了。
+   *
+   * offsetLeft/offsetTop 是布局坐标，不受 transform 影响。
+   * 累加到 offsetParent，再加 offsetParent 的视口坐标，得到视口坐标。
+   */
   function measure() {
     const m = new Map()
     document.querySelectorAll('.card[data-fid]').forEach((el) => {
-      const r = el.getBoundingClientRect()
       const col = el.closest('.col')?.dataset?.col || ''
-      m.set(el.dataset.fid, { col, x: r.left, y: r.top, el })
+      let x = 0
+      let y = 0
+      let node = el
+      while (node && node !== document.body) {
+        x += node.offsetLeft
+        y += node.offsetTop
+        node = node.offsetParent
+      }
+      const base = node ? node.getBoundingClientRect() : { left: 0, top: 0 }
+      m.set(el.dataset.fid, {
+        col,
+        x: x + base.left,
+        y: y + base.top,
+        el,
+      })
     })
     return m
   }
