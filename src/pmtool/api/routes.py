@@ -9,14 +9,17 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pmtool.models import (
+    AuditLog,
     DevAssignment,
     FollowUp,
     Project,
@@ -335,8 +338,6 @@ def api_follow_up_events(follow_up_id: str, session: SessionDep, user: UserDep):
     纠错产生新行后，历史事件留在旧行上；只看单行会让可见的那条工单
     事件为空（审计员发现的 bug）。这里按整条链返回，并标出每条属于哪一行。
     """
-    from sqlalchemy import select
-
     from pmtool.models import FollowUpEvent
 
     chain = audit_svc.chain_ids(session, follow_up_id)
@@ -345,18 +346,46 @@ def api_follow_up_events(follow_up_id: str, session: SessionDep, user: UserDep):
         .where(FollowUpEvent.follow_up_id.in_(chain))
         .order_by(FollowUpEvent.at)
     ).scalars().all()
-    return [
-        {
-            "id": e.id,
-            "type": e.type,
-            "actor_id": e.actor_id,
-            "at": e.at.isoformat() if e.at else None,
-            "payload": e.payload,
-            # 该事件属于链上哪一行（当前行 or 被取代的旧行）
-            "follow_up_id": e.follow_up_id,
-        }
-        for e in rows
-    ]
+
+    # 老数据的「状态转移」事件没有 payload（只写了个 type）。
+    # 审计里每个状态转移都有 (old, new)，按 (工单, 操作人, 时间) 对齐，
+    # 把 from/to 补进返回给前端的时间线，而不是显示一条没有内容的「状态转移」。
+    transitions: dict[tuple, tuple[str | None, str | None]] = {}
+    for log in session.execute(
+        select(AuditLog)
+        .where(
+            AuditLog.entity == "follow_up",
+            AuditLog.entity_id.in_(chain),
+            AuditLog.field == "status",
+        )
+        .order_by(AuditLog.id)
+    ).scalars():
+        transitions[(log.entity_id, log.actor_id, log.at)] = (log.old_value, log.new_value)
+
+    out = []
+    for e in rows:
+        actor = session.get(User, e.actor_id) if e.actor_id else None
+        payload = e.payload
+        if e.type == "状态转移" and not payload:
+            old_status, new_status = transitions.get((e.follow_up_id, e.actor_id, e.at), (None, None))
+            if new_status:
+                payload = json.dumps(
+                    {"from": old_status, "to": new_status}, ensure_ascii=False
+                )
+        out.append(
+            {
+                "id": e.id,
+                "type": e.type,
+                "actor_id": e.actor_id,
+                # 时间线直接显示人名，不要让前端拿 actor_id 再猜
+                "actor_name": actor.name if actor else None,
+                "at": e.at.isoformat() if e.at else None,
+                "payload": payload,
+                # 该事件属于链上哪一行（当前行 or 被取代的旧行）
+                "follow_up_id": e.follow_up_id,
+            }
+        )
+    return out
 
 
 @router.get("/audit")

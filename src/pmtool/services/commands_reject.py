@@ -124,7 +124,13 @@ def reject_round(
         session.add(fu)
         session.flush()
         follow_up_ids.append(fu.id)
-        audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
+        audit_svc.add_event(
+            session,
+            fu.id,
+            "状态转移",
+            actor_id=actor.id,
+            payload=json.dumps({"from": None, "to": "待处理"}, ensure_ascii=False),
+        )
         # 业绩字段审计：建单时这些字段从无到有，必须逐字段留痕
         # （审计员指出：原先只有 test_round.result / rejection.test_round_id 落审计）
         audit_svc.record_changes(

@@ -130,6 +130,30 @@ def test_body_handles_broken_payload_without_raising():
     assert "完全未知的事件" in body2
 
 
+def test_render_context_resolves_project_from_follow_up(db, world):
+    """follow_up.* 的 payload 只有 follow_up_id，渲染上下文要顺着工单补项目名。
+
+    否则发送记录里会写「项目：未知项目」/ 裸 UUID。
+    """
+    from pmtool.models import FollowUp
+
+    fu = FollowUp(
+        title="登录页白屏",
+        project_id=world["project"].id,
+        severity="P0",
+        status="处理中",
+    )
+    db.add(fu)
+    db.flush()
+
+    ctx = notify._render_context(db, {"follow_up_id": fu.id}, "follow_up.resolved")
+    assert ctx["follow_up_title"] == "登录页白屏"
+    assert ctx["project_name"] == world["project"].name
+    body = notification_text.render_body("follow_up.resolved", {"follow_up_id": fu.id}, ctx)
+    assert "增强测试项目" in body
+    assert "登录页白屏" in body
+
+
 def test_dispatch_sends_readable_body(db, world):
     """dispatch 真正发出去的应该是渲染后的文案（不是原始 payload）。
 

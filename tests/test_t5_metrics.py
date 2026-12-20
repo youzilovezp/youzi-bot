@@ -234,6 +234,68 @@ def test_personal_facts_small_sample_flag(db, seed_abc):
     assert got["small_sample"] is True
 
 
+def test_personal_rejects_match_team_caliber(db, seed_abc):
+    """个人层「归属打回」只算由验收打回生成的工单，且按 rejected_at 入窗。
+
+    之前个人层没 join rejection 也不限窗口：不是打回来源的日常工单被算成
+    「被打回」，同一个研发在度量页看到两个不同的数字（实测李四 团队 2 / 个人 3）。
+    """
+    zhangsan = seed_abc["zhangsan"]
+    b1 = seed_abc["b1"]
+    pb = seed_abc["projects"][1]
+
+    # 没有 rejection 的日常工单：不是「被打回」，两边都不该算
+    db.add(
+        FollowUp(
+            title="日常补录的问题",
+            project_id=pb.id,
+            severity="P2",
+            status="待处理",
+            responsibility="研发",
+            origin_assignment_id=b1.id,
+            created_at=_dt(2026, 2, 20),
+        )
+    )
+    # 有 rejection 但打回时间在窗口外：Q1 口径里也不该算
+    rnd = TestRound(
+        project_id=pb.id,
+        assignment_id=b1.id,
+        round_no=5,
+        submitted_at=_dt(2026, 5, 1),
+        tester_id=seed_abc["wangfang"].id,
+        result="打回",
+    )
+    db.add(rnd)
+    db.flush()
+    late_rej = Rejection(
+        test_round_id=rnd.id,
+        rejected_at=_dt(2026, 5, 2),
+        rejected_by=seed_abc["wangfang"].id,
+        reason_category="功能缺陷",
+    )
+    db.add(late_rej)
+    db.flush()
+    db.add(
+        FollowUp(
+            title="窗口外打回的问题",
+            project_id=pb.id,
+            rejection_id=late_rej.id,
+            severity="P1",
+            status="待处理",
+            responsibility="研发",
+            origin_assignment_id=b1.id,
+            created_at=_dt(2026, 5, 2),
+        )
+    )
+    db.flush()
+
+    personal = metrics.personal_facts(db, zhangsan.id, Q1_START, Q1_END)
+    team = metrics.dev_reject_counts(db, Q1_START, Q1_END)
+    assert personal["counts"]["rejects_attributed"] == 1
+    assert team["by_dev"].get("张三") == 1
+    assert [i["title"] for i in personal["rejected_items"]] == ["订单状态机死锁"]
+
+
 def test_personal_facts_contains_fact_rows(db, seed_abc):
     """个人层给的是可下钻的事实清单。"""
     got = metrics.personal_facts(db, seed_abc["lisi"].id, Q1_START, Q1_END)

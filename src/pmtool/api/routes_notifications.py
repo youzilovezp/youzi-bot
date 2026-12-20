@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -22,6 +23,7 @@ from pmtool.api.routes import get_current_user, get_session
 from pmtool.models import NotificationOutbox, User
 from pmtool.services import notification_subscriptions as subs_svc
 from pmtool.services import notification_text
+from pmtool.services.notify import _render_context
 
 router = APIRouter(prefix="/api/notification", tags=["notification"])
 
@@ -110,24 +112,36 @@ def api_outbox(
     if event_type:
         q = q.filter(NotificationOutbox.event_type == event_type)
     rows = q.order_by(NotificationOutbox.created_at.desc()).limit(limit).all()
-    return [
-        {
-            "id": o.id,
-            "event_type": o.event_type,
-            "event_label": notification_text.render_title(o.event_type),
-            "idempotency_key": o.idempotency_key,
-            "status": o.status,
-            "attempts": o.attempts,
-            "created_at": o.created_at.isoformat() if o.created_at else None,
-            "sent_at": o.sent_at.isoformat() if o.sent_at else None,
-            "feishu_message_id": o.feishu_message_id,
-            "last_error": o.last_error,
-            # 渲染后的正文（人能读懂的那份），原始 payload 仍保留在 payload 字段
-            "body": notification_text.render_body(o.event_type, o.payload),
-            "payload": o.payload,
-        }
-        for o in rows
-    ]
+    out = []
+    for o in rows:
+        # 列表里的正文要带项目名 / 工单标题：发送时 notify.dispatch_outbox 传了
+        # _render_context，这里若不传就会退回「未知项目」或裸 UUID（实测发送记录
+        # 全是 `项目：未知项目` / `项目：45dfe14e-…` / `工单「快速跟进工单」`）。
+        try:
+            payload = json.loads(o.payload) if o.payload else {}
+        except (TypeError, ValueError):
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        ctx = _render_context(session, payload, o.event_type)
+        out.append(
+            {
+                "id": o.id,
+                "event_type": o.event_type,
+                "event_label": notification_text.render_title(o.event_type),
+                "idempotency_key": o.idempotency_key,
+                "status": o.status,
+                "attempts": o.attempts,
+                "created_at": o.created_at.isoformat() if o.created_at else None,
+                "sent_at": o.sent_at.isoformat() if o.sent_at else None,
+                "feishu_message_id": o.feishu_message_id,
+                "last_error": o.last_error,
+                # 渲染后的正文（人能读懂的那份），原始 payload 仍保留在 payload 字段
+                "body": notification_text.render_body(o.event_type, o.payload, ctx),
+                "payload": o.payload,
+            }
+        )
+    return out
 
 
 @router.post("/outbox/{outbox_id}/retry")

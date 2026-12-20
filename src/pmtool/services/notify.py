@@ -174,6 +174,12 @@ def _render_context(
         fu = session.get(FollowUp, fu_id)
         if fu:
             ctx["follow_up_title"] = fu.title
+            # follow_up.* 的 payload 只有 follow_up_id、没有 project_id：
+            # 不从这里补项目名，通知正文会写「项目：未知项目」。
+            if not ctx.get("project_name") and fu.project_id:
+                proj = session.get(Project, fu.project_id)
+                if proj:
+                    ctx["project_name"] = proj.name
             if fu.assignee_id:
                 assignee = session.get(User, fu.assignee_id)
                 if assignee:

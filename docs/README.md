@@ -1,7 +1,7 @@
 # 项目管理 + 验收打回 + 快速跟进 + 研发过程度量
 
 **you.zi**：面向小团队的研发过程管理工具。代码在 `src/pmtool/`（后端）与 `frontend/`（前端），
-数据库用 PostgreSQL，鉴权走服务端签发的会话（账号密码为默认，飞书 OAuth 为备选）。
+数据库用 PostgreSQL，鉴权走服务端签发的会话（登录页默认用飞书 OAuth，账号密码作为备用）。
 
 面向外部读者的介绍（品牌、玩法、快速开始）见仓库根目录的 [`../README.md`](../README.md)；
 本页是**内部分析与状态台账**，说真话的那一份。
@@ -69,12 +69,12 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 ## 验证怎么做
 
 ```bash
-# 后端单测（397 条）
+# 后端单测（496 条）
 .venv/bin/python -m pytest -q
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
-bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 104 项
-bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  34 项
+bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 127 项
+bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 项
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
 python3 scripts/ui_stage1_users.py        # 25 项  人员管理

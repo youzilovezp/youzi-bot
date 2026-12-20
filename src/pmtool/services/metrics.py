@@ -221,14 +221,26 @@ def personal_facts(
 
     # 归属到我的打回问题：responsibility=研发 且 origin_assignment_id 属于我的接手记录
     # 已作废行（superseded_by 非空）不计：纠错后按新记录重算
+    #
+    # 口径必须与团队层 dev_reject_counts 同源（docs/11 §3）：
+    #   - 只算由验收打回生成的工单（join rejection），
+    #     日常/手动补录、没有打回来源的工单不是「被打回」；
+    #   - 事件队列按 rejection.rejected_at 落窗（不是 follow_up.created_at）。
+    # 之前这里没 join rejection 也不限窗口，个人层比团队层多算 —— 同一个人
+    # 看到两个数字（实测李四：团队 2 / 个人 3）。
     rejected_rows = []
     if my_assignment_ids:
         rejected_rows = session.execute(
-            select(FollowUp).where(
+            select(FollowUp)
+            .join(Rejection, FollowUp.rejection_id == Rejection.id)
+            .where(
                 FollowUp.origin_assignment_id.in_(my_assignment_ids),
                 FollowUp.responsibility == "研发",
                 FollowUp.superseded_by.is_(None),
+                Rejection.rejected_at >= start,
+                Rejection.rejected_at < end,
             )
+            .order_by(Rejection.rejected_at, FollowUp.id)
         ).scalars().all()
 
     # 事实清单：每条接手 + 对应轮次结果

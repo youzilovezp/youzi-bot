@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -55,7 +56,13 @@ def start_follow_up(session: Session, actor: User, follow_up_id: str) -> StartRe
 
     old = fu.status
     fu.status = "处理中"
-    audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
+    audit_svc.add_event(
+        session,
+        fu.id,
+        "状态转移",
+        actor_id=actor.id,
+        payload=json.dumps({"from": old, "to": "处理中"}, ensure_ascii=False),
+    )
     audit_svc.record_transition(session, "follow_up", fu.id, old, "处理中", actor.id)
     return StartResult(follow_up_id=fu.id, status=fu.status)
 

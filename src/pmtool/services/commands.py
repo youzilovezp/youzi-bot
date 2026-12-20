@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -154,7 +155,13 @@ def resolve_follow_up(
         # 待处理时直接修完提交：先自动过一手「处理中」，每步都留审计
         if fu.status == "待处理" and follow_up_can_transition(fu.status, "处理中"):
             fu.status = "处理中"
-            audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
+            audit_svc.add_event(
+                session,
+                fu.id,
+                "状态转移",
+                actor_id=actor.id,
+                payload=json.dumps({"from": "待处理", "to": "处理中"}, ensure_ascii=False),
+            )
             audit_svc.record_transition(session, "follow_up", fu.id, "待处理", "处理中", actor.id)
         else:
             raise IllegalTransition(f"「{fu.status}」不能转到「待确认」")
@@ -167,7 +174,13 @@ def resolve_follow_up(
     if fu.resolved_at is None:
         fu.resolved_at = resolved_at or datetime.now(timezone.utc)
 
-    audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
+    audit_svc.add_event(
+        session,
+        fu.id,
+        "状态转移",
+        actor_id=actor.id,
+        payload=json.dumps({"from": old_status, "to": "待确认"}, ensure_ascii=False),
+    )
     audit_svc.record_transition(session, "follow_up", fu.id, old_status, "待确认", actor.id)
     # 业绩字段审计：resolved_at 是业绩字段（审计员指出原实现未落审计）
     if fu.resolved_at != old_resolved:
@@ -232,9 +245,21 @@ def verify_follow_up(
         fu.verified_at = verified_at or now
 
     # 3. 事件：复验不通过要单独记一笔（reopen_count 靠它派生）
-    audit_svc.add_event(session, fu.id, "状态转移", actor_id=actor.id)
+    audit_svc.add_event(
+        session,
+        fu.id,
+        "状态转移",
+        actor_id=actor.id,
+        payload=json.dumps({"from": "待确认", "to": target}, ensure_ascii=False),
+    )
     if not passed:
-        audit_svc.add_event(session, fu.id, "复验不通过", actor_id=actor.id)
+        audit_svc.add_event(
+            session,
+            fu.id,
+            "复验不通过",
+            actor_id=actor.id,
+            payload=json.dumps({"from": "待确认", "to": "处理中"}, ensure_ascii=False),
+        )
 
     # 4. 审计：状态转移 + 业绩字段（resolved_at / verified_at 是业绩字段）
     audit_svc.record_transition(session, "follow_up", fu.id, old_status, target, actor.id)
