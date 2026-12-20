@@ -52,6 +52,8 @@ DEFAULT_ROUTES: dict[str, EventRoute] = {
     "round.rejected": EventRoute(roles=("lead",), include_pm=True),
     # 判通过 → 通知研发与 PM
     "round.passed": EventRoute(roles=("lead",), include_pm=True),
+    # 验收超时（SLA 到期）→ 自动升级：通知 lead 与项目 PM
+    "round.sla_overdue": EventRoute(roles=("lead",), include_pm=True),
     # 提交复验（待确认）→ 通知验收人
     "follow_up.resolved": EventRoute(roles=("qa", "lead")),
     # 复验不通过 → 通知负责人

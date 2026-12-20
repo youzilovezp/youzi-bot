@@ -71,6 +71,12 @@ EVENT_TYPES: tuple[EventTypeSpec, ...] = (
         ("lead",),
     ),
     EventTypeSpec(
+        "round.sla_overdue",
+        "验收超时",
+        "一轮验收超过 SLA 仍待判结论，已自动升级",
+        ("lead",),
+    ),
+    EventTypeSpec(
         "follow_up.resolved",
         "提交复验",
         "研发修复完成，工单进入待确认",

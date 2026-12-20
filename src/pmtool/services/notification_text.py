@@ -79,6 +79,15 @@ def _round_passed(p: dict, ctx: dict) -> str:
     )
 
 
+def _round_sla_overdue(p: dict, ctx: dict) -> str:
+    hours = p.get("sla_hours", "?")
+    return _lines(
+        f"项目：{_project(p.get('project_id'), ctx)}",
+        f"第 {p.get('round_no', '?')} 轮验收已超过 {hours} 小时仍未判结论。",
+        "请验收人尽快判通过或打回。",
+    )
+
+
 def _follow_up_resolved(p: dict, ctx: dict) -> str:
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
@@ -138,6 +147,7 @@ _RENDERERS = {
     "round.submitted": _round_submitted,
     "round.rejected": _round_rejected,
     "round.passed": _round_passed,
+    "round.sla_overdue": _round_sla_overdue,
     "follow_up.resolved": _follow_up_resolved,
     "follow_up.verified": _follow_up_verified,
     "follow_up.closed": _follow_up_closed,

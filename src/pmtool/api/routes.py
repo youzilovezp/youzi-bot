@@ -239,6 +239,7 @@ def api_project_rounds(project_id: str, session: SessionDep, user: UserDep):
     每行带 test_counts（该轮跑了多少次测试），这是「测试了几次」的执行口径
     在轮次维度的展开（docs/01 3.4 双口径）。
     """
+    from pmtool.services import sla as sla_svc
     from pmtool.services import test_runs as tr_svc
 
     rows = (
@@ -248,6 +249,7 @@ def api_project_rounds(project_id: str, session: SessionDep, user: UserDep):
         .all()
     )
     counts = tr_svc.round_counts_map(session, project_id)
+    now = datetime.now(timezone.utc)
     return [
         {
             "id": r.id,
@@ -256,6 +258,7 @@ def api_project_rounds(project_id: str, session: SessionDep, user: UserDep):
             "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
             "doc_version": r.doc_version,
             "test_counts": counts.get(r.id, {"total": 0, "by_type": {}}),
+            "is_overdue": sla_svc.is_overdue(r, now),
         }
         for r in rows
     ]
@@ -390,6 +393,25 @@ def api_pass_round(round_id: str, session: SessionDep, user: UserDep):
     return {"round_id": res.round_id, "round_no": res.round_no, "result": res.result}
 
 
+@router.post("/commands/escalate-overdue")
+def api_escalate_overdue(session: SessionDep, user: UserDep):
+    """手动触发一次验收超时扫描（SLA 自动升级）。仅 lead 可调。
+
+    定时任务每 SLA_SCAN_INTERVAL_SECONDS 自动跑同一个函数（outbox_worker.run_sla_scan）；
+    这个端点供手动补扫 / 运维排查 / 测试用。幂等：同一轮只升级一次。
+    """
+    if user.role != "lead":
+        raise HTTPException(status_code=403, detail="仅 lead 可手动触发验收超时升级")
+    from pmtool.services import sla as sla_svc
+
+    escalated = sla_svc.escalate_overdue(session)
+    return {
+        "escalated": escalated,
+        "count": len(escalated),
+        "sla_hours": sla_svc.sla_hours(),
+    }
+
+
 @router.get("/rounds")
 def api_rounds(
     session: SessionDep,
@@ -410,6 +432,9 @@ def api_rounds(
             Project.id.in_({r.project_id for r in rows})
         )
     }
+    from pmtool.services import sla as sla_svc
+
+    now = datetime.now(timezone.utc)
     return [
         {
             "id": r.id,
@@ -419,6 +444,7 @@ def api_rounds(
             "result": r.result,
             "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
             "doc_version": r.doc_version,
+            "is_overdue": sla_svc.is_overdue(r, now),
         }
         for r in rows
     ]

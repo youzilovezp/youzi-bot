@@ -32,7 +32,20 @@
           :empty-text="roundsEmpty"
         >
           <vxe-column field="round_no" title="轮次" width="80" />
-          <vxe-column field="result" title="结论" width="100" />
+          <vxe-column field="result" title="结论" width="130">
+            <template #default="{ row }">
+              <span>{{ row.result }}</span>
+              <n-tag
+                v-if="row.is_overdue"
+                size="small"
+                type="warning"
+                style="margin-left: 6px"
+                title="待验收已超过验收 SLA"
+              >
+                已超时
+              </n-tag>
+            </template>
+          </vxe-column>
           <vxe-column field="doc_version" title="依据文档版本" width="140" />
           <vxe-column title="测试次数" width="180">
             <template #default="{ row }">
