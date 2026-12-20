@@ -45,23 +45,22 @@ export DB_NAME API_PORT UI_PORT
 # kill_port 把标准栈的前端杀了、又在这两个端口上另起一套自己的 —— 表现为
 # 开发中的前端莫名其妙换成了另一个进程（端口还通，但日志/数据都是另一套）。
 #
-# 所以：只要请求的端口跟标准栈一样、又没有显式说「就是要动标准栈」，
-# 就只重建库、**不碰**标准栈上已有的服务 —— 改成在别的端口上起自己的那套。
-# 想要真的重建标准栈，显式传 PMTOOL_ALLOW_STANDARD_STACK=1。
+# 这里不能「把端口挪到别处再起一套」：调用方（回归脚本）手里的 API/UI
+# 地址还是 18000/5173，挪了端口就变成两套栈各说各话（脚本连的是旧的那套，
+# 数据不在同一个库里）。所以正确做法是**不碰标准栈上的服务**：
+# 只重建库，起服务这一步跳过，让调用方继续用它自己的那套栈。
+#
+# 真的想重建标准栈，显式传 PMTOOL_ALLOW_STANDARD_STACK=1。
 STD_UI_PORT=5173
 STD_API_PORT=18000
 ALLOW_STD="${PMTOOL_ALLOW_STANDARD_STACK:-0}"
 _want_std() { [ "$1" = "$STD_UI_PORT" ] || [ "$1" = "$STD_API_PORT" ]; }
-_std_conflict=0
+SKIP_SERVICES=0
 if [ "$ALLOW_STD" != "1" ]; then
-  _want_std "$UI_PORT" && _std_conflict=1
-  _want_std "$API_PORT" && _std_conflict=1
-  if [ "$_std_conflict" = "1" ]; then
-    UI_PORT=$(( STD_UI_PORT + 1000 ))
-    API_PORT=$(( STD_API_PORT + 1000 ))
-    export UI_PORT API_PORT
-    echo ">> 目标是标准栈端口（${STD_UI_PORT}/${STD_API_PORT}），已改到 ${UI_PORT}/${API_PORT}" >&2
-    echo ">> 标准栈上的服务不会被碰；要重建标准栈请显式传 PMTOOL_ALLOW_STANDARD_STACK=1" >&2
+  if _want_std "$UI_PORT" || _want_std "$API_PORT"; then
+    SKIP_SERVICES=1
+    echo ">> 目标是标准栈端口（${STD_UI_PORT}/${STD_API_PORT}）：只重建库，不重启服务" >&2
+    echo ">> 标准栈上的服务不会被碰；要重建它请显式传 PMTOOL_ALLOW_STANDARD_STACK=1" >&2
   fi
 fi
 
@@ -75,9 +74,15 @@ kill_port() {
   pids=$(lsof -tiTCP:"$1" -sTCP:LISTEN -P 2>/dev/null || true)
   [ -n "$pids" ] && kill $pids 2>/dev/null || true
 }
-kill_port "$API_PORT"
-kill_port "$UI_PORT"
-sleep 1
+# SKIP_SERVICES=1 时不杀也不重启：标准栈上的服务不属于本次重建，
+# 杀了调用方就连不上了（它手里的 API/UI 地址还是这两个端口）。
+if [ "$SKIP_SERVICES" = "1" ]; then
+  echo "   跳过：不动 ${API_PORT}/${UI_PORT} 上的服务"
+else
+  kill_port "$API_PORT"
+  kill_port "$UI_PORT"
+  sleep 1
+fi
 docker exec "$PG" psql -U postgres -q -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE)" >/dev/null
 docker exec "$PG" psql -U postgres -q -c "CREATE DATABASE ${DB_NAME}" >/dev/null
 
@@ -86,6 +91,15 @@ DATABASE_URL="$DSN" .venv/bin/python -m alembic upgrade head >/dev/null
 
 echo "== 3/5 种子 =="
 DATABASE_URL="$DSN" PMTOOL_SEED_FILE="$SEED_FILE" .venv/bin/python scripts/ui_full_seed.py >/dev/null
+
+if [ "$SKIP_SERVICES" = "1" ]; then
+  echo "== 4-5/5 跳过起服务（标准栈端口由调用方自己管） =="
+  # 库已经重建好了，但服务没重启：正在跑的后端还连着**旧的**库连接池，
+  # 下次查询会报「database does not exist」。所以这里必须让调用方自己重启，
+  # 或者由它去连一套新起的服务。
+  echo "   库已重建（${DB_NAME}）；服务未重启，调用方需自己重启或指向新栈"
+  exit 0
+fi
 
 echo "== 4/5 起后端 ${API_PORT} =="
 sleep 1
