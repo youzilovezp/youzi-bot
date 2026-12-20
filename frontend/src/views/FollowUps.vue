@@ -89,72 +89,102 @@
         </span>
       </div>
 
-      <div class="board">
-        <div
-          v-for="col in columns"
-          :key="col.key"
-          class="col"
-          :data-col="col.key"
-          :aria-label="`${col.key}列`"
-        >
-          <h3>
-            <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
-              <i />
-            </span>
-            {{ col.title }}
-            <span class="count">{{ board[col.key].length }}</span>
-          </h3>
-          <VueDraggable
-            v-model="board[col.key]"
-            class="list"
-            group="followup"
-            :animation="sortableAnimation"
-            :delay="180"
-            :delay-on-touch-only="true"
-            :touch-start-threshold="5"
-            :fallback-tolerance="6"
-            ghost-class="card-ghost"
-            chosen-class="card-chosen"
-            @start="onDragStart"
-            @end="onDragEnd"
-          >
-            <WorkItemCard
-              v-for="item in board[col.key]"
-              :key="item.id"
-              :item="item"
-              :pending="pendingIds.includes(item.id)"
-              :error="cardErrors[item.id]"
-              @open="onCardOpen"
-            >
-              <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
-              <template #actions>
-                <!-- 终态不显示 disabled 的「改状态…」：死按钮让人以为功能坏了。
-                     说一句事实（与表格、弹窗同一句文案）。 -->
-                <n-dropdown
-                  v-if="actionsFor(item).all.length"
-                  :options="statusOptions(item)"
-                  trigger="click"
-                  @select="(target) => move(item, target)"
-                >
-                  <n-button size="small" quaternary :disabled="pendingIds.includes(item.id)">
-                    改状态…
-                  </n-button>
-                </n-dropdown>
-                <span v-else class="note action-terminal">{{ actionsFor(item).terminal }}</span>
-                <UndoButton
-                  :item="item"
-                  quaternary
-                  :disabled="pendingIds.includes(item.id)"
-                  @undo="openUndo(item)"
-                />
-                <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
-                  提交中…
-                </span>
-              </template>
-            </WorkItemCard>
-          </VueDraggable>
-        </div>
+      <!-- 泳道：按负责人 / 严重度 / 来源 / 优先级把看板切成若干横排。
+           泳道只是「分组看」，跨泳道不能拖 —— 跨泳道意味着改属性，
+           而改属性没有对应的命令（状态机只认状态流转）。 -->
+      <div class="lane-bar">
+        <span class="note" style="margin: 0">泳道</span>
+        <n-select
+          aria-label="按泳道分组"
+          :value="laneField"
+          :options="laneOptions"
+          style="width: 150px"
+          @update:value="(v) => (laneField = v)"
+        />
+        <span v-if="laneField" class="note" style="margin: 0">
+          泳道内拖拽改状态；跨泳道不可拖
+        </span>
       </div>
+
+      <div v-if="!sections.length" class="note">{{ emptyText }}</div>
+
+      <section
+        v-for="sec in sections"
+        :key="sec.key || '__all__'"
+        class="lane"
+        :data-lane="sec.key || undefined"
+      >
+        <h4 v-if="sec.title" class="lane-title">
+          {{ sec.title }}
+          <span class="count">{{ sec.total }}</span>
+        </h4>
+        <div class="board">
+          <div
+            v-for="col in columns"
+            :key="col.key"
+            class="col"
+            :data-col="col.key"
+            :aria-label="sec.title ? `${sec.title} / ${col.key}列` : `${col.key}列`"
+          >
+            <h3>
+              <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
+                <i />
+              </span>
+              {{ col.title }}
+              <span class="count">{{ sec.boards[col.key].length }}</span>
+            </h3>
+            <VueDraggable
+              v-model="sec.boards[col.key]"
+              class="list"
+              :group="sec.group"
+              :animation="sortableAnimation"
+              :delay="180"
+              :delay-on-touch-only="true"
+              :touch-start-threshold="5"
+              :fallback-tolerance="6"
+              ghost-class="card-ghost"
+              chosen-class="card-chosen"
+              @start="onDragStart"
+              @end="onDragEnd"
+            >
+              <WorkItemCard
+                v-for="item in sec.boards[col.key]"
+                :key="item.id"
+                :item="item"
+                :pending="pendingIds.includes(item.id)"
+                :error="cardErrors[item.id]"
+                @open="onCardOpen"
+              >
+                <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
+                <template #actions>
+                  <!-- 终态不显示 disabled 的「改状态…」：死按钮让人以为功能坏了。
+                       说一句事实（与表格、弹窗同一句文案）。 -->
+                  <n-dropdown
+                    v-if="actionsFor(item).all.length"
+                    :options="statusOptions(item)"
+                    trigger="click"
+                    @select="(target) => move(item, target)"
+                  >
+                    <n-button size="small" quaternary :disabled="pendingIds.includes(item.id)">
+                      改状态…
+                    </n-button>
+                  </n-dropdown>
+                  <span v-else class="note action-terminal">{{ actionsFor(item).terminal }}</span>
+                  <UndoButton
+                    :item="item"
+                    quaternary
+                    :disabled="pendingIds.includes(item.id)"
+                    @undo="openUndo(item)"
+                  />
+                  <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
+                    提交中…
+                  </span>
+                </template>
+              </WorkItemCard>
+            </VueDraggable>
+          </div>
+        </div>
+      </section>
     </template>
 
     <!-- 工单详情弹窗：点表格行或看板卡片打开 -->
@@ -236,6 +266,118 @@ const { data, loading, error, stale, run } = useAsyncList((signal) =>
 const rows = computed(() => data.value || [])
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: followUpsTableView } = useTableScroll(rows, 'follow-ups-table')
+
+/**
+ * 泳道（自定义分组）：看板按指定维度切成若干横排。
+ *
+ * 列永远是状态（状态机不认别的列），泳道只是「在一屏里按某维度分区看」。
+ * 写进 URL（?lane=assignee|severity|source|priority）—— 刷新/后退保持同一视图。
+ * 跨泳道不能拖：跨泳道等于改属性，而改属性没有对应命令。
+ */
+const LANE_FIELDS = [
+  { key: '', label: '不分组' },
+  { key: 'assignee', label: '按负责人' },
+  { key: 'severity', label: '按严重度' },
+  { key: 'source', label: '按来源' },
+  { key: 'priority', label: '按优先级' },
+]
+const laneOptions = LANE_FIELDS.map((f) => ({ label: f.label, value: f.key }))
+const laneField = computed({
+  get: () => {
+    const v = route.query.lane
+    return LANE_FIELDS.some((f) => f.key === v) ? v : ''
+  },
+  set: (v) => router.replace({ query: { ...route.query, lane: v || undefined } }),
+})
+
+const SEV_ORDER = ['P0', 'P1', 'P2', 'P3']
+const SRC_ORDER = ['验收打回', '日常', '线上', '客户']
+
+/** 一个工单在某泳道维度下的分组键（空值归到 __none__） */
+function laneKeyOf(item, field) {
+  if (!item) return '__none__'
+  if (field === 'assignee') return item.assignee_id || '__none__'
+  return item[field] || '__none__'
+}
+function laneTitleOf(key, field, sample) {
+  if (key === '__none__') return field === 'assignee' ? '未指派' : '未填'
+  if (field === 'assignee') return sample?.assignee_name || key
+  return key
+}
+
+/** 当前泳道维度下有哪些泳道（按固定顺序排） */
+const lanes = computed(() => {
+  const field = laneField.value
+  if (!field) return []
+  const seen = new Map()
+  for (const r of rows.value) {
+    const k = laneKeyOf(r, field)
+    if (!seen.has(k)) seen.set(k, laneTitleOf(k, field, r))
+  }
+  const entries = [...seen.entries()]
+  const orderOf = (k) => {
+    if (field === 'severity' || field === 'priority') {
+      const i = SEV_ORDER.indexOf(k)
+      return i === -1 ? 100 : i
+    }
+    if (field === 'source') {
+      const i = SRC_ORDER.indexOf(k)
+      return i === -1 ? 100 : i
+    }
+    return 0
+  }
+  entries.sort((a, b) => {
+    if (a[0] === '__none__' && b[0] !== '__none__') return 1
+    if (b[0] === '__none__' && a[0] !== '__none__') return -1
+    if (field === 'assignee') return a[1].localeCompare(b[1], 'zh')
+    return orderOf(a[0]) - orderOf(b[0])
+  })
+  return entries.map(([key, title]) => ({ key, title }))
+})
+
+/** 泳道模式下的看板：泳道 key → { 状态: 卡片[] }（v-model 要写回数组） */
+const laneBoards = reactive({})
+
+function rebuildLaneBoards() {
+  const field = laneField.value
+  for (const k of Object.keys(laneBoards)) delete laneBoards[k]
+  if (!field) return
+  const empty = () => ({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
+  for (const l of lanes.value) laneBoards[l.key] = empty()
+  for (const col of columns) {
+    for (const item of board[col.key]) {
+      const k = laneKeyOf(item, field)
+      if (!laneBoards[k]) laneBoards[k] = empty()
+      laneBoards[k][col.key].push(item)
+    }
+  }
+}
+
+/** 渲染用：无泳道时就是一个整体 section（boards = board），有泳道时每条泳道一个 section */
+const sections = computed(() => {
+  if (!laneField.value) {
+    return [{ key: '', title: '', boards: board, total: rows.value.length, group: 'followup' }]
+  }
+  return lanes.value.map((l) => {
+    const b = laneBoards[l.key] || { 待处理: [], 处理中: [], 待确认: [], 已关闭: [] }
+    const total = columns.reduce((n, c) => n + (b[c.key]?.length || 0), 0)
+    return {
+      key: l.key,
+      title: l.title,
+      boards: b,
+      total,
+      // 泳道内共用一组名，跨泳道不同组 → SortableJS 不允许跨泳道落卡
+      group: `followup-${l.key}`,
+    }
+  })
+})
+
+/** 拖拽卡片所属的泳道（无泳道模式返回 null） */
+function laneOfId(id) {
+  if (!laneField.value) return null
+  const item = (data.value || []).find((r) => r.id === id)
+  return item ? laneKeyOf(item, laneField.value) : null
+}
 
 /**
  * 正在提交的工单 id 集合（卡片上加 pending 态，按钮禁用）。
@@ -369,6 +511,7 @@ function syncBoard() {
   for (const c of columns) {
     board[c.key] = list.filter((r) => r.status === c.key).map((r) => ({ ...r }))
   }
+  rebuildLaneBoards()
 }
 
 async function applyCommand(id, from, to) {
@@ -392,6 +535,7 @@ async function applyCommand(id, from, to) {
   if (item) {
     board[srcCol.key] = board[srcCol.key].filter((r) => r.id !== id)
     board[to] = [...board[to], { ...item, status: to }]
+    rebuildLaneBoards()
   }
   await nextTick()
   flip.play()
@@ -440,9 +584,14 @@ function move(item, target) {
  * 原因（详见 docs/13 §4.8）：列表元素只有卡片高，视觉上是整列；
  * 指针坐标的命中区与用户看到的一致，空列也能落。
  */
-function columnAtPoint(x, y) {
+function columnAtPoint(x, y, lane) {
   const cols = document.querySelectorAll('[data-col]')
   for (const el of cols) {
+    if (lane) {
+      // 泳道模式：只看同一条泳道里的列（跨泳道不可拖）。
+      const holder = el.closest('[data-lane]')
+      if (!holder || holder.dataset.lane !== lane) continue
+    }
     const r = el.getBoundingClientRect()
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
       return el.dataset.col
@@ -486,9 +635,13 @@ async function onDragEnd(e) {
     return
   }
   const ev = e.originalEvent
+  const lane = laneOfId(fid)
   const byPointer =
-    ev && typeof ev.clientX === 'number' ? columnAtPoint(ev.clientX, ev.clientY) : null
-  const to = byPointer || e.to?.closest?.('[data-col]')?.dataset?.col
+    ev && typeof ev.clientX === 'number'
+      ? columnAtPoint(ev.clientX, ev.clientY, lane)
+      : null
+  // 泳道模式不允许走 e.to 兜底：它可能是另一条泳道的列（跨泳道不可拖）
+  const to = byPointer || (lane ? null : e.to?.closest?.('[data-col]')?.dataset?.col)
   // 同列内排序 / 松手仍在原列：不动库，只刷视图（列表顺序以服务端排序为准）
   if (!to || to === from) {
     await run()
@@ -540,6 +693,7 @@ function onMountedDragend() {
 }
 
 watch(data, syncBoard)
+watch(laneField, rebuildLaneBoards)
 watch(error, (e) => {
   if (e) notify.error(e)
 })
@@ -587,6 +741,24 @@ onUnmounted(() => {
   display: flex;
   gap: var(--pm-gap-24);
   align-items: stretch;
+}
+/* 泳道：横向一条一条的 board，标题 + 计数 */
+.lane-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  margin-bottom: var(--pm-gap-12);
+}
+.lane {
+  margin-bottom: var(--pm-gap-20);
+}
+.lane-title {
+  margin: 0 0 var(--pm-gap-8);
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  color: var(--pm-ink);
+  display: flex;
+  align-items: center;
 }
 .col {
   flex: 1;
