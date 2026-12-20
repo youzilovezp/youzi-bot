@@ -51,6 +51,26 @@
           <span v-else class="note" style="margin: 0">—</span>
         </template>
       </vxe-column>
+      <vxe-column field="feishu_open_id" title="飞书" width="110">
+        <template #default="{ row }">
+          <span
+            v-if="row.feishu_open_id"
+            class="user-state user-state--on"
+            :title="`已绑定 ${row.feishu_open_id}`"
+          >
+            <i class="pm-dot" aria-hidden="true" />
+            已绑定
+          </span>
+          <span
+            v-else
+            class="user-state user-state--off"
+            title="未绑定飞书 open_id，不能使用飞书登录"
+          >
+            <i class="pm-dot" aria-hidden="true" />
+            未绑定
+          </span>
+        </template>
+      </vxe-column>
       <vxe-column field="active" title="状态" width="96">
         <template #default="{ row }">
           <span class="user-state" :class="row.active ? 'user-state--on' : 'user-state--off'">
@@ -120,6 +140,14 @@
             <label class="field-label" for="new-team">团队</label>
             <n-input :input-props="{ id: 'new-team' }" v-model:value="form.team" placeholder="可选" />
           </div>
+          <div>
+            <label class="field-label" for="new-feishu">飞书 open_id</label>
+            <n-input
+              :input-props="{ id: 'new-feishu' }"
+              v-model:value="form.feishu_open_id"
+              placeholder="可选，如 ou_xxx；留空则只能用账号密码登录"
+            />
+          </div>
           <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
         </n-space>
         <n-space style="margin-top: 12px">
@@ -154,6 +182,14 @@
           <div>
             <label class="field-label" for="edit-team">团队</label>
             <n-input :input-props="{ id: 'edit-team' }" v-model:value="editForm.team" />
+          </div>
+          <div>
+            <label class="field-label" for="edit-feishu">飞书 open_id</label>
+            <n-input
+              :input-props="{ id: 'edit-feishu' }"
+              v-model:value="editForm.feishu_open_id"
+              placeholder="留空 = 解绑（不能用飞书登录）"
+            />
           </div>
           <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
         </n-space>
@@ -221,8 +257,8 @@ const editingId = ref('')
 const resetTarget = ref(null)
 const resetPassword = ref('')
 
-const form = reactive({ name: '', username: '', password: '', role: 'dev', team: '' })
-const editForm = reactive({ name: '', role: 'dev', team: '' })
+const form = reactive({ name: '', username: '', password: '', role: 'dev', team: '', feishu_open_id: '' })
+const editForm = reactive({ name: '', role: 'dev', team: '', feishu_open_id: '' })
 
 const roleOptions = [
   { label: '研发', value: 'dev' },
@@ -264,6 +300,7 @@ function openCreate() {
   form.password = ''
   form.role = 'dev'
   form.team = ''
+  form.feishu_open_id = ''
   formError.value = ''
   createOpen.value = true
 }
@@ -291,6 +328,7 @@ async function submitCreate() {
       password: form.password,
       role: form.role,
       team: form.team.trim() || null,
+      feishu_open_id: form.feishu_open_id.trim() || null,
     })
     createOpen.value = false
     notify.success(`已建号：${form.name.trim()}`)
@@ -307,6 +345,7 @@ function openEdit(row) {
   editForm.name = row.name
   editForm.role = row.role
   editForm.team = row.team || ''
+  editForm.feishu_open_id = row.feishu_open_id || ''
   formError.value = ''
   editOpen.value = true
 }
@@ -320,6 +359,8 @@ async function submitEdit() {
       name: editForm.name.trim(),
       role: editForm.role,
       team: editForm.team.trim(),
+      // 总是传字符串："" = 解绑；不改时传原值，后端对比后 no-op
+      feishu_open_id: editForm.feishu_open_id.trim(),
     })
     editOpen.value = false
     notify.success('已保存')

@@ -48,6 +48,7 @@ class UserResult:
     role: str
     team: str | None
     active: bool
+    feishu_open_id: str | None = None
 
 
 def _to_result(u: User) -> UserResult:
@@ -58,6 +59,7 @@ def _to_result(u: User) -> UserResult:
         role=u.role,
         team=u.team,
         active=u.active,
+        feishu_open_id=u.feishu_open_id,
     )
 
 
@@ -116,6 +118,7 @@ def create_user(
     if exists is not None:
         raise UserManagementError(f"账号已存在: {username}")
 
+    feishu_open_id = (feishu_open_id or "").strip() or None
     if feishu_open_id:
         dup = session.execute(
             select(User).where(User.feishu_open_id == feishu_open_id)
@@ -143,6 +146,7 @@ def create_user(
             "username": (None, u.username),
             "role": (None, u.role),
             "team": (None, u.team),
+            "feishu_open_id": (None, u.feishu_open_id),
         },
         actor.id,
     )
@@ -159,8 +163,13 @@ def update_user(
     name: str | None = None,
     role: str | None = None,
     team: str | None = None,
+    feishu_open_id: str | None = None,
 ) -> UserResult:
-    """改成员信息。只有 lead。"""
+    """改成员信息。只有 lead。
+
+    feishu_open_id 的三种取值：None = 本次不改；"" = 解绑（清空）；
+    非空字符串 = 绑定到该 open_id（查重，不能占用别人已绑的）。
+    """
     assert_can_manage_users(actor)
 
     u = session.get(User, user_id)
@@ -195,6 +204,21 @@ def update_user(
         if new_team != u.team:
             changes["team"] = (u.team, new_team)
             u.team = new_team
+
+    if feishu_open_id is not None:
+        # 空串 = 解绑（清空）；None = 本次不改（不会进这个分支）
+        new_open_id = feishu_open_id.strip() or None
+        if new_open_id != u.feishu_open_id:
+            if new_open_id is not None:
+                dup = session.execute(
+                    select(User).where(
+                        User.feishu_open_id == new_open_id, User.id != u.id
+                    )
+                ).scalar_one_or_none()
+                if dup is not None:
+                    raise UserManagementError(f"飞书 open_id 已被占用: {new_open_id}")
+            changes["feishu_open_id"] = (u.feishu_open_id, new_open_id)
+            u.feishu_open_id = new_open_id
 
     if changes:
         session.flush()

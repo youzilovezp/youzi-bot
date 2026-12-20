@@ -114,6 +114,7 @@ def main() -> int:
 
     new_username = f"t12_u{int(time.time()) % 100000}"
     new_password = "newuser123"
+    new_feishu = f"ou_t12_{int(time.time()) % 100000}"
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
@@ -145,6 +146,7 @@ def main() -> int:
         page.locator("#new-name").fill("测试新人")
         page.locator("#new-username").fill(new_username)
         page.locator("#new-password").fill(new_password)
+        page.locator("#new-feishu").fill(new_feishu)
         # 角色选 qa
         page.locator('[aria-label="新建角色"]').click()
         page.wait_for_timeout(300)
@@ -166,6 +168,15 @@ def main() -> int:
         ok(found is not None, "后端能查到新建的账号")
         ok(found and found["role"] == "qa", f"角色存成 qa（实际 {found and found['role']}）")
         ok(found and found["name"] == "测试新人", "姓名存对")
+        ok(
+            found and found.get("feishu_open_id") == new_feishu,
+            f"建号时填的飞书 open_id 落库了（实际 {found and found.get('feishu_open_id')}）",
+        )
+        ok(
+            page.locator("tr", has=page.locator("td", has_text=new_username))
+            .first.locator("td", has_text="已绑定").count() >= 1,
+            "人员表「飞书」列显示已绑定",
+        )
 
         # ---------------------------------------------------------------
         print("\n[3] 新账号能用密码登录")
@@ -194,6 +205,44 @@ def main() -> int:
         rows = api("/api/admin/users?include_inactive=true", cookie)
         found = next((r for r in rows if r["username"] == new_username), None)
         ok(found and found["role"] == "dev", f"角色已改成 dev（实际 {found and found['role']}）")
+
+        # ---------------------------------------------------------------
+        print("\n[4b] 绑定 / 解绑飞书 open_id")
+        close_modals(page)
+        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row.locator("button", has_text="改信息").click()
+        page.wait_for_timeout(400)
+        prefill = page.locator("#edit-feishu").input_value()
+        ok(prefill == new_feishu, f"改信息弹窗预填了当前 open_id（{prefill}）")
+        # 清空 = 解绑
+        page.locator("#edit-feishu").fill("")
+        page.locator(".n-modal button", has_text="保存").first.click()
+        page.wait_for_timeout(1200)
+        rows = api("/api/admin/users?include_inactive=true", cookie)
+        found = next((r for r in rows if r["username"] == new_username), None)
+        ok(
+            found and not found.get("feishu_open_id"),
+            f"清空后 open_id 从库里解绑（实际 {found and found.get('feishu_open_id')}）",
+        )
+        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        ok(
+            row.locator("td", has_text="未绑定").count() >= 1,
+            "人员表「飞书」列显示未绑定",
+        )
+
+        # 再绑回去
+        close_modals(page)
+        row.locator("button", has_text="改信息").click()
+        page.wait_for_timeout(400)
+        page.locator("#edit-feishu").fill(new_feishu)
+        page.locator(".n-modal button", has_text="保存").first.click()
+        page.wait_for_timeout(1200)
+        rows = api("/api/admin/users?include_inactive=true", cookie)
+        found = next((r for r in rows if r["username"] == new_username), None)
+        ok(
+            found and found.get("feishu_open_id") == new_feishu,
+            f"改信息能重新绑定 open_id（实际 {found and found.get('feishu_open_id')}）",
+        )
 
         # ---------------------------------------------------------------
         print("\n[5] 停用")

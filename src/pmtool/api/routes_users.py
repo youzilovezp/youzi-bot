@@ -39,6 +39,8 @@ class UpdateUserIn(BaseModel):
     name: str | None = None
     role: str | None = Field(default=None, pattern="^(dev|pm|qa|lead)$")
     team: str | None = None
+    # None = 不改；"" = 解绑；非空 = 绑定到该 open_id
+    feishu_open_id: str | None = None
 
 
 class ChangePasswordIn(BaseModel):
@@ -54,6 +56,7 @@ def _payload(u: admin_svc.UserResult) -> dict:
         "role": u.role,
         "team": u.team,
         "active": u.active,
+        "feishu_open_id": u.feishu_open_id,
     }
 
 
@@ -115,6 +118,7 @@ def api_admin_update_user(user_id: str, body: UpdateUserIn, session: SessionDep,
             name=body.name,
             role=body.role,
             team=body.team,
+            feishu_open_id=body.feishu_open_id,
         )
     except perm.PermissionDenied as e:
         raise HTTPException(status_code=403, detail=str(e)) from e

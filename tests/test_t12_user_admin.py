@@ -338,3 +338,83 @@ def test_list_users_includes_inactive_for_lead(w):
 def test_list_users_requires_login(w):
     client, _f, _users = w
     assert client.get("/api/admin/users").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# 飞书 open_id 绑定（白名单）：之前只能手工改库，界面与接口都做不到
+# ---------------------------------------------------------------------------
+def _cleanup_username(factory, username: str) -> None:
+    session = factory()
+    session.execute(text("DELETE FROM users WHERE username = :u"), {"u": username})
+    session.commit()
+    session.close()
+
+
+def test_create_user_with_feishu_open_id(w):
+    client, factory, users = w
+    auth(client, users["lead"])
+    uname = "zl_t12_bind"
+    r = client.post(
+        "/api/admin/users",
+        json={
+            "name": "赵六",
+            "username": uname,
+            "password": "abc123456",
+            "role": "dev",
+            "feishu_open_id": "  ou_t12_zl_create  ",
+        },
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["feishu_open_id"] == "ou_t12_zl_create", "入库前去空白"
+
+    # 列表接口也要带出来，人员表才能显示「已绑定 / 未绑定」
+    rows = client.get("/api/admin/users?include_inactive=true").json()
+    row = next(x for x in rows if x["username"] == uname)
+    assert row["feishu_open_id"] == "ou_t12_zl_create"
+    _cleanup_username(factory, uname)
+
+
+def test_update_user_binds_then_clears_feishu_open_id(w):
+    client, factory, users = w
+    auth(client, users["lead"])
+    uid = users["dev"].id
+
+    # 绑定
+    r = client.post(f"/api/admin/users/{uid}/update", json={"feishu_open_id": "ou_t12_dev_bind"})
+    assert r.status_code == 200, r.text
+    assert r.json()["feishu_open_id"] == "ou_t12_dev_bind"
+
+    # 不带该字段 = 不改（不能把已绑的冲掉）
+    r = client.post(f"/api/admin/users/{uid}/update", json={"team": "乙组"})
+    assert r.status_code == 200, r.text
+    assert r.json()["feishu_open_id"] == "ou_t12_dev_bind"
+    assert r.json()["team"] == "乙组"
+
+    # 空串 = 解绑
+    r = client.post(f"/api/admin/users/{uid}/update", json={"feishu_open_id": ""})
+    assert r.status_code == 200, r.text
+    assert r.json()["feishu_open_id"] is None
+
+
+def test_update_feishu_open_id_rejects_duplicate(w):
+    client, _f, users = w
+    auth(client, users["lead"])
+    r = client.post(
+        f"/api/admin/users/{users['dev'].id}/update", json={"feishu_open_id": "ou_t12_dup"}
+    )
+    assert r.status_code == 200, r.text
+    # 另一个人想绑同一个 open_id → 400，否则谁先绑谁登录、两个账号撞成一个人
+    r = client.post(
+        f"/api/admin/users/{users['pm'].id}/update", json={"feishu_open_id": "ou_t12_dup"}
+    )
+    assert r.status_code == 400
+    assert "已被占用" in r.json()["detail"]
+
+
+def test_non_lead_cannot_bind_feishu_open_id(w):
+    client, _f, users = w
+    auth(client, users["pm"])
+    r = client.post(
+        f"/api/admin/users/{users['dev'].id}/update", json={"feishu_open_id": "ou_t12_hack"}
+    )
+    assert r.status_code == 403
