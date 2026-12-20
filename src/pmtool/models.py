@@ -119,6 +119,40 @@ class RequirementDoc(Base):
 
 
 # ---------------------------------------------------------------------------
+# requirement_doc_versions（需求文档版本快照：在线预览 + 版本 diff）
+# ---------------------------------------------------------------------------
+class RequirementDocVersion(Base):
+    """需求文档的版本快照。
+
+    正文在外部系统（飞书文档 / GitHub），本系统存「某个版本长什么样」的快照：
+    标题 / 链接 / 版本号 + 可选的正文快照（纯文本）/ 变更说明。
+    每次登记新版本追加一行，旧行不覆盖 —— 旧轮次仍指向旧版本快照（docs/01 1.3）。
+    """
+
+    __tablename__ = "requirement_doc_versions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    doc_id: Mapped[str] = mapped_column(
+        ForeignKey("requirement_docs.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[str | None] = mapped_column(String(64))
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    # 可选：纯文本正文快照（在线预览 / 版本 diff 的输入）
+    content: Mapped[str | None] = mapped_column(Text)
+    # 变更说明（这版改了什么，可选）
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_requirement_doc_versions_doc", "doc_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
 # milestone / blocker / progress_entry（「现在进度是什么」的三张载体）
 # ---------------------------------------------------------------------------
 class Milestone(Base):

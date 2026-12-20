@@ -29,7 +29,6 @@ from pmtool.models import (  # noqa: E402
     ProgressEntry,
     Project,
     Rejection,
-    RequirementDoc,
     TestRound,
     User,
 )
@@ -93,12 +92,11 @@ def main() -> None:
     s.add_all([blk_open, blk_done])
     s.flush()
 
-    # 需求文档
-    s.add(
-        RequirementDoc(
-            project_id=proj.id, title="需求规格 v1", url="https://example.com/doc",
-            version="v1.0", owner_id=pm.id,
-        )
+    # 需求文档（走服务：登记时自动写初始版本快照，版本历史入口有数据可看）
+    ledger_svc.add_requirement_doc(
+        s, pm, proj.id, "需求规格 v1", "https://example.com/doc",
+        version="v1.0", owner_id=pm.id,
+        content="第一版需求：登录、项目台账、验收轮次。",
     )
     # 进展流水
     s.add(ProgressEntry(project_id=proj.id, author_id=dev.id, body="完成登录模块开发"))

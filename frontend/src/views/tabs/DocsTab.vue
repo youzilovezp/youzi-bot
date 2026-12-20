@@ -56,13 +56,27 @@
           </a>
         </template>
       </vxe-column>
+      <vxe-column title="版本" width="120">
+        <template #default="{ row }">
+          <n-button size="small" @click="openVersions(row)">版本历史</n-button>
+        </template>
+      </vxe-column>
     </vxe-table>
+
+    <!-- 版本历史 / 在线预览（正文快照）/ 版本 diff -->
+    <DocVersionsModal
+      v-model:show="versionsShow"
+      :project-id="props.projectId"
+      :doc="versionsDoc"
+      @changed="load"
+    />
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
+import DocVersionsModal from '../../components/DocVersionsModal.vue'
 import { useTableScroll } from '../../composables/useTableScroll.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDateTime } from '../../utils/format.js'
@@ -76,6 +90,14 @@ const loadError = ref(null)
 const loading = ref(false)
 const submitting = ref(false)
 const form = reactive({ title: '', url: '', version: '' })
+// 版本历史弹窗（在线预览 + 版本 diff）
+const versionsShow = ref(false)
+const versionsDoc = ref(null)
+
+function openVersions(row) {
+  versionsDoc.value = row
+  versionsShow.value = true
+}
 
 const emptyText = computed(() => {
   if (loading.value) return '加载中…'

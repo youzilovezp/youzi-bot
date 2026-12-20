@@ -28,11 +28,15 @@ from pmtool.models import (
     ProgressEntry,
     Project,
     RequirementDoc,
+    RequirementDocVersion,
     User,
 )
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
 from pmtool.services.commands_base import enqueue_notice
+
+# 需求文档正文快照的字数上限（纯文本，防把整本需求书塞进来）
+MAX_DOC_CONTENT_LEN = 20000
 
 
 class LedgerError(Exception):
@@ -285,8 +289,13 @@ def add_requirement_doc(
     url: str,
     version: str | None = None,
     owner_id: str | None = None,
+    content: str | None = None,
 ) -> RequirementDoc:
-    """登记需求文档索引（正文在外部系统，这里只存 url + version）。"""
+    """登记需求文档索引（正文在外部系统，这里只存 url + version + 版本快照）。
+
+    同时写一条初始版本快照（requirement_doc_versions）：版本历史与在线预览的起点。
+    后续「登记新版本」走 services/doc_versions.py 的 add_version。
+    """
     assert_can_maintain(session, actor, project_id)
 
     title = (title or "").strip()
@@ -301,6 +310,8 @@ def add_requirement_doc(
         raise LedgerError(f"文档链接过长（{len(url)} 字，上限 500）")
     if version and len(version) > 64:
         raise LedgerError(f"文档版本过长（{len(version)} 字，上限 64）")
+    if content is not None and len(content) > MAX_DOC_CONTENT_LEN:
+        raise LedgerError(f"正文快照过长（{len(content)} 字，上限 {MAX_DOC_CONTENT_LEN}）")
 
     doc = RequirementDoc(
         project_id=project_id,
@@ -311,6 +322,17 @@ def add_requirement_doc(
     )
     session.add(doc)
     session.flush()
+    # 初始版本快照：版本历史与在线预览的起点
+    session.add(
+        RequirementDocVersion(
+            doc_id=doc.id,
+            version=doc.version,
+            title=doc.title,
+            url=doc.url,
+            content=content,
+            created_by=actor.id,
+        )
+    )
     audit_svc.record_changes(
         session,
         "requirement_doc",

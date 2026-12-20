@@ -171,6 +171,17 @@ export const api = {
   projectOverview: (id, opts = {}) => request(`/projects/${id}/overview`, opts),
   projectDocs: (id, opts = {}) => request(`/projects/${id}/docs`, opts),
   addDoc: (id, body) => post(`/projects/${id}/docs`, body),
+  docVersions: (projectId, docId, opts = {}) =>
+    request(`/projects/${projectId}/docs/${docId}/versions`, opts),
+  addDocVersion: (projectId, docId, body) =>
+    post(`/projects/${projectId}/docs/${docId}/versions`, body),
+  docVersionDetail: (projectId, docId, versionId, opts = {}) =>
+    request(`/projects/${projectId}/docs/${docId}/versions/${versionId}`, opts),
+  docVersionDiff: (projectId, docId, fromId, toId, opts = {}) =>
+    request(
+      `/projects/${projectId}/docs/${docId}/diff?from_id=${encodeURIComponent(fromId)}&to_id=${encodeURIComponent(toId)}`,
+      opts
+    ),
   projectProgress: (id, opts = {}) => request(`/projects/${id}/progress`, opts),
   addProgress: (id, body) => post(`/projects/${id}/progress`, body),
   assignDev: (projectId, body) => post(`/projects/${projectId}/assignments`, body),
