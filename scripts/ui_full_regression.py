@@ -257,14 +257,14 @@ def main() -> None:
         # 筛选：风险
         page.locator('[aria-label="风险筛选"]').click()
         page.wait_for_timeout(400)
-        page.locator('.n-base-select-option:has-text("有未关 P0/P1")').click()
+        page.locator('.n-base-select-option:has-text("未关 P0/P1")').click()
         page.wait_for_timeout(600)
         filtered = page.locator(".vxe-body--row").count()
-        ok(filtered >= 1, f"按「有未关 P0/P1」筛选有结果（{filtered} 行）")
+        ok(filtered >= 1, f"按「未关 P0/P1」筛选有结果（{filtered} 行）")
         ok("risk=high" in page.url, "筛选写进 URL")
         page.locator('[aria-label="风险筛选"]').click()
         page.wait_for_timeout(300)
-        page.locator('.n-base-select-option:has-text("不限")').last.click()
+        page.locator('.n-base-select-option:has-text("全部")').last.click()
         page.wait_for_timeout(500)
 
         # 筛选读回：URL 是唯一真相，界面跟着 URL 走。
@@ -286,7 +286,7 @@ def main() -> None:
         page.wait_for_timeout(1500)
         sel_label = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
         ok(
-            "有未关 P0/P1" in sel_label,
+            "未关 P0/P1" in sel_label,
             f"页内导航后筛选框跟着 URL（实测 {sel_label!r}）",
         )
 
@@ -300,7 +300,7 @@ def main() -> None:
         page.wait_for_timeout(1500)
         sel_label2 = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
         ok(
-            "有逾期里程碑" in sel_label2,
+            "逾期里程碑" in sel_label2,
             f"页内换筛选后筛选框跟着 URL 变（实测 {sel_label2!r}）",
         )
         ok("risk=overdue" in page.url, "URL 与筛选框一致")
@@ -328,7 +328,7 @@ def main() -> None:
         )
 
         # 排序：点「未关 P0/P1」表头
-        page.locator(".vxe-header--column:has-text('未关 P0/P1') .vxe-cell--sort").click()
+        page.locator(".vxe-header--column:has-text('未关 P0/P1') .sort-head").click()
         page.wait_for_timeout(600)
         ok(page.url.find("sort=") >= 0, "点表头排序写进 URL")
 
@@ -633,14 +633,9 @@ def main() -> None:
                 now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
                 ok(now.get(prog[0]["id"]) == "待确认", f"拖到「待确认」→ 待确认（{now.get(prog[0]['id'])}）")
 
-        # 改状态菜单（键盘替代路径）
-        any_card = page.locator(".card").first
-        if any_card.count():
-            any_card.locator('button:has-text("改状态")').click()
-            page.wait_for_timeout(400)
-            ok(page.locator(".n-dropdown-option").count() >= 1, "「改状态」菜单有合法目标")
-            page.keyboard.press("Escape")
-            page.wait_for_timeout(300)
+        # 看板卡片直出主操作（键盘替代路径，不再折叠进下拉）
+        action_btn = page.locator(".card .wi-actions .n-button").filter(has_not_text="撤销")
+        ok(action_btn.count() >= 1, "看板卡片直出主操作按钮（键盘替代路径）")
 
         print("\n### 10. 验收页（独立入口）")
         page.goto(f"{UI}/acceptance?filter=all")

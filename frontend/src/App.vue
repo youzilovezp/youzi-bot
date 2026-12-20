@@ -50,6 +50,7 @@
               :value="activeKey"
               aria-label="主导航"
               @update:value="onMenu"
+              @keydown="onMenuKeydown"
             />
             <!-- 侧栏底部：身份行（无框）+ 同一行次级操作（口径说明 / 退出登录） -->
             <div class="sider-foot">
@@ -175,7 +176,7 @@
  *   管理 —— 度量 / 纠错(lead) / 通知 / 人员 / 设置
  * 两个业务入口用**实体名**（验收轮次 / 快速跟进工单），不是动作词或模糊词。
  */
-import { computed, defineComponent, h, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
 import { bindFeedback, notify } from './feedback.js'
@@ -312,15 +313,113 @@ const activeKey = computed(() => {
   return undefined
 })
 
+/**
+ * 侧栏菜单键盘可达：naive-ui 的菜单项是 div，不进入浏览器 Tab 顺序。
+ * 给每个菜单项补 tabindex=0 / role=link / aria-label，并支持 Enter/Space 激活、
+ * ↑/↓ 在菜单项之间移动（WAI 菜单的键盘预期）。
+ */
+function syncMenuA11y() {
+  document.querySelectorAll('.app-menu .n-menu-item-content').forEach((el) => {
+    el.setAttribute('tabindex', '0')
+    el.setAttribute('role', 'link')
+    const label = (el.querySelector('.n-menu-item-content-header')?.textContent || el.textContent || '').trim()
+    if (label) el.setAttribute('aria-label', `前往${label}`)
+    if (el.classList.contains('n-menu-item-content--selected')) {
+      el.setAttribute('aria-current', 'page')
+    } else {
+      el.removeAttribute('aria-current')
+    }
+  })
+}
+
+/**
+ * naive-ui 的 n-select 把 aria-label 挂在外层 div，真正可聚焦的
+ * `.n-base-selection-label` 是无名 div。把名称/角色补到实际焦点元素上，
+ * 读屏才会把 7 个筛选项播报成具名 combobox。
+ */
+let selectLabelSeq = 0
+function syncSelectA11y() {
+  document.querySelectorAll('.n-select[aria-label]').forEach((root) => {
+    const label = root.getAttribute('aria-label')
+    const inner = root.querySelector('.n-base-selection-label')
+    if (!inner || !label) return
+    inner.setAttribute('role', 'combobox')
+    inner.setAttribute('aria-haspopup', 'listbox')
+    // 不给 inner 再写一份 aria-label：外层 n-select 已有 aria-label，
+    // 测试与读屏查询都以它为根；重复会让 [aria-label="..."] 命中两个元素。
+    // 用 aria-labelledby 指向隐藏标签，既保留根节点属性，又让焦点元素有名字。
+    let id = root.dataset.a11yLabelId
+    if (!id) {
+      id = `pm-select-label-${++selectLabelSeq}`
+      root.dataset.a11yLabelId = id
+    }
+    let lab = document.getElementById(id)
+    if (!lab) {
+      lab = document.createElement('span')
+      lab.id = id
+      lab.className = 'sr-only'
+      lab.textContent = label
+      root.parentElement?.insertBefore(lab, root)
+    } else if (lab.textContent !== label) {
+      lab.textContent = label
+    }
+    inner.setAttribute('aria-labelledby', id)
+  })
+}
+
+let a11yRaf = 0
+function scheduleA11y() {
+  if (a11yRaf) return
+  a11yRaf = requestAnimationFrame(() => {
+    a11yRaf = 0
+    syncMenuA11y()
+    syncSelectA11y()
+  })
+}
+function onMenuKeydown(e) {
+  const el = e.target?.closest?.('.n-menu-item-content')
+  if (!el) return
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    el.click()
+    return
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const items = [...document.querySelectorAll('.app-menu .n-menu-item-content')]
+    const idx = items.indexOf(el)
+    if (!items.length) return
+    const next =
+      e.key === 'ArrowDown'
+        ? items[(idx + 1) % items.length]
+        : items[(idx - 1 + items.length) % items.length]
+    next?.focus()
+  }
+}
+watch(menuOptions, () => nextTick(syncMenuA11y), { flush: 'post' })
+watch(activeKey, () => nextTick(syncMenuA11y), { flush: 'post' })
+
 /** 窄屏导航抽屉（桌面端始终展开，不受此状态影响） */
 const mobileNavOpen = ref(false)
 function onGlobalKeydown(e) {
   if (e.key === 'Escape') mobileNavOpen.value = false
 }
-onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
+let a11yObserver = null
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown)
+  nextTick(scheduleA11y)
+  // 页面/弹窗异步渲染出新控件时补同步（只监听子节点增删，属性写入不会触发自身）
+  a11yObserver = new MutationObserver(scheduleA11y)
+  a11yObserver.observe(document.body, { childList: true, subtree: true })
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
+  a11yObserver?.disconnect()
+  if (a11yRaf) cancelAnimationFrame(a11yRaf)
+})
 watch(() => route.path, () => {
   mobileNavOpen.value = false
+  nextTick(scheduleA11y)
 })
 
 function onMenu(key) {
@@ -447,6 +546,10 @@ watch(
 }
 .app-sider .n-menu-item-content--selected::before {
   background: var(--pm-nav-active-bg);
+}
+.app-sider .n-menu-item-content:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: -2px;
 }
 .app-sider .n-menu-item-content__icon {
   display: inline-flex;

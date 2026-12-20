@@ -154,14 +154,8 @@ def main() -> None:
         if pending_cards:
             card = pending_cards[0]
             fid = card.get_attribute("data-fid")
-            card.locator('button:has-text("改状态")').click()
-            page.wait_for_timeout(400)
-            opts = [o.inner_text() for o in page.locator(".n-dropdown-option").all()]
-            ok(
-                any("处理中" in o for o in opts) and not any("已关闭" in o for o in opts),
-                f"待处理卡片的菜单只给合法目标：{opts}",
-            )
-            page.locator('.n-dropdown-option:has-text("处理中")').first.click()
+            # 看板卡片现在直出主操作按钮（不再折叠进「改状态…」下拉）
+            card.locator('button:has-text("开始处理")').click()
             page.wait_for_timeout(1600)
             now = {r["id"]: r["status"] for r in api("/api/follow-ups", qa)}
             ok(now.get(fid) == "处理中", f"服务端状态已变「处理中」（实际 {now.get(fid)}）")

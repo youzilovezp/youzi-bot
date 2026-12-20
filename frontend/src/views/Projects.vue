@@ -15,33 +15,57 @@
       </div>
     </header>
 
-    <!-- 项目台账摘要：把「几件事、几件有风险」放到最上面，不用逐行数 -->
-    <div class="kpi-strip" aria-label="项目台账摘要">
-      <div class="kpi">
+    <!-- 项目台账摘要：点击任意卡片即按该口径筛选（工作台入口，不是静态展示） -->
+    <div class="kpi-strip" role="group" aria-label="项目台账摘要（全局计数）">
+      <button
+        type="button"
+        class="kpi kpi--button"
+        :class="{ 'kpi--selected': !hasActiveFilters }"
+        :aria-pressed="!hasActiveFilters"
+        @click="applyKpi('all')"
+      >
         <span class="kpi-label">全部项目</span>
         <span class="kpi-value">{{ allRows.length }}</span>
-        <span class="kpi-sub">台账里的全部项目</span>
-      </div>
-      <div class="kpi kpi--tint">
-        <span class="kpi-label">有风险</span>
+        <span class="kpi-sub">含已验收项目</span>
+      </button>
+      <button
+        type="button"
+        class="kpi kpi--button kpi--risk"
+        :class="{ 'kpi--selected': isKpiActive('risk'), 'kpi--risk-alert': summary.risk > 0 }"
+        :aria-pressed="isKpiActive('risk')"
+        @click="applyKpi('risk')"
+      >
+        <span class="kpi-label">风险</span>
         <span class="kpi-value" :class="{ 'kpi-value--danger': summary.risk > 0 }">
           {{ summary.risk }}
         </span>
         <span class="kpi-sub">未关 P0/P1 · 逾期里程碑 · 停滞</span>
-      </div>
-      <div class="kpi">
+      </button>
+      <button
+        type="button"
+        class="kpi kpi--button"
+        :class="{ 'kpi--selected': isKpiActive('active') }"
+        :aria-pressed="isKpiActive('active')"
+        @click="applyKpi('active')"
+      >
         <span class="kpi-label">在办项目</span>
-        <span class="kpi-value kpi-value--accent">{{ summary.active }}</span>
+        <span class="kpi-value">{{ summary.active }}</span>
         <span class="kpi-sub">未到「验收通过 / 已验收」</span>
-      </div>
-      <div class="kpi">
+      </button>
+      <button
+        type="button"
+        class="kpi kpi--button"
+        :class="{ 'kpi--selected': isKpiActive('accepting') }"
+        :aria-pressed="isKpiActive('accepting')"
+        @click="applyKpi('accepting')"
+      >
         <span class="kpi-label">验收中</span>
         <span class="kpi-value">{{ summary.accepting }}</span>
         <span class="kpi-sub">正在等验收结论</span>
-      </div>
+      </button>
     </div>
 
-    <!-- 筛选条：阶段 / PM / 只看有风险（08 §3.1 约定的列筛选；不再是一张干表） -->
+    <!-- 筛选条：阶段 / PM / 风险（与 KPI 同一套命名；选项与 URL 双向同步） -->
     <div class="filters pm-toolbar filter-card">
       <div>
         <span class="field-label">阶段</span>
@@ -66,18 +90,36 @@
         />
       </div>
       <div>
-        <span class="field-label">只看有风险</span>
+        <span class="field-label">风险</span>
         <n-select
           aria-label="风险筛选"
           v-model:value="riskFilter"
           :options="riskOptions"
-          placeholder="不限"
+          clearable
+          placeholder="全部"
           style="width: 190px"
         />
       </div>
       <div class="filters-hint">
-        <span class="note">共 {{ rows.length }} 个项目符合当前筛选</span>
+        <span class="note">共 {{ rows.length }} 个项目符合当前筛选 · 顶部数字为全局计数</span>
       </div>
+    </div>
+
+    <div v-if="hasActiveFilters" class="active-filters" role="group" aria-label="当前筛选条件">
+      <span v-for="chip in activeFilterChips" :key="chip.key" class="filter-chip">
+        {{ chip.label }}
+        <button
+          type="button"
+          class="filter-chip-x"
+          :aria-label="`移除筛选：${chip.label}`"
+          @click="chip.remove"
+        >
+          <svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+            <path d="M3 3l6 6M9 3 3 9" />
+          </svg>
+        </button>
+      </span>
+      <n-button size="small" quaternary @click="clearFilters">清除筛选</n-button>
     </div>
 
     <div v-if="error" class="retry-bar" role="alert">
@@ -90,15 +132,23 @@
       <div class="table-panel">
       <vxe-table
         ref="projectsTable"
+        class="projects-table"
         show-overflow="title"
         :data="rows"
         :height="tableHeight"
-        :empty-text="emptyText"
-        :sort-config="{ defaultSort: defaultSort }"
+        :sort-config="{ defaultSort, trigger: 'cell' }"
         @cell-click="onCellClick"
         @sort-change="onSortChange"
       >
-        <vxe-column field="name" title="项目名" min-width="230">
+        <template #empty>
+          <EmptyState
+            :title="emptyTitle"
+            :description="emptyDesc"
+            :action-label="hasActiveFilters ? '清除筛选' : ''"
+            @action="clearFilters"
+          />
+        </template>
+        <vxe-column field="name" title="项目名" min-width="190">
           <template #default="{ row }">
             <span class="cell-person">
               <span class="cell-avatar cell-avatar--accent" aria-hidden="true">
@@ -108,7 +158,7 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="pm_name" title="PM" width="120">
+        <vxe-column field="pm_name" title="PM" width="96">
           <template #default="{ row }">
             <span v-if="row.pm_name" class="cell-person">
               <span class="cell-avatar" aria-hidden="true">{{ projectInitial(row.pm_name) }}</span>
@@ -117,7 +167,7 @@
             <span v-else class="note">—</span>
           </template>
         </vxe-column>
-        <vxe-column field="stage" title="当前阶段" width="126">
+        <vxe-column field="stage" title="当前阶段" width="108">
           <template #default="{ row }">
             <span class="stage-pill" :class="`stage-pill--${row.stage}`">
               <i class="pm-dot" aria-hidden="true" />
@@ -128,10 +178,28 @@
         <vxe-column
           field="open_high_severity"
           title="未关 P0/P1"
-          width="130"
+          width="108"
           sortable
           align="right"
+          header-class-name="sort-th sort-th-open_high_severity"
         >
+          <template #header>
+            <button
+              type="button"
+              class="sort-head sort-head--right"
+              :class="{ 'sort-head--active': sortBy === 'open_high_severity' }"
+              :aria-label="sortAriaLabel('未关 P0/P1', 'open_high_severity')"
+            >
+              <span>未关 P0/P1</span>
+              <svg class="sort-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="sortBy !== 'open_high_severity'">
+                  <path d="M3.4 4.6 6 2.1l2.6 2.5M8.6 7.4 6 9.9l-2.6-2.5" />
+                </template>
+                <path v-else-if="sortOrder === 'asc'" d="M3.4 7.4 6 4.8l2.6 2.6" />
+                <path v-else d="M3.4 4.6 6 7.2l2.6-2.6" />
+              </svg>
+            </button>
+          </template>
           <template #default="{ row }">
             <span
               class="risk-num"
@@ -144,10 +212,28 @@
         <vxe-column
           field="overdue_milestones"
           title="逾期里程碑"
-          width="120"
+          width="100"
           sortable
           align="right"
+          header-class-name="sort-th sort-th-overdue_milestones"
         >
+          <template #header>
+            <button
+              type="button"
+              class="sort-head sort-head--right"
+              :class="{ 'sort-head--active': sortBy === 'overdue_milestones' }"
+              :aria-label="sortAriaLabel('逾期里程碑', 'overdue_milestones')"
+            >
+              <span>逾期里程碑</span>
+              <svg class="sort-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="sortBy !== 'overdue_milestones'">
+                  <path d="M3.4 4.6 6 2.1l2.6 2.5M8.6 7.4 6 9.9l-2.6-2.5" />
+                </template>
+                <path v-else-if="sortOrder === 'asc'" d="M3.4 7.4 6 4.8l2.6 2.6" />
+                <path v-else d="M3.4 4.6 6 7.2l2.6-2.6" />
+              </svg>
+            </button>
+          </template>
           <template #default="{ row }">
             <span
               class="risk-num"
@@ -157,7 +243,31 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="stay_days" title="停留天数" width="156" sortable align="right">
+        <vxe-column
+          field="stay_days"
+          title="停留天数"
+          width="120"
+          sortable
+          align="right"
+          header-class-name="sort-th sort-th-stay_days"
+        >
+          <template #header>
+            <button
+              type="button"
+              class="sort-head sort-head--right"
+              :class="{ 'sort-head--active': sortBy === 'stay_days' }"
+              :aria-label="sortAriaLabel('停留天数', 'stay_days')"
+            >
+              <span>停留天数</span>
+              <svg class="sort-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="sortBy !== 'stay_days'">
+                  <path d="M3.4 4.6 6 2.1l2.6 2.5M8.6 7.4 6 9.9l-2.6-2.5" />
+                </template>
+                <path v-else-if="sortOrder === 'asc'" d="M3.4 7.4 6 4.8l2.6 2.6" />
+                <path v-else d="M3.4 4.6 6 7.2l2.6-2.6" />
+              </svg>
+            </button>
+          </template>
           <template #default="{ row }">
             <span v-if="isStalled(row.stay_days)" class="risk-num risk-num--warn stay-stalled">
               {{ daysCell(row.stay_days) }} · 停滞
@@ -165,12 +275,35 @@
             <span v-else class="tabular-nums">{{ daysCell(row.stay_days) }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="last_activity_at" title="最近更新" min-width="160" sortable>
+        <vxe-column
+          field="last_activity_at"
+          title="最近更新"
+          min-width="136"
+          sortable
+          header-class-name="sort-th sort-th-last_activity_at"
+        >
+          <template #header>
+            <button
+              type="button"
+              class="sort-head"
+              :class="{ 'sort-head--active': sortBy === 'last_activity_at' }"
+              :aria-label="sortAriaLabel('最近更新', 'last_activity_at')"
+            >
+              <span>最近更新</span>
+              <svg class="sort-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <template v-if="sortBy !== 'last_activity_at'">
+                  <path d="M3.4 4.6 6 2.1l2.6 2.5M8.6 7.4 6 9.9l-2.6-2.5" />
+                </template>
+                <path v-else-if="sortOrder === 'asc'" d="M3.4 7.4 6 4.8l2.6 2.6" />
+                <path v-else d="M3.4 4.6 6 7.2l2.6-2.6" />
+              </svg>
+            </button>
+          </template>
           <template #default="{ row }">
             <span class="tabular-nums">{{ formatDateTime(row.last_activity_at) }}</span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="96">
+        <vxe-column title="操作" width="80">
           <template #default="{ row }">
             <div class="action-cell">
               <n-button size="small" @click.stop="openDetail(row)">详情</n-button>
@@ -238,16 +371,16 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
+import EmptyState from '../components/EmptyState.vue'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { isStalled, STALL_DAYS } from '../utils/health.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
-import { tableHeightFor } from '../utils/tableHeight.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -267,26 +400,34 @@ const router = useRouter()
  * get 从 URL 读，set 写回 URL。界面永远跟着 URL 走，没有第二份真相。
  */
 
-/** 三个筛选项各自一个 computed：模板的 v-model:value 要的是可写的单值。 */
+/** 批量写 URL query；空值直接从 query 中移除，避免留下 `?stage=`。 */
+function setQuery(patch) {
+  const query = { ...route.query, ...patch }
+  for (const key of Object.keys(query)) {
+    if (query[key] === undefined || query[key] === null || query[key] === '') {
+      delete query[key]
+    }
+  }
+  router.replace({ query })
+}
+
+/** 筛选项各自一个 computed：模板的 v-model:value 要的是可写的单值。 */
 const stageFilter = computed({
   get: () => route.query.stage || null,
-  set: (v) => {
-    router.replace({ query: { ...route.query, stage: v || undefined } })
-  },
+  set: (v) => setQuery({ stage: v || undefined }),
 })
 const pmFilter = computed({
   get: () => route.query.pm || null,
-  set: (v) => {
-    router.replace({ query: { ...route.query, pm: v || undefined } })
-  },
+  set: (v) => setQuery({ pm: v || undefined }),
 })
 const riskFilter = computed({
   get: () => route.query.risk || 'all',
-  set: (v) => {
-    router.replace({
-      query: { ...route.query, risk: v && v !== 'all' ? v : undefined },
-    })
-  },
+  set: (v) => setQuery({ risk: v && v !== 'all' ? v : undefined }),
+})
+/** 在办项目快捷筛选（KPI 卡「在办项目」点击入口）。 */
+const activeOnly = computed({
+  get: () => route.query.active === '1',
+  set: (v) => setQuery({ active: v ? '1' : undefined }),
 })
 
 /**
@@ -323,9 +464,9 @@ const pmOptions = computed(() =>
 )
 const pmSelectOptions = pmOptions
 const riskOptions = [
-  { label: '不限', value: 'all' },
-  { label: '有未关 P0/P1', value: 'high' },
-  { label: '有逾期里程碑', value: 'overdue' },
+  { label: '全部', value: 'all' },
+  { label: '未关 P0/P1', value: 'high' },
+  { label: '逾期里程碑', value: 'overdue' },
   { label: `停滞（停留 > ${STALL_DAYS} 天）`, value: 'stalled' },
   { label: '任一风险', value: 'any' },
 ]
@@ -336,6 +477,7 @@ const rows = computed(() =>
   allRows.value.filter((r) => {
     if (stageFilter.value && r.stage !== stageFilter.value) return false
     if (pmFilter.value && r.pm_id !== pmFilter.value) return false
+    if (activeOnly.value && ['验收通过', '已验收'].includes(r.stage)) return false
     if (riskFilter.value === 'high' && !(r.open_high_severity > 0)) return false
     if (riskFilter.value === 'overdue' && !(r.overdue_milestones > 0)) return false
     if (riskFilter.value === 'stalled' && !isStalled(r.stay_days)) return false
@@ -350,18 +492,117 @@ const rows = computed(() =>
 
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: projectsTable } = useTableScroll(rows, 'projects')
-// 表格高度：行少贴合内容，行多封顶 560 内滚
-const tableHeight = computed(() => tableHeightFor(rows.value))
+// 表格高度：按真实表头/行高（40px）计算，行少不留底部空白，行多封顶 560 内滚；
+// 空态给图标 + 标题 + 动作留出高度（200px）。
+const tableHeight = computed(() => {
+  const n = rows.value.length
+  if (!n) return 200
+  return Math.min(560, Math.max(80, 40 + n * 40))
+})
 
 const defaultSort = computed(() =>
   sortBy.value ? { field: sortBy.value, order: sortOrder.value } : undefined
 )
 
-const emptyText = computed(() => {
-  if (loading.value) return '加载中…'
-  if (error.value) return '加载失败，请点上方「重试」'
-  if (allRows.value.length) return '当前筛选条件下没有项目。清掉上方筛选可看全部。'
-  return '还没有项目。点「建项目」创建第一个，然后到项目详情里指派研发。'
+const emptyTitle = computed(() => {
+  if (loading.value) return '正在加载项目…'
+  if (error.value) return '加载失败'
+  if (allRows.value.length) return '当前筛选下没有项目'
+  return '还没有项目'
+})
+const emptyDesc = computed(() => {
+  if (loading.value) return ''
+  if (error.value) return '请点上方「重试」重新加载。'
+  if (allRows.value.length) return '调整或清除筛选条件，查看全部项目。'
+  return '点右上角「建项目」创建第一个，然后到项目详情里指派研发。'
+})
+
+/** 当前生效的筛选条件（用于 chips 与空态动作）。 */
+const hasActiveFilters = computed(
+  () =>
+    Boolean(
+      stageFilter.value ||
+        pmFilter.value ||
+        riskFilter.value !== 'all' ||
+        activeOnly.value
+    )
+)
+
+/** 顶部 KPI 卡当前是否处于选中态（与下拉/URL 同一套叠加条件）。 */
+function isKpiActive(kind) {
+  if (kind === 'all') return !hasActiveFilters.value
+  if (kind === 'risk') return riskFilter.value === 'any'
+  if (kind === 'active') return activeOnly.value
+  if (kind === 'accepting') return stageFilter.value === '验收中'
+  return false
+}
+
+/**
+ * 点 KPI 卡：套用该口径的快捷筛选，**叠加**在其他条件之上（不悄悄清掉 PM/阶段）；
+ * 再次点击同一张卡撤掉该条件。「全部项目」清空全部筛选。
+ */
+function applyKpi(kind) {
+  if (kind === 'all') {
+    clearFilters()
+    return
+  }
+  if (kind === 'risk') {
+    setQuery({ risk: riskFilter.value === 'any' ? undefined : 'any' })
+    return
+  }
+  if (kind === 'active') {
+    setQuery({ active: activeOnly.value ? undefined : '1' })
+    return
+  }
+  if (kind === 'accepting') {
+    setQuery({ stage: stageFilter.value === '验收中' ? undefined : '验收中' })
+  }
+}
+
+function clearFilters() {
+  setQuery({
+    stage: undefined,
+    pm: undefined,
+    risk: undefined,
+    active: undefined,
+  })
+}
+
+const activeFilterChips = computed(() => {
+  const chips = []
+  if (stageFilter.value) {
+    chips.push({
+      key: 'stage',
+      label: `阶段：${stageFilter.value}`,
+      remove: () => setQuery({ stage: undefined }),
+    })
+  }
+  if (pmFilter.value) {
+    const pm =
+      pmList.value.find((u) => u.id === pmFilter.value) ||
+      allRows.value.find((r) => r.pm_id === pmFilter.value)
+    chips.push({
+      key: 'pm',
+      label: `PM：${pm?.name || pm?.pm_name || pmFilter.value}`,
+      remove: () => setQuery({ pm: undefined }),
+    })
+  }
+  if (riskFilter.value !== 'all') {
+    const opt = riskOptions.find((o) => o.value === riskFilter.value)
+    chips.push({
+      key: 'risk',
+      label: `风险：${opt?.label || riskFilter.value}`,
+      remove: () => setQuery({ risk: undefined }),
+    })
+  }
+  if (activeOnly.value) {
+    chips.push({
+      key: 'active',
+      label: '只看在办项目',
+      remove: () => setQuery({ active: undefined }),
+    })
+  }
+  return chips
 })
 
 const createHasContent = computed(
@@ -413,7 +654,18 @@ function onCellClick({ row, column }) {
  * 排序与筛选是同一个 URL，所以一次 replace 把两个 query 一起改 ——
  * 分两次改（先 sort 再 order）会触发两次导航，中间那次 URL 是不完整的。
  */
+const DESC_FIRST_FIELDS = new Set(['open_high_severity', 'overdue_milestones'])
+
 function onSortChange({ field, order }) {
+  // 风险计数列首点默认降序：PM 的第一动机是看风险最高的项目，不是把 0 排前面。
+  // 第二次点击才按 vxe 正常循环切到升序（此时 sortBy 已经是该列，不再拦截）。
+  if (order === 'asc' && DESC_FIRST_FIELDS.has(field) && sortBy.value !== field) {
+    projectsTable.value?.sort({ field, order: 'desc' })
+    router.replace({
+      query: { ...route.query, sort: field, order: 'desc' },
+    })
+    return
+  }
   router.replace({
     query: {
       ...route.query,
@@ -422,6 +674,35 @@ function onSortChange({ field, order }) {
     },
   })
 }
+
+/** 排序按钮的无障碍名称：包含当前排序方向，键盘/读屏用户能知道点了会发生什么。 */
+function sortAriaLabel(label, field) {
+  if (sortBy.value !== field) return `${label}，点击排序`
+  const dir = sortOrder.value === 'asc' ? '升序' : '降序'
+  return `${label}，当前${dir}，点击切换排序方向`
+}
+
+/** 给表头 th 同步 aria-sort（vxe 不会自己写这个属性）。 */
+function syncSortAria() {
+  const classes = {
+    open_high_severity: 'sort-th-open_high_severity',
+    overdue_milestones: 'sort-th-overdue_milestones',
+    stay_days: 'sort-th-stay_days',
+    last_activity_at: 'sort-th-last_activity_at',
+  }
+  for (const [field, cls] of Object.entries(classes)) {
+    const th = document.querySelector(`.projects-table .${cls}`)
+    if (!th) continue
+    const active = sortBy.value === field
+    th.setAttribute(
+      'aria-sort',
+      active ? (sortOrder.value === 'asc' ? 'ascending' : 'descending') : 'none'
+    )
+  }
+}
+
+watch([sortBy, sortOrder], () => nextTick(syncSortAria))
+watch(rows, () => nextTick(syncSortAria))
 
 async function loadMe() {
   try {
@@ -503,6 +784,7 @@ watch(error, (e) => {
 onMounted(() => {
   run()
   loadMe()
+  nextTick(syncSortAria)
 })
 </script>
 
@@ -518,6 +800,117 @@ onMounted(() => {
 .filters-hint .note {
   margin: 0;
 }
+
+/* KPI 卡：可点击即筛（按钮语义 + 选中态 + 键盘焦点） */
+.kpi--button {
+  appearance: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: border-color var(--pm-dur) var(--pm-ease),
+    background-color var(--pm-dur) var(--pm-ease),
+    box-shadow var(--pm-dur) var(--pm-ease);
+}
+.kpi--button:hover {
+  border-color: var(--pm-line-strong);
+  box-shadow: var(--pm-shadow-card-hover);
+}
+.kpi--button:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+.kpi--button.kpi--risk-alert {
+  border-color: var(--pm-tag-error-border);
+  /* 用中性浅底而不是错误色浅底：错误色 rgba 底上的 ghost 文案只有 4.2:1，
+     overlay 检测器会报 low-contrast；风险数字与红色描边已足够表达警示。 */
+  background: var(--pm-surface);
+}
+.kpi--button.kpi--selected {
+  border-color: var(--pm-accent);
+  background: var(--pm-accent-subtle);
+}
+
+/* 活跃筛选条件 chips：一眼看清当前筛选，可逐个移除或一键清除 */
+.active-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  margin-bottom: var(--pm-gap-12);
+}
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 4px 0 8px;
+  border: 1px solid var(--pm-line);
+  border-radius: 999px;
+  background: var(--pm-ground);
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-soft);
+}
+.filter-chip-x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--pm-ink-ghost);
+  cursor: pointer;
+}
+.filter-chip-x:hover {
+  background: var(--pm-layer);
+  color: var(--pm-ink);
+}
+.filter-chip-x:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 1px;
+}
+
+/* 表头排序按钮：整格可点、键盘可达；图标表示当前方向 */
+.sort-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  color: var(--pm-ink-ghost);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+}
+.sort-head--right {
+  justify-content: flex-end;
+}
+.sort-head:hover,
+.sort-head--active {
+  color: var(--pm-ink);
+}
+.sort-head:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.sort-icon {
+  flex: none;
+  color: currentColor;
+}
+/* 表头单元格整格可点（vxe sort-config trigger=cell） */
+.table-panel :deep(.sort-th) {
+  cursor: pointer;
+}
+
 .stay-stalled {
   min-width: 0;
   padding: 0 8px;

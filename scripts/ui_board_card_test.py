@@ -369,13 +369,14 @@ def main():
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 
-        # 点动作区不打开详情
-        page.locator(".card").first.locator('button:has-text("改状态")').click()
-        page.wait_for_timeout(600)
-        ok(page.locator(".fu-modal").count() == 0, "点「改状态」不打开详情弹窗")
-        ok(page.locator(".n-dropdown-option").count() >= 1, "「改状态」菜单有合法目标")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(300)
+        # 点动作区不打开详情（点空白处，避免触发状态流转命令）
+        page.locator(".card").first.locator(".wi-actions").click(position={"x": 4, "y": 4})
+        page.wait_for_timeout(400)
+        ok(page.locator(".fu-modal").count() == 0, "点动作区不打开详情弹窗")
+        ok(
+            page.locator(".card").first.locator(".wi-actions .n-button").count() >= 1,
+            "卡片动作区直出主操作按钮",
+        )
 
         # 拖拽改状态仍然可用
         src = page.locator('[data-col="待处理"] .card')

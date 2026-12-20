@@ -286,12 +286,27 @@ def api_follow_ups(
     # 纠错界面要能看/改这些字段（业绩字段：责任归属、严重度、时间戳）
     names = names_svc.user_name_map(session, [f.assignee_id for f in rows if f.assignee_id])
     projects = names_svc.project_name_map(session, [f.project_id for f in rows])
+    # 来源轮次：验收打回生成的工单要能回溯到第几轮与打回时间（P2-1）
+    rej_ids = [f.rejection_id for f in rows if f.rejection_id]
+    rej_map: dict[str, Rejection] = {}
+    round_map: dict[str, TestRound] = {}
+    if rej_ids:
+        rej_rows = session.query(Rejection).filter(Rejection.id.in_(rej_ids)).all()
+        rej_map = {r.id: r for r in rej_rows}
+        round_ids = [r.test_round_id for r in rej_rows if r.test_round_id]
+        if round_ids:
+            round_rows = (
+                session.query(TestRound).filter(TestRound.id.in_(round_ids)).all()
+            )
+            round_map = {r.id: r for r in round_rows}
     # 撤销信息：看板移动要可逆，界面要知道能不能撤、能撤到哪
     from pmtool.services import commands_undo as undo_svc
 
     out = []
     for f in rows:
         tgt = undo_svc.undo_target(session, f.id)
+        rej = rej_map.get(f.rejection_id) if f.rejection_id else None
+        rnd = round_map.get(rej.test_round_id) if rej else None
         # can_undo 不用再查一遍：tgt 已经在手里，
         # 权限判定就是「是上次操作者本人，或 lead」
         can_undo = bool(tgt) and (user.role == "lead" or tgt.actor_id == user.id)
@@ -315,6 +330,13 @@ def api_follow_ups(
                 "assignee_name": names.get(f.assignee_id),
                 "project_id": f.project_id,
                 "project_name": projects.get(f.project_id),
+                # 来源轮次（验收打回生成的工单可以跳回项目验收轮次）
+                "rejection_id": f.rejection_id,
+                "round_id": rej.test_round_id if rej else None,
+                "round_no": rnd.round_no if rnd else None,
+                "rejected_at": (
+                    rej.rejected_at.isoformat() if rej and rej.rejected_at else None
+                ),
                 # 纠错要改的业绩字段（follow_up 级）
                 "origin_assignment_id": f.origin_assignment_id,
                 "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,

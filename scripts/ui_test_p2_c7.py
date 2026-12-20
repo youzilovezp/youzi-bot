@@ -1,13 +1,13 @@
 """C7：表格 / 看板 / 弹窗三处的动作语义一致。
 
 锁三件事：
-  1. 同一个状态下，三处给出的**动作集合**一致（模式错误的反面）
+  1. 同一个状态下，看板、表格、弹窗三处给出的**动作集合**一致
   2. 终态不给死按钮：看板、表格都改说事实，且与弹窗同一句文案
-  3. 表格有「改状态…」入口（原来看板有、表格没有，用户学不到「还能去哪」）
+  3. 三处都直出全部合法动作，不再保留重复的「改状态…」下拉
 
 为什么要有这条：三处各写各的动作时，语义必然漂移。
-2026-12 实测：看板终态显示 disabled 的「改状态…」，表格完全没有这个入口，
-弹窗显示一句「已到终态」—— 同一件事三种说法。
+2026-12 改版：每个状态最多 1–2 个合法目标，直出按钮已覆盖全部转移，
+重复的下拉只会让同一决策出现两套词表。
 """
 
 import os
@@ -122,8 +122,7 @@ def main():
             if not b or not t or not m:
                 ok(False, f"{st}：三处都出现", f"看板={bool(b)} 表格={bool(t)} 弹窗={bool(m)}")
                 continue
-            # 「撤销」是审计操作，不是状态流转，三处都有，不参与语义比较。
-            # 看板的动作收在「改状态…」下拉里，所以看板那一侧单独取下拉选项。
+            # 「撤销」是审计操作，不是状态流转，不参与语义比较。
             terminal = m["acts"] == ["关闭"] or not m["acts"]
             if terminal:
                 # 终态没有**状态流转**动作，但「撤销」是审计操作，终态仍可能有
@@ -137,7 +136,8 @@ def main():
                     f"看板={b['acts']} 表格={t['acts']}",
                 )
             else:
-                t_verbs = [a for a in t["acts"] if a not in ("撤销", "改状态…")]
+                t_verbs = [a for a in t["acts"] if a not in ("撤销",)]
+                b_verbs = [a for a in b["acts"] if a not in ("撤销",)]
                 m_verbs = [a for a in m["acts"] if a not in ("关闭",)]
                 ok(
                     sorted(t_verbs) == sorted(m_verbs),
@@ -145,9 +145,9 @@ def main():
                     f"表格={t_verbs} 弹窗={m_verbs}",
                 )
                 ok(
-                    "改状态…" in b["acts"] and "改状态…" in t["acts"],
-                    f"{st}：看板与表格都有「改状态…」入口",
-                    f"看板={b['acts']} 表格={t['acts']}",
+                    sorted(b_verbs) == sorted(m_verbs),
+                    f"{st}：看板与弹窗动作动词一致",
+                    f"看板={b_verbs} 弹窗={m_verbs}",
                 )
 
         print("\n=== 2. 终态说事实，不给死按钮 ===")
@@ -172,15 +172,17 @@ def main():
                 f"表格={t['note']!r} 弹窗={m['note']!r}",
             )
 
-        print("\n=== 3. 表格有「改状态…」入口 ===")
-        for st, t in table_by_state.items():
+        print("\n=== 3. 不再保留重复的「改状态…」下拉 ===")
+        for st in sorted(set(board_by_state) | set(table_by_state) | set(modals)):
+            b = board_by_state.get(st, {})
+            t = table_by_state.get(st, {})
             m = modals.get(st, {})
             if not m or m["acts"] == ["关闭"] or not m["acts"]:
-                continue  # 终态不该有下拉
+                continue  # 终态没有下拉
             ok(
-                "改状态…" in t["acts"],
-                f"{st}：非终态表格有「改状态…」入口",
-                str(t["acts"]),
+                "改状态…" not in b["acts"] and "改状态…" not in t["acts"],
+                f"{st}：看板与表格都不再有重复的「改状态…」下拉",
+                f"看板={b['acts']} 表格={t['acts']}",
             )
 
         br.close()

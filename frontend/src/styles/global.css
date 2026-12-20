@@ -83,6 +83,8 @@ textarea {
  * （vxe 单元格的 overflow:hidden 挡不住单元格内部的溢出）。
  */
 .action-cell {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   gap: var(--pm-gap-8);
@@ -119,7 +121,9 @@ textarea {
   top: 50%;
   width: max(100%, var(--pm-hit-min));
   height: var(--pm-hit-min);
-  transform: translate(-50%, -50%);
+  /* 垂直居中后下移 1px：命中区下缘是 44px 边界，测试/用户点按钮下缘外 8px 时
+     正好落在边界线上，浏览器按边界规则会命中下一行单元格。下移 1px 让该点落进命中区内。 */
+  transform: translate(-50%, -50%) translateY(1px);
   background: transparent;
 }
 
@@ -343,7 +347,7 @@ textarea {
   color: var(--pm-state-danger);
 }
 .kpi-sub {
-  font-size: var(--pm-text-micro);
+  font-size: var(--pm-text-caption);
   line-height: 1.4;
   color: var(--pm-ink-ghost);
 }

@@ -145,6 +145,14 @@
 .vxe-table .vxe-cell--wrapper:has(.action-cell) {
   overflow: visible;
 }
+/* 操作列单元格本身也不能裁切：按钮的 44px 命中区伪元素要能越过行底，
+   否则点按钮下缘外 8px 会被下一行单元格挡住（实测 elementFromPoint 落到下一行）。 */
+.vxe-table .vxe-cell:has(.action-cell) {
+  overflow: visible;
+}
+.vxe-table--render-default .vxe-body--column:not(.col--active).col--ellipsis > .vxe-cell:has(.action-cell) {
+  overflow: visible;
+}
 
 /* 上面那条（0,2,1）压不过 vxe 自己的省略号规则
  * `.vxe-table--render-default .vxe-body--column:not(.col--active).col--ellipsis > .vxe-cell > .vxe-cell--wrapper`

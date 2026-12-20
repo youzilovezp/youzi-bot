@@ -1394,3 +1394,85 @@ cd /tmp/tree/frontend && npx vite build
 - 手机端表格仍是表内横向滚动，未做卡片化列表。
 - 内联 style 仍有 86 处（多为控件宽度），未继续清理。
 - 旧发送记录里的 `复验不通过` 事件没有流转文案（只显示事件类型）；新的命令路径已写入 payload。
+
+## 2026-12-21 两页 P1/P2 修复（impeccable critique 后）
+
+用户选定范围：项目列表与快速跟进页的 P1 全部一起修，深度到 P2（共 10 项），设计气质走「闭环工作台」（首屏突出打回 / 接手 / 下一步，KPI 可点即筛，卡片直出主操作）。未碰 minor 清单（0 值药丸、品牌字标、时间线语义等）。
+
+### 项目列表（`/projects`）
+
+- **P1-1 窄屏与滚动条**：8 列宽度从 1138 收到 938（项目名/最近更新弹性列，PM/阶段/风险/停留/操作收窄），
+  1280×800 下 8 列全部可见（「详情」操作列不再被裁），1440 下无横向溢出；表高按真实 40px 行高计算，
+  去掉底部空白残带。
+- **P1-2 排序可发现与键盘可达**：表头整格可点（`sort-config.trigger: 'cell'`），排序列标题包成真 `<button>`，
+  含方向图标与 `aria-label`；`th` 同步 `aria-sort`；移出表头容器和横向滚动条容器的 Tab 停靠点。
+- **P2-3 侧栏导航键盘可达**：给 `.n-menu-item-content` 补 `tabindex=0` / `role="link"` / `aria-label`，
+  支持 ↑/↓ 在菜单项间移动、Enter/Space 激活（`App.vue`）；补 focus-visible 焦点环。
+- **P2-4 风险命名与 KPI**：KPI 与筛选统一叫「风险」，选项改「全部 / 未关 P0/P1 / 逾期里程碑 / 停滞（停留 > 14 天）/ 任一风险」，
+  下拉支持 clear；4 张 KPI 卡改为可点即筛按钮（`aria-pressed`、选中态、风险卡浅底警示），`在办项目` 不再抢强调蓝。
+- **P2-5 空态与筛选恢复**：空态复用共享 `EmptyState` 组件，筛选无结果时提供「清除筛选」按钮；
+  活跃筛选条件显示为可逐个移除的 chips + 一键清除；筛选计数旁标注「顶部数字为全局计数」。
+
+### 快速跟进（`/follow-ups`）
+
+- **P1-1 弹窗状态刷新**：`FollowUpModal.act()` 成功后重拉时间线并 `emit('changed', target)`；
+  父级（FollowUps / ProjectDetail）同步更新 `currentItem` / `currentFollowUp` 后按 id 用最新行替换，
+  若工单不在当前筛选结果中则关闭弹窗。新增 `scripts/ui_followup_modal_sync_test.py` 锁住
+  「弹窗内提交复验 → 状态变待确认 → 按钮变通过/不通过 → 时间线新增事件」。
+- **P1-2 动作直出**：看板卡片、表格、弹窗统一直出 `actionsFor(item).primary` 的主操作按钮
+  （开始处理 / 提交复验 / 通过·不通过），移除三处重复且歧义的「改状态…」下拉；终态仍只说「已到终态」。
+- **P1-3 泳道压缩**：`.board--grouped` 列最小高降到 180px（空列 120px），隐藏泳道内空列重复的「暂无工单」；
+  1440×900 下 P0/P1 两条泳道同屏可见，P2 在首屏下缘。
+- **P1-4 搜索/筛选/排序与字段补齐**：工具条支持关键词（编号/标题/项目）、项目、状态、负责人、严重度、来源筛选
+  与「严重度优先 / 最新创建 / 最早创建」排序，全部写 URL；默认严重度优先（同级新单在前）。
+  表格补项目 / 负责人 / 来源列（编号并入标题格），卡片补可见来源文字与项目 chip；去掉弹窗里多余的
+  `api.projects()` 拉取，直接使用列表返回的 `project_name`。
+- **P2-1 业务闭环与空态**：后端 `/api/follow-ups` 序列化补 `rejection_id` / `round_id` / `round_no` / `rejected_at`；
+  弹窗补负责人、来源轮次（链接跳 `/projects/:id?tab=rounds`）、创建时间，优先级去掉「（处理排序）」黑话；
+  时间线用语义色区分「复验不通过」「纠错」；默认看板空态分支修复，文案覆盖验收打回与日常/线上/客户来源。
+
+### 复审（修复后）与二次修复
+
+impeccable 双代理复审结果：项目列表 **28/40 → 32/40**，快速跟进 **26/40 → 36.5/40**。
+复审又发现并修掉几处尾巴：
+
+- 风险 KPI 卡错误色浅底上的 ghost 文案只有 4.2:1（overlay 报 `low-contrast`）→ 卡片底改中性
+  `--pm-surface`，`.kpi-sub` 从 11px 提到 12px；风险数字与告警描边保留。
+- 风险计数列首点升序 → `open_high_severity` / `overdue_milestones` 首点固定降序并同步 URL / `aria-sort`；
+  三击清空排序仍保留。
+- KPI 点击原会清空其他筛选 → 改成叠加式筛选（只切自己那一维，「全部项目」才清空），chips 同步显示。
+- 1280 下快速跟进看板卡片撑破网格（`.fu-page` 1016 > 966）→ `.list { grid-template-columns: minmax(0, 1fr) }`
+  与卡片 `min-width: 0; width: 100%`；标题列重排到 1280 可完整显示，无横向滚动。
+- 泳道模式 `h2 → h4` 跳级 → 泳道标题改 h3；弹窗 footer 去掉与主按钮重复的「下一步」提示；
+  工具条在 1440 收成单行（宽度改走 CSS 类）、去掉默认态重复计数与空态双清除按钮；搜索 placeholder 补「负责人」。
+- 侧栏选中项补 `aria-current="page"`；7 个 `n-select` 的可访问名称落到真正可聚焦的
+  `.n-base-selection-label`（`role="combobox"` + `aria-labelledby` 指向隐藏标签，避免 `aria-label` 重复命中）；
+  chip × 命中区 18 → 24px；`.kpi-strip` / `.active-filters` 补 `role="group"`。
+
+### 验证（最后一次编辑之后）
+
+- 后端：`PMTOOL_TEST_DSN=… pytest tests -q` → **500 passed**。
+- 前端：`npm run build` 通过。
+- 浏览器（隔离栈，串行重跑受并发端口冲突影响的脚本后）：
+  - `ui_full_regression.py` 127/0、`ui_regression.py` 34/0、`ui_requirement_regression.py` 66/0
+  - `ui_followup_modal_sync_test.py` 7/0（新增）、`ui_followup_modal_test.py` 23/0、`ui_board_card_test.py` 65/0
+  - `ui_test_p2_c7.py` 11/0、`ui_test_swimlanes.py` 17/0、`ui_test_d6.py` 25/0、`ui_test_p1.py` 全部通过
+  - `ui_test_d2.py` 12/0、`ui_test_d3.py` 26/0、`ui_test_d4.py` 17/0、`ui_test_d5.py` 18/0
+  - `ui_design_audit.py` 36 项问题 0（人工确认 2：内联 style 86 处、2 个既有表单必填标记）
+  - `ui_test_p2_scroll.py` 14/0、`ui_test_p2_c5.py` 9/0、`ui_test_p2_subs.py` 9/0、`ui_test_personal_page.py` 15/0、
+    `ui_test_doc_versions.py` 17/0、`ui_accept_assignee_test.py` 通过
+  - `ui_stage1_users.py` 31/0、`ui_stage2_testruns.py` 22/0、`ui_stage3_notify.py` 34/0、`ui_stage4_correct.py` 29/0、
+    `ui_stage5_metrics.py` 22/0、`ui_stage8b_undo.py` 18/0、`ui_test_sla.py` 17/0
+- 浏览器实测：1440×900 与 1280×800 两页均无横向溢出；Projects 表格 1280 下 8 列完整、
+  无底部残带；快速跟进看板卡片直出主操作、泳道两条同屏、搜索/筛选/排序与弹窗轮次链接实测通过；
+  控制台无业务错误。
+- 复审后的最后一次前端改动（下拉可访问名改用 `aria-labelledby`，避免重复 `aria-label`）之后重跑：
+  `ui_full_regression.py` 127/0、`ui_test_swimlanes.py` 17/0、`ui_test_d6.py` 25/0，`npm run build` 通过。
+- 复审快照与趋势：`.impeccable/critique/` 下项目列表 `28 → 32 / 40`、快速跟进 `26 → 36.5 / 40`（本地评审档案，不入库）。
+
+### 遗留（诚实清单）
+
+- 手机端未适配（桌面内部系统）；本次未做移动端布局。
+- 项目列表仍是「侧栏 + KPI + 筛选 + 表格」骨架，未新增项目级「最近打回 / 验收轮次」列（属 P3/后续设计决策）。
+- 快速跟进没有新建工单入口（日常问题目前由后端/验收打回生成）；空态文案已如实覆盖来源，但未补创建表单。
+- 内联 style 86 处（多为控件宽度）；`.impeccable/` 里的 critique 快照为本地评审档案，未纳入仓库。

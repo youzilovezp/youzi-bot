@@ -88,7 +88,7 @@ def main():
         # 「任一风险」补齐滞留天数（原来只覆盖 P0/P1 与逾期里程碑）
         pg.locator('[aria-label="风险筛选"]').click()
         pg.wait_for_timeout(300)
-        pg.locator('.n-base-select-option:has-text("不限")').last.click()
+        pg.locator('.n-base-select-option:has-text("全部")').last.click()
         pg.wait_for_timeout(500)
         pg.locator('[aria-label="风险筛选"]').click()
         pg.wait_for_timeout(300)

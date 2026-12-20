@@ -81,6 +81,90 @@
       </div>
     </header>
 
+    <div class="fu-toolbar filter-card pm-toolbar" role="search" aria-label="快速跟进筛选">
+      <div class="fu-search">
+        <span class="field-label">搜索</span>
+        <n-input
+          class="fu-f-search"
+          v-model:value="searchDraft"
+          :input-props="{ 'aria-label': '搜索工单' }"
+          placeholder="编号 / 标题 / 项目 / 负责人"
+          clearable
+          @keydown.enter.prevent="commitSearch"
+        />
+      </div>
+      <div>
+        <span class="field-label">项目</span>
+        <n-select
+          class="fu-f-project"
+          aria-label="按项目筛选"
+          v-model:value="projectFilter"
+          :options="projectOptions"
+          clearable
+          placeholder="全部"
+        />
+      </div>
+      <div>
+        <span class="field-label">状态</span>
+        <n-select
+          class="fu-f-status"
+          aria-label="按状态筛选"
+          v-model:value="statusFilter"
+          :options="statusFilterOptions"
+          clearable
+          placeholder="全部"
+        />
+      </div>
+      <div>
+        <span class="field-label">负责人</span>
+        <n-select
+          class="fu-f-assignee"
+          aria-label="按负责人筛选"
+          v-model:value="assigneeFilter"
+          :options="assigneeOptions"
+          clearable
+          placeholder="全部"
+        />
+      </div>
+      <div>
+        <span class="field-label">严重度</span>
+        <n-select
+          class="fu-f-severity"
+          aria-label="按严重度筛选"
+          v-model:value="severityFilter"
+          :options="severityOptions"
+          clearable
+          placeholder="全部"
+        />
+      </div>
+      <div>
+        <span class="field-label">来源</span>
+        <n-select
+          class="fu-f-source"
+          aria-label="按来源筛选"
+          v-model:value="sourceFilter"
+          :options="sourceOptions"
+          clearable
+          placeholder="全部"
+        />
+      </div>
+      <div>
+        <span class="field-label">排序</span>
+        <n-select
+          class="fu-f-sort"
+          aria-label="排序方式"
+          v-model:value="sortMode"
+          :options="sortOptions"
+        />
+      </div>
+      <div v-if="hasActiveFilters" class="fu-toolbar-end">
+        <span class="note">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</span>
+        <n-button v-if="rows.length" size="small" quaternary @click="clearFilters">
+          清除筛选
+        </n-button>
+      </div>
+    </div>
+
     <div v-if="error" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
       <span v-if="stale" class="note retry-note">（当前显示的是上一次的数据）</span>
@@ -94,27 +178,42 @@
         show-overflow="title"
         :data="rows"
         :height="tableHeight"
-        :empty-text="emptyText"
         @cell-click="onCellClick"
       >
-        <vxe-column field="code" title="编号" width="110">
+        <template #empty>
+          <EmptyState
+            :title="emptyTitle"
+            :description="emptyDesc"
+            :action-label="hasActiveFilters ? '清除筛选' : ''"
+            @action="clearFilters"
+          />
+        </template>
+        <vxe-column field="title" title="标题" min-width="200">
           <template #default="{ row }">
-            <span class="cell-code">{{ shortCode(row) }}</span>
+            <span class="fu-title-cell">
+              <span class="cell-code">{{ shortCode(row) }}</span>
+              <span class="cell-title">{{ row.title }}</span>
+            </span>
           </template>
         </vxe-column>
-        <vxe-column field="title" title="标题" min-width="220">
+        <vxe-column field="project_name" title="项目" min-width="96">
           <template #default="{ row }">
-            <span class="cell-title">{{ row.title }}</span>
+            <span v-if="row.project_name" class="cell-project">{{ row.project_name }}</span>
+            <span v-else class="note-cell">—</span>
           </template>
         </vxe-column>
-        <vxe-column field="severity" title="严重度" width="96">
+        <vxe-column field="assignee_name" title="负责人" width="70">
+          <template #default="{ row }">{{ row.assignee_name || '未指派' }}</template>
+        </vxe-column>
+        <vxe-column field="source" title="来源" width="70" />
+        <vxe-column field="severity" title="严重度" width="68">
           <template #default="{ row }">
             <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
               {{ row.severity || '—' }}
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="status" title="状态" width="116">
+        <vxe-column field="status" title="状态" width="88">
           <template #default="{ row }">
             <span class="status-pill" :class="`pm-status-pill--${row.status}`">
               <i class="pm-dot" :class="`pm-dot--${row.status}`" aria-hidden="true" />
@@ -122,13 +221,15 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="responsibility" title="责任归属" width="110" />
-        <vxe-column field="reopen_count" title="被打回次数（派生）" width="160">
+        <vxe-column field="responsibility" title="责任归属" width="68">
+          <template #default="{ row }">{{ row.responsibility || '—' }}</template>
+        </vxe-column>
+        <vxe-column field="reopen_count" title="被打回次数" width="76">
           <template #default="{ row }">
             <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="280">
+        <vxe-column title="操作" width="176">
           <template #default="{ row }">
             <div class="action-cell">
               <!-- 动作集合与看板、弹窗共用 followUpState.js 的 actionsFor，
@@ -144,20 +245,11 @@
               >
                 {{ a.label }}
               </n-button>
-              <!-- 「改状态…」：列出全部合法转移。看板有、表格没有的话，
-                   用户在表格里学不到「还能去哪」。终态不显示死按钮，
-                   改说事实（与弹窗同一句文案）。 -->
-              <n-dropdown
-                v-if="actionsFor(row).all.length"
-                :options="statusOptions(row)"
-                trigger="click"
-                @select="(target) => applyCommand(row.id, row.status, target)"
-              >
-                <n-button size="small" quaternary :disabled="pendingIds.includes(row.id)">
-                  改状态…
-                </n-button>
-              </n-dropdown>
-              <span v-else class="action-terminal">{{ actionsFor(row).terminal }}</span>
+              <!-- 终态不显示死按钮：说一句事实（与看板、弹窗同一句文案）。
+                   全部合法转移都已经直出为上方的按钮，不再保留重复的「改状态…」下拉。 -->
+              <span v-if="!actionsFor(row).primary.length" class="action-terminal">
+                {{ actionsFor(row).terminal }}
+              </span>
               <UndoButton :item="row" :disabled="pendingIds.includes(row.id)" @undo="openUndo(row)" />
             </div>
           </template>
@@ -184,93 +276,106 @@
         <span v-else class="board-hint">拖拽卡片改状态</span>
       </div>
 
-      <div v-if="!sections.length" class="empty-board">{{ emptyText }}</div>
+      <div v-if="loading && !rows.length" class="empty-board">加载中…</div>
+      <div v-else-if="!rows.length" class="empty-state-panel">
+        <EmptyState
+          :title="emptyTitle"
+          :description="emptyDesc"
+          :action-label="hasActiveFilters ? '清除筛选' : ''"
+          @action="clearFilters"
+        />
+      </div>
 
-      <section
-        v-for="sec in sections"
-        :key="sec.key || '__all__'"
-        class="lane"
-        :data-lane="sec.key || undefined"
-      >
-        <h4 v-if="sec.title" class="lane-title">
-          {{ sec.title }}
-          <span class="count">{{ sec.total }}</span>
-        </h4>
-        <div class="board">
-          <div
-            v-for="col in columns"
-            :key="col.key"
-            class="col"
-            :data-col="col.key"
-            :aria-label="sec.title ? `${sec.title} / ${col.key}列` : `${col.key}列`"
-          >
-            <h3>
-              <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
-                <i />
-              </span>
-              <span class="col-title">{{ col.title }}</span>
-              <span class="count">{{ sec.boards[col.key].length }}</span>
-            </h3>
-            <VueDraggable
-              v-model="sec.boards[col.key]"
-              class="list"
-              :group="sec.group"
-              :animation="sortableAnimation"
-              :delay="180"
-              :delay-on-touch-only="true"
-              :touch-start-threshold="5"
-              :fallback-tolerance="6"
-              ghost-class="card-ghost"
-              chosen-class="card-chosen"
-              @start="onDragStart"
-              @end="onDragEnd"
+      <template v-else>
+        <section
+          v-for="sec in sections"
+          :key="sec.key || '__all__'"
+          class="lane"
+          :data-lane="sec.key || undefined"
+        >
+          <h3 v-if="sec.title" class="lane-title">
+            {{ sec.title }}
+            <span class="count">{{ sec.total }}</span>
+          </h3>
+          <div class="board" :class="{ 'board--grouped': !!laneField }">
+            <div
+              v-for="col in visibleColumns"
+              :key="col.key"
+              class="col"
+              :data-col="col.key"
+              :aria-label="sec.title ? `${sec.title} / ${col.key}列` : `${col.key}列`"
             >
-              <WorkItemCard
-                v-for="item in sec.boards[col.key]"
-                :key="item.id"
-                :item="item"
-                :pending="pendingIds.includes(item.id)"
-                :error="cardErrors[item.id]"
-                @open="onCardOpen"
+              <h3>
+                <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
+                  <i />
+                </span>
+                <span class="col-title">{{ col.title }}</span>
+                <span class="count">{{ sec.boards[col.key].length }}</span>
+              </h3>
+              <VueDraggable
+                v-model="sec.boards[col.key]"
+                class="list"
+                :group="sec.group"
+                :animation="sortableAnimation"
+                :delay="180"
+                :delay-on-touch-only="true"
+                :touch-start-threshold="5"
+                :fallback-tolerance="6"
+                ghost-class="card-ghost"
+                chosen-class="card-chosen"
+                @start="onDragStart"
+                @end="onDragEnd"
               >
-                <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
-                <template #actions>
-                  <!-- 终态不显示 disabled 的「改状态…」：死按钮让人以为功能坏了。
-                       说一句事实（与表格、弹窗同一句文案）。 -->
-                  <n-dropdown
-                    v-if="actionsFor(item).all.length"
-                    :options="statusOptions(item)"
-                    trigger="click"
-                    @select="(target) => move(item, target)"
-                  >
-                    <n-button size="small" quaternary :disabled="pendingIds.includes(item.id)">
-                      改状态…
+                <WorkItemCard
+                  v-for="item in sec.boards[col.key]"
+                  :key="item.id"
+                  :item="item"
+                  :pending="pendingIds.includes(item.id)"
+                  :error="cardErrors[item.id]"
+                  @open="onCardOpen"
+                >
+                  <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
+                  <template #actions>
+                    <!-- 看板是主视图：推进主操作直接摆在卡片上，不再折叠进「改状态…」。
+                         终态不显示死按钮，改说事实（与表格、弹窗同一句文案）。 -->
+                    <n-button
+                      v-for="a in actionsFor(item).primary"
+                      :key="a.key"
+                      size="small"
+                      :type="a.tone === 'primary' ? 'primary' : 'default'"
+                      :loading="pendingIds.includes(item.id)"
+                      :disabled="pendingIds.includes(item.id)"
+                      @click="move(item, a.target)"
+                    >
+                      {{ a.label }}
                     </n-button>
-                  </n-dropdown>
-                  <span v-else class="note action-terminal">{{ actionsFor(item).terminal }}</span>
-                  <UndoButton
-                    :item="item"
-                    quaternary
-                    :disabled="pendingIds.includes(item.id)"
-                    @undo="openUndo(item)"
-                  />
-                  <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
-                    提交中…
-                  </span>
-                </template>
-              </WorkItemCard>
-            </VueDraggable>
+                    <span v-if="!actionsFor(item).primary.length" class="note action-terminal">
+                      {{ actionsFor(item).terminal }}
+                    </span>
+                    <UndoButton
+                      :item="item"
+                      quaternary
+                      :disabled="pendingIds.includes(item.id)"
+                      @undo="openUndo(item)"
+                    />
+                    <span v-if="pendingIds.includes(item.id)" class="note" style="margin: 0">
+                      提交中…
+                    </span>
+                  </template>
+                </WorkItemCard>
+              </VueDraggable>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </template>
     </template>
 
     <!-- 工单详情弹窗：点表格行或看板卡片打开 -->
     <FollowUpModal
       v-model:show="detailModal"
       :item="currentItem"
-      :project-name="projectName(currentItem?.project_id)"
-      @changed="reload"
+      :project-name="currentItem?.project_name || ''"
+      @changed="onModalChanged"
     />
 
     <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
@@ -291,6 +396,7 @@ import FollowUpModal from '../components/FollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
 import WorkItemCard from '../components/WorkItemCard.vue'
+import EmptyState from '../components/EmptyState.vue'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { actionsFor, nextTransitions, runTransition } from '../followUpState.js'
 
@@ -314,6 +420,9 @@ const columns = [
   { key: '待确认', title: '待确认' },
   { key: '已关闭', title: '已关闭' },
 ]
+
+const SEV_ORDER = ['P0', 'P1', 'P2', 'P3']
+const SRC_ORDER = ['验收打回', '日常', '线上', '客户']
 
 const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
 
@@ -341,8 +450,141 @@ const sortableAnimation = computed(() => (prefersReducedMotion() ? 0 : 150))
 const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.followUps({}, { signal })
 )
-const rows = computed(() => data.value || [])
-// 标题下的概览：只列出有工单的状态（空状态不占位）
+
+/** 服务端返回的全部工单（未筛选）。 */
+const rawRows = computed(() => data.value || [])
+
+/** 批量写 URL query；空值直接从 query 中移除，避免留下 `?project=`。 */
+function setQuery(patch) {
+  const query = { ...route.query, ...patch }
+  for (const key of Object.keys(query)) {
+    if (query[key] === undefined || query[key] === null || query[key] === '') {
+      delete query[key]
+    }
+  }
+  router.replace({ query })
+}
+
+// ---- 筛选与搜索：全部写进 URL，刷新 / 后退 / 分享都保持同一视图 ----
+const searchDraft = ref(String(route.query.q || ''))
+let searchTimer = null
+
+const projectFilter = computed({
+  get: () => route.query.project || null,
+  set: (v) => setQuery({ project: v || undefined }),
+})
+const statusFilter = computed({
+  get: () => route.query.status || null,
+  set: (v) => setQuery({ status: v || undefined }),
+})
+const assigneeFilter = computed({
+  get: () => route.query.assignee || null,
+  set: (v) => setQuery({ assignee: v || undefined }),
+})
+const severityFilter = computed({
+  get: () => route.query.severity || null,
+  set: (v) => setQuery({ severity: v || undefined }),
+})
+const sourceFilter = computed({
+  get: () => route.query.source || null,
+  set: (v) => setQuery({ source: v || undefined }),
+})
+/** 排序：默认严重度优先（P0 最前、同级新单在前）；可切最新 / 最早。 */
+const sortMode = computed({
+  get: () => route.query.sort || 'severity',
+  set: (v) => setQuery({ sort: !v || v === 'severity' ? undefined : v }),
+})
+const sortOptions = [
+  { label: '严重度优先', value: 'severity' },
+  { label: '最新创建', value: 'newest' },
+  { label: '最早创建', value: 'oldest' },
+]
+
+const projectOptions = computed(() => {
+  const map = new Map()
+  for (const r of rawRows.value) {
+    if (r.project_id && !map.has(r.project_id)) map.set(r.project_id, r.project_name || r.project_id)
+  }
+  return [...map].map(([value, label]) => ({ label, value }))
+})
+const assigneeOptions = computed(() => {
+  const map = new Map()
+  let hasUnassigned = false
+  for (const r of rawRows.value) {
+    if (r.assignee_id) {
+      if (!map.has(r.assignee_id)) map.set(r.assignee_id, r.assignee_name || r.assignee_id)
+    } else {
+      hasUnassigned = true
+    }
+  }
+  const out = [...map].map(([value, label]) => ({ label, value }))
+  if (hasUnassigned) out.push({ label: '未指派', value: '__none__' })
+  return out
+})
+const statusFilterOptions = columns.map((c) => ({ label: c.title, value: c.key }))
+const severityOptions = SEV_ORDER.map((s) => ({ label: s, value: s }))
+const sourceOptions = SRC_ORDER.map((s) => ({ label: s, value: s }))
+
+const hasActiveFilters = computed(
+  () =>
+    Boolean(
+      String(route.query.q || '').trim() ||
+        projectFilter.value ||
+        statusFilter.value ||
+        assigneeFilter.value ||
+        severityFilter.value ||
+        sourceFilter.value
+    )
+)
+
+/** 筛选 + 排序后的工单；看板与表格共用这一份。 */
+const rows = computed(() => {
+  const keyword = String(route.query.q || '').trim().toLowerCase()
+  const filtered = rawRows.value.filter((r) => {
+    if (projectFilter.value && r.project_id !== projectFilter.value) return false
+    if (statusFilter.value && r.status !== statusFilter.value) return false
+    if (assigneeFilter.value) {
+      if (assigneeFilter.value === '__none__') {
+        if (r.assignee_id) return false
+      } else if (r.assignee_id !== assigneeFilter.value) {
+        return false
+      }
+    }
+    if (severityFilter.value && r.severity !== severityFilter.value) return false
+    if (sourceFilter.value && r.source !== sourceFilter.value) return false
+    if (keyword) {
+      const hay = [r.code, r.title, r.project_name, r.assignee_name, r.detail]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+      if (!hay.includes(keyword)) return false
+    }
+    return true
+  })
+  const sorted = filtered.slice()
+  if (sortMode.value === 'newest') {
+    sorted.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+  } else if (sortMode.value === 'oldest') {
+    sorted.sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0))
+  } else {
+    sorted.sort((a, b) => {
+      const ia = SEV_ORDER.indexOf(a.severity)
+      const ib = SEV_ORDER.indexOf(b.severity)
+      const sa = ia === -1 ? 99 : ia
+      const sb = ib === -1 ? 99 : ib
+      if (sa !== sb) return sa - sb
+      return new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    })
+  }
+  return sorted
+})
+
+/** 状态筛选生效时，看板只显示选中的那一列（避免空列噪音）。 */
+const visibleColumns = computed(() =>
+  statusFilter.value ? columns.filter((c) => c.key === statusFilter.value) : columns
+)
+
+/** 标题下的概览：只列出有工单的状态（空状态不占位） */
 const statusSummary = computed(() =>
   columns
     .map((c) => ({
@@ -352,10 +594,58 @@ const statusSummary = computed(() =>
     }))
     .filter((s) => s.count > 0)
 )
-// 表格高度：行少时贴合内容，行多时封顶 560 并在表内滚动（滚动锚定仍可用）
-const tableHeight = computed(() =>
-  Math.min(560, Math.max(184, 44 + rows.value.length * 42 + 8))
+// 表格高度：按真实表头/行高（40px）计算，行少不留底部空白，行多封顶 560 内滚
+const tableHeight = computed(() => {
+  const n = rows.value.length
+  if (!n) return 220
+  return Math.min(560, Math.max(80, 40 + n * 40))
+})
+
+const emptyTitle = computed(() => {
+  if (loading.value) return '正在加载工单…'
+  if (error.value) return '加载失败'
+  if (rawRows.value.length) return '当前筛选下没有工单'
+  return '还没有工单'
+})
+const emptyDesc = computed(() => {
+  if (loading.value) return ''
+  if (error.value) return '请点上方「重试」重新加载。'
+  if (rawRows.value.length) return '调整或清除筛选条件，查看全部工单。'
+  return '验收判打回时会自动生成工单；日常、线上、客户来源的工单也在这里统一跟进。'
+})
+
+function commitSearch() {
+  if (searchTimer) clearTimeout(searchTimer)
+  const next = String(searchDraft.value || '').trim()
+  if (next !== String(route.query.q || '')) setQuery({ q: next || undefined })
+}
+
+function clearFilters() {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchDraft.value = ''
+  setQuery({
+    q: undefined,
+    project: undefined,
+    status: undefined,
+    assignee: undefined,
+    severity: undefined,
+    source: undefined,
+  })
+}
+
+watch(
+  () => route.query.q,
+  (v) => {
+    const next = String(v || '')
+    if (next !== searchDraft.value) searchDraft.value = next
+  }
 )
+watch(searchDraft, (v) => {
+  if (searchTimer) clearTimeout(searchTimer)
+  const next = String(v || '').trim()
+  if (next === String(route.query.q || '')) return
+  searchTimer = setTimeout(() => setQuery({ q: next || undefined }), 250)
+})
 /** 表格编号列：业务短码优先，缺失时退回 id 片段 */
 function shortCode(row) {
   const code = String(row?.code || '').trim()
@@ -387,9 +677,6 @@ const laneField = computed({
   },
   set: (v) => router.replace({ query: { ...route.query, lane: v || undefined } }),
 })
-
-const SEV_ORDER = ['P0', 'P1', 'P2', 'P3']
-const SRC_ORDER = ['验收打回', '日常', '线上', '客户']
 
 /** 一个工单在某泳道维度下的分组键（空值归到 __none__） */
 function laneKeyOf(item, field) {
@@ -473,7 +760,7 @@ const sections = computed(() => {
 /** 拖拽卡片所属的泳道（无泳道模式返回 null） */
 function laneOfId(id) {
   if (!laneField.value) return null
-  const item = (data.value || []).find((r) => r.id === id)
+  const item = rawRows.value.find((r) => r.id === id)
   return item ? laneKeyOf(item, laneField.value) : null
 }
 
@@ -503,8 +790,6 @@ const detailModal = ref(false)
 const currentItem = ref(null)
 /** 撤销弹窗（看板移动要可逆） */
 const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => run())
-/** 项目名缓存：弹窗里要显示项目名，列表接口只给 project_id */
-const projectNames = ref({})
 /** 拖拽中标记：Esc 取消时置 dragCancelled，松手时据此回滚 */
 const dragging = ref(false)
 let dragCancelled = false
@@ -528,31 +813,11 @@ function onDragEndNative(e) {
   }
 }
 
-const emptyText = computed(() => {
-  if (loading.value) return '加载中…'
-  if (error.value) return '加载失败，请点上方「重试」'
-  return '还没有工单。验收判打回时会自动生成。'
-})
-
 /**
  * 状态机：现在只有一份，在 src/followUpState.js（看板、弹窗、项目详情页共用）。
  * 这里曾单独写了一份，而且把「处理中」一律映射到 verify(passed=false)，
  * 服务端只接受「待确认」来源，于是状态机第一步在界面上永远 409。
  */
-
-/**
- * 「改状态…」下拉的选项（看板与表格共用一份）。
- *
- * 文案是「改为「X」」而不是动作动词：下拉里的每一项都是一个**状态**，
- * 和直出按钮的「开始处理」「提交复验」是两套语义（一个是目标，一个是动作）。
- * 两者都指向同一条转移表（actionsFor），所以不会给出非法目标。
- */
-function statusOptions(item) {
-  return actionsFor(item).all.map((t) => ({
-    label: `改为「${t.target}」`,
-    key: t.target,
-  }))
-}
 
 function setView(v) {
   view.value = v
@@ -562,12 +827,36 @@ function reload() {
   run()
 }
 
+/**
+ * 弹窗里执行状态流转成功后：
+ * 1) 先乐观更新 currentItem.status，让弹窗里的状态药丸与动作按钮立刻翻到新状态；
+ * 2) 重新拉列表，按 id 用服务端最新行替换 currentItem；
+ * 3) 若工单已不在当前筛选结果里，关闭弹窗。
+ */
+async function onModalChanged(target) {
+  const current = currentItem.value
+  if (current && target) {
+    currentItem.value = { ...current, status: target }
+  }
+  await run()
+  if (!currentItem.value) {
+    detailModal.value = false
+    return
+  }
+  const updated = (data.value || []).find((r) => r.id === currentItem.value.id)
+  if (updated) {
+    currentItem.value = updated
+  } else {
+    detailModal.value = false
+    currentItem.value = null
+  }
+}
+
 /** 打开工单详情弹窗 */
 function openDetail(item) {
   if (!item) return
   currentItem.value = item
   detailModal.value = true
-  loadProjectName(item.project_id)
 }
 
 /**
@@ -587,25 +876,8 @@ function onCellClick({ row, column }) {
   openDetail(row)
 }
 
-/** 弹窗里要显示项目名：列表接口只给 project_id，这里按需拉一次 */
-async function loadProjectName(projectId) {
-  if (!projectId || projectNames.value[projectId]) return
-  try {
-    const list = await api.projects()
-    const map = {}
-    for (const p of list || []) map[p.id] = p.name
-    projectNames.value = map
-  } catch {
-    /* 拿不到项目名不影响看工单，弹窗里退回显示 project_id */
-  }
-}
-
-function projectName(projectId) {
-  return projectId ? projectNames.value[projectId] || '' : ''
-}
-
 function syncBoard() {
-  const list = data.value || []
+  const list = rows.value
   for (const c of columns) {
     board[c.key] = list.filter((r) => r.status === c.key).map((r) => ({ ...r }))
   }
@@ -790,7 +1062,7 @@ function onMountedDragend() {
   document.addEventListener('dragend', onDragEndNative, true)
 }
 
-watch(data, syncBoard)
+watch(rows, syncBoard)
 watch(laneField, rebuildLaneBoards)
 watch(error, (e) => {
   if (e) notify.error(e)
@@ -802,6 +1074,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   document.removeEventListener('dragend', onDragEndNative, true)
+  if (searchTimer) clearTimeout(searchTimer)
 })
 </script>
 
@@ -856,6 +1129,33 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--pm-gap-10);
   flex-shrink: 0;
+}
+
+/* 搜索 / 筛选 / 排序工具条：与项目列表共用 .filter-card.pm-toolbar 的扁平工具条形态 */
+.fu-toolbar {
+  margin-bottom: var(--pm-gap-16);
+}
+.fu-f-search { width: 150px; }
+.fu-f-project { width: 120px; }
+.fu-f-status { width: 96px; }
+.fu-f-assignee { width: 104px; }
+.fu-f-severity { width: 84px; }
+.fu-f-source { width: 96px; }
+.fu-f-sort { width: 136px; }
+.fu-toolbar-end {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+}
+.fu-toolbar-end .note {
+  margin: 0;
+}
+.empty-state-panel {
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  box-shadow: var(--pm-shadow-panel);
 }
 
 /* 分段控件：看板视图 / 表格视图（外高 28px，与全站控件同高） */
@@ -972,15 +1272,40 @@ onUnmounted(() => {
 .table-panel :deep(.fu-table .vxe-body--row:hover) {
   background: var(--pm-surface);
 }
+.table-panel :deep(.fu-table .action-cell) {
+  gap: var(--pm-gap-4);
+}
+.fu-title-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--pm-gap-6);
+  min-width: 0;
+  max-width: 100%;
+}
 .cell-code {
+  flex: none;
   font-family: var(--pm-font-mono);
   font-size: var(--pm-text-caption);
   color: var(--pm-ink-ghost);
   letter-spacing: 0.01em;
 }
 .cell-title {
+  min-width: 0;
   font-weight: 500;
   color: var(--pm-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell-project {
+  font-weight: 450;
+  color: var(--pm-ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-cell {
+  color: var(--pm-ink-ghost);
 }
 .prio-badge {
   display: inline-flex;
@@ -1046,10 +1371,10 @@ onUnmounted(() => {
 
 /* 看板：四列等宽，列本身不铺灰底（去掉大灰井），列头一条发丝线 */
 .lane {
-  margin-bottom: var(--pm-gap-24);
+  margin-bottom: var(--pm-gap-16);
 }
 .lane-title {
-  margin: 0 0 var(--pm-gap-12);
+  margin: 0 0 var(--pm-gap-8);
   display: flex;
   align-items: center;
   gap: var(--pm-gap-8);
@@ -1118,8 +1443,10 @@ onUnmounted(() => {
 /* 列表撑满整列：可拖放面积 = 用户看到的那一列 */
 .list {
   flex: 1;
+  min-width: 0;
   min-height: 220px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--pm-gap-10);
   align-content: start;
   padding-bottom: 4px;
@@ -1132,6 +1459,17 @@ onUnmounted(() => {
   color: var(--pm-ink-ghost);
   font-size: var(--pm-text-caption);
   text-align: center;
+}
+/* 泳道模式：列高只够放下卡片与一个拖放区，让多条泳道能在首屏并列比较；
+   空列不再逐条重复「暂无工单」（每条泳道 × 3 个空列会变成噪音）。 */
+.board--grouped .col {
+  min-height: 180px;
+}
+.board--grouped .list {
+  min-height: 120px;
+}
+.board--grouped .list:empty::before {
+  content: none;
 }
 /* vuedraggable 的拖拽幽灵态 */
 .card-ghost {

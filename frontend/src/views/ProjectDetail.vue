@@ -217,8 +217,8 @@
     <FollowUpModal
       v-model:show="followUpModal"
       :item="currentFollowUp"
-      :project-name="projectName"
-      @changed="load"
+      :project-name="currentFollowUp?.project_name || projectName"
+      @changed="onFollowUpChanged"
     />
   </div>
 </template>
@@ -383,6 +383,22 @@ function onFollowUpCellClick({ row, column }) {
   if (column?.title === '操作') return
   currentFollowUp.value = row
   followUpModal.value = true
+}
+
+/** 弹窗里执行动作后同步 currentFollowUp 并刷新本项目工单 */
+async function onFollowUpChanged(target) {
+  if (currentFollowUp.value && target) {
+    currentFollowUp.value = { ...currentFollowUp.value, status: target }
+  }
+  await load()
+  if (!currentFollowUp.value) return
+  const updated = followUps.value.find((r) => r.id === currentFollowUp.value.id)
+  if (updated) {
+    currentFollowUp.value = updated
+  } else {
+    followUpModal.value = false
+    currentFollowUp.value = null
+  }
 }
 
 async function load() {

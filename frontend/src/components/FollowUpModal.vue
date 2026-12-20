@@ -71,16 +71,38 @@
         <dd>{{ item?.responsibility || '—' }}</dd>
       </div>
       <div class="fu-field">
-        <dt>被打回次数</dt>
-        <dd class="tabular-nums">{{ item?.reopen_count ?? 0 }}</dd>
+        <dt>负责人</dt>
+        <dd>{{ item?.assignee_name || '未指派' }}</dd>
       </div>
       <div class="fu-field">
         <dt>所属项目</dt>
-        <dd>{{ projectName || item?.project_id || '—' }}</dd>
+        <dd>{{ projectName || item?.project_name || item?.project_id || '—' }}</dd>
       </div>
       <div class="fu-field">
-        <dt>优先级（处理排序）</dt>
+        <dt>来源轮次</dt>
+        <dd>
+          <router-link
+            v-if="item?.round_no && item?.project_id"
+            class="fu-link"
+            :to="{ path: `/projects/${item.project_id}`, query: { tab: 'rounds' } }"
+            :title="item.rejected_at ? `打回时间 ${formatDateTime(item.rejected_at)}` : '查看验收轮次'"
+          >
+            第 {{ item.round_no }} 轮
+          </router-link>
+          <span v-else>—</span>
+        </dd>
+      </div>
+      <div class="fu-field">
+        <dt>创建时间</dt>
+        <dd class="tabular-nums">{{ formatDateTime(item?.created_at) || '—' }}</dd>
+      </div>
+      <div class="fu-field">
+        <dt>优先级</dt>
         <dd>{{ item?.priority || item?.severity || '—' }}</dd>
+      </div>
+      <div class="fu-field">
+        <dt>被打回次数</dt>
+        <dd class="tabular-nums">{{ item?.reopen_count ?? 0 }}</dd>
       </div>
     </dl>
 
@@ -91,7 +113,14 @@
       <p v-else-if="!events.length" class="fu-muted">还没有事件记录。</p>
       <ol v-else class="fu-events">
         <li v-for="ev in events" :key="ev.id" class="fu-event">
-          <span class="fu-event-dot" aria-hidden="true" />
+          <span
+            class="fu-event-dot"
+            :class="{
+              'fu-event-dot--danger': ev.type === '复验不通过',
+              'fu-event-dot--pending': ev.type === '纠错',
+            }"
+            aria-hidden="true"
+          />
           <span class="fu-event-main">
             <span class="fu-event-line">
               <span class="fu-event-type">{{ eventLabel(ev.type) }}</span>
@@ -110,11 +139,10 @@
 
     <footer class="fu-foot">
       <div class="fu-foot-note">
-        <!-- 状态机到终态后没有下一步操作 -->
+        <!-- 状态机到终态后没有下一步操作；非终态的下一步已由右侧动作按钮直接表达 -->
         <span v-if="!actions.length" class="fu-muted">
           {{ terminalNote(props.item?.status) }}
         </span>
-        <span v-else class="fu-muted">下一步：{{ actions[0].label }}</span>
       </div>
       <n-space>
         <n-button
@@ -229,7 +257,10 @@ async function act(target) {
   try {
     await runTransition(props.item.status, target, api, props.item.id)
     notify.success(`已更新为「${target}」`)
-    emit('changed')
+    // 动作成功后刷新时间线：否则弹窗里状态变了、事件列表还是旧的一份
+    await load()
+    // 把新状态带出去，父级据此同步 currentItem（避免弹窗停留在旧状态/旧按钮）
+    emit('changed', target)
   } catch (e) {
     // 服务端拒绝（非法转移 / 越权）：弹窗不关，把原因告诉用户
     notify.error(e)
@@ -363,6 +394,20 @@ function onUpdateShow(v) {
   color: var(--pm-ink);
   word-break: break-word;
 }
+.fu-link {
+  color: var(--pm-accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.fu-link:hover {
+  color: var(--pm-accent-hover);
+}
+.fu-link:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
 
 /* 时间线 */
 .fu-section-title {
@@ -397,6 +442,12 @@ function onUpdateShow(v) {
   border-radius: 50%;
   background: var(--pm-accent);
   flex: none;
+}
+.fu-event-dot--danger {
+  background: var(--pm-state-danger);
+}
+.fu-event-dot--pending {
+  background: var(--pm-state-pending);
 }
 
 .fu-event-main {

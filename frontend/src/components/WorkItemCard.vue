@@ -37,6 +37,7 @@
         </svg>
       </span>
       <span class="wi-id">{{ shortId }}</span>
+      <span class="wi-source">{{ sourceLabel }}</span>
       <span class="wi-prio" :class="`pm-prio--${level}`" :title="`严重度 ${level}`">
         {{ level }}
       </span>
@@ -54,6 +55,15 @@
         <span class="wi-assignee-name">{{ item.assignee_name }}</span>
       </span>
       <span v-else class="wi-chip wi-unassigned">未指派</span>
+
+      <!-- 所属项目：跨项目工作台里必须能一眼看出这张工单挂在哪个项目上 -->
+      <span
+        v-if="item.project_name"
+        class="wi-chip wi-chip-project"
+        :title="item.project_name"
+      >
+        {{ item.project_name }}
+      </span>
 
       <!-- 创建日期：日历 + 日期，等宽数字避免换行抖动 -->
       <span v-if="item.created_at" class="wi-chip wi-chip-date">
@@ -180,6 +190,9 @@ function onActionsKeydown(e) {
 
 <style scoped>
 .wi-card {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
   background: var(--pm-ground);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-card);
@@ -237,6 +250,7 @@ function onActionsKeydown(e) {
   display: block;
 }
 .wi-id {
+  flex: none;
   font-size: var(--pm-text-caption);
   font-weight: 500;
   line-height: 14px;
@@ -244,6 +258,13 @@ function onActionsKeydown(e) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.wi-source {
+  flex: none;
+  font-size: var(--pm-text-micro);
+  line-height: 14px;
+  color: var(--pm-ink-ghost);
+  white-space: nowrap;
 }
 .wi-prio {
   margin-left: auto;
@@ -289,12 +310,14 @@ function onActionsKeydown(e) {
   align-items: center;
   gap: var(--pm-gap-8);
   min-height: 20px;
+  min-width: 0;
 }
 .wi-assignee {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex: 0 1 auto;
 }
 .wi-face {
   width: 20px;
@@ -312,6 +335,8 @@ function onActionsKeydown(e) {
   flex: none;
 }
 .wi-assignee-name {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: var(--pm-text-caption);
   line-height: 1.5;
   color: var(--pm-ink-faint);
@@ -330,8 +355,18 @@ function onActionsKeydown(e) {
   color: var(--pm-ink-ghost);
   white-space: nowrap;
 }
+.wi-chip-project {
+  display: inline-block;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
 .wi-chip-date {
   margin-left: auto;
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 .wi-chip svg {
