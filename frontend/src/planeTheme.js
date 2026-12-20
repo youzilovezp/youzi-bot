@@ -42,6 +42,7 @@ const T = tokens([
   '--pm-ground',
   '--pm-canvas',
   '--pm-layer',
+  '--pm-sidebar',
   '--pm-ink',
   '--pm-ink-soft',
   '--pm-ink-faint',
@@ -86,6 +87,7 @@ const T = tokens([
 const GROUND = T['--pm-ground']
 const CANVAS = T['--pm-canvas']
 const LAYER = T['--pm-layer']
+const SIDEBAR = T['--pm-sidebar']
 const INK = T['--pm-ink']
 const INK_SOFT = T['--pm-ink-soft']
 const INK_FAINT = T['--pm-ink-faint']
@@ -123,7 +125,7 @@ const controlCommon = {
   borderRadiusMedium: RADIUS,
   borderRadiusSmall: RADIUS,
   borderRadiusLarge: RADIUS,
-  fontWeight: '450',
+  fontWeight: '500',
 }
 
 /**
@@ -330,6 +332,32 @@ export function planeThemeOverrides() {
     Alert: {
       borderRadius: RADIUS,
       fontSize: TEXT_BODY,
+    },
+    Layout: {
+      color: CANVAS,
+      siderColor: SIDEBAR,
+      siderBorderColor: LINE,
+      headerColor: GROUND,
+      headerBorderColor: LINE,
+      footerColor: GROUND,
+      footerBorderColor: LINE,
+    },
+    Menu: {
+      itemHeight: '36px',
+      borderRadius: RADIUS_LG,
+      fontSize: TEXT_BODY,
+      itemColorHover: LAYER,
+      itemColorActive: ACCENT_SUBTLE,
+      itemColorActiveHover: ACCENT_SUBTLE,
+      itemTextColor: INK_SOFT,
+      itemTextColorHover: INK,
+      itemTextColorActive: ACCENT,
+      itemTextColorActiveHover: ACCENT,
+      itemIconColor: INK_GHOST,
+      itemIconColorHover: INK_SOFT,
+      itemIconColorActive: ACCENT,
+      itemIconColorActiveHover: ACCENT,
+      groupTextColor: INK_GHOST,
     },
   }
 }

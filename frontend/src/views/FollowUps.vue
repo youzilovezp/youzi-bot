@@ -1,40 +1,134 @@
 <template>
-  <div>
-    <h2 id="page-title">快速跟进工单</h2>
-
-    <n-space style="margin-bottom: 12px">
-      <n-button :type="view === 'board' ? 'primary' : 'default'" @click="setView('board')">
-        看板视图
-      </n-button>
-      <n-button :type="view === 'table' ? 'primary' : 'default'" @click="setView('table')">
-        表格视图
-      </n-button>
-      <n-button :loading="loading" @click="reload">刷新</n-button>
-    </n-space>
+  <div class="fu-page">
+    <header class="fu-head">
+      <div class="fu-head-main">
+        <h2 id="page-title">快速跟进工单</h2>
+        <p class="fu-sub">
+          <span>共 {{ rows.length }} 张工单</span>
+          <span v-for="s in statusSummary" :key="s.key" class="fu-sub-item">
+            <i class="pm-dot" :class="`pm-dot--${s.key}`" aria-hidden="true" />
+            {{ s.title }} {{ s.count }}
+          </span>
+        </p>
+      </div>
+      <div class="fu-head-actions">
+        <div class="segmented" role="group" aria-label="视图切换">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ 'seg-btn--active': view === 'board' }"
+            :aria-pressed="view === 'board'"
+            @click="setView('board')"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2.5" y="3" width="3" height="10" rx="1" />
+              <rect x="6.5" y="3" width="3" height="6.5" rx="1" />
+              <rect x="10.5" y="3" width="3" height="8" rx="1" />
+            </svg>
+            看板视图
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ 'seg-btn--active': view === 'table' }"
+            :aria-pressed="view === 'table'"
+            @click="setView('table')"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="2.5" y="3" width="11" height="10" rx="1.6" />
+              <path d="M2.5 6.5h11M6.2 6.5V13" />
+            </svg>
+            表格视图
+          </button>
+        </div>
+        <button type="button" class="ghost-btn" :disabled="loading" @click="reload">
+          <svg
+            class="ghost-btn-icon"
+            :class="{ 'is-spinning': loading }"
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M13 8a5 5 0 1 1-1.5-3.6" />
+            <path d="M13 2.8v2.8h-2.8" />
+          </svg>
+          刷新
+        </button>
+      </div>
+    </header>
 
     <div v-if="error" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
-      <span v-if="stale" class="note" style="margin: 0">（当前显示的是上一次的数据）</span>
+      <span v-if="stale" class="note retry-note">（当前显示的是上一次的数据）</span>
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
-    <div v-if="view === 'table'">
+    <div v-if="view === 'table'" class="table-panel">
       <vxe-table
         ref="followUpsTableView"
-        border
+        class="fu-table"
         show-overflow="title"
         :data="rows"
-        height="480"
+        :height="tableHeight"
         :empty-text="emptyText"
         @cell-click="onCellClick"
       >
-        <vxe-column field="code" title="编号" width="90" />
-        <vxe-column field="title" title="标题" min-width="220" />
-        <vxe-column field="severity" title="严重度" width="90" />
-        <vxe-column field="status" title="状态" width="110" />
+        <vxe-column field="code" title="编号" width="110">
+          <template #default="{ row }">
+            <span class="cell-code">{{ shortCode(row) }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="title" title="标题" min-width="220">
+          <template #default="{ row }">
+            <span class="cell-title">{{ row.title }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="severity" title="严重度" width="96">
+          <template #default="{ row }">
+            <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+              {{ row.severity || '—' }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="status" title="状态" width="116">
+          <template #default="{ row }">
+            <span class="status-pill" :class="`pm-status-pill--${row.status}`">
+              <i class="pm-dot" :class="`pm-dot--${row.status}`" aria-hidden="true" />
+              {{ row.status }}
+            </span>
+          </template>
+        </vxe-column>
         <vxe-column field="responsibility" title="责任归属" width="110" />
-        <vxe-column field="reopen_count" title="被打回次数（派生）" width="150" />
-        <vxe-column title="操作" width="260">
+        <vxe-column field="reopen_count" title="被打回次数（派生）" width="160">
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column title="操作" width="280">
           <template #default="{ row }">
             <div class="action-cell">
               <!-- 动作集合与看板、弹窗共用 followUpState.js 的 actionsFor，
@@ -72,41 +166,25 @@
     </div>
 
     <template v-else>
-      <!-- 状态图例：画布 column-header 件里的 .states 形态（色点 + 状态名）。
-           画布规则是「颜色只由点承载」（the six state colours, carried only by dots），
-           那点就必须有名字可查，否则色觉障碍用户无法区分「待处理」和「已关闭」。
-           列头标题本来就是状态名，不需要再给每个点加标签；图例是唯一的对照表。
-
-           形状与列头**一致**：列头顶部是虚线圈（.col-state），图例也用它。
-           之前图例是 12px 实心圆、列头是 13px 虚线圈 —— 用户读图例学到的是
-           「实心圆 = 状态」，到列头看到虚线圈会以为是另一类标记，
-           那四个虚线圈就成了无图例可查的图形。 -->
-      <div class="state-legend">
-        <span class="legend-label">状态色</span>
-        <span v-for="col in columns" :key="col.key" class="legend-item">
-          <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true"><i /></span>
-          {{ col.title }}
-        </span>
-      </div>
-
       <!-- 泳道：按负责人 / 严重度 / 来源 / 优先级把看板切成若干横排。
            泳道只是「分组看」，跨泳道不能拖 —— 跨泳道意味着改属性，
            而改属性没有对应的命令（状态机只认状态流转）。 -->
-      <div class="lane-bar">
-        <span class="note" style="margin: 0">泳道</span>
-        <n-select
-          aria-label="按泳道分组"
-          :value="laneField"
-          :options="laneOptions"
-          style="width: 150px"
-          @update:value="(v) => (laneField = v)"
-        />
-        <span v-if="laneField" class="note" style="margin: 0">
-          泳道内拖拽改状态；跨泳道不可拖
-        </span>
+      <div class="board-toolbar">
+        <div class="lane-control">
+          <span class="lane-label">泳道</span>
+          <n-select
+            class="lane-select"
+            aria-label="按泳道分组"
+            :value="laneField"
+            :options="laneOptions"
+            @update:value="(v) => (laneField = v)"
+          />
+        </div>
+        <span v-if="laneField" class="board-hint">泳道内拖拽改状态；跨泳道不可拖</span>
+        <span v-else class="board-hint">拖拽卡片改状态</span>
       </div>
 
-      <div v-if="!sections.length" class="note">{{ emptyText }}</div>
+      <div v-if="!sections.length" class="empty-board">{{ emptyText }}</div>
 
       <section
         v-for="sec in sections"
@@ -130,7 +208,7 @@
               <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true">
                 <i />
               </span>
-              {{ col.title }}
+              <span class="col-title">{{ col.title }}</span>
               <span class="count">{{ sec.boards[col.key].length }}</span>
             </h3>
             <VueDraggable
@@ -264,6 +342,26 @@ const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.followUps({}, { signal })
 )
 const rows = computed(() => data.value || [])
+// 标题下的概览：只列出有工单的状态（空状态不占位）
+const statusSummary = computed(() =>
+  columns
+    .map((c) => ({
+      key: c.key,
+      title: c.title,
+      count: rows.value.filter((r) => r.status === c.key).length,
+    }))
+    .filter((s) => s.count > 0)
+)
+// 表格高度：行少时贴合内容，行多时封顶 560 并在表内滚动（滚动锚定仍可用）
+const tableHeight = computed(() =>
+  Math.min(560, Math.max(184, 44 + rows.value.length * 42 + 8))
+)
+/** 表格编号列：业务短码优先，缺失时退回 id 片段 */
+function shortCode(row) {
+  const code = String(row?.code || '').trim()
+  if (code) return code
+  return String(row?.id || '').replace(/-/g, '').slice(0, 8)
+}
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: followUpsTableView } = useTableScroll(rows, 'follow-ups-table')
 
@@ -708,108 +806,348 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* 看板样式取自 taste/plane 画布的 layout / column-header 两个 piece：
-   列是「井」（f3f3f4），列头是状态点 + 名字 + 计数，卡片是白底 8px 圆角。
-   画布规则：状态色只由小圆点承载，不铺面。 */
-/* 状态图例：画布 column-header 件的 .states 形态。
-   形状与列头一致：用 .col-state 的 13px 虚线圈（不是实心 .pm-dot），
-   颜色走 .pm-state--*（与列头同一组 token），不写新字面量。
-   文字 450 12px/14px ink-faint，项间距 14px，图标与文字间距 7px。 */
-.state-legend {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-14);
-  margin-bottom: var(--pm-gap-12);
+/* 快速跟进页：清晰的页头 + 分段视图切换 + 无灰井的看板列 + 白卡片。 */
+.fu-page {
+  max-width: 1440px;
 }
-.legend-label {
+
+/* 页头：标题 + 概览在左，视图切换 + 刷新在右 */
+.fu-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pm-gap-16);
+  margin-bottom: var(--pm-gap-24);
+}
+.fu-head-main {
+  min-width: 0;
+}
+.fu-head h2 {
+  margin: 0 0 var(--pm-gap-6);
+}
+.fu-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pm-gap-8) var(--pm-gap-14);
   font-size: var(--pm-text-caption);
-  font-weight: 450;
-  line-height: 14px;
+  line-height: 1.5;
   color: var(--pm-ink-ghost);
 }
-.legend-item {
+.fu-sub-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.fu-head-actions {
   display: flex;
   align-items: center;
-  /* 点与文字 7px：画布 .states div 的原值，不在间距刻度上 */
-  gap: 7px;
-  font-size: var(--pm-text-caption);
-  font-weight: 450;
-  line-height: 14px;
+  gap: var(--pm-gap-10);
+  flex-shrink: 0;
+}
+
+/* 分段控件：看板视图 / 表格视图 */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--pm-layer);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-lg);
+}
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 var(--pm-gap-12);
+  border: 0;
+  border-radius: var(--pm-radius);
+  background: transparent;
+  font: inherit;
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  line-height: 1;
   color: var(--pm-ink-faint);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    color var(--pm-dur) var(--pm-ease), box-shadow var(--pm-dur) var(--pm-ease);
 }
-.board {
+.seg-btn:hover {
+  color: var(--pm-ink);
+}
+.seg-btn--active {
+  background: var(--pm-ground);
+  color: var(--pm-ink);
+  box-shadow: var(--pm-shadow-segment);
+}
+.seg-btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 1px;
+}
+
+/* 刷新按钮 */
+.ghost-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 var(--pm-gap-12);
+  border: 1px solid var(--pm-line-strong);
+  border-radius: var(--pm-radius-lg);
+  background: var(--pm-ground);
+  box-shadow: var(--pm-shadow-card);
+  font: inherit;
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--pm-ink-soft);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    border-color var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease);
+}
+.ghost-btn:hover {
+  background: var(--pm-surface);
+  color: var(--pm-ink);
+}
+.ghost-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.ghost-btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+.ghost-btn-icon {
+  flex: none;
+}
+.ghost-btn-icon.is-spinning {
+  animation: fu-spin 0.8s linear infinite;
+}
+@keyframes fu-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.retry-note {
+  margin: 0;
+}
+
+/* 表格视图：白色面板包住表格 */
+.table-panel {
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-xl);
+  box-shadow: var(--pm-shadow-panel);
+  overflow: hidden;
+  padding: var(--pm-gap-4);
+}
+.table-panel :deep(.fu-table) {
+  --vxe-ui-table-header-background-color: transparent;
+}
+.table-panel :deep(.fu-table .vxe-header--column) {
+  background: transparent;
+  color: var(--pm-ink-ghost);
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.table-panel :deep(.fu-table .vxe-body--row) {
+  cursor: pointer;
+}
+.table-panel :deep(.fu-table .vxe-body--row:hover) {
+  background: var(--pm-surface);
+}
+.cell-code {
+  font-family: var(--pm-font-mono);
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+  letter-spacing: 0.01em;
+}
+.cell-title {
+  font-weight: 500;
+  color: var(--pm-ink);
+}
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
+}
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 看板工具条：泳道选择 + 提示 */
+.board-toolbar {
   display: flex;
-  gap: var(--pm-gap-24);
-  align-items: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+  flex-wrap: wrap;
 }
-/* 泳道：横向一条一条的 board，标题 + 计数 */
-.lane-bar {
+.lane-control {
   display: flex;
   align-items: center;
   gap: var(--pm-gap-8);
-  margin-bottom: var(--pm-gap-12);
 }
+.lane-label {
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  color: var(--pm-ink-ghost);
+}
+.lane-select {
+  width: 152px;
+}
+.board-hint {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+}
+.empty-board {
+  padding: var(--pm-gap-32) 0;
+  text-align: center;
+  font-size: var(--pm-text-body);
+  color: var(--pm-ink-ghost);
+}
+
+/* 看板：四列等宽，列本身不铺灰底（去掉大灰井），列头一条发丝线 */
 .lane {
-  margin-bottom: var(--pm-gap-20);
+  margin-bottom: var(--pm-gap-24);
 }
 .lane-title {
-  margin: 0 0 var(--pm-gap-8);
-  font-size: var(--pm-text-body);
-  font-weight: 500;
-  color: var(--pm-ink);
+  margin: 0 0 var(--pm-gap-12);
   display: flex;
   align-items: center;
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-body);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.lane-title .count {
+  margin-left: 0;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--pm-gap-20);
+  align-items: start;
 }
 .col {
-  flex: 1;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  background: var(--pm-canvas);
-  border-radius: var(--pm-radius-lg);
-  padding: var(--pm-gap-12);
-  min-height: 320px;
+  min-height: calc(100vh - 300px);
+  padding: 0;
+  background: transparent;
 }
 .col h3 {
-  font-size: var(--pm-text-body);
-  font-weight: 500;
-  line-height: 20px;
-  margin: 0;
-  padding: var(--pm-gap-6) 0;
+  margin: 0 0 var(--pm-gap-12);
+  padding: 2px 2px 10px;
+  border-bottom: 1px solid var(--pm-line);
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-4);
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-body);
+  font-weight: 600;
+  line-height: 20px;
   color: var(--pm-ink);
 }
-/* 列头状态点：画布里是一个虚线圈，列头用实心点（更小，够用） */
+/* 列头状态点：实心小圆点，颜色走 .pm-state--* token */
 .col-state {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   flex: none;
 }
 .col-state i {
-  width: 13px;
-  height: 13px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  border: 1.5px dashed currentColor;
+  background: currentColor;
   display: block;
 }
 .count {
-  font-weight: 500;
+  margin-left: auto;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pm-layer);
   color: var(--pm-ink-ghost);
-  padding-left: 8px;
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
-/* 列表撑满整列：可拖放面积 = 用户看到的那一列（否则空列只有 0 高度，拖上去没反应） */
+/* 列表撑满整列：可拖放面积 = 用户看到的那一列 */
 .list {
-  min-height: 260px;
-  height: calc(100% - 32px);
+  flex: 1;
+  min-height: 220px;
   display: grid;
-  gap: var(--pm-gap-8);
+  gap: var(--pm-gap-10);
   align-content: start;
+  padding-bottom: 4px;
 }
-/* vuedraggable 的拖拽幽灵态：半透明，占位不变 */
+/* 空列给一句「暂无工单」，不做大框 */
+.list:empty::before {
+  content: '暂无工单';
+  display: block;
+  padding: 22px 12px;
+  color: var(--pm-ink-ghost);
+  font-size: var(--pm-text-caption);
+  text-align: center;
+}
+/* vuedraggable 的拖拽幽灵态 */
 .card-ghost {
   opacity: 0.45;
+}
+
+@media (max-width: 1080px) {
+  .board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .col {
+    min-height: 220px;
+  }
+}
+@media (max-width: 640px) {
+  .fu-head {
+    flex-direction: column;
+  }
+  .fu-head-actions {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .col {
+    min-height: 140px;
+  }
+  .list {
+    min-height: 120px;
+  }
 }
 </style>

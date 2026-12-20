@@ -76,12 +76,12 @@ def main():
         ok(cards.first.locator(".wi-meta").count() == 1, "卡片有 meta 行")
         ok(cards.first.locator(".wi-id").count() == 1, "卡片有编号")
 
-        # 标识图标块 22×22，圆角 4
+        # 标识图标块 24×24，圆角 6（2026-12-20 改版）
         box = cards.first.locator(".wi-glyph").bounding_box()
-        ok(px(box["width"]) == 22.0, f"图标块宽 22（实测 {px(box['width'])}）")
-        ok(px(box["height"]) == 22.0, f"图标块高 22（实测 {px(box['height'])}）")
+        ok(px(box["width"]) == 24.0, f"图标块宽 24（实测 {px(box['width'])}）")
+        ok(px(box["height"]) == 24.0, f"图标块高 24（实测 {px(box['height'])}）")
 
-        # 卡片：白底、1px 发丝线、圆角 8、内边距 12
+        # 卡片：白底、1px 发丝线、圆角 10、内边距 14
         style = cards.first.evaluate(
             "el => { const s = getComputedStyle(el); return {"
             "bg: s.backgroundColor, border: s.borderTopWidth + ' ' + s.borderTopStyle, "
@@ -89,17 +89,17 @@ def main():
         )
         ok(style["bg"] == "rgb(255, 255, 255)", f"卡片白底（{style['bg']}）")
         ok(style["border"].startswith("1px"), f"卡片 1px 边（{style['border']}）")
-        ok(px(style["radius"]) == 8.0, f"卡片圆角 8（实测 {px(style['radius'])}）")
-        ok(px(style["pad"]) == 12.0, f"卡片内边距 12（实测 {px(style['pad'])}）")
+        ok(px(style["radius"]) == 10.0, f"卡片圆角 10（实测 {px(style['radius'])}）")
+        ok(px(style["pad"]) == 14.0, f"卡片内边距 14（实测 {px(style['pad'])}）")
 
-        # 标题 14/22 500
+        # 标题 15/21 600（--pm-text-title 0.9375rem）
         title_style = cards.first.locator(".card-title").evaluate(
             "el => { const s = getComputedStyle(el); return {"
             "size: s.fontSize, weight: s.fontWeight, lh: s.lineHeight } }"
         )
-        ok(title_style["size"] == "14px", f"标题 14px（{title_style['size']}）")
-        ok(title_style["weight"] == "500", f"标题 500（{title_style['weight']}）")
-        ok(title_style["lh"] == "22px", f"标题行高 22（{title_style['lh']}）")
+        ok(title_style["size"] == "15px", f"标题 15px（{title_style['size']}）")
+        ok(title_style["weight"] == "600", f"标题 600（{title_style['weight']}）")
+        ok(title_style["lh"] == "21px", f"标题行高 21（{title_style['lh']}）")
 
         # 编号 12px 500 灰
         id_style = cards.first.locator(".wi-id").evaluate(
@@ -110,26 +110,26 @@ def main():
         ok(id_style["weight"] == "500", f"编号 500（{id_style['weight']}）")
         ok(id_style["color"] == "rgb(101, 106, 109)", f"编号灰色 #656a6d（{id_style['color']}）")
 
-        # meta 文字 13px
+        # meta 文字 12px/18（--pm-text-caption）
         meta_style = cards.first.locator(".wi-chip").first.evaluate(
             "el => { const s = getComputedStyle(el); return {size: s.fontSize, lh: s.lineHeight} }"
         )
-        ok(meta_style["size"] == "13px", f"meta 13px（{meta_style['size']}）")
-        ok(meta_style["lh"] == "20px", f"meta 行高 20（{meta_style['lh']}）")
+        ok(meta_style["size"] == "12px", f"meta 12px（{meta_style['size']}）")
+        ok(meta_style["lh"] == "18px", f"meta 行高 18（{meta_style['lh']}）")
 
-        # 标题与标识行的间距 12，meta 与标题的间距 12
+        # 标题与标识行的间距 10，meta 与标题的间距 12
         gap_head = cards.first.evaluate(
             "el => { const t = el.querySelector('.card-title'); "
             "return parseFloat(getComputedStyle(t).marginTop) }"
         )
-        ok(px(gap_head) == 12.0, f"标题上间距 12（实测 {px(gap_head)}）")
+        ok(px(gap_head) == 10.0, f"标题上间距 10（实测 {px(gap_head)}）")
         gap_meta = cards.first.evaluate(
             "el => { const m = el.querySelector('.wi-meta'); "
             "return parseFloat(getComputedStyle(m).marginTop) }"
         )
         ok(px(gap_meta) == 12.0, f"meta 上间距 12（实测 {px(gap_meta)}）")
 
-        # 状态只用小圆点/虚线圈承载，不铺面：meta 里不能有大面积底色
+        # meta 元素不铺面底色（日期等是纯文字 + 图标）
         painted = cards.first.evaluate(
             "el => Array.from(el.querySelectorAll('.wi-chip')).filter(c => { "
             "const bg = getComputedStyle(c).backgroundColor; "
@@ -137,23 +137,22 @@ def main():
         )
         ok(painted == 0, f"meta 元素没有铺面底色（实测 {painted} 个有底色）")
 
-        # 优先级：三根条 + P 级文字（严重度点已合并进来，见 WorkItemCard 的注释）。
-        # 原来这里有两个 chip（三根条=优先级、圆点=严重度），两个都写着同一个 P 级；
-        # 实际两者必然相等（打回表单只采集 severity，后端取 priority or severity）。
-        meta_text = cards.first.locator(".wi-meta").inner_text()
+        # 优先级药丸：P 级文字 + 色彩 token（不再和严重度重复）
+        prio_el = cards.first.locator(".wi-prio")
+        meta_text = prio_el.inner_text()
         ok(
             re.search(r"\bP[0-3]\b", meta_text) is not None,
-            f"优先级级数在 meta 里可见（实测 {meta_text!r}）",
+            f"优先级级数可见（实测 {meta_text!r}）",
         )
+        prio_cls = prio_el.get_attribute("class") or ""
+        ok("pm-prio--" in prio_cls, f"优先级药丸走 pm-prio--* token（{prio_cls}）")
         ok(
             cards.first.locator(".wi-meta .pm-dot").count() == 0,
-            "meta 里没有重复的严重度圆点",
+            "meta 里不重复状态/严重度圆点",
         )
-
-        # 状态虚线圈
         ok(
-            cards.first.locator('.wi-chip svg circle[stroke-dasharray]').count() >= 1,
-            "状态是虚线圈（画布 column-header 的画法）",
+            cards.first.locator(".wi-glyph svg path").count() >= 1,
+            "来源图标是线性矢量图",
         )
 
         # 同一屏里卡片高度一致：meta 换行点统一。
@@ -184,7 +183,7 @@ def main():
                 f"终态说明一行放得下（不撑高卡片，实测 {terminal_note}）",
             )
 
-        # 头像：22px 圆 + 2px 描边（画布里量到的填色直径是 22，外框 26）
+        # 头像：20px 圆（2026-12-20 改版）
         face = cards.first.locator(".wi-face")
         if face.count():
             fb = face.bounding_box()
@@ -192,9 +191,9 @@ def main():
                 "el => { const s = getComputedStyle(el); return {border: s.borderTopWidth} }"
             )
             fill = px(fb["width"]) - 2 * px(fcss["border"])
-            ok(fill == 22.0, f"头像填色直径 22（实测 {fill}）")
+            ok(fill == 20.0, f"头像直径 20（实测 {fill}）")
             radius = face.evaluate("el => getComputedStyle(el).borderRadius")
-            ok("50%" in radius or radius == "11px", f"头像圆形（{radius}）")
+            ok("50%" in radius or radius == "10px", f"头像圆形（{radius}）")
 
         # 头像不铺身份色：底色统一，所有人的头像底色一样，区分靠首字。
         # 之前是「名字散列 → 6 个淡色」，22px 圆点上那 6 色几乎分不开
@@ -292,13 +291,10 @@ def main():
         col_style = page.locator(".col h3").first.evaluate(
             "el => { const s = getComputedStyle(el); return {size: s.fontSize, weight: s.fontWeight} }"
         )
-        ok(col_style["size"] == "13px", f"列头 13px（{col_style['size']}）")
-        ok(col_style["weight"] == "500", f"列头 500（{col_style['weight']}）")
+        ok(col_style["size"] == "14px", f"列头 14px（{col_style['size']}）")
+        ok(col_style["weight"] == "600", f"列头 600（{col_style['weight']}）")
 
-        # 状态色必须与 token 一致：列头状态点与卡片 meta 状态点读同一组值。
-        # 之前 JS 里另抄了一份色值，改 CSS 不会改 JS，这里锁住两边一致。
-        #
-        # 一次 evaluate 算完：浏览器那边不能把函数传回 Python 侧调用。
+        # 状态色必须与 token 一致：列头状态点读 --pm-state-* token。
         state_colors = page.evaluate(
             """() => {
               const cs = getComputedStyle(document.documentElement);
@@ -314,29 +310,18 @@ def main():
               for (const n of names) out[n] = toRgb(cs.getPropertyValue(n).trim());
               out['__cols__'] = [...document.querySelectorAll('.col h3 .col-state')]
                 .map(el => getComputedStyle(el).color);
-              const dot = document.querySelector('.wi-meta .pm-dot');
-              out['__meta__'] = dot ? getComputedStyle(dot).backgroundColor : null;
-              const sev = document.querySelector('.wi-meta .pm-dot');
-              out['__sev__'] = sev ? sev.className : null;
               return out;
             }"""
         )
         state_key = {"待处理": "idle", "处理中": "active",
                      "待确认": "pending", "已关闭": "done"}
         cols = state_colors.pop("__cols__")
-        meta_color = state_colors.pop("__meta__")
-        sev_class = state_colors.pop("__sev__") or ""
         for idx, status in enumerate(["待处理", "处理中", "待确认", "已关闭"]):
             want = state_colors[f"--pm-state-{state_key[status]}"]
             got = cols[idx] if idx < len(cols) else "(缺)"
             ok(got == want, f"列头「{status}」状态点用 token 色（{got}）")
 
         # D1：状态色与强调色/错误色分层。
-        # 画布规则「One accent #006b9e, only on the primary action and the
-        # selected item」—— 之前 --pm-state-active 就是 #006b9e（= --pm-accent），
-        # 同一屏里主按钮、侧栏选中、当前 Tab、状态点全是一个蓝，看到蓝点
-        # 分不清是「状态」「严重度」还是「可点」。--pm-state-danger 又与
-        # --pm-danger 同值（错误红 vs P0 红，用户无法区分）。
         layer = page.evaluate(
             """() => {
               const cs = getComputedStyle(document.documentElement);
@@ -354,103 +339,19 @@ def main():
         ok(layer["stateDanger"] != layer["danger"],
            f"状态色 danger 与错误色拆成两个语义（{layer['stateDanger']} ≠ {layer['danger']}）")
 
-        # 卡片 meta 里的圆点是**严重度**（状态走虚线圈，不是圆点）：
-        # 严重度点必须落在自己的 token 上，不能蹭状态色。
-        sev_key = {"P0": "danger", "P1": "pending", "P2": "active", "P3": "idle"}
-        sev_name = (sev_class.split() or [""])[-1].replace("pm-dot--", "")
-        if sev_name in sev_key:
-            want = state_colors[f"--pm-state-{sev_key[sev_name]}"]
-            ok(
-                meta_color == want,
-                f"卡片严重度点 {sev_name} 用严重度 token（{meta_color}）",
-            )
+        # 状态名直接写在列头（色点 + 文字 + 计数），不另铺重复的图例行
+        ok(page.locator(".state-legend").count() == 0, "看板不再重复状态图例")
+        col_titles = page.locator(".col h3 .col-title").all_inner_texts()
+        ok(col_titles == ["待处理", "处理中", "待确认", "已关闭"],
+           f"列头按状态机顺序标明状态名（{col_titles}）")
 
-        # 状态图例：画布 column-header 件的 .states 形态（色点 + 状态名）。
-        # 画布规则「颜色只由点承载」，点就得有名字可查，否则色觉障碍用户
-        # 分不清「待处理」和「已关闭」。这里锁住：四项、名字与列头一致、
-        # **形状与列头一致**（虚线圈，不是实心圆点）、颜色与列头状态点同色。
-        legend = page.evaluate(
-            """() => {
-              const lg = document.querySelector('.state-legend');
-              if (!lg) return null;
-              const ringOf = (el) => {
-                if (!el) return null;
-                const r = el.getBoundingClientRect();
-                const s = getComputedStyle(el);
-                return {
-                  w: Math.round(r.width),
-                  h: Math.round(r.height),
-                  borderStyle: s.borderTopStyle,
-                  borderWidth: s.borderTopWidth,
-                };
-              };
-              const items = [...lg.querySelectorAll('.legend-item')].map(el => {
-                const host = el.querySelector('.col-state');
-                const ring = host ? host.querySelector('i') : null;
-                const cs = getComputedStyle(el);
-                return {
-                  text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                  hasColState: !!host,
-                  color: host ? getComputedStyle(host).color : null,
-                  ring: ringOf(ring),
-                  font: cs.font,
-                };
-              });
-              const label = lg.querySelector('.legend-label');
-              return {
-                items,
-                headerRing: ringOf(document.querySelector('.col h3 .col-state i')),
-                label: label ? label.textContent.trim() : null,
-                labelColor: label ? getComputedStyle(label).color : null,
-                legendGap: getComputedStyle(lg).gap,
-              };
-            }"""
-        )
-        ok(legend is not None, "看板有状态图例")
-        if legend:
-            ok(len(legend["items"]) == 4, f"图例四项（实测 {len(legend['items'])}）")
-            # 图例的圈必须与对应列头状态点同色、同形：图例是状态的对照表，
-            # 形状不同（原来图例是实心圆、列头是虚线圈）用户会把同一件事
-            # 当成两类标记，列头那个圈就成了无图例可查的图形。
-            for idx, status in enumerate(["待处理", "处理中", "待确认", "已关闭"]):
-                item = legend["items"][idx] if idx < len(legend["items"]) else None
-                if not item:
-                    ok(False, f"图例缺「{status}」")
-                    continue
-                ok(item["text"] == status, f"图例第 {idx + 1} 项是「{status}」（{item['text']}）")
-                ok(
-                    item["hasColState"] and item["ring"] is not None,
-                    f"图例「{status}」用与列头同形状的虚线圈（不是实心点）",
-                )
-                ok(
-                    item["ring"]
-                    and legend["headerRing"]
-                    and item["ring"]["borderStyle"] == legend["headerRing"]["borderStyle"] == "dashed",
-                    f"图例「{status}」圆环是虚线（{item['ring']}）",
-                )
-                ok(
-                    item["ring"]
-                    and legend["headerRing"]
-                    and item["ring"]["w"] == legend["headerRing"]["w"]
-                    and item["ring"]["h"] == legend["headerRing"]["h"],
-                    f"图例「{status}」圆环尺寸与列头一致（{item['ring']} vs {legend['headerRing']}）",
-                )
-                want = state_colors[f"--pm-state-{state_key[status]}"]
-                ok(item["color"] == want,
-                   f"图例「{status}」色与列头状态点同色（{item['color']}）")
-            # 文字样式照画布：450 12px/14px
-            if legend["items"]:
-                f0 = legend["items"][0]["font"]
-                ok(f0.startswith("450 12px"), f"图例文字 450 12px（{f0}）")
-            ok(legend["legendGap"] == "14px", f"图例项间距 14px（{legend['legendGap']}）")
-
-        # 列是「井」：f3f3f4
+        # 列不再铺灰井底（白卡片直接落在画布上）
         col_bg = page.locator(".col").first.evaluate("el => getComputedStyle(el).backgroundColor")
-        ok(col_bg == "rgb(243, 243, 244)", f"列底色 #f3f3f4（{col_bg}）")
+        ok(col_bg in ("rgba(0, 0, 0, 0)", "transparent"), f"列不铺灰井底（{col_bg}）")
 
-        # 卡片间距 8
+        # 卡片间距 10
         gap = page.locator(".list").first.evaluate("el => getComputedStyle(el).gap")
-        ok(gap == "8px", f"卡片间距 8（{gap}）")
+        ok(gap == "10px", f"卡片间距 10（{gap}）")
 
         # 键盘可达：卡片可聚焦
         first_id = cards.first.get_attribute("data-fid")

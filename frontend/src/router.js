@@ -18,6 +18,28 @@ import { resolveAuth } from './auth.js'
 // 不同 query 的位置混在一起。换个键名，旧数据自然作废。
 const SCROLL_KEY = 'pmtool_scroll_positions_v2'
 
+/**
+ * 最近一次交互是不是键盘：决定换页后 <main> 的焦点环要不要显示。
+ *
+ * Chrome 在鼠标点击之后再用脚本 focus(tabindex="-1") 也可能命中
+ * :focus-visible，于是点侧栏导航时整页边缘会出现一圈蓝色焦点框
+ * （用户反馈的「莫名其妙的蓝线」）。这里自己记交互模态：
+ * 只有键盘导航才给 main 打 .main-content--kbd，焦点环 CSS 只认这个类；
+ * 鼠标导航仍然移动焦点（读屏能读出新页面标题），但不画框。
+ */
+let keyboardNav = false
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => { keyboardNav = true }, true)
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      keyboardNav = false
+      document.querySelector('main[data-main]')?.classList.remove('main-content--kbd')
+    },
+    true
+  )
+}
+
 function readPositions() {
   try {
     return JSON.parse(sessionStorage.getItem(SCROLL_KEY) || '{}')
@@ -185,9 +207,12 @@ router.afterEach((to, from) => {
   // 键盘用户直接丢了位置（WCAG 2.4.7：焦点落点必须可见可预期）。
   // 判据用 path 是否变化：query 变化不算换页。
   if (from.path && from.path !== to.path) {
+    const showRing = keyboardNav
     requestAnimationFrame(() => {
       const main = document.querySelector('main[data-main]')
-      if (main) main.focus({ preventScroll: true })
+      if (!main) return
+      main.classList.toggle('main-content--kbd', showRing)
+      main.focus({ preventScroll: true })
     })
   }
 })

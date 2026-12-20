@@ -33,17 +33,18 @@ def main():
         pg.on("pageerror", lambda e: errs.append(str(e)))
         M.as_user(pg, "admin", "/follow-ups?view=board")
 
-        # 1. 看板列 padding 12（D2：与卡片 12 对齐）
+        # 1. 看板列不铺 padding（列头自带分割线），列间距 20、卡片内边距 14、
+        #    meta gap 8（2026-12-20 改版间距刻度）
         col = cs(pg, ".board .col", ["padding-top", "padding-left"])
-        M.ok(col and col["padding-top"] == "12px", f"看板列 padding 12（{col}）")
+        M.ok(col and col["padding-top"] == "0px", f"看板列无内边距（{col}）")
         board = cs(pg, ".board", ["gap"])
-        M.ok(board and board["gap"] == "24px", f"看板列 gap 24（{board}）")
+        M.ok(board and board["gap"] == "20px", f"看板列 gap 20（{board}）")
         card = cs(pg, ".board .card", ["padding-top"])
-        M.ok(card and card["padding-top"] == "12px", f"卡片 padding 12（{card}）")
+        M.ok(card and card["padding-top"] == "14px", f"卡片 padding 14（{card}）")
         meta = cs(pg, ".board .card .wi-meta", ["gap"])
-        M.ok(meta and meta["gap"] == "10px", f"卡片 meta gap 10（{meta}）")
+        M.ok(meta and meta["gap"] == "8px", f"卡片 meta gap 8（{meta}）")
         legend = cs(pg, ".state-legend", ["gap"])
-        M.ok(legend and legend["gap"] == "14px", f"图例 gap 14（{legend}）")
+        M.ok(legend is None, f"看板不再重复状态图例（{legend}）")
 
         # 2. 文字色 token 迁移后仍是最新值；旧 token 已删
         cnt = cs(pg, ".board .col h3 .count", ["color"])

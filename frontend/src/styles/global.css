@@ -51,10 +51,20 @@ html {
 
 body {
   margin: 0;
-  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: 0.875rem;
+  font-family: var(--pm-font);
+  font-size: var(--pm-text-body);
   line-height: 1.5;
   color: var(--pm-ink);
+  background: var(--pm-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 /* 表格里的操作按钮。
@@ -204,7 +214,8 @@ body {
 /* 字段标签：替代 placeholder-as-label */
 .field-label {
   display: block;
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
   color: var(--pm-ink-faint);
   margin-bottom: var(--pm-gap-4);
 }
@@ -241,13 +252,13 @@ body {
   display: flex;
   align-items: center;
   gap: var(--pm-gap-8);
-  padding: var(--pm-gap-8) var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-12);
-  background: #fff7e6;
-  border: 1px solid #ffd591;
-  border-radius: 4px;
-  font-size: 0.8125rem;
-  color: var(--pm-ink-faint);
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+  background: var(--pm-tag-warning-bg);
+  border: 1px solid var(--pm-tag-warning-border);
+  border-radius: var(--pm-radius-lg);
+  font-size: var(--pm-text-body);
+  color: var(--pm-tag-warning-fg);
 }
 
 @media (prefers-reduced-motion: reduce) {

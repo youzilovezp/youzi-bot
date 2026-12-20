@@ -7,31 +7,129 @@
         <a class="skip-link" href="#main-content" @click.prevent="focusMain">
           跳到主内容
         </a>
-        <n-layout has-sider style="height: 100vh">
+        <n-layout has-sider class="app-layout">
           <!-- 登录页不显示侧边导航：未登录时菜单无可去之处 -->
-          <n-layout-sider v-if="!isPublic" width="200" bordered>
+          <n-layout-sider
+            v-if="!isPublic"
+            id="app-sider"
+            width="232"
+            bordered
+            class="app-sider"
+            :class="{ 'app-sider--open': mobileNavOpen }"
+            :content-style="{ display: 'flex', flexDirection: 'column' }"
+          >
             <div class="brand">
-              <img class="brand-mark" src="/favicon.svg" alt="" width="22" height="22" />
-              <span class="brand-name">you.zi</span>
-              <span class="brand-sub">研发过程管理</span>
+              <img class="brand-mark" src="/favicon.svg" alt="" width="30" height="30" />
+              <span class="brand-text">
+                <span class="brand-name">you.zi</span>
+                <span class="brand-sub">研发过程管理</span>
+              </span>
+              <button
+                type="button"
+                class="sider-close"
+                aria-label="关闭导航菜单"
+                @click="mobileNavOpen = false"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
             </div>
             <n-menu
+              class="app-menu"
               :options="menuOptions"
               :value="activeKey"
               aria-label="主导航"
               @update:value="onMenu"
             />
-            <!-- 统一帮助入口：口径说明不在页面顶部占位，只在这里按需打开 -->
-            <div class="sider-help">
-              <button type="button" class="help-link" @click="helpOpen = true">
-                口径说明
-              </button>
+            <!-- 侧栏底部：当前登录人 + 退出登录 + 统一帮助入口 -->
+            <div class="sider-foot">
+              <div v-if="currentUser" class="sider-user">
+                <span class="sider-avatar" aria-hidden="true">{{ userInitial }}</span>
+                <span class="sider-user-text">
+                  <span class="sider-user-name">{{ currentUser.name }}</span>
+                  <span class="sider-user-role">{{ roleLabel(currentUser.role) }}</span>
+                </span>
+                <button
+                  type="button"
+                  class="sider-link sider-logout"
+                  :disabled="loggingOut"
+                  @click="logout"
+                >
+                  {{ loggingOut ? '退出中…' : '退出登录' }}
+                </button>
+              </div>
+              <div class="sider-help">
+                <button type="button" class="help-link" @click="helpOpen = true">
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="15"
+                    height="15"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M8 7.4v3.4" />
+                    <path d="M8 4.8v.2" />
+                  </svg>
+                  口径说明
+                </button>
+              </div>
             </div>
           </n-layout-sider>
           <n-layout-content
             data-scroll-container
-            content-style="padding: 16px; overflow: auto"
+            class="app-content"
+            content-style="padding: 0; overflow: auto"
           >
+            <!-- 窄屏顶栏：侧栏收进抽屉，这里保留品牌与菜单开关 -->
+            <div v-if="!isPublic" class="mobile-bar">
+              <div class="brand brand--mobile">
+                <img class="brand-mark" src="/favicon.svg" alt="" width="24" height="24" />
+                <span class="brand-name">you.zi</span>
+              </div>
+              <button
+                type="button"
+                class="mobile-menu-btn"
+                :aria-expanded="mobileNavOpen"
+                aria-controls="app-sider"
+                :aria-label="mobileNavOpen ? '关闭导航菜单' : '打开导航菜单'"
+                @click="mobileNavOpen = !mobileNavOpen"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                >
+                  <path v-if="!mobileNavOpen" d="M3 4.5h10M3 8h10M3 11.5h10" />
+                  <path v-else d="m4 4 8 8M12 4l-8 8" />
+                </svg>
+              </button>
+            </div>
+            <div
+              v-if="mobileNavOpen"
+              class="sider-scrim"
+              aria-hidden="true"
+              @click="mobileNavOpen = false"
+            ></div>
             <!-- aria-labelledby 指向各视图的页面标题（id="page-title"）：
                  路由切换后焦点被移到这里，读屏要能报出「这是哪一页」，
                  光有一个空的 <main> 是没有名字的。 -->
@@ -57,49 +155,124 @@
  * 主导航：两组。
  *   业务 —— 项目 / 验收轮次 / 快速跟进工单（日常评审链）
  *   管理 —— 度量 / 纠错(lead) / 通知 / 人员 / 设置
- * 两个业务入口用**实体名**（验收轮次 / 快速跟进工单），不是动作词或模糊词：
- * 原来「验收」像在说一个动作、「快速跟进」看不出跟的是什么（A1）。
- * 注：验收入口聚合在项目详情里，这里保留独立入口便于「待我验收」筛选。
+ * 两个业务入口用**实体名**（验收轮次 / 快速跟进工单），不是动作词或模糊词。
  */
-import { computed, defineComponent, h, ref, watch } from 'vue'
+import { computed, defineComponent, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
-import { bindFeedback } from './feedback.js'
-import { currentUser } from './auth.js'
+import { bindFeedback, notify } from './feedback.js'
+import { currentUser, clearUser } from './auth.js'
+import api from './api/index.js'
 import { planeThemeOverrides } from './planeTheme.js'
 import HelpModal from './components/HelpModal.vue'
 
 const route = useRoute()
 const router = useRouter()
 
+/** 侧栏导航的线性图标（16px，currentColor 描边，不引入图标库） */
+const NAV_PATHS = {
+  projects: [
+    'M2.8 4.6A1.8 1.8 0 0 1 4.6 2.8h2.1l1.3 1.6h3.4a1.8 1.8 0 0 1 1.8 1.8v4.2a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8z',
+  ],
+  acceptance: [
+    'M8 2a6 6 0 1 0 0 12A6 6 0 0 0 8 2z',
+    'm5.4 8.1 1.8 1.8 3.4-3.7',
+  ],
+  followups: [
+    'M3 3.6h2.4v8.8H3z',
+    'M6.8 3.6h2.4v6H6.8z',
+    'M10.6 3.6H13v3.8h-2.4z',
+  ],
+  metrics: ['M3 13V8.4', 'M8 13V3.6', 'M13 13V6.6'],
+  corrections: [
+    'M4.6 4.8h5.6a3.2 3.2 0 0 1 0 6.4H7.6',
+    'M6.6 2.8 4.6 4.8l2 2',
+  ],
+  notifications: [
+    'M8 2.4a3.5 3.5 0 0 0-3.5 3.5c0 2.9-1.1 3.7-1.1 3.7h9.2s-1.1-.8-1.1-3.7A3.5 3.5 0 0 0 8 2.4z',
+    'M6.7 12.1a1.4 1.4 0 0 0 2.6 0',
+  ],
+  users: [
+    'M8 7.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',
+    'M3.3 13.2c.4-2.3 2.2-3.6 4.7-3.6s4.3 1.3 4.7 3.6',
+  ],
+  settings: [
+    'M3 4.8h10',
+    'M3 11.2h10',
+    'M5.6 3.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z',
+    'M10.4 9.9a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z',
+  ],
+}
+
+function navIcon(name) {
+  const paths = NAV_PATHS[name] || NAV_PATHS.projects
+  return h(
+    'svg',
+    {
+      viewBox: '0 0 16 16',
+      width: 16,
+      height: 16,
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': 1.5,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+    },
+    paths.map((d) => h('path', { d }))
+  )
+}
+
+/** 角色短名：侧栏用户名旁边的身份标记 */
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+function roleLabel(role) {
+  return ROLE_LABELS[role] || role || ''
+}
+
+const userInitial = computed(() => String(currentUser.value?.name || '').trim().charAt(0) || '·')
+
+/** 退出登录：吊销服务端会话、清本地态、回登录页 */
+const loggingOut = ref(false)
+async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await api.logout()
+  } catch {
+    /* 登出接口失败也清本地态，避免卡在「已登录」 */
+  } finally {
+    localStorage.removeItem('pmtool_session')
+    clearUser()
+    loggingOut.value = false
+  }
+  notify.success('已登出')
+  router.replace('/login')
+}
+
 /** 口径说明弹窗（统一帮助入口；侧栏底部按钮打开） */
 const helpOpen = ref(false)
 
-/** Plane 主题：把画布的值灌进 naive-ui 组件 */
+/** 主题：把 design token 灌进 naive-ui 组件 */
 const themeOverrides = planeThemeOverrides()
 
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))
 
 const menuOptions = computed(() => {
-  // 两组：业务（日常干活走的那条评审链）/ 管理（口径、配置与账号）。
-  // 原来 7/8 项同权重平铺，「验收」「快速跟进」两个相邻环节没有任何分组线索，
-  // 「度量/通知/人员/设置」这组系统管理项也混在业务项里（A1）。
-  // 组名用 n-menu 的 group 型选项渲染（画布 .caption 的 12px 说明体）。
   const business = [
-    { label: '项目', key: '/projects' },
-    { label: '验收轮次', key: '/acceptance' },
-    { label: '快速跟进工单', key: '/follow-ups' },
+    { label: '项目', key: '/projects', icon: () => navIcon('projects') },
+    { label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') },
+    { label: '快速跟进工单', key: '/follow-ups', icon: () => navIcon('followups') },
   ]
-  const manage = [{ label: '度量', key: '/metrics' }]
+  const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
   // 纠错是 lead 专属：非 lead 连菜单入口都不该看到
   if (currentUser.value?.role === 'lead') {
-    manage.push({ label: '纠错', key: '/corrections' })
+    manage.push({ label: '纠错', key: '/corrections', icon: () => navIcon('corrections') })
   }
   manage.push(
-    { label: '通知', key: '/notifications' },
-    { label: '人员', key: '/users' },
-    { label: '设置', key: '/settings' },
+    { label: '通知', key: '/notifications', icon: () => navIcon('notifications') },
+    { label: '人员', key: '/users', icon: () => navIcon('users') },
+    { label: '设置', key: '/settings', icon: () => navIcon('settings') },
   )
   return [
     { type: 'group', key: 'group-business', label: '业务', children: business },
@@ -117,18 +290,31 @@ const activeKey = computed(() => {
   if (p.startsWith('/notifications')) return '/notifications'
   if (p.startsWith('/users')) return '/users'
   if (p.startsWith('/settings')) return '/settings'
-  // 没有匹配项（catch-all 的 404 页）：返回 undefined，不高亮任何一项。
-  // 之前兜底 return '/settings'：坏链接/过期书签打开时，侧栏会高亮「设置」，
-  // 把用户引到一个跟当前地址无关的页面（A4）。
+  // catch-all 404：不高亮任何一项
   return undefined
 })
 
+/** 窄屏导航抽屉（桌面端始终展开，不受此状态影响） */
+const mobileNavOpen = ref(false)
+function onGlobalKeydown(e) {
+  if (e.key === 'Escape') mobileNavOpen.value = false
+}
+onMounted(() => window.addEventListener('keydown', onGlobalKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onGlobalKeydown))
+watch(() => route.path, () => {
+  mobileNavOpen.value = false
+})
+
 function onMenu(key) {
+  mobileNavOpen.value = false
   router.push(key)
 }
 
 function focusMain() {
-  document.querySelector('main[data-main]')?.focus()
+  const main = document.querySelector('main[data-main]')
+  if (!main) return
+  main.classList.add('main-content--kbd')
+  main.focus()
 }
 
 /** 在 provider 之内挂一次，把 message/dialog 句柄交给非组件代码用 */
@@ -152,77 +338,330 @@ watch(
 </script>
 
 <style>
+.app-layout {
+  height: 100vh;
+}
+
+.app-sider {
+  background: var(--pm-sidebar);
+}
+
+.app-sider .n-layout-sider-scroll-container {
+  height: 100%;
+}
+
+/* 品牌区：30px 图标 + 两行字（名称 / 说明） */
 .brand {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: var(--pm-gap-12) var(--pm-gap-14);
-  border-bottom: 1px solid var(--pm-line);
+  gap: 10px;
+  padding: 18px 16px 14px;
 }
 .brand-mark {
-  border-radius: 5px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
   flex: none;
+  box-shadow: var(--pm-shadow-card);
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
 }
 .brand-name {
+  font-size: var(--pm-text-card-title);
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
+  color: var(--pm-ink);
 }
 .brand-sub {
-  margin-left: auto;
-  font-size: 0.6875rem;
+  margin-top: 3px;
+  font-size: var(--pm-text-micro);
   color: var(--pm-ink-ghost);
+  letter-spacing: 0.02em;
   white-space: nowrap;
 }
-/* 侧栏分组标题（业务 / 管理）：画布 .caption —— 12/14、450、--pm-ink-ghost */
-.n-menu-item-group-title {
-  font-size: var(--pm-text-caption);
+
+/* 菜单：紧凑、圆角、选中用淡强调底 */
+.app-menu {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0 12px;
+  border-top: 1px solid var(--pm-line);
+}
+.app-sider .n-menu-item-group-title {
+  padding: 16px 16px 6px;
+  height: auto;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
   line-height: 1.4;
+  letter-spacing: 0.08em;
   color: var(--pm-ink-ghost);
-  padding-top: var(--pm-gap-8);
-  padding-bottom: var(--pm-gap-4);
 }
-/* 统一帮助入口：侧栏底部的小字按钮（键盘可达，focus-visible 有可见焦点环） */
-.sider-help {
-  padding: var(--pm-gap-8) var(--pm-gap-14);
+.app-sider .n-menu-item {
+  height: 34px;
+  margin: 2px 10px;
 }
-.help-link {
-  padding: var(--pm-gap-4) 0;
+.app-sider .n-menu-item-content {
+  height: 100%;
+  padding-left: 10px;
+  padding-right: 10px;
+  border-radius: var(--pm-radius-lg);
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+}
+.app-sider .n-menu-item-content::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--pm-radius-lg);
+}
+.app-sider .n-menu-item-content__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+.app-sider .n-menu-item-content--selected .n-menu-item-content-header {
+  font-weight: 600;
+}
+.app-sider .n-menu-item-content-header {
+  font-weight: 500;
+}
+
+/* 侧栏底部：当前登录人 + 退出登录 + 口径说明 */
+.sider-foot {
+  margin-top: auto;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--pm-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sider-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 6px;
+  font-size: var(--pm-text-caption);
+  line-height: 1.35;
+  min-width: 0;
+}
+.sider-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  background: var(--pm-accent-subtle);
+  color: var(--pm-accent);
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+}
+.sider-user-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.sider-user-name {
+  font-weight: 600;
+  color: var(--pm-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sider-user-role {
+  color: var(--pm-ink-ghost);
+  font-size: var(--pm-text-micro);
+}
+.sider-logout {
+  margin-left: auto;
+  flex: none;
+}
+.sider-link {
+  padding: 4px 0;
   background: none;
   border: 0;
   font: inherit;
   font-size: var(--pm-text-caption);
   color: var(--pm-ink-faint);
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration: none;
+}
+.sider-link:hover {
+  color: var(--pm-accent);
+}
+.sider-link:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sider-link:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+
+/* 统一帮助入口：整行圆角按钮 */
+.sider-help {
+  padding: 0;
+}
+.help-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  background: none;
+  border: 0;
+  border-radius: var(--pm-radius);
+  font: inherit;
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  color: var(--pm-ink-faint);
+  cursor: pointer;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    color var(--pm-dur) var(--pm-ease);
 }
 .help-link:hover {
+  background: var(--pm-layer);
   color: var(--pm-ink);
 }
 .help-link:focus-visible {
   outline: 2px solid var(--pm-accent);
   outline-offset: 2px;
 }
+
+/* 主内容区：冷灰画布 + 统一留白 */
+.app-content {
+  background: var(--pm-canvas);
+}
 .main-content {
-  /* 焦点落点必须看得见（WCAG 2.4.7）。
-   *
-   * 路由切换后焦点会被移到 <main>，它带着 tabindex="-1"，
-   * 所以 outline:none 会让焦点落点完全看不见 —— 键盘用户不知道自己在哪。
-   *
-   * 但 :focus-visible 只在键盘操作时出现：鼠标点进来不显示焦点框
-   * （那会很吵）。 */
+  box-sizing: border-box;
+  padding: var(--pm-gap-28) var(--pm-gap-32) var(--pm-gap-40);
   outline: none;
 }
-.main-content:focus-visible {
+.main-content--kbd:focus {
   outline: 2px solid var(--pm-accent);
   outline-offset: -2px;
 }
-/* 说明文字：降到 caption 档（12px）。
- * 原来 13px 与正文同档，读不出哪句是说明、哪句是内容（D3 判级：
- * 说明永远是次要文字，不该抢正文的份量）。 */
+
+/* 说明文字：caption 档（12px），颜色 --pm-ink-ghost（实测 rgb(101,106,109)） */
 .note {
   font-size: var(--pm-text-caption);
   color: var(--pm-ink-ghost);
   margin-bottom: var(--pm-gap-8);
+}
+
+/* 窄屏顶栏与抽屉：桌面隐藏 */
+.mobile-bar {
+  display: none;
+}
+.sider-scrim {
+  display: none;
+}
+.sider-close {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .mobile-bar {
+    position: sticky;
+    top: 0;
+    z-index: 45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    padding: 0 var(--pm-gap-16);
+    background: var(--pm-ground);
+    border-bottom: 1px solid var(--pm-line);
+  }
+  .brand--mobile {
+    padding: 0;
+    gap: 8px;
+  }
+  .brand--mobile .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+  }
+  .brand--mobile .brand-name {
+    font-size: var(--pm-text-title);
+  }
+  .sider-close {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: auto;
+    border: 0;
+    border-radius: var(--pm-radius-lg);
+    background: none;
+    color: var(--pm-ink-soft);
+    cursor: pointer;
+  }
+  .sider-close:hover {
+    background: var(--pm-layer);
+    color: var(--pm-ink);
+  }
+  .sider-close:focus-visible {
+    outline: 2px solid var(--pm-accent);
+    outline-offset: 2px;
+  }
+  .mobile-menu-btn {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: -8px;
+    border: 0;
+    border-radius: var(--pm-radius-lg);
+    background: none;
+    color: var(--pm-ink-soft);
+    cursor: pointer;
+  }
+  .mobile-menu-btn:hover {
+    background: var(--pm-layer);
+    color: var(--pm-ink);
+  }
+  .mobile-menu-btn:focus-visible {
+    outline: 2px solid var(--pm-accent);
+    outline-offset: 2px;
+  }
+  .app-sider {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100vh;
+    z-index: 60;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform var(--pm-dur-slow) var(--pm-ease),
+      visibility 0s linear var(--pm-dur-slow);
+    box-shadow: var(--pm-shadow-popover);
+  }
+  .app-sider--open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--pm-dur-slow) var(--pm-ease), visibility 0s;
+  }
+  .sider-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: var(--pm-overlay);
+  }
+  .main-content {
+    padding: var(--pm-gap-20) var(--pm-gap-16) var(--pm-gap-32);
+  }
 }
 </style>

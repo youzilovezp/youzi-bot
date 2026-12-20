@@ -12,32 +12,32 @@
     :style="{ width: 'min(720px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <!-- 头部：标识 + 标题 + 状态 -->
+    <!-- 头部：编号 + 状态 + 标题 -->
     <header class="fu-head">
       <div class="fu-head-top">
-        <span class="fu-id">
+        <span class="fu-id" :title="item?.id || ''">
           <span class="fu-glyph" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
               <path
                 d="M8 1.6 14 4.8v6.4L8 14.4 2 11.2V4.8z"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.2"
+                stroke-width="1.3"
                 stroke-linejoin="round"
               />
               <path
                 d="M2 4.8 8 8l6-3.2M8 8v6.4"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.2"
+                stroke-width="1.3"
                 stroke-linejoin="round"
               />
             </svg>
           </span>
-          <span class="tabular-nums">{{ item?.id || '—' }}</span>
+          <span class="tabular-nums">{{ shortId }}</span>
         </span>
-        <span class="fu-status">
-          <span class="pm-dot" :class="`pm-dot--${item?.status || '待处理'}`" />
+        <span class="fu-status" :class="`pm-status-pill--${item?.status || '待处理'}`">
+          <span class="pm-dot" :class="`pm-dot--${item?.status || '待处理'}`" aria-hidden="true" />
           {{ item?.status || '—' }}
         </span>
       </div>
@@ -147,6 +147,14 @@ const busy = ref(false)
 /** 当前工单能做的动作（与表格、看板共用 actionsFor，三处语义一致） */
 const actions = computed(() => actionsFor(props.item).primary)
 
+/** 弹窗顶部显示业务短码而不是整串 UUID（完整 id 留在 title 里） */
+const shortId = computed(() => {
+  const code = String(props.item?.code || '').trim()
+  if (code) return code
+  const id = String(props.item?.id || '')
+  return id ? id.slice(0, 8) : '—'
+})
+
 /** 事件类型 → 人话。服务端写的是「状态转移」「复验不通过」「纠错」。 */
 function eventLabel(type) {
   if (type === '复验不通过') return '复验不通过'
@@ -205,7 +213,7 @@ function onUpdateShow(v) {
 </script>
 
 <style scoped>
-/* 弹窗本体：纸白底、8px 圆角、发丝线 */
+/* 弹窗本体：白底、8px 圆角 */
 :deep(.n-card) {
   border-radius: 8px;
   background: var(--pm-ground);
@@ -220,14 +228,15 @@ function onUpdateShow(v) {
   align-items: center;
   justify-content: space-between;
   gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-6);
+  margin-bottom: var(--pm-gap-10);
 }
 
-/* 标识：淡色方形底 + 立方体图标 + 等宽 id */
+/* 编号：短码 + 图标，不再把整串 UUID 摊在标题上面 */
 .fu-id {
   display: inline-flex;
   align-items: center;
-  gap: var(--pm-gap-6);
+  gap: var(--pm-gap-8);
+  font-family: var(--pm-font-mono);
   font-size: var(--pm-text-caption);
   line-height: 14px;
   font-weight: 500;
@@ -238,37 +247,44 @@ function onUpdateShow(v) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: var(--pm-accent-subtle);
   color: var(--pm-accent);
 }
 
-/* 状态：色点 + 文字（颜色只是辅助，文字锚定语义） */
+/* 状态药丸 */
 .fu-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--pm-gap-6);
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
   font-size: var(--pm-text-caption);
-  line-height: 14px;
-  color: var(--pm-ink-soft);
+  font-weight: 500;
+  line-height: 1;
 }
 
-/* 标题：500 字重、14/22 */
+/* 标题 */
 .fu-title {
   margin: 0;
-  font-size: var(--pm-text-page);
-  line-height: 26px;
+  font-size: 1.25rem;
+  line-height: 1.35;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--pm-ink);
   word-break: break-word;
 }
 
-/* 问题详情（打回时填的补充说明）：保留换行 */
+/* 问题详情：浅底说明块，保留换行 */
 .fu-detail {
   margin: 0 0 var(--pm-gap-16);
+  padding: var(--pm-gap-12) var(--pm-gap-14);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  background: var(--pm-surface);
   font-size: var(--pm-text-body);
   line-height: 1.6;
   color: var(--pm-ink-soft);
@@ -276,21 +292,27 @@ function onUpdateShow(v) {
   word-break: break-word;
 }
 
-/* 字段区：两列，标签在上（Plane 的 caption 用法） */
+/* 字段区：三列属性面板 */
 .fu-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--pm-gap-14) var(--pm-gap-24);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pm-gap-14) var(--pm-gap-20);
   margin: 0 0 var(--pm-gap-20);
   padding: var(--pm-gap-14) var(--pm-gap-16);
   border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-lg);
+  border-radius: var(--pm-radius-card);
   background: var(--pm-surface);
 }
 
+.fu-field {
+  min-width: 0;
+}
+
 .fu-field dt {
-  font-size: var(--pm-text-caption);
+  font-size: var(--pm-text-micro);
+  font-weight: 500;
   line-height: 14px;
+  letter-spacing: 0.03em;
   color: var(--pm-ink-ghost);
   margin-bottom: var(--pm-gap-4);
 }
@@ -301,9 +323,10 @@ function onUpdateShow(v) {
   align-items: center;
   gap: var(--pm-gap-6);
   font-size: var(--pm-text-body);
-  line-height: 20px;
-  font-weight: 450;
+  line-height: 1.5;
+  font-weight: 500;
   color: var(--pm-ink);
+  word-break: break-word;
 }
 
 /* 时间线 */
@@ -311,7 +334,7 @@ function onUpdateShow(v) {
   margin: 0 0 var(--pm-gap-10);
   font-size: var(--pm-text-body);
   line-height: 20px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--pm-ink);
 }
 
@@ -326,19 +349,17 @@ function onUpdateShow(v) {
   display: flex;
   align-items: baseline;
   gap: var(--pm-gap-10);
-  /* 时间线行内距 9px：不在间距刻度上（表格行距特例） */
-  padding: 9px 0;
+  padding: 10px 2px;
   border-bottom: 1px solid var(--pm-line);
   font-size: var(--pm-text-body);
   line-height: 20px;
 }
 
-/* 事件点：小圆点，不抢注意力 */
 .fu-event-dot {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
-  background: var(--pm-line-strong);
+  background: var(--pm-accent);
   flex: none;
   transform: translateY(-1px);
 }
@@ -346,11 +367,13 @@ function onUpdateShow(v) {
 .fu-event-type {
   font-weight: 500;
   color: var(--pm-ink);
+  flex: none;
 }
 
 .fu-event-at {
   font-size: var(--pm-text-caption);
   color: var(--pm-ink-ghost);
+  flex: none;
 }
 
 .fu-event-payload {
@@ -359,10 +382,11 @@ function onUpdateShow(v) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .fu-muted {
-  font-size: var(--pm-text-body);
+  font-size: var(--pm-text-caption);
   line-height: 20px;
   color: var(--pm-ink-ghost);
   margin: 0;
@@ -374,13 +398,13 @@ function onUpdateShow(v) {
   align-items: center;
   justify-content: space-between;
   gap: var(--pm-gap-12);
-  padding: var(--pm-gap-8) var(--pm-gap-12);
+  padding: var(--pm-gap-10) var(--pm-gap-12);
   margin-bottom: var(--pm-gap-16);
-  border: 1px solid var(--pm-line-strong);
-  border-radius: var(--pm-radius);
-  background: var(--pm-layer);
+  border: 1px solid var(--pm-tag-error-border);
+  border-radius: var(--pm-radius-lg);
+  background: var(--pm-tag-error-bg);
   font-size: var(--pm-text-body);
-  color: var(--pm-ink-soft);
+  color: var(--pm-tag-error-fg);
 }
 
 /* 底部：说明在左，操作在右 */
@@ -390,12 +414,18 @@ function onUpdateShow(v) {
   justify-content: space-between;
   gap: var(--pm-gap-16);
   margin-top: var(--pm-gap-20);
-  padding-top: 14px;
+  padding-top: var(--pm-gap-14);
   border-top: 1px solid var(--pm-line);
 }
 
 .fu-foot-note {
   min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .fu-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 560px) {
