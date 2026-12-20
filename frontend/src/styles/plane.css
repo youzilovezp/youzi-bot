@@ -13,27 +13,30 @@
  */
 
 :root {
-  /* 地面与分层 */
+  /* 地面与分层：对齐 Plane Propel 的 light 语义层
+     （canvas=neutral-300 / surface-2=neutral-100 / layer-1=neutral-200 / surface-1=white）。
+     侧栏与内容同用白底，靠 1px 发丝线与画布分开 —— Plane 的实际侧栏就是这么做的。 */
   --pm-ground: #ffffff;
-  --pm-canvas: #f6f7f9;
-  --pm-surface: #fafbfc;
-  --pm-layer: #f2f4f7;
-  --pm-sidebar: #fbfcfd;
+  --pm-canvas: #f4f5f7;
+  --pm-surface: #f9fafb;
+  --pm-layer: #f1f2f4;
+  --pm-sidebar: #ffffff;
 
-  /* 墨色四级：从不纯黑 */
-  --pm-ink: #161b22;
-  --pm-ink-soft: #344054;
+  /* 墨色四级：从不纯黑（ink-soft 取 Plane neutral-1100 #313435；
+     ink-ghost #656a6d 被测试与对比度断言锁住，保持不动） */
+  --pm-ink: #16181d;
+  --pm-ink-soft: #313435;
   --pm-ink-faint: #525659;
   --pm-ink-ghost: #656a6d;
 
-  /* 线 */
-  --pm-line: #e7e9ee;
-  --pm-line-strong: #d5d9e0;
+  /* 线：Plane neutral-400 #eaebec / neutral-600 #d5d7d9 */
+  --pm-line: #e8eaed;
+  --pm-line-strong: #d5d7d9;
 
-  /* 唯一强调色 */
+  /* 唯一强调色（与 Plane brand-default #006399 同族） */
   --pm-accent: #006b9e;
-  --pm-accent-hover: #00577f;
-  --pm-accent-subtle: #eaf5fb;
+  --pm-accent-hover: #005a86;
+  --pm-accent-subtle: #ebf6fc;
 
   /* 状态色：只由小圆点/状态药丸承载，不铺大面。
      active 与 accent 保持不同色相（4f5fd6 vs 006b9e），
@@ -85,26 +88,38 @@
   --pm-tag-default-bg: rgba(60, 63, 64, 0.08);
   --pm-tag-default-border: rgba(60, 63, 64, 0.2);
 
-  /* 圆角 */
+  /* 圆角：控件 6、面板 8、卡片 10（看板卡片测试锁 10） */
   --pm-radius: 6px;
   --pm-radius-lg: 8px;
   --pm-radius-card: 10px;
-  --pm-radius-xl: 12px;
+  --pm-radius-xl: 10px;
 
   /* 动效：150–200ms ease-out，只改颜色/阴影/位移不超过 2px */
   --pm-ease: cubic-bezier(0.4, 0, 0.2, 1);
   --pm-dur: 150ms;
   --pm-dur-slow: 200ms;
 
-  /* 阴影：卡片与面板只给浅层，浮层才用大阴影 */
-  --pm-shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
-  --pm-shadow-card-hover: 0 8px 20px rgb(16 24 40 / 0.1);
-  --pm-shadow-panel: 0 1px 2px rgb(16 24 40 / 0.04);
-  --pm-shadow-segment: 0 1px 2px rgb(16 24 40 / 0.1);
-  --pm-shadow-popover: 0 16px 40px rgb(16 24 40 / 0.14),
-    0 2px 6px rgb(16 24 40 / 0.06);
+  /* 阴影：直接取 Plane Propel 的 raised-100/200/300 与 overlay-200，
+     白底卡片只给极浅层，浮层（弹窗/下拉）才用大阴影 */
+  --pm-shadow-card: 0px 1px 6px -1px rgb(41 47 61 / 0.03),
+    0px 1px 4px 0px rgb(41 47 61 / 0.04);
+  --pm-shadow-card-hover: 0px 2px 4px -1px rgb(41 47 61 / 0.04),
+    0px 4px 6px -1px rgb(41 47 61 / 0.05);
+  --pm-shadow-panel: 0px 1px 2px -1px rgb(41 47 61 / 0.06),
+    0px 1px 3px 0px rgb(41 47 61 / 0.05);
+  --pm-shadow-segment: 0px 1px 2px rgb(41 47 61 / 0.1);
+  --pm-shadow-popover: 0px 10px 10px -10px rgb(41 47 61 / 0.04),
+    0px 30px 60px -12px rgb(41 47 61 / 0.1);
   --pm-shadow-focus: 0 0 0 3px rgb(0 107 158 / 0.16);
   --pm-overlay: rgb(16 24 40 / 0.42);
+
+  /* 导航与页面辅助层级（Plane 侧栏：选中用中性浅底，不用蓝底蓝条） */
+  --pm-line-soft: #f0f1f4;
+  --pm-surface-raised: #ffffff;
+  --pm-nav-active-bg: #eef0f3;
+  --pm-nav-hover-bg: #f6f7f9;
+  --pm-accent-soft: #cfe8f4;
+  --pm-sidebar-w: 240px;
 
   /* 字阶（rem，随用户浏览器默认字号缩放） */
   --pm-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, 'PingFang SC',
@@ -112,6 +127,7 @@
   --pm-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --pm-text-caption: 0.75rem; /* 12px */
   --pm-text-micro: 0.6875rem; /* 11px */
+  --pm-text-sm: 0.8125rem; /* 13px：导航/按钮/表格（Plane body-sm） */
   --pm-text-body: 0.875rem; /* 14px */
   --pm-text-title: 0.9375rem; /* 15px */
   --pm-text-card-title: 1rem; /* 16px */

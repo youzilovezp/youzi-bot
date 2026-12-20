@@ -27,13 +27,31 @@
       :height="tableHeight"
       :empty-text="emptyText"
     >
-      <vxe-column field="name" title="姓名" min-width="120" />
-      <vxe-column field="username" title="账号" min-width="140" />
-      <vxe-column field="role" title="角色" width="90" />
-      <vxe-column field="team" title="团队" width="110">
-        <template #default="{ row }">{{ row.team || '—' }}</template>
+      <vxe-column field="name" title="姓名" min-width="150">
+        <template #default="{ row }">
+          <span class="cell-person">
+            <span class="cell-avatar" aria-hidden="true">{{ userInitial(row.name) }}</span>
+            <span class="cell-main">{{ row.name }}</span>
+          </span>
+        </template>
       </vxe-column>
-      <vxe-column field="active" title="状态" width="90">
+      <vxe-column field="username" title="账号" min-width="140">
+        <template #default="{ row }">
+          <span class="mono-code">{{ row.username }}</span>
+        </template>
+      </vxe-column>
+      <vxe-column field="role" title="角色" width="100">
+        <template #default="{ row }">
+          <span class="role-badge">{{ roleLabel(row.role) }}</span>
+        </template>
+      </vxe-column>
+      <vxe-column field="team" title="团队" width="120">
+        <template #default="{ row }">
+          <span v-if="row.team">{{ row.team }}</span>
+          <span v-else class="note" style="margin: 0">—</span>
+        </template>
+      </vxe-column>
+      <vxe-column field="active" title="状态" width="96">
         <template #default="{ row }">
           <span class="user-state" :class="row.active ? 'user-state--on' : 'user-state--off'">
             <i class="pm-dot" aria-hidden="true" />
@@ -44,12 +62,12 @@
       <vxe-column title="操作" width="260" fixed="right">
         <template #default="{ row }">
           <div class="action-cell">
-            <n-button size="small" @click="openEdit(row)">改信息</n-button>
-            <n-button size="small" @click="openReset(row)">重置密码</n-button>
+            <n-button size="small" quaternary @click="openEdit(row)">改信息</n-button>
+            <n-button size="small" quaternary @click="openReset(row)">重置密码</n-button>
             <n-button
               size="small"
+              quaternary
               :type="row.active ? 'error' : 'default'"
-              :secondary="row.active"
               @click="toggleActive(row)"
             >
               {{ row.active ? '停用' : '启用' }}
@@ -212,6 +230,15 @@ const roleOptions = [
   { label: '验收', value: 'qa' },
   { label: 'Lead', value: 'lead' },
 ]
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+
+function roleLabel(role) {
+  return ROLE_LABELS[role] || role || '—'
+}
+
+function userInitial(name) {
+  return String(name || '').trim().charAt(0) || '·'
+}
 
 const emptyText = computed(() => {
   if (loading.value) return '加载中…'
@@ -362,6 +389,20 @@ watch(showInactive, () => reload())
 </script>
 
 <style scoped>
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--pm-line);
+  border-radius: 999px;
+  background: var(--pm-surface);
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--pm-ink-soft);
+  white-space: nowrap;
+}
 /* 状态：小圆点 + 文字（不靠颜色单独传意），启用绿点、停用灰点 */
 .user-state {
   display: inline-flex;

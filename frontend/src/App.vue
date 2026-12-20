@@ -12,7 +12,7 @@
           <n-layout-sider
             v-if="!isPublic"
             id="app-sider"
-            width="232"
+            width="240"
             bordered
             class="app-sider"
             :class="{ 'app-sider--open': mobileNavOpen }"
@@ -51,7 +51,7 @@
               aria-label="主导航"
               @update:value="onMenu"
             />
-            <!-- 侧栏底部：当前登录人 + 退出登录 + 统一帮助入口 -->
+            <!-- 侧栏底部：身份行（无框）+ 同一行次级操作（口径说明 / 退出登录） -->
             <div class="sider-foot">
               <div v-if="currentUser" class="sider-user">
                 <span class="sider-avatar" aria-hidden="true">{{ userInitial }}</span>
@@ -59,21 +59,38 @@
                   <span class="sider-user-name">{{ currentUser.name }}</span>
                   <span class="sider-user-role">{{ roleLabel(currentUser.role) }}</span>
                 </span>
+              </div>
+              <div class="sider-actions">
+                <div class="sider-help">
+                  <button type="button" class="help-link" @click="helpOpen = true">
+                    <svg
+                      viewBox="0 0 16 16"
+                      width="14"
+                      height="14"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="8" cy="8" r="6" />
+                      <path d="M8 7.4v3.4" />
+                      <path d="M8 4.8v.2" />
+                    </svg>
+                    口径说明
+                  </button>
+                </div>
                 <button
                   type="button"
                   class="sider-link sider-logout"
                   :disabled="loggingOut"
                   @click="logout"
                 >
-                  {{ loggingOut ? '退出中…' : '退出登录' }}
-                </button>
-              </div>
-              <div class="sider-help">
-                <button type="button" class="help-link" @click="helpOpen = true">
                   <svg
                     viewBox="0 0 16 16"
-                    width="15"
-                    height="15"
+                    width="14"
+                    height="14"
                     fill="none"
                     stroke="currentColor"
                     stroke-width="1.5"
@@ -81,11 +98,11 @@
                     stroke-linejoin="round"
                     aria-hidden="true"
                   >
-                    <circle cx="8" cy="8" r="6" />
-                    <path d="M8 7.4v3.4" />
-                    <path d="M8 4.8v.2" />
+                    <path d="M6.5 2.5H4.2A1.2 1.2 0 0 0 3 3.7v8.6a1.2 1.2 0 0 0 1.2 1.2h2.3" />
+                    <path d="M10.5 5.2 13 8l-2.5 2.8" />
+                    <path d="M13 8H6.5" />
                   </svg>
-                  口径说明
+                  {{ loggingOut ? '退出中…' : '退出登录' }}
                 </button>
               </div>
             </div>
@@ -343,27 +360,33 @@ watch(
   height: 100vh;
 }
 
+.app-layout {
+  background: var(--pm-canvas);
+}
+
 .app-sider {
   background: var(--pm-sidebar);
+  border-right-color: var(--pm-line) !important;
 }
 
 .app-sider .n-layout-sider-scroll-container {
   height: 100%;
 }
 
-/* 品牌区：30px 图标 + 两行字（名称 / 说明） */
+/* 品牌区：52px 顶栏（与 Plane 的 workspace 栏同高），28px 图标 + 两行字 */
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 18px 16px 14px;
+  gap: 9px;
+  height: 52px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--pm-line-soft);
 }
 .brand-mark {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   flex: none;
-  box-shadow: var(--pm-shadow-card);
 }
 .brand-text {
   display: flex;
@@ -372,54 +395,58 @@ watch(
   line-height: 1.15;
 }
 .brand-name {
-  font-size: var(--pm-text-card-title);
+  font-size: var(--pm-text-title);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--pm-ink);
 }
 .brand-sub {
-  margin-top: 3px;
+  margin-top: 2px;
   font-size: var(--pm-text-micro);
   color: var(--pm-ink-ghost);
-  letter-spacing: 0.02em;
   white-space: nowrap;
 }
 
-/* 菜单：紧凑、圆角、选中用淡强调底 */
+/* 菜单：Plane 侧栏节奏 —— 32px 行、13px 字、6px 圆角；
+ * 选中态是中性浅底 + 主墨色（不再用蓝底 + 左侧蓝条，那是旧后台模板的写法）。 */
 .app-menu {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 4px 0 12px;
-  border-top: 1px solid var(--pm-line);
+  padding: 8px 0 12px;
 }
 .app-sider .n-menu-item-group-title {
-  padding: 16px 16px 6px;
+  padding: 14px 12px 4px;
   height: auto;
   font-size: var(--pm-text-micro);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.4;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: var(--pm-ink-ghost);
 }
 .app-sider .n-menu-item {
-  height: 34px;
-  margin: 2px 10px;
+  height: 32px;
+  margin: 1px 8px;
 }
 .app-sider .n-menu-item-content {
   height: 100%;
-  padding-left: 10px;
-  padding-right: 10px;
-  border-radius: var(--pm-radius-lg);
-  font-size: var(--pm-text-body);
+  padding-left: 8px;
+  padding-right: 8px;
+  border-radius: var(--pm-radius);
+  font-size: var(--pm-text-sm);
   font-weight: 500;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    color var(--pm-dur) var(--pm-ease);
 }
 .app-sider .n-menu-item-content::before {
   left: 0;
   right: 0;
   top: 0;
   bottom: 0;
-  border-radius: var(--pm-radius-lg);
+  border-radius: var(--pm-radius);
+}
+.app-sider .n-menu-item-content--selected::before {
+  background: var(--pm-nav-active-bg);
 }
 .app-sider .n-menu-item-content__icon {
   display: inline-flex;
@@ -428,30 +455,29 @@ watch(
   width: 16px;
   height: 16px;
 }
-.app-sider .n-menu-item-content--selected .n-menu-item-content-header {
-  font-weight: 600;
-}
 .app-sider .n-menu-item-content-header {
   font-weight: 500;
 }
 
-/* 侧栏底部：当前登录人 + 退出登录 + 口径说明 */
+/* 侧栏底部：无框身份行 + 一行等宽次级操作（口径说明 / 退出登录）。
+ * 之前是「白色描边卡片里塞头像+退出文字，下面再单挂一行帮助链接」——
+ * 框里套框、两行不一致。现在身份直接落在侧栏底，操作收进同一行 ghost 按钮。 */
 .sider-foot {
   margin-top: auto;
-  padding: 10px 12px 12px;
-  border-top: 1px solid var(--pm-line);
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--pm-line-soft);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .sider-user {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 2px 6px;
-  font-size: var(--pm-text-caption);
-  line-height: 1.35;
+  padding: 4px 6px;
   min-width: 0;
+  font-size: var(--pm-text-sm);
+  line-height: 1.35;
 }
 .sider-avatar {
   width: 28px;
@@ -460,9 +486,10 @@ watch(
   flex: none;
   display: grid;
   place-items: center;
-  background: var(--pm-accent-subtle);
-  color: var(--pm-accent);
-  font-size: var(--pm-text-caption);
+  background: var(--pm-layer);
+  border: 1px solid var(--pm-line);
+  color: var(--pm-ink-soft);
+  font-size: var(--pm-text-micro);
   font-weight: 600;
 }
 .sider-user-text {
@@ -472,7 +499,8 @@ watch(
   line-height: 1.3;
 }
 .sider-user-name {
-  font-weight: 600;
+  font-size: var(--pm-text-sm);
+  font-weight: 500;
   color: var(--pm-ink);
   white-space: nowrap;
   overflow: hidden;
@@ -482,59 +510,44 @@ watch(
   color: var(--pm-ink-ghost);
   font-size: var(--pm-text-micro);
 }
-.sider-logout {
-  margin-left: auto;
-  flex: none;
+.sider-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
+.sider-help {
+  padding: 0;
+}
+.help-link,
 .sider-link {
-  padding: 4px 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 6px;
   background: none;
   border: 0;
+  border-radius: var(--pm-radius);
   font: inherit;
   font-size: var(--pm-text-caption);
-  color: var(--pm-ink-faint);
+  font-weight: 500;
+  color: var(--pm-ink-ghost);
   cursor: pointer;
-  text-decoration: none;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    color var(--pm-dur) var(--pm-ease);
 }
+.help-link:hover,
 .sider-link:hover {
-  color: var(--pm-accent);
+  background: var(--pm-layer);
+  color: var(--pm-ink);
 }
 .sider-link:disabled {
   opacity: 0.5;
   cursor: default;
 }
+.help-link:focus-visible,
 .sider-link:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 2px;
-}
-
-/* 统一帮助入口：整行圆角按钮 */
-.sider-help {
-  padding: 0;
-}
-.help-link {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  background: none;
-  border: 0;
-  border-radius: var(--pm-radius);
-  font: inherit;
-  font-size: var(--pm-text-body);
-  font-weight: 500;
-  color: var(--pm-ink-faint);
-  cursor: pointer;
-  transition: background-color var(--pm-dur) var(--pm-ease),
-    color var(--pm-dur) var(--pm-ease);
-}
-.help-link:hover {
-  background: var(--pm-layer);
-  color: var(--pm-ink);
-}
-.help-link:focus-visible {
   outline: 2px solid var(--pm-accent);
   outline-offset: 2px;
 }
@@ -545,8 +558,23 @@ watch(
 }
 .main-content {
   box-sizing: border-box;
-  padding: var(--pm-gap-28) var(--pm-gap-32) var(--pm-gap-40);
+  max-width: 1480px;
+  margin: 0 auto;
+  padding: var(--pm-gap-24) var(--pm-gap-32) var(--pm-gap-40);
   outline: none;
+}
+.main-content > * {
+  animation: pm-page-in 220ms var(--pm-ease) both;
+}
+@keyframes pm-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 .main-content--kbd:focus {
   outline: 2px solid var(--pm-accent);
@@ -591,6 +619,8 @@ watch(
   .brand--mobile {
     padding: 0;
     gap: 8px;
+    height: auto;
+    border-bottom: 0;
   }
   .brand--mobile .brand-mark {
     width: 24px;

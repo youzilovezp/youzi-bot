@@ -7,7 +7,7 @@
       </div>
     </header>
 
-    <div class="inline-form pm-toolbar">
+    <div class="inline-form filter-card personal-toolbar">
       <div>
         <span class="field-label">成员</span>
         <n-select
@@ -16,12 +16,12 @@
           :options="memberOptions"
           filterable
           placeholder="选一个成员"
-          style="width: 220px"
+          style="width: 240px"
           @update:value="onPick"
         />
       </div>
       <n-button :loading="loading" :disabled="!userId || loading" @click="load">刷新</n-button>
-      <span v-if="windowText" class="note" style="margin: 0">
+      <span v-if="windowText" class="note personal-window" style="margin: 0">
         统计窗口 <span class="tabular-nums">{{ windowText }}</span>
       </span>
     </div>
@@ -31,43 +31,88 @@
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
-    <div v-if="!userId" class="note">选一个成员查看事实清单。</div>
+    <div v-if="!userId" class="pm-card empty-state">
+      <div class="empty-state-icon" aria-hidden="true">
+        <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="10" cy="7" r="3" />
+          <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
+        </svg>
+      </div>
+      <p class="empty-state-title">选一个成员查看事实清单</p>
+      <p class="empty-state-desc">个人层只出事实清单，不出比率、不排名。</p>
+    </div>
 
     <template v-else-if="personal">
-      <div class="note personal-summary">
-        <b>{{ personal.user?.name }}</b> · 期内接手
-        <b class="tabular-nums">{{ personal.counts.assignments }}</b> 次 ·
-        在办 <b class="tabular-nums">{{ personal.counts.in_hand }}</b> ·
-        归属打回 <b class="tabular-nums">{{ personal.counts.rejects_attributed }}</b> 次
-        <span v-if="personal.small_sample">（样本 &lt; 5，只给原始计数）</span>
+      <div class="personal-head">
+        <div class="cell-person">
+          <span class="cell-avatar cell-avatar--accent personal-avatar" aria-hidden="true">
+            {{ memberInitial(personal.user?.name) }}
+          </span>
+          <div class="personal-id">
+            <div class="personal-name">
+              {{ personal.user?.name }}
+              <span v-if="personal.small_sample" class="personal-sample">样本 &lt; 5，只给原始计数</span>
+            </div>
+            <div class="note personal-line">
+              期内接手 <b class="tabular-nums">{{ personal.counts.assignments }}</b> 次 ·
+              在办 <b class="tabular-nums">{{ personal.counts.in_hand }}</b> ·
+              归属打回 <b class="tabular-nums">{{ personal.counts.rejects_attributed }}</b> 次
+            </div>
+          </div>
+        </div>
       </div>
 
-      <h3 class="pm-section-title">接手记录</h3>
+      <div class="kpi-strip">
+        <div class="kpi">
+          <span class="kpi-label">期内接手</span>
+          <span class="kpi-value">{{ personal.counts.assignments }}</span>
+          <span class="kpi-sub">接手记录数</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">在办</span>
+          <span class="kpi-value kpi-value--accent">{{ personal.counts.in_hand }}</span>
+          <span class="kpi-sub">尚未结束的接手</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">归属打回</span>
+          <span class="kpi-value">{{ personal.counts.rejects_attributed }}</span>
+          <span class="kpi-sub">引入人=本人（研发责任）</span>
+        </div>
+      </div>
+
+      <div class="personal-section-head">
+        <h3 class="pm-section-title">接手记录</h3>
+        <span class="note">点一行查看该项目的轮次明细</span>
+      </div>
       <div class="table-panel">
       <vxe-table
         ref="factsTable"
+        class="clickable-rows"
         show-overflow="title"
         :data="personal.facts"
         :height="factsHeight"
         empty-text="这个时间窗口内没有接手记录。"
         @cell-click="onFactClick"
       >
-        <vxe-column field="project_name" title="项目" min-width="200" />
-        <vxe-column field="role" title="角色" width="90" />
-        <vxe-column
-          field="assigned_at"
-          title="接手时间"
-          width="170"
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column field="ended_at" title="结束时间" width="170">
+        <vxe-column field="project_name" title="项目" min-width="200">
           <template #default="{ row }">
-            {{ row.ended_at ? formatDateTime(row.ended_at) : '在办' }}
+            <span class="cell-main">{{ row.project_name }}</span>
           </template>
         </vxe-column>
-        <vxe-column title="轮次" min-width="200">
+        <vxe-column field="role" title="角色" width="90" />
+        <vxe-column field="assigned_at" title="接手时间" width="180">
           <template #default="{ row }">
-            <span v-if="row.rounds?.length" class="tabular-nums">{{ roundsText(row.rounds) }}</span>
+            <span class="tabular-nums">{{ formatDateTime(row.assigned_at) }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="ended_at" title="结束时间" width="180">
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ row.ended_at ? formatDateTime(row.ended_at) : '在办' }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column title="轮次" min-width="220">
+          <template #default="{ row }">
+            <span v-if="row.rounds?.length" class="tabular-nums rounds-text">{{ roundsText(row.rounds) }}</span>
             <span v-else class="note" style="margin: 0">—</span>
           </template>
         </vxe-column>
@@ -84,13 +129,16 @@
           empty-text="没有轮次记录。"
         >
           <vxe-column field="round_no" title="轮次" width="80" />
-          <vxe-column field="result" title="结论" width="110" />
-          <vxe-column
-            field="submitted_at"
-            title="提交时间"
-            min-width="180"
-            :formatter="({ cellValue }) => formatDateTime(cellValue)"
-          />
+          <vxe-column field="result" title="结论" width="110">
+            <template #default="{ row }">
+              <span class="stage-pill" :class="`stage-pill--${row.result}`">{{ row.result }}</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="submitted_at" title="提交时间" min-width="180">
+            <template #default="{ row }">
+              <span class="tabular-nums">{{ formatDateTime(row.submitted_at) }}</span>
+            </template>
+          </vxe-column>
         </vxe-table>
         </div>
       </div>
@@ -104,8 +152,21 @@
         empty-text="该时间窗口内没有归属到本人的打回问题。"
       >
         <vxe-column field="title" title="工单" min-width="220" />
-        <vxe-column field="severity" title="严重度" width="90" />
-        <vxe-column field="status" title="状态" width="110" />
+        <vxe-column field="severity" title="严重度" width="90">
+          <template #default="{ row }">
+            <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+              {{ row.severity || '—' }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="status" title="状态" width="118">
+          <template #default="{ row }">
+            <span class="stage-pill" :class="`stage-pill--${row.status}`">
+              <i class="pm-dot" aria-hidden="true" />
+              {{ row.status }}
+            </span>
+          </template>
+        </vxe-column>
       </vxe-table>
       </div>
     </template>
@@ -150,6 +211,10 @@ function roundsText(rounds) {
   return rounds.map((r) => `第${r.round_no}轮 ${r.result}`).join(' · ')
 }
 
+function memberInitial(name) {
+  return String(name || '').trim().charAt(0) || '·'
+}
+
 function onPick(v) {
   if (!v || v === userId.value) return
   router.push(`/personal/${v}`)
@@ -183,11 +248,13 @@ async function load() {
   }
 }
 
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+
 async function loadMembers() {
   try {
     const users = await api.users()
     memberOptions.value = users.map((u) => ({
-      label: `${u.name}（${u.role}）`,
+      label: `${u.name}（${ROLE_LABELS[u.role] || u.role}）`,
       value: u.id,
     }))
   } catch (e) {
@@ -204,15 +271,99 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.personal-summary {
-  margin: var(--pm-gap-4) 0 var(--pm-gap-20);
+.personal-toolbar {
+  align-items: flex-end;
+}
+.personal-window {
+  margin-left: auto;
+  padding-bottom: 6px;
+}
+.personal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pm-gap-16);
+  flex-wrap: wrap;
+  margin-bottom: var(--pm-gap-14);
+  padding: var(--pm-gap-14) var(--pm-gap-16);
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  box-shadow: var(--pm-shadow-panel);
+}
+.personal-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: var(--pm-text-body);
+}
+.personal-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.personal-name {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.personal-sample {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pm-layer);
+  font-size: var(--pm-text-micro);
+  font-weight: 500;
+  color: var(--pm-ink-ghost);
+}
+.personal-line {
+  margin: 0;
+}
+.personal-line b {
+  color: var(--pm-ink);
+  font-weight: 600;
+}
+.personal-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+}
+.personal-section-head .note {
+  margin: 0;
+}
+.personal-section-head .pm-section-title {
+  margin-bottom: var(--pm-gap-12);
+}
+.clickable-rows :deep(.vxe-body--row) {
+  cursor: pointer;
+}
+.rounds-text {
+  color: var(--pm-ink-soft);
 }
 .fact-detail {
   margin-top: var(--pm-gap-12);
 }
 .fact-detail h4 {
-  margin: 0 0 var(--pm-gap-6);
+  margin: 0 0 var(--pm-gap-8);
   font-size: var(--pm-text-body);
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
 }
 </style>

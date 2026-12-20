@@ -62,6 +62,7 @@ const T = tokens([
   '--pm-font-mono',
   '--pm-control-h',
   '--pm-text-caption',
+  '--pm-text-sm',
   '--pm-text-body',
   '--pm-text-title',
   '--pm-text-card-title',
@@ -82,6 +83,8 @@ const T = tokens([
   '--pm-tag-default-border',
   '--pm-shadow-popover',
   '--pm-shadow-focus',
+  '--pm-nav-active-bg',
+  '--pm-nav-hover-bg',
 ])
 
 const GROUND = T['--pm-ground']
@@ -104,11 +107,14 @@ const FONT = T['--pm-font']
 const FONT_MONO = T['--pm-font-mono']
 const CONTROL_H = T['--pm-control-h']
 const TEXT_CAPTION = T['--pm-text-caption']
+const TEXT_SM = T['--pm-text-sm']
 const TEXT_BODY = T['--pm-text-body']
 const TEXT_TITLE = T['--pm-text-title']
 const TEXT_CARD_TITLE = T['--pm-text-card-title']
 const SHADOW_POPOVER = T['--pm-shadow-popover']
 const SHADOW_FOCUS = T['--pm-shadow-focus']
+const NAV_ACTIVE = T['--pm-nav-active-bg']
+const NAV_HOVER = T['--pm-nav-hover-bg']
 
 /**
  * 控件按钮（默认/次要）：白底、发丝线、6px 圆角、28px 高。
@@ -118,7 +124,7 @@ const SHADOW_FOCUS = T['--pm-shadow-focus']
  * 用户把字号调大时按钮会一起长高，字不会被 28px 的固定高裁掉。
  */
 const controlCommon = {
-  fontSizeMedium: TEXT_BODY,
+  fontSizeMedium: TEXT_SM,
   fontSizeSmall: TEXT_CAPTION,
   heightMedium: CONTROL_H,
   heightSmall: CONTROL_H,
@@ -168,7 +174,7 @@ export function planeThemeOverrides() {
       color: GROUND,
       borderColor: LINE,
       titleTextColor: INK,
-      titleFontSizeMedium: TEXT_CARD_TITLE,
+      titleFontSizeMedium: TEXT_TITLE,
       titleFontWeight: '600',
       paddingMedium: '16px',
       fontSizeMedium: TEXT_BODY,
@@ -222,7 +228,7 @@ export function planeThemeOverrides() {
       heightMedium: CONTROL_H,
       heightLarge: CONTROL_H,
       heightSmall: CONTROL_H,
-      fontSizeMedium: TEXT_BODY,
+      fontSizeMedium: TEXT_SM,
       fontSizeSmall: TEXT_CAPTION,
       color: GROUND,
       colorFocus: GROUND,
@@ -239,7 +245,7 @@ export function planeThemeOverrides() {
       borderRadius: RADIUS,
       heightMedium: CONTROL_H,
       heightSmall: CONTROL_H,
-      fontSizeMedium: TEXT_BODY,
+      fontSizeMedium: TEXT_SM,
       fontSizeSmall: TEXT_CAPTION,
       color: GROUND,
       colorActive: GROUND,
@@ -261,7 +267,7 @@ export function planeThemeOverrides() {
       optionTextColorHover: INK,
       optionColorActive: ACCENT_SUBTLE,
       optionColorHover: LAYER,
-      optionFontSizeMedium: TEXT_BODY,
+      optionFontSizeMedium: TEXT_SM,
       paddingMedium: '4px',
       itemMargin: '2px',
     },
@@ -315,12 +321,12 @@ export function planeThemeOverrides() {
       fontSize: TEXT_BODY,
     },
     Tabs: {
-      tabFontSizeMedium: TEXT_BODY,
+      tabFontSizeMedium: TEXT_SM,
       tabFontSizeLarge: TEXT_TITLE,
-      tabTextColorLine: INK_FAINT,
+      tabTextColorLine: INK_GHOST,
       tabTextColorActiveLine: INK,
-      tabTextColorHoverLine: INK,
-      barColor: ACCENT,
+      tabTextColorHoverLine: INK_SOFT,
+      barColor: INK,
       tabPadding: '0 0 10px',
       tabGap: '20px',
     },
@@ -343,20 +349,20 @@ export function planeThemeOverrides() {
       footerBorderColor: LINE,
     },
     Menu: {
-      itemHeight: '36px',
-      borderRadius: RADIUS_LG,
-      fontSize: TEXT_BODY,
-      itemColorHover: LAYER,
-      itemColorActive: ACCENT_SUBTLE,
-      itemColorActiveHover: ACCENT_SUBTLE,
+      itemHeight: '32px',
+      borderRadius: RADIUS,
+      fontSize: TEXT_SM,
+      itemColorHover: NAV_HOVER,
+      itemColorActive: NAV_ACTIVE,
+      itemColorActiveHover: NAV_ACTIVE,
       itemTextColor: INK_SOFT,
       itemTextColorHover: INK,
-      itemTextColorActive: ACCENT,
-      itemTextColorActiveHover: ACCENT,
+      itemTextColorActive: INK,
+      itemTextColorActiveHover: INK,
       itemIconColor: INK_GHOST,
       itemIconColorHover: INK_SOFT,
-      itemIconColorActive: ACCENT,
-      itemIconColorActiveHover: ACCENT,
+      itemIconColorActive: INK,
+      itemIconColorActiveHover: INK,
       groupTextColor: INK_GHOST,
     },
   }

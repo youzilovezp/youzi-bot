@@ -42,31 +42,42 @@
               :height="followUpsHeight"
               :empty-text="followUpsEmpty"
             >
-              <vxe-column field="title" title="工单" min-width="190" />
-              <vxe-column field="project_name" title="项目" min-width="130">
+              <vxe-column field="title" title="工单" min-width="150" />
+              <vxe-column field="project_name" title="项目" min-width="180">
                 <template #default="{ row }">{{ row.project_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="assignee_name" title="负责人" width="90">
+              <vxe-column field="assignee_name" title="负责人" width="84">
                 <template #default="{ row }">{{ row.assignee_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="responsibility" title="责任归属" width="96">
+              <vxe-column field="responsibility" title="责任归属" width="90">
                 <template #default="{ row }">{{ row.responsibility || '—' }}</template>
               </vxe-column>
-              <vxe-column field="severity" title="严重度" width="80" />
-              <vxe-column field="status" title="状态" width="90" />
-              <vxe-column
-                field="resolved_at"
-                title="修复时间"
-                width="168"
-                :formatter="({ cellValue }) => formatDateTime(cellValue)"
-              />
-              <vxe-column
-                field="verified_at"
-                title="验证时间"
-                width="168"
-                :formatter="({ cellValue }) => formatDateTime(cellValue)"
-              />
-              <vxe-column title="操作" width="88">
+              <vxe-column field="severity" title="严重度" width="78">
+                <template #default="{ row }">
+                  <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+                    {{ row.severity || '—' }}
+                  </span>
+                </template>
+              </vxe-column>
+              <vxe-column field="status" title="状态" width="100">
+                <template #default="{ row }">
+                  <span class="stage-pill" :class="`stage-pill--${row.status}`">
+                    <i class="pm-dot" aria-hidden="true" />
+                    {{ row.status }}
+                  </span>
+                </template>
+              </vxe-column>
+              <vxe-column field="resolved_at" title="修复时间" width="176">
+                <template #default="{ row }">
+                  <span class="tabular-nums">{{ formatDateTime(row.resolved_at) }}</span>
+                </template>
+              </vxe-column>
+              <vxe-column field="verified_at" title="验证时间" width="176">
+                <template #default="{ row }">
+                  <span class="tabular-nums">{{ formatDateTime(row.verified_at) }}</span>
+                </template>
+              </vxe-column>
+              <vxe-column title="操作" width="80">
                 <template #default="{ row }">
                   <n-button
                     size="small"
@@ -102,17 +113,16 @@
               :empty-text="rejectionsEmpty"
             >
               <vxe-column field="round_no" title="轮次" width="80" />
-              <vxe-column field="project_name" title="项目" min-width="180" />
-              <vxe-column field="summary" title="打回摘要" min-width="220" />
-              <vxe-column field="reason_category" title="原因分类" width="120">
+              <vxe-column field="project_name" title="项目" min-width="210" />
+              <vxe-column field="summary" title="打回摘要" min-width="240" />
+              <vxe-column field="reason_category" title="原因分类" width="130">
                 <template #default="{ row }">{{ row.reason_category || '—' }}</template>
               </vxe-column>
-              <vxe-column
-                field="rejected_at"
-                title="打回时间"
-                width="190"
-                :formatter="({ cellValue }) => formatDateTime(cellValue)"
-              />
+              <vxe-column field="rejected_at" title="打回时间" width="176">
+                <template #default="{ row }">
+                  <span class="tabular-nums">{{ formatDateTime(row.rejected_at) }}</span>
+                </template>
+              </vxe-column>
               <vxe-column field="rejected_by_name" title="判定人" width="110">
                 <template #default="{ row }">{{ row.rejected_by_name || '—' }}</template>
               </vxe-column>
@@ -205,7 +215,7 @@ async function loadFollowUps() {
 }
 
 async function loadRejections() {
-  loadingRejections.value = false
+  loadingRejections.value = true
   rejectionsError.value = null
   try {
     rejections.value = await api.rejections()
@@ -235,12 +245,26 @@ onMounted(() => {
 
 <style scoped>
 .corr-pane {
-  padding-top: var(--pm-gap-12);
+  padding-top: var(--pm-gap-4);
 }
 .corr-toolbar {
   display: flex;
   align-items: center;
   gap: var(--pm-gap-8);
   margin-bottom: var(--pm-gap-12);
+}
+.corr-toolbar .n-button {
+  margin-left: auto;
+}
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
 }
 </style>

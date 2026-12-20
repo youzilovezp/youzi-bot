@@ -37,6 +37,31 @@
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
+    <div class="kpi-strip" aria-label="验收轮次摘要">
+      <div class="kpi">
+        <span class="kpi-label">当前列表</span>
+        <span class="kpi-value">{{ rows.length }}</span>
+        <span class="kpi-sub">{{ filter === 'pending' ? '待验收轮次' : '全部轮次' }}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">待验收</span>
+        <span class="kpi-value kpi-value--accent">{{ summary.pending }}</span>
+        <span class="kpi-sub">等待判通过或打回</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">已超时</span>
+        <span class="kpi-value" :class="{ 'kpi-value--danger': summary.overdue > 0 }">
+          {{ summary.overdue }}
+        </span>
+        <span class="kpi-sub">超过验收 SLA 仍待结论</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">已结束</span>
+        <span class="kpi-value">{{ summary.closed }}</span>
+        <span class="kpi-sub">已通过或已打回（终态）</span>
+      </div>
+    </div>
+
     <n-spin :show="loading" :delay="SPIN_DELAY_MS">
       <div class="table-panel">
       <vxe-table
@@ -48,26 +73,37 @@
         @cell-click="onCellClick"
       >
         <vxe-column field="round_no" title="轮次" width="80" />
-        <vxe-column field="project_name" title="项目" min-width="200" />
-        <vxe-column field="doc_version" title="依据文档版本" width="130" />
-        <vxe-column
-          field="submitted_at"
-          title="提交时间"
-          min-width="190"
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column field="result" title="结论" width="130">
+        <vxe-column field="project_name" title="项目" min-width="220">
           <template #default="{ row }">
-            <span>{{ row.result }}</span>
-            <n-tag
-              v-if="row.is_overdue"
-              size="small"
-              type="warning"
-              style="margin-left: 6px"
-              title="待验收已超过验收 SLA"
-            >
-              已超时
-            </n-tag>
+            <span class="cell-main">{{ row.project_name }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="doc_version" title="依据文档版本" width="130">
+          <template #default="{ row }">
+            <span class="mono-code">{{ row.doc_version || '—' }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="submitted_at" title="提交时间" min-width="190">
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ formatDateTime(row.submitted_at) }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="result" title="结论" width="156">
+          <template #default="{ row }">
+            <span class="result-cell">
+              <span class="stage-pill" :class="`stage-pill--${row.result}`">
+                <i class="pm-dot" aria-hidden="true" />
+                {{ row.result }}
+              </span>
+              <n-tag
+                v-if="row.is_overdue"
+                size="small"
+                type="warning"
+                title="待验收已超过验收 SLA"
+              >
+                已超时
+              </n-tag>
+            </span>
           </template>
         </vxe-column>
         <vxe-column title="操作" width="220">
@@ -134,6 +170,11 @@ const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.rounds(filter.value, { signal })
 )
 const rows = computed(() => data.value || [])
+const summary = computed(() => ({
+  pending: rows.value.filter((r) => r.result === '待验收').length,
+  overdue: rows.value.filter((r) => r.is_overdue).length,
+  closed: rows.value.filter((r) => r.result !== '待验收').length,
+}))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: acceptanceTable } = useTableScroll(rows, 'acceptance')
 // 表格高度：行少贴合内容，行多封顶 560 内滚
@@ -152,6 +193,8 @@ const emptyText = computed(() => {
     ? '没有待验收的轮次。研发提交验收后会出现在这里。'
     : '还没有任何验收轮次。项目详情页 → 概览 → 指派研发后可提交验收。'
 })
+
+
 
 function reload() {
   run()
@@ -215,3 +258,15 @@ onMounted(() => {
   loadAssignees()
 })
 </script>
+
+<style scoped>
+.result-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.table-panel :deep(.vxe-body--row) {
+  cursor: pointer;
+}
+</style>

@@ -37,7 +37,7 @@
         </svg>
       </span>
       <span class="wi-id">{{ shortId }}</span>
-      <span class="wi-prio" :class="`pm-prio--${level}`" :title="`优先级 ${level}`">
+      <span class="wi-prio" :class="`pm-prio--${level}`" :title="`严重度 ${level}`">
         {{ level }}
       </span>
     </div>
@@ -110,11 +110,15 @@ const shortId = computed(() => {
 })
 
 /**
- * 优先级级数：P0/P1/P2/P3。
- * 打回表单只采集 severity，priority 为空时后端取 severity，两者同值。
+ * 严重度级数：P0/P1/P2/P3。
+ *
+ * 看板卡片与表格「严重度」列必须读同一个字段（severity）。
+ * 之前卡片取 priority、表格取 severity：同一张工单（seed 里 TSK 001
+ * severity=P1 / priority=P2）在看板显示 P2、表格显示 P1，同一个徽章位置
+ * 两个数，用户以为数据错了。priority 仍保留给「按优先级」泳道与排序。
  */
 const level = computed(() => {
-  const v = String(props.item.priority || props.item.severity || '').trim()
+  const v = String(props.item.severity || props.item.priority || '').trim()
   return v || '—'
 })
 

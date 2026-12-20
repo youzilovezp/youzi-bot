@@ -251,20 +251,24 @@ async function submit() {
 
 <style scoped>
 .login-page {
+  position: relative;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--pm-gap-32) var(--pm-gap-24);
   box-sizing: border-box;
-  background: var(--pm-canvas);
+  background:
+    radial-gradient(520px 320px at 12% 8%, var(--pm-accent-subtle), transparent 70%),
+    radial-gradient(480px 300px at 88% 92%, var(--pm-line-soft), transparent 70%),
+    var(--pm-canvas);
 }
 /* 左右分栏：左边品牌与产品主张（强调色实底），右边登录操作 */
 .login-shell {
   display: grid;
-  grid-template-columns: minmax(0, 360px) minmax(0, 420px);
+  grid-template-columns: minmax(0, 380px) minmax(0, 440px);
   width: 100%;
-  max-width: 780px;
+  max-width: 820px;
   background: var(--pm-ground);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-xl);
@@ -272,12 +276,30 @@ async function submit() {
   overflow: hidden;
 }
 .login-aside {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--pm-gap-16);
   padding: var(--pm-gap-32) var(--pm-gap-28);
-  background: var(--pm-accent);
+  background: linear-gradient(155deg, var(--pm-accent) 0%, var(--pm-accent-hover) 100%);
   color: var(--pm-ground);
+  overflow: hidden;
+}
+.login-aside::after {
+  content: '';
+  position: absolute;
+  right: -90px;
+  bottom: -120px;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--pm-accent-soft), transparent 68%);
+  opacity: 0.28;
+  pointer-events: none;
+}
+.login-aside > * {
+  position: relative;
+  z-index: 1;
 }
 .login-aside-brand {
   display: flex;
@@ -293,28 +315,32 @@ async function submit() {
 }
 .login-aside-name {
   font-size: 1.375rem;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 .login-aside-sub {
   font-size: var(--pm-text-caption);
   opacity: 0.85;
 }
 .login-aside-lead {
-  margin: var(--pm-gap-8) 0 0;
+  margin: var(--pm-gap-10) 0 0;
   font-size: var(--pm-text-title);
   font-weight: 500;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 .login-aside-list {
   margin: 0;
   padding-left: 1.1em;
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-8);
+  gap: var(--pm-gap-10);
   font-size: var(--pm-text-caption);
-  line-height: 1.6;
+  line-height: 1.65;
   opacity: 0.92;
+}
+.login-aside-list li::marker {
+  color: var(--pm-accent-soft);
 }
 .login-aside-foot {
   margin-top: auto;
@@ -334,6 +360,7 @@ async function submit() {
   font-weight: 600;
   color: var(--pm-ink);
   margin-bottom: var(--pm-gap-6);
+  letter-spacing: -0.02em;
 }
 .login-hint {
   margin: 0 0 var(--pm-gap-20);

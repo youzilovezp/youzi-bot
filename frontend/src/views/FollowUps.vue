@@ -811,26 +811,31 @@ onUnmounted(() => {
   max-width: 1440px;
 }
 
-/* 页头：标题 + 概览在左，视图切换 + 刷新在右 */
+/* 页头：与全局 .pm-page-head 同构（20px 标题 + 发丝线分隔，操作区在右） */
 .fu-head {
   display: flex;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: var(--pm-gap-16);
-  margin-bottom: var(--pm-gap-24);
+  padding-bottom: var(--pm-gap-14);
+  margin-bottom: var(--pm-gap-20);
+  border-bottom: 1px solid var(--pm-line);
 }
 .fu-head-main {
   min-width: 0;
 }
 .fu-head h2 {
-  margin: 0 0 var(--pm-gap-6);
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
 }
 .fu-sub {
-  margin: 0;
+  margin: var(--pm-gap-6) 0 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--pm-gap-8) var(--pm-gap-14);
+  gap: var(--pm-gap-4) var(--pm-gap-6);
   font-size: var(--pm-text-caption);
   line-height: 1.5;
   color: var(--pm-ink-ghost);
@@ -838,7 +843,13 @@ onUnmounted(() => {
 .fu-sub-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--pm-line);
+  border-radius: 999px;
+  background: var(--pm-ground);
+  color: var(--pm-ink-soft);
 }
 .fu-head-actions {
   display: flex;
@@ -847,12 +858,12 @@ onUnmounted(() => {
   flex-shrink: 0;
 }
 
-/* 分段控件：看板视图 / 表格视图 */
+/* 分段控件：看板视图 / 表格视图（外高 28px，与全站控件同高） */
 .segmented {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
+  gap: 1px;
+  padding: 1px;
   background: var(--pm-layer);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-lg);
@@ -860,14 +871,14 @@ onUnmounted(() => {
 .seg-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 var(--pm-gap-12);
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
   border: 0;
-  border-radius: var(--pm-radius);
+  border-radius: 5px;
   background: transparent;
   font: inherit;
-  font-size: var(--pm-text-body);
+  font-size: var(--pm-text-sm);
   font-weight: 500;
   line-height: 1;
   color: var(--pm-ink-faint);
@@ -889,19 +900,18 @@ onUnmounted(() => {
   outline-offset: 1px;
 }
 
-/* 刷新按钮 */
+/* 刷新按钮（28px 高，与 naive 按钮一致） */
 .ghost-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 var(--pm-gap-12);
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
   border: 1px solid var(--pm-line-strong);
-  border-radius: var(--pm-radius-lg);
+  border-radius: var(--pm-radius);
   background: var(--pm-ground);
-  box-shadow: var(--pm-shadow-card);
   font: inherit;
-  font-size: var(--pm-text-body);
+  font-size: var(--pm-text-sm);
   font-weight: 500;
   line-height: 1;
   color: var(--pm-ink-soft);
@@ -937,14 +947,14 @@ onUnmounted(() => {
   margin: 0;
 }
 
-/* 表格视图：白色面板包住表格 */
+/* 表格视图：白色面板包住表格（贴边、圆角 10） */
 .table-panel {
   background: var(--pm-ground);
   border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-xl);
+  border-radius: var(--pm-radius-card);
   box-shadow: var(--pm-shadow-panel);
   overflow: hidden;
-  padding: var(--pm-gap-4);
+  padding: 0;
 }
 .table-panel :deep(.fu-table) {
   --vxe-ui-table-header-background-color: transparent;
@@ -953,8 +963,8 @@ onUnmounted(() => {
   background: transparent;
   color: var(--pm-ink-ghost);
   font-size: var(--pm-text-caption);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 .table-panel :deep(.fu-table .vxe-body--row) {
   cursor: pointer;
@@ -1003,6 +1013,11 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: var(--pm-gap-12);
   margin-bottom: var(--pm-gap-16);
+  padding: var(--pm-gap-8) var(--pm-gap-12);
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  box-shadow: var(--pm-shadow-panel);
   flex-wrap: wrap;
 }
 .lane-control {

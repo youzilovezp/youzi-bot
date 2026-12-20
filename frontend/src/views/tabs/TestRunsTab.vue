@@ -9,7 +9,7 @@
     </div>
 
     <!-- 登记一次测试 -->
-    <div class="inline-form">
+    <div class="inline-form filter-card">
       <div>
         <span class="field-label">所属轮次</span>
         <n-select

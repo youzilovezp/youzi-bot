@@ -59,14 +59,11 @@
         <dd>{{ item?.source || '—' }}</dd>
       </div>
       <div class="fu-field">
-        <dt>优先级</dt>
-        <dd>{{ item?.priority || item?.severity || '—' }}</dd>
-      </div>
-      <div class="fu-field">
         <dt>严重度</dt>
         <dd>
-          <span class="pm-dot" :class="`pm-dot--${item?.severity || 'P3'}`" />
-          {{ item?.severity || '—' }}
+          <span class="prio-badge" :class="`pm-prio--${item?.severity || 'P3'}`">
+            {{ item?.severity || '—' }}
+          </span>
         </dd>
       </div>
       <div class="fu-field">
@@ -81,6 +78,10 @@
         <dt>所属项目</dt>
         <dd>{{ projectName || item?.project_id || '—' }}</dd>
       </div>
+      <div class="fu-field">
+        <dt>优先级（处理排序）</dt>
+        <dd>{{ item?.priority || item?.severity || '—' }}</dd>
+      </div>
     </dl>
 
     <!-- 事件时间线：跨纠错链，服务端已按链返回 -->
@@ -91,9 +92,18 @@
       <ol v-else class="fu-events">
         <li v-for="ev in events" :key="ev.id" class="fu-event">
           <span class="fu-event-dot" aria-hidden="true" />
-          <span class="fu-event-type">{{ eventLabel(ev.type) }}</span>
-          <span class="fu-event-at tabular-nums">{{ formatDateTime(ev.at) }}</span>
-          <span v-if="ev.payload" class="fu-event-payload">{{ ev.payload }}</span>
+          <span class="fu-event-main">
+            <span class="fu-event-line">
+              <span class="fu-event-type">{{ eventLabel(ev.type) }}</span>
+              <span v-if="transitionText(ev)" class="fu-event-move">
+                {{ transitionText(ev) }}
+              </span>
+            </span>
+            <span class="fu-event-meta">
+              <span v-if="ev.actor_name">{{ ev.actor_name }}</span>
+              <span class="tabular-nums">{{ formatDateTime(ev.at) }}</span>
+            </span>
+          </span>
         </li>
       </ol>
     </section>
@@ -104,7 +114,7 @@
         <span v-if="!actions.length" class="fu-muted">
           {{ terminalNote(props.item?.status) }}
         </span>
-        <span v-else class="fu-muted">下一步：</span>
+        <span v-else class="fu-muted">下一步：{{ actions[0].label }}</span>
       </div>
       <n-space>
         <n-button
@@ -161,6 +171,31 @@ function eventLabel(type) {
   if (type === '纠错') return '纠错'
   if (type === '状态转移') return '状态转移'
   return type
+}
+
+/** 解析事件 payload（JSON 文本），拿不到就返回 null。 */
+function eventPayload(ev) {
+  if (!ev?.payload) return null
+  if (typeof ev.payload === 'object') return ev.payload
+  try {
+    const v = JSON.parse(ev.payload)
+    return v && typeof v === 'object' ? v : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 状态转移的人类可读说明。
+ * 旧数据没有 payload（只写着「状态转移」四个字），返回空串不硬编。
+ */
+function transitionText(ev) {
+  const p = eventPayload(ev)
+  if (!p) return ''
+  if (p.from && p.to) return `${p.from} → ${p.to}`
+  if (p.to) return `→ ${p.to}`
+  if (p.reason) return String(p.reason)
+  return ''
 }
 
 async function load() {
@@ -347,7 +382,7 @@ function onUpdateShow(v) {
 
 .fu-event {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--pm-gap-10);
   padding: 10px 2px;
   border-bottom: 1px solid var(--pm-line);
@@ -358,16 +393,54 @@ function onUpdateShow(v) {
 .fu-event-dot {
   width: 7px;
   height: 7px;
+  margin-top: 6px;
   border-radius: 50%;
   background: var(--pm-accent);
   flex: none;
-  transform: translateY(-1px);
+}
+
+.fu-event-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fu-event-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-8);
+  min-width: 0;
 }
 
 .fu-event-type {
   font-weight: 500;
   color: var(--pm-ink);
   flex: none;
+}
+
+.fu-event-move {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pm-layer);
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  color: var(--pm-ink-soft);
+  white-space: nowrap;
+}
+
+.fu-event-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+  line-height: 1.5;
 }
 
 .fu-event-at {
@@ -383,6 +456,18 @@ function onUpdateShow(v) {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
 }
 
 .fu-muted {

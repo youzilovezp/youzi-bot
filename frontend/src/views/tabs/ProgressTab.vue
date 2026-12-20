@@ -3,7 +3,7 @@
   <div>
     <h3 class="pm-section-title">进展流水</h3>
 
-    <div class="inline-form">
+    <div class="inline-form filter-card progress-form">
       <div style="flex: 1; min-width: 260px">
         <label class="field-label" for="progress-body">进展内容</label>
         <n-input
@@ -111,3 +111,25 @@ watch(
 )
 defineExpose({ load })
 </script>
+
+<style scoped>
+.progress-form {
+  align-items: flex-end;
+}
+.progress-panel {
+  padding: var(--pm-gap-20) var(--pm-gap-24);
+}
+.progress-panel :deep(.n-timeline-item-content__title) {
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.progress-panel :deep(.n-timeline-item-content__content) {
+  color: var(--pm-ink-soft);
+  line-height: 1.65;
+}
+.progress-panel :deep(.n-timeline-item-content__time) {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+  font-variant-numeric: tabular-nums;
+}
+</style>

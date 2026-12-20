@@ -11,6 +11,11 @@
       <div class="pm-card settings-card settings-card--wide">
         <div class="pm-card-head">
           <h3 class="pm-card-title">登录状态</h3>
+          <span v-if="me" class="settings-who">
+            <span class="pm-dot settings-who-dot" aria-hidden="true" />
+            已登录：{{ me.name }}（{{ me.role }}）
+          </span>
+          <span v-else class="settings-who">未登录</span>
         </div>
         <div class="note">
           登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
@@ -29,8 +34,6 @@
           </n-button>
           <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
         </div>
-        <div v-if="me" class="settings-who">已登录：{{ me.name }}（{{ me.role }}）</div>
-        <div v-else class="settings-who">未登录</div>
 
         <div v-if="isMock" class="settings-mock">
           <label class="field-label" for="mock-open-id">
@@ -47,9 +50,18 @@
         </div>
       </div>
 
-      <div class="pm-card settings-card">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">纠错</h3>
+      <div class="pm-card settings-card settings-link-card">
+        <div class="settings-card-head">
+          <span class="settings-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 10a5.5 5.5 0 1 0 1.7-3.9" />
+              <path d="M4.5 4.8v3h3" />
+            </svg>
+          </span>
+          <div>
+            <h3 class="pm-card-title">纠错</h3>
+            <p class="settings-kicker">业绩口径 · 仅 lead</p>
+          </div>
         </div>
         <p class="settings-desc">
           改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。
@@ -58,9 +70,18 @@
         <n-button @click="goCorrections">打开纠错页</n-button>
       </div>
 
-      <div class="pm-card settings-card">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">通知订阅</h3>
+      <div class="pm-card settings-card settings-link-card">
+        <div class="settings-card-head">
+          <span class="settings-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 3.2a4.2 4.2 0 0 0-4.2 4.2c0 3.4-1.4 4.4-1.4 4.4h11.2s-1.4-1-1.4-4.4A4.2 4.2 0 0 0 10 3.2Z" />
+              <path d="M8.4 14.8a1.7 1.7 0 0 0 3.2 0" />
+            </svg>
+          </span>
+          <div>
+            <h3 class="pm-card-title">通知订阅</h3>
+            <p class="settings-kicker">人 × 事件类型</p>
+          </div>
         </div>
         <p class="settings-desc">
           按「人 × 事件类型」订阅你要收到的通知，并查看通知的发送记录与失败原因。
@@ -68,9 +89,18 @@
         <n-button @click="goNotifications">打开通知设置</n-button>
       </div>
 
-      <div class="pm-card settings-card">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">人员管理</h3>
+      <div class="pm-card settings-card settings-link-card">
+        <div class="settings-card-head">
+          <span class="settings-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="10" cy="7" r="3" />
+              <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
+            </svg>
+          </span>
+          <div>
+            <h3 class="pm-card-title">人员管理</h3>
+            <p class="settings-kicker">账号与角色</p>
+          </div>
         </div>
         <p class="settings-desc">
           建号、改角色、停用启用、重置密码。人员列表在独立页面，
@@ -187,16 +217,15 @@ onMounted(async () => {
   }
   await loadAuthMode()
   await refreshMe()
-  if (me.value) {
+  if (me.value && fromLogin) {
+    // 只在真的从登录回调回来时提示一次；平时进设置页不该每次弹「已登录」
     notify.success(`已登录：${me.value.name}`)
     // 从登录页过来的（跳去飞书前记了原地址）：登完回原页
-    if (fromLogin) {
-      const saved = sessionStorage.getItem('pmtool_login_redirect')
-      sessionStorage.removeItem('pmtool_login_redirect')
-      if (saved && saved.startsWith('/') && saved !== '/login') {
-        router.replace(saved)
-        return
-      }
+    const saved = sessionStorage.getItem('pmtool_login_redirect')
+    sessionStorage.removeItem('pmtool_login_redirect')
+    if (saved && saved.startsWith('/') && saved !== '/login') {
+      router.replace(saved)
+      return
     }
   }
 })
@@ -205,10 +234,10 @@ onMounted(async () => {
 <style scoped>
 .settings-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--pm-gap-16);
-  max-width: 1040px;
-  align-items: start;
+  max-width: 1200px;
+  align-items: stretch;
 }
 .settings-grid .pm-card {
   margin-bottom: 0;
@@ -219,11 +248,49 @@ onMounted(async () => {
 .settings-card .pm-card-head {
   margin-bottom: var(--pm-gap-8);
 }
+.settings-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-10);
+  margin-bottom: var(--pm-gap-10);
+}
+.settings-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  background: var(--pm-accent-subtle);
+  color: var(--pm-accent);
+}
+.settings-kicker {
+  margin: 2px 0 0;
+  font-size: var(--pm-text-micro);
+  line-height: 1.4;
+  color: var(--pm-ink-ghost);
+}
 .settings-desc {
-  margin: 0 0 var(--pm-gap-12);
+  margin: 0 0 var(--pm-gap-14);
   font-size: var(--pm-text-body);
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--pm-ink-faint);
+}
+.settings-link-card {
+  display: flex;
+  flex-direction: column;
+  transition: border-color var(--pm-dur) var(--pm-ease),
+    box-shadow var(--pm-dur) var(--pm-ease),
+    transform var(--pm-dur) var(--pm-ease);
+}
+.settings-link-card:hover {
+  border-color: var(--pm-line-strong);
+  box-shadow: var(--pm-shadow-card-hover);
+  transform: translateY(-1px);
+}
+.settings-link-card .n-button {
+  margin-top: auto;
+  align-self: flex-start;
 }
 .settings-card .note {
   margin-bottom: var(--pm-gap-12);
@@ -236,8 +303,14 @@ onMounted(async () => {
   margin: var(--pm-gap-12) 0 var(--pm-gap-10);
 }
 .settings-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--pm-text-caption);
   color: var(--pm-ink-ghost);
+}
+.settings-who-dot {
+  background: var(--pm-state-done);
 }
 .settings-mock {
   margin-top: var(--pm-gap-12);
@@ -245,7 +318,7 @@ onMounted(async () => {
   border-top: 1px solid var(--pm-line);
   max-width: 420px;
 }
-@media (max-width: 760px) {
+@media (max-width: 980px) {
   .settings-grid {
     grid-template-columns: 1fr;
   }

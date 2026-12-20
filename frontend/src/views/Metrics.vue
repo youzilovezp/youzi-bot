@@ -42,23 +42,26 @@
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
-    <!-- 团队层：三个指标 -->
+    <!-- 团队层：核心四指标 + 过程指标 -->
     <div v-if="tab === 'team'">
+      <div class="metric-group-title"><span>核心指标</span><i aria-hidden="true" /></div>
       <div class="team-grid">
-        <n-card title="接手数">
-          <div class="big stat-value">{{ team.assignment_count?.value ?? '—' }}</div>
-          <div class="note">
+        <n-card title="接手数" class="metric-card">
+          <div class="big stat-value metric-value">{{ team.assignment_count?.value ?? '—' }}</div>
+          <div class="metric-chips">
             <span
               v-for="(v, k) in team.assignment_count?.by_dev || {}"
               :key="k"
-              class="tabular-nums"
+              class="metric-chip tabular-nums"
             >
-              {{ k }} {{ v }}　
+              <b>{{ k }}</b> {{ v }}
             </span>
+            <span v-if="!Object.keys(team.assignment_count?.by_dev || {}).length" class="note metric-empty">暂无数据</span>
           </div>
+          <div class="note metric-foot">窗口内新建的接手记录</div>
         </n-card>
-        <n-card title="一次通过率">
-          <div class="big stat-value">{{ formatPercent(team.first_pass_rate?.value) }}</div>
+        <n-card title="一次通过率" class="metric-card">
+          <div class="big stat-value metric-value">{{ formatPercent(team.first_pass_rate?.value) }}</div>
           <div class="note tabular-nums">
             {{ team.first_pass_rate?.numerator ?? 0 }} ÷ {{ team.first_pass_rate?.denominator ?? 0 }}
           </div>
@@ -68,8 +71,8 @@
             {{ team.first_pass_rate.note }}
           </div>
         </n-card>
-        <n-card title="平均验收轮次">
-          <div class="big stat-value">
+        <n-card title="平均验收轮次" class="metric-card">
+          <div class="big stat-value metric-value">
             {{ formatNumber(team.avg_acceptance_rounds?.value) }}
           </div>
           <div class="note tabular-nums">
@@ -81,80 +84,97 @@
         </n-card>
         <!-- 返工率：轮次维度（打回轮次 ÷ 验收总轮次），
              不是 1 − 一次通过率，一个项目被打回 2 次在这两个口径里算法不同 -->
-        <n-card title="返工率">
-          <div class="big stat-value">{{ formatPercent(team.rework_rate?.value) }}</div>
+        <n-card title="返工率" class="metric-card">
+          <div class="big stat-value metric-value">{{ formatPercent(team.rework_rate?.value) }}</div>
           <div class="note tabular-nums">
             打回 {{ team.rework_rate?.numerator ?? 0 }} ÷ 总轮次
             {{ team.rework_rate?.denominator ?? 0 }}
           </div>
           <div class="note">轮次维度，不等于 1 − 一次通过率</div>
         </n-card>
+      </div>
+
+      <div class="metric-group-title"><span>过程指标</span><i aria-hidden="true" /></div>
+      <div class="team-grid team-grid--tight">
         <!-- N 次内通过率：项目队列，分母是期内已通过项目数 -->
-        <n-card title="N 次内通过率">
-          <div class="big stat-value">
+        <n-card title="N 次内通过率" class="metric-card">
+          <div class="big stat-value metric-value">
             {{ formatPercent(team.within_n_pass_rate?.n2?.value) }}
           </div>
-          <div class="note tabular-nums">
-            2 次内通过 {{ team.within_n_pass_rate?.n2?.numerator ?? 0 }} ÷
-            {{ team.within_n_pass_rate?.n2?.denominator ?? 0 }}
-          </div>
-          <div class="note tabular-nums">
-            3 次内通过 {{ formatPercent(team.within_n_pass_rate?.n3?.value) }}
-            （{{ team.within_n_pass_rate?.n3?.numerator ?? 0 }} ÷
-            {{ team.within_n_pass_rate?.n3?.denominator ?? 0 }}）
+          <div class="metric-chips">
+            <span class="metric-chip tabular-nums">
+              2 次内 {{ team.within_n_pass_rate?.n2?.numerator ?? 0 }} ÷
+              {{ team.within_n_pass_rate?.n2?.denominator ?? 0 }}
+            </span>
+            <span class="metric-chip tabular-nums">
+              3 次内 {{ formatPercent(team.within_n_pass_rate?.n3?.value) }}
+              （{{ team.within_n_pass_rate?.n3?.numerator ?? 0 }} ÷
+              {{ team.within_n_pass_rate?.n3?.denominator ?? 0 }}）
+            </span>
           </div>
         </n-card>
         <!-- docs/11 §3 其余口径：窗口各不相同，卡片上各说各的 -->
-        <n-card title="在手项目数">
-          <div class="big stat-value">{{ team.in_hand_projects?.value ?? '—' }}</div>
+        <n-card title="在手项目数" class="metric-card">
+          <div class="big stat-value metric-value">{{ team.in_hand_projects?.value ?? '—' }}</div>
           <div class="note">期末（窗口止）仍在手的接手记录</div>
         </n-card>
-        <n-card title="被打回轮次">
-          <div class="big stat-value">
+        <n-card title="被打回轮次" class="metric-card">
+          <div class="big stat-value metric-value">
             {{ team.blocked_rounds_count?.value ?? '—' }}
           </div>
           <div class="note">按 rejection.rejected_at 入窗</div>
         </n-card>
-        <n-card title="打回问题数">
-          <div class="big stat-value">{{ rejectIssueTotal }}</div>
-          <div class="note tabular-nums">
-            <span v-for="[sev, cnt] in rejectIssueRows" :key="sev">{{ sev }} {{ cnt }}　</span>
-            <span v-if="!rejectIssueRows.length">—</span>
+        <n-card title="打回问题数" class="metric-card">
+          <div class="big stat-value metric-value">{{ rejectIssueTotal }}</div>
+          <div class="metric-chips">
+            <span
+              v-for="[sev, cnt] in rejectIssueRows"
+              :key="sev"
+              class="metric-chip metric-chip--sev tabular-nums"
+            >
+              {{ sev }} <b>{{ cnt }}</b>
+            </span>
+            <span v-if="!rejectIssueRows.length" class="note metric-empty">—</span>
           </div>
           <div class="note">按 severity 分列，不含已作废行</div>
         </n-card>
-        <n-card title="研发被打回次数">
-          <div class="big stat-value">
+        <n-card title="研发被打回次数" class="metric-card">
+          <div class="big stat-value metric-value">
             {{ team.dev_reject_counts?.value ?? '—' }}
           </div>
-          <div class="note">
+          <div class="metric-chips">
             <span
               v-for="(v, k) in team.dev_reject_counts?.by_dev || {}"
               :key="k"
-              class="tabular-nums"
+              class="metric-chip tabular-nums"
             >
-              {{ k }} {{ v }}　
+              <b>{{ k }}</b> {{ v }}
             </span>
-            <span v-if="!Object.keys(team.dev_reject_counts?.by_dev || {}).length">无</span>
+            <span v-if="!Object.keys(team.dev_reject_counts?.by_dev || {}).length" class="note metric-empty">无</span>
           </div>
           <div class="note">责任=研发，归属看 origin_assignment_id</div>
         </n-card>
-        <n-card title="修复时长">
-          <div class="note">按 severity：median / P90（天）</div>
-          <div
-            v-for="(v, sev) in team.fix_duration?.by_severity || {}"
-            :key="sev"
-            class="note tabular-nums"
-          >
-            {{ sev }} {{ formatNumber(v.median_days) }} / {{ formatNumber(v.p90_days) }}
-            （n={{ v.sample_size }}）
+        <n-card title="修复时长" class="metric-card">
+          <div class="fix-rows">
+            <div
+              v-for="(v, sev) in team.fix_duration?.by_severity || {}"
+              :key="sev"
+              class="fix-row tabular-nums"
+            >
+              <span class="prio-badge" :class="`pm-prio--${sev}`">{{ sev }}</span>
+              <span class="fix-row-val">
+                {{ formatNumber(v.median_days) }} / {{ formatNumber(v.p90_days) }} 天
+              </span>
+              <span class="note fix-row-n">n={{ v.sample_size }}</span>
+            </div>
+            <span v-if="!Object.keys(team.fix_duration?.by_severity || {}).length" class="note">
+              {{ team.fix_duration?.note || '暂无已关闭的修复样本' }}
+            </span>
           </div>
-          <div v-if="team.fix_duration?.note" class="note">
-            {{ team.fix_duration.note }}
-          </div>
+          <div class="note">median / P90（天），按 severity</div>
         </n-card>
-        <n-card title="返工周期">
-          <div class="big stat-value">{{ formatDays(team.rework_cycle?.value) }}</div>
+        <n-card title="返工周期" class="metric-card">
+          <div class="big stat-value metric-value">{{ formatDays(team.rework_cycle?.value) }}</div>
           <div class="note tabular-nums">
             样本 {{ team.rework_cycle?.sample_size ?? 0 }} 次打回
           </div>
@@ -230,9 +250,9 @@
     </div>
 
     <!-- 个人层：事实清单，无比率无排名 -->
-    <div v-else>
+    <div v-else class="personal-view">
       <!-- 成员选择器（原来要手填成员 ID，得先查库才能看） -->
-      <div class="inline-form">
+      <div class="inline-form filter-card personal-picker">
         <div>
           <span class="field-label">成员</span>
           <n-select
@@ -241,7 +261,7 @@
             :options="memberOptions"
             filterable
             placeholder="选一个成员"
-            style="width: 220px"
+            style="width: 240px"
           />
         </div>
         <n-button
@@ -252,6 +272,9 @@
         >
           查看事实清单
         </n-button>
+        <p class="note personal-picker-note">
+          个人层只出事实清单：接手记录与打回明细，不出比率、不排名。
+        </p>
       </div>
 
       <div v-if="personalError" class="retry-bar" role="alert">
@@ -259,38 +282,89 @@
         <n-button size="small" @click="loadPersonal">重试</n-button>
       </div>
 
-      <div v-if="personal" class="note">
-        {{ personal.user?.name }} · 期内接手
-        <b class="tabular-nums">{{ personal.counts.assignments }}</b> 次 ·
-        在办 <b class="tabular-nums">{{ personal.counts.in_hand }}</b> ·
-        归属打回 <b class="tabular-nums">{{ personal.counts.rejects_attributed }}</b> 次
-        <span v-if="personal.small_sample">（样本 &lt; 5，只给原始计数）</span>
-        <span v-if="targetUserId">
-          ·
-          <router-link :to="`/personal/${targetUserId}`">在独立页打开（含轮次与打回明细）→</router-link>
-        </span>
-      </div>
-      <div v-if="personal" class="table-panel">
-      <vxe-table
-        ref="metricsFactsTable"
-        show-overflow="title"
-        :data="personal.facts"
-        :height="factsHeight"
-        empty-text="这个时间窗口内没有接手或打回事实。"
-      >
-        <vxe-column field="project_name" title="项目" min-width="200" />
-        <vxe-column field="role" title="角色" width="100" />
-        <vxe-column
-          field="assigned_at"
-          title="接手时间"
-          min-width="180"
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column field="in_hand" title="在办" width="80" />
-      </vxe-table>
-      </div>
-      <div v-else-if="!loadingPersonal" class="note">
-        选一个成员后点「查看事实清单」。
+      <template v-if="personal">
+        <div class="personal-head">
+          <div class="cell-person">
+            <span class="cell-avatar cell-avatar--accent personal-avatar" aria-hidden="true">
+              {{ memberInitial(personal.user?.name) }}
+            </span>
+            <div class="personal-id">
+              <div class="personal-name">
+                {{ personal.user?.name }}
+                <span v-if="personal.small_sample" class="personal-sample">
+                  样本 &lt; 5，只给原始计数
+                </span>
+              </div>
+              <div class="note personal-line">
+                期内接手 <b class="tabular-nums">{{ personal.counts.assignments }}</b> 次 ·
+                在办 <b class="tabular-nums">{{ personal.counts.in_hand }}</b> ·
+                归属打回 <b class="tabular-nums">{{ personal.counts.rejects_attributed }}</b> 次
+              </div>
+            </div>
+          </div>
+          <router-link
+            v-if="targetUserId"
+            class="personal-link"
+            :to="`/personal/${targetUserId}`"
+          >
+            在独立页打开（含轮次与打回明细）→
+          </router-link>
+        </div>
+
+        <div class="kpi-strip">
+          <div class="kpi">
+            <span class="kpi-label">期内接手</span>
+            <span class="kpi-value">{{ personal.counts.assignments }}</span>
+            <span class="kpi-sub">接手记录数</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">在办</span>
+            <span class="kpi-value kpi-value--accent">{{ personal.counts.in_hand }}</span>
+            <span class="kpi-sub">尚未结束的接手</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">归属打回</span>
+            <span class="kpi-value">{{ personal.counts.rejects_attributed }}</span>
+            <span class="kpi-sub">引入人=本人（研发责任）</span>
+          </div>
+        </div>
+
+        <div class="table-panel">
+          <vxe-table
+            ref="metricsFactsTable"
+            show-overflow="title"
+            :data="personal.facts"
+            :height="factsHeight"
+            empty-text="这个时间窗口内没有接手或打回事实。"
+          >
+            <vxe-column field="project_name" title="项目" min-width="240" />
+            <vxe-column field="role" title="角色" width="96">
+              <template #default="{ row }">{{ row.role || '—' }}</template>
+            </vxe-column>
+            <vxe-column field="assigned_at" title="接手时间" min-width="180">
+              <template #default="{ row }">
+                <span class="tabular-nums">{{ formatDateTime(row.assigned_at) }}</span>
+              </template>
+            </vxe-column>
+            <vxe-column field="in_hand" title="在办" width="104">
+              <template #default="{ row }">
+                <span class="stage-pill" :class="row.in_hand ? 'stage-pill--待验收' : 'stage-pill--已结束'">
+                  {{ row.in_hand ? '在办' : '已结束' }}
+                </span>
+              </template>
+            </vxe-column>
+          </vxe-table>
+        </div>
+      </template>
+      <div v-else-if="!loadingPersonal" class="pm-card empty-state">
+        <div class="empty-state-icon" aria-hidden="true">
+          <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="10" cy="7" r="3" />
+            <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
+          </svg>
+        </div>
+        <p class="empty-state-title">选一个成员查看事实清单</p>
+        <p class="empty-state-desc">选好成员后点「查看事实清单」。</p>
       </div>
     </div>
   </div>
@@ -407,11 +481,17 @@ function reload() {
 }
 
 /** 成员列表：dev / pm / qa / lead 全部（个人层能看谁由后端权限决定） */
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+
+function memberInitial(name) {
+  return String(name || '').trim().charAt(0) || '·'
+}
+
 async function loadMembers() {
   try {
     const users = await api.users()
     memberOptions.value = users.map((u) => ({
-      label: `${u.name}（${u.role}）`,
+      label: `${u.name}（${ROLE_LABELS[u.role] || u.role}）`,
       value: u.id,
     }))
   } catch (e) {
@@ -525,27 +605,138 @@ watch([windowStart, windowEnd], () => {
 
 <style scoped>
 .big {
-  font-size: 1.625rem;
+  font-size: 1.75rem;
   font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.metric-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-10);
+  margin: var(--pm-gap-4) 0 var(--pm-gap-10);
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--pm-ink-ghost);
+}
+.metric-group-title i {
+  flex: 1;
+  height: 1px;
+  background: var(--pm-line);
+}
+.metric-group-title:not(:first-child) {
+  margin-top: var(--pm-gap-24);
 }
 .team-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
   gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-16);
-  align-items: start;
+  margin-bottom: var(--pm-gap-12);
+  align-items: stretch;
+}
+.team-grid--tight {
+  grid-template-columns: repeat(auto-fill, minmax(218px, 1fr));
 }
 .team-grid :deep(.n-card) {
   margin: 0;
   box-shadow: var(--pm-shadow-panel);
+  border-radius: var(--pm-radius-card);
+  height: 100%;
+  transition: box-shadow var(--pm-dur) var(--pm-ease),
+    border-color var(--pm-dur) var(--pm-ease),
+    transform var(--pm-dur) var(--pm-ease);
+}
+.team-grid :deep(.n-card:hover) {
+  border-color: var(--pm-line-strong);
+  box-shadow: var(--pm-shadow-card-hover);
+  transform: translateY(-1px);
+}
+.metric-card {
+  height: 100%;
+}
+.team-grid :deep(.n-card__content) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 .team-grid :deep(.n-card .note) {
   margin-bottom: var(--pm-gap-4);
 }
+.metric-value {
+  margin: var(--pm-gap-6) 0 var(--pm-gap-4);
+  line-height: 1.15;
+  color: var(--pm-ink);
+}
+.metric-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-4) var(--pm-gap-6);
+  margin-bottom: var(--pm-gap-8);
+  min-height: 22px;
+}
+.metric-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--pm-layer);
+  font-size: var(--pm-text-caption);
+  line-height: 1;
+  color: var(--pm-ink-soft);
+  white-space: nowrap;
+}
+.metric-chip b {
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.metric-chip--sev {
+  background: var(--pm-surface);
+  border: 1px solid var(--pm-line);
+}
+.metric-empty {
+  margin: 0;
+  align-self: center;
+}
+.metric-foot {
+  margin-top: auto;
+}
+.fix-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-6);
+  margin: var(--pm-gap-6) 0 var(--pm-gap-8);
+}
+.fix-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-body);
+  line-height: 1.4;
+}
+.fix-row-val {
+  font-weight: 500;
+  color: var(--pm-ink);
+}
+.fix-row-n {
+  margin: 0 0 0 auto;
+}
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
+}
 .metric-controls {
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-12);
+  gap: var(--pm-gap-14);
   margin-bottom: 0;
 }
 .metric-controls-row {
@@ -553,6 +744,10 @@ watch([windowStart, windowEnd], () => {
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--pm-gap-8) var(--pm-gap-18);
+}
+.metric-controls-row + .metric-controls-row {
+  padding-top: var(--pm-gap-14);
+  border-top: 1px solid var(--pm-line-soft);
 }
 .metric-controls-title {
   margin: 0 0 6px;
@@ -579,5 +774,71 @@ watch([windowStart, windowEnd], () => {
   display: inline-flex;
   align-items: center;
   gap: var(--pm-gap-4);
+}
+.personal-picker {
+  align-items: center;
+}
+.personal-picker-note {
+  margin: 0 0 0 auto;
+  align-self: center;
+}
+.personal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pm-gap-16);
+  flex-wrap: wrap;
+  margin-bottom: var(--pm-gap-14);
+  padding: var(--pm-gap-14) var(--pm-gap-16);
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  box-shadow: var(--pm-shadow-panel);
+}
+.personal-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: var(--pm-text-body);
+}
+.personal-id {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.personal-name {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.personal-sample {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pm-layer);
+  font-size: var(--pm-text-micro);
+  font-weight: 500;
+  color: var(--pm-ink-ghost);
+}
+.personal-line {
+  margin: 0;
+}
+.personal-line b {
+  color: var(--pm-ink);
+  font-weight: 600;
+}
+.personal-link {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.personal-link:hover {
+  text-decoration: underline;
 }
 </style>

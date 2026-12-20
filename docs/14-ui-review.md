@@ -1302,3 +1302,95 @@ cd /tmp/tree/frontend && npx vite build
 - 手机端表格仍是表内横向滚动，未做卡片化列表。
 - 弹窗（建项目/建号/改信息/重置密码等）沿用 naive 默认排版，只继承了新 token 与按钮样式。
 - 内联 style 仍有一百余处（多为宽度/布局），未逐页清理。
+
+## 2026-12-20 UI 改版（三）：全页视觉升级 + 数据/交互 bug 全量修复
+
+用户逐页看完后要求「全部修复、一步到位、好看精致现代」。在 b28b29c 的统一层之上，
+借鉴 Plane（发丝线、克制底色、状态点）与 Linear（指标卡层级、数字排版、扁平工具栏）的范式，
+完成全页精修与本轮实测发现的问题修复；业务状态机与接口契约不变。
+
+### 视觉与设计系统
+
+- **token / 全局**（`plane.css`、`global.css`）：直接对齐 Plane Propel（`@makeplane/propel`
+  0.9.14 light 语义层）——画布 `#f4f5f7`、白色侧栏/卡片、发丝线 `#e8eaed`/`#d5d7d9`、
+  raised/overlay 阴影、`--pm-text-sm` 13px（导航/按钮/表格/下拉）；
+  新增通用组件 `.kpi` 数字概览条（白底发丝线、无阴影无渐变）、`.cell-person` 首字头像、
+  `.stage-pill` 状态药丸、`.risk-num` 风险计数、`.filter-card` 扁平筛选工具条（无卡片底、
+  标签与控件同行）、`.empty-state` 空状态、`.mono-code`；vxe 表格 13px / 表头 12px·500、
+  面板贴边；细化滚动条；按钮按压微反馈；页面进入 220ms 过渡（`prefers-reduced-motion` 下静止）。
+- **壳层**（`App.vue`、`planeTheme.js`）：240px 白底侧栏 + 52px 品牌顶栏；导航行 32px/13px，
+  选中态是 Plane 的中性浅底 `#eef0f3` + 主墨色（去掉旧的蓝底与左侧蓝条）；
+  侧栏底部无框身份行（28px 中性头像）+ 同一行 ghost 操作（口径说明 / 退出登录）；
+  页面头统一 20px 标题 + 12px 说明 + 底部发丝线（快速跟进页同构）；
+  主内容 `max-width: 1480px` 居中；Tabs 选中下划线改中性墨色。
+- **页面**：
+  - 登录：品牌侧渐变 + 背景光晕；登录按钮/标题层级整理。
+  - 项目台账：4 项 KPI 摘要（全部 / 有风险 / 在办 / 验收中）、扁平内联筛选条、项目首字头像、
+    阶段药丸、风险计数药丸、停滞文案保持「20 天 · 停滞」。
+  - 项目详情：默认落在**概览**并把默认 tab 同步进 URL；头部加阶段药丸与项目说明、
+    「返回项目台账」；轮次/工单表用结论/状态药丸。
+  - 验收轮次：4 项 KPI 摘要、结论药丸 + 超时标签。
+  - 快速跟进：状态概览药丸、看板工具条卡片化；**卡片严重度改读 `severity`**，与表格
+    「严重度」列一致（此前 TSK 001 看板 P2 / 表格 P1）。
+  - 度量：核心 4 指标 / 过程 7 指标分组；指标数字放大、明细做成 chips（接手/打回按人、按 severity）；
+    修复时长按行展示 median/P90；个人层摘要卡 + 三张计数卡，表格「在办」由原始布尔值改为中文药丸。
+  - 个人事实清单：成员头像摘要 + 三张计数卡 + 分节表格；成员角色中文化（研发/PM/验收/Lead）。
+  - 纠错：严重度/状态药丸、表头与列宽重排（修复项目名截断、时间列截断）；修复
+    `loadingRejections` 初值误置 `false` 的问题。
+  - 通知：订阅改两列卡片，默认状态用半选复选框 +「默认（…）」标签（灰色半选，不再满屏蓝块）；
+    订阅区去掉外层白卡（不再白卡套 8 张白卡）；发送记录列宽重排
+    （事件/内容/状态/尝试/时间/失败原因/操作全部可见），表体去第二层边框，
+    正文与失败原因两行截断 + 完整 tooltip。
+  - 人员：姓名首字头像、账号等宽、角色中文药丸；行内操作（改信息/重置密码/停用）
+    改 lightweight quaternary 按钮（无边框、hover 浅底）。
+  - 设置：3 列入口卡 + 图标 + hover 抬升；**只有登录回调回来才弹「已登录」toast**，
+    平时进设置页不再重复提示。
+  - 404：空状态卡片。
+  - Tab 内表单（需求文档 / 测试执行 / 进展流水）仍走 `.inline-form`；筛选条（项目台账 /
+    度量个人层）统一 `.filter-card` 扁平工具条。
+- **弹窗**（`FollowUpModal.vue`）：时间线显示「from → to」流转 chip、操作人和时间；
+  底部提示改为「下一步：提交复验」；字段区把「严重度」与「优先级（处理排序）」分开标注。
+  - 历史事件没有 payload 时，事件接口用 `audit_logs` 的 `status` 变更记录回填 from/to。
+
+### 功能与数据口径修复
+
+- **个人层归属打回与团队层同源**（`metrics.py`）：`personal_facts` 现在 join `rejection` 且按
+  `rejection.rejected_at` 落窗，不再把没有打回来源的日常工单算成「被打回」；
+  修复同一研发团队层 2 / 个人层 3 的不一致。补回归测试 `test_personal_rejects_match_team_caliber`。
+- **通知正文项目名与工单名**（`routes_notifications.py`、`notify.py`）：
+  - outbox 列表渲染传入 `_render_context`；
+  - `_render_context` 在 `follow_up.*` 事件中顺着 `follow_up_id` 补 `project_name`；
+  发送记录不再出现「未知项目」/裸 UUID/通用「快速跟进工单」。
+- **工单事件**：状态转移命令写入 `{from, to}` payload；事件接口返回 `actor_name`；
+  历史空 payload 事件按审计回填。补回归测试 `test_render_context_resolves_project_from_follow_up`。
+- **快照文案**：`docs/README.md` 登录方式改为与登录页/口径说明一致（飞书优先，账号密码备用）。
+
+### 验证（最后一次编辑之后；隔离栈逐项串行跑）
+
+- 后端：`pytest tests -q` → **496 passed**；前端 `npm run build` 通过。
+- Plane Propel 对齐这一轮（最终编辑后）：
+  - `npm run build` 通过；`ui_design_audit.py` 36 项问题 0（人工确认 2：内联 style 86 处、3 个文件必填标记）。
+  - 预览栈（冷端口 18001/5174 + 独立库）逐项串行跑：
+    `ui_test_d2.py` 12/0、`ui_test_d3.py` 26/0、`ui_test_d5.py` 18/0、`ui_board_card_test.py` 65/0、
+    `ui_test_p1.py` 全过、`ui_test_p2_c7.py` 8/0、`ui_followup_modal_test.py` 23/0（重建库后单独跑）、
+    `ui_stage1_users.py` 25/0；`pytest tests/test_t19_notification_enhancements.py
+    tests/test_t5_metrics.py -q` 44 passed。
+  - 截图逐页看过：登录、项目台账、项目详情（概览/里程碑/阻塞项）、验收轮次、快速跟进
+    （看板/表格/详情弹窗）、度量、纠错、通知、人员、设置；无控制台异常。
+- UI 回归（隔离栈；并发会话早前全量矩阵）：
+  - `ui_full_regression.py` 127/127、`ui_regression.py` 35/35、`ui_requirement_regression.py` 66/66
+  - `ui_test_d2.py` 12/12、`ui_test_d3.py` 26/26、`ui_test_d4.py` 17/17、`ui_test_d5.py` 18/18、
+    `ui_test_d6.py` 25/25
+  - `ui_board_card_test.py` 65/65、`ui_followup_modal_test.py` 23/23、`ui_test_swimlanes.py` 17/17、
+    `ui_test_p2_subs.py` 9/9、`ui_test_p2_c7.py` 11/11、`ui_test_p2_scroll.py` 14/14、
+    `ui_test_p2_c5.py` 9/9、`ui_test_p1.py` 全部通过
+  - `ui_test_personal_page.py` 15/15、`ui_test_doc_versions.py` 17/17、`ui_test_sla.py` 17/17
+    （隔离跑需 `ACCEPTANCE_SLA_HOURS=0`）、`ui_accept_assignee_test.py` 通过
+  - `ui_stage1_users.py` 25/25、`ui_stage2_testruns.py` 22/22、`ui_stage3_notify.py` 34/34、
+    `ui_stage4_correct.py` 29/29、`ui_stage5_metrics.py` 22/22、`ui_stage8b_undo.py` 18/18
+
+### 遗留（诚实清单）
+
+- 手机端表格仍是表内横向滚动，未做卡片化列表。
+- 内联 style 仍有 86 处（多为控件宽度），未继续清理。
+- 旧发送记录里的 `复验不通过` 事件没有流转文案（只显示事件类型）；新的命令路径已写入 payload。

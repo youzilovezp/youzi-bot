@@ -21,14 +21,14 @@
   --vxe-ui-font-family: var(--pm-font);
 
   /* 字号：跟字阶 token 走 rem，用户改浏览器字号时表格一起变。
-     基准换算：vxe 默认 14px → --pm-text-title（14px）；
-     小号 12px → --pm-text-caption（12px）。 */
-  --vxe-ui-font-size-default: var(--pm-text-title);
-  --vxe-ui-font-size-medium: var(--pm-text-title);
+     Plane 列表行是 13px（body-sm），比页面正文低一档才显紧凑；
+     表头 12px / 正文 13px / 次级 11px。 */
+  --vxe-ui-font-size-default: var(--pm-text-sm);
+  --vxe-ui-font-size-medium: var(--pm-text-sm);
   --vxe-ui-font-size-small: var(--pm-text-caption);
   --vxe-ui-font-size-mini: var(--pm-text-micro);
-  --vxe-ui-font-size-large: var(--pm-text-title);
-  --vxe-ui-font-size-xlarge: var(--pm-text-card-title);
+  --vxe-ui-font-size-large: var(--pm-text-sm);
+  --vxe-ui-font-size-xlarge: var(--pm-text-title);
 
   /* 正文颜色：画布的墨色四级，不用纯黑掺白 */
   --vxe-ui-font-color: var(--pm-ink);
@@ -37,8 +37,8 @@
   --vxe-ui-font-darken-color: var(--pm-ink-ghost);
   --vxe-ui-font-disabled-color: var(--pm-ink-ghost);
 
-  /* 表头：字重收到 600 上限；背景透明，让白色面板透出来（所有表格都在 .table-panel 里） */
-  --vxe-ui-table-header-font-weight: 600;
+  /* 表头：Plane 列表头是 12px/500 三级灰、无底色；背景透明，让白色面板透出来 */
+  --vxe-ui-table-header-font-weight: 500;
   --vxe-ui-table-header-font-color: var(--pm-ink-ghost);
   --vxe-ui-table-header-background-color: transparent;
   --vxe-ui-table-row-hover-background-color: var(--pm-surface);
@@ -156,15 +156,15 @@
   overflow: visible;
 }
 
-/* 统一表格皮肤（2026-12-20 逐页统一）：
- * - 表头 12px / 600 / ghost 色，与卡片 caption、页内小标题同一梯队；
+/* 统一表格皮肤（Plane 列表风）：
+ * - 表头 12px / 500 / ghost 色，零字距，安静不抢数据；
  * - 行悬停用 --pm-surface 浅底（变量已在上面的 :root 里设）；
  * - 各页去掉 border prop（无竖向网格线），由 .table-panel 提供外框。 */
 .vxe-table .vxe-header--column {
   font-size: var(--pm-text-caption);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--pm-ink-ghost);
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
 }
 .vxe-table--render-default .vxe-body--row:hover {
   background-color: var(--pm-surface);

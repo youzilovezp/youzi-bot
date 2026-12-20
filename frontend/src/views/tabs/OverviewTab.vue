@@ -4,26 +4,39 @@
     <h3 class="pm-section-title">概览</h3>
 
     <div class="ov-stage">
-      <n-tag type="info" size="large">当前阶段：{{ data.stage }}</n-tag>
+      <span class="ov-stage-pill" :class="`stage-pill--${data.stage}`">
+        <i class="pm-dot" aria-hidden="true" />
+        当前阶段：{{ data.stage }}
+      </span>
       <span class="note">阶段由轮次与里程碑派生，不手工维护</span>
     </div>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
-    <div class="health-grid">
-      <n-card size="small" title="未关闭 P0/P1">
-        <div class="stat-value health-value">{{ data.health.open_high_severity }}</div>
-      </n-card>
-      <n-card size="small" title="逾期里程碑">
-        <div class="stat-value health-value">{{ data.health.overdue_milestones }}</div>
-      </n-card>
-      <n-card size="small" title="停留天数">
-        <div class="stat-value health-value">
+    <div class="kpi-strip health-grid">
+      <div class="kpi">
+        <span class="kpi-label">未关闭 P0/P1</span>
+        <span class="stat-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
+          {{ data.health.open_high_severity }}
+        </span>
+        <span class="kpi-sub">高严重度问题仍未关闭</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">逾期里程碑</span>
+        <span class="stat-value health-value" :class="{ 'health-value--warn': data.health.overdue_milestones > 0 }">
+          {{ data.health.overdue_milestones }}
+        </span>
+        <span class="kpi-sub">计划日期已过仍未完成</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">停留天数</span>
+        <span class="stat-value health-value">
           {{ data.health.stay_days ?? '—' }}
-          <span v-if="isStalled(data.health.stay_days)" class="note health-stalled">· 停滞</span>
-        </div>
-      </n-card>
+          <span v-if="isStalled(data.health.stay_days)" class="health-stalled">停滞</span>
+        </span>
+        <span class="kpi-sub">最近一次更新以来经过的天数</span>
+      </div>
     </div>
-    <div class="note">停留超过 {{ STALL_DAYS }} 天算「停滞」。</div>
+    <div class="note ov-stall-note">停留超过 {{ STALL_DAYS }} 天算「停滞」。</div>
 
     <h4 class="pm-sub-title">里程碑</h4>
     <div class="inline-form">
@@ -418,38 +431,71 @@ defineExpose({ load })
 .ov-stage {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--pm-gap-12);
   margin-bottom: var(--pm-gap-16);
 }
 .ov-stage .note {
   margin: 0;
 }
+.ov-stage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: var(--pm-text-body);
+  font-weight: 600;
+  line-height: 1;
+}
+.ov-stage-pill .pm-dot {
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+}
 .health-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
-  gap: var(--pm-gap-12);
-  max-width: 680px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-bottom: var(--pm-gap-8);
 }
-.health-grid :deep(.n-card) {
-  margin: 0;
-  box-shadow: var(--pm-shadow-panel);
-}
 .health-value {
-  font-size: var(--pm-text-page-lg);
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1.625rem;
   font-weight: 600;
   line-height: 1.2;
 }
-.health-stalled {
-  font-size: var(--pm-text-caption);
+.health-value--danger {
+  color: var(--pm-state-danger);
+}
+.health-value--warn {
   color: var(--pm-state-pending);
 }
-.health-grid + .note {
+.health-stalled {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--pm-tag-warning-bg);
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  color: var(--pm-tag-warning-fg);
+}
+.ov-stall-note {
   margin-bottom: var(--pm-gap-20);
 }
 .pm-sub-title {
-  margin: var(--pm-gap-20) 0 var(--pm-gap-10);
+  margin: var(--pm-gap-24) 0 var(--pm-gap-10);
+  padding-top: var(--pm-gap-4);
   font-size: var(--pm-text-title);
   font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@media (max-width: 760px) {
+  .health-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

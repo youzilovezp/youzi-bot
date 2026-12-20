@@ -13,9 +13,14 @@
     </div>
 
     <!-- 订阅 -->
-    <div class="pm-card">
+    <div class="pm-card sub-card">
       <div class="pm-card-head">
-        <h3 class="pm-card-title">我的订阅</h3>
+        <div class="sub-card-head">
+          <h3 class="pm-card-title">我的订阅</h3>
+          <span class="note sub-legend">
+            半选＝按默认路由发送 · 勾选＝改为订阅 · 取消勾选＝退订
+          </span>
+        </div>
       </div>
       <div v-if="subsError" class="retry-bar" role="alert">
         <span>订阅加载失败：{{ errorText(subsError) }}</span>
@@ -23,37 +28,41 @@
       </div>
 
       <n-spin :show="subsLoading" :delay="SPIN_DELAY_MS">
-        <div
-          v-for="e in events"
-          :key="e.key"
-          class="sub-row"
-          :aria-invalid="subsError ? 'true' : undefined"
-        >
-          <n-checkbox
-            :checked="isSubscribed(e.key)"
-            :aria-label="`订阅${e.label}`"
-            @update:checked="(v) => toggle(e.key, v)"
-          />
-          <div class="sub-text">
-            <div class="sub-title">
-              {{ e.label }}
-              <span class="note" style="margin: 0">{{ e.key }}</span>
-              <n-tag v-if="stateOf(e.key) === 'subscribed'" size="small" type="success">
-                已订阅
-              </n-tag>
-              <n-tag v-else-if="stateOf(e.key) === 'unsubscribed'" size="small" type="default">
-                已退订
-              </n-tag>
-              <n-tag v-else size="small" type="default" :bordered="false">
-                默认（{{ defaultRoleText(e) }}）
-              </n-tag>
+        <div class="sub-list">
+          <div
+            v-for="e in events"
+            :key="e.key"
+            class="sub-row"
+            :class="{ 'sub-row--on': stateOf(e.key) === 'subscribed' }"
+            :aria-invalid="subsError ? 'true' : undefined"
+          >
+            <n-checkbox
+              :checked="isSubscribed(e.key)"
+              :indeterminate="stateOf(e.key) === null"
+              :aria-label="`订阅${e.label}`"
+              @update:checked="(v) => toggle(e.key, v)"
+            />
+            <div class="sub-text">
+              <div class="sub-title">
+                <span class="sub-label">{{ e.label }}</span>
+                <span class="sub-key mono-code">{{ e.key }}</span>
+                <n-tag v-if="stateOf(e.key) === 'subscribed'" size="small" type="success">
+                  已订阅
+                </n-tag>
+                <n-tag v-else-if="stateOf(e.key) === 'unsubscribed'" size="small" type="default">
+                  已退订
+                </n-tag>
+                <n-tag v-else size="small" type="default" :bordered="false">
+                  默认（{{ defaultRoleText(e) }}）
+                </n-tag>
+              </div>
+              <div class="note sub-desc">{{ e.description }}</div>
             </div>
-            <div class="note" style="margin: 0">{{ e.description }}</div>
           </div>
         </div>
       </n-spin>
 
-      <div class="note" style="margin: 12px 0 0">
+      <div class="note sub-foot">
         退订只影响你自己，不会改别人的通知。
       </div>
     </div>
@@ -76,57 +85,55 @@
         </div>
       </div>
 
-      <div class="table-panel">
+      <div class="table-panel outbox-panel">
       <vxe-table
         ref="outboxTable"
+        class="outbox-table"
         show-overflow="title"
         :data="outbox"
         :height="outboxHeight"
         :empty-text="outboxEmpty"
       >
-        <vxe-column field="event_type" title="事件" width="170">
+        <vxe-column field="event_type" title="事件" width="132">
           <template #default="{ row }">
-            <span>{{ row.event_label || row.event_type }}</span>
+            <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="body" title="通知内容" min-width="240">
+        <vxe-column field="body" title="通知内容" min-width="320">
           <template #default="{ row }">
-            <span class="body-text">{{ row.body }}</span>
+            <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="status" title="状态" width="90">
+        <vxe-column field="status" title="状态" width="108">
           <template #default="{ row }">
             <n-tag size="small" :type="statusType(row.status)">{{ row.status }}</n-tag>
-          </template>
-        </vxe-column>
-        <vxe-column field="attempts" title="尝试" width="70" />
-        <vxe-column
-          field="created_at"
-          title="创建时间"
-          width="190"
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column
-          field="sent_at"
-          title="发送时间"
-          width="190"
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column field="last_error" title="失败原因" min-width="220">
-          <template #default="{ row }">
-            <span v-if="row.last_error" class="err-text">{{ row.last_error }}</span>
-            <span v-else class="note" style="margin: 0">—</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="feishu_message_id" title="飞书消息 ID" min-width="240">
-          <template #default="{ row }">
-            <span v-if="row.feishu_message_id" class="note" style="margin: 0">
+            <span
+              v-if="row.feishu_message_id"
+              class="cell-sub"
+              :title="row.feishu_message_id"
+            >
               {{ row.feishu_message_id }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="attempts" title="尝试" width="56" align="center" />
+        <vxe-column field="created_at" title="时间" width="176">
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
+            <span v-if="row.sent_at" class="cell-sub tabular-nums">
+              发送 {{ formatDateTime(row.sent_at) }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="last_error" title="失败原因" min-width="210">
+          <template #default="{ row }">
+            <span v-if="row.last_error" class="err-text" :title="row.last_error">
+              {{ row.last_error }}
             </span>
             <span v-else class="note" style="margin: 0">—</span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="100">
+        <vxe-column title="操作" width="84">
           <template #default="{ row }">
             <n-button
               v-if="row.status === '失败' || row.status === '已跳过'"
@@ -331,6 +338,11 @@ async function retry(row) {
   }
 }
 
+/** 表格里的通知正文压成单行摘要（完整正文在 title 提示里看） */
+function oneLine(text) {
+  return String(text || '').replace(/\s*\n\s*/g, ' · ').trim()
+}
+
 function reload() {
   loadSubs()
   loadOutbox()
@@ -343,15 +355,40 @@ onMounted(reload)
 .outbox-toolbar {
   margin-bottom: 0;
 }
+.sub-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+  flex-wrap: wrap;
+  width: 100%;
+}
+.sub-legend {
+  margin: 0;
+}
+.sub-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pm-gap-8) var(--pm-gap-12);
+}
 .sub-row {
   display: flex;
   align-items: flex-start;
   gap: var(--pm-gap-10);
-  padding: var(--pm-gap-10) 0;
-  border-bottom: 1px solid var(--pm-line);
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  background: var(--pm-ground);
+  transition: border-color var(--pm-dur) var(--pm-ease),
+    background-color var(--pm-dur) var(--pm-ease);
 }
-.sub-row:last-child {
-  border-bottom: none;
+.sub-row:hover {
+  border-color: var(--pm-line-strong);
+  background: var(--pm-surface);
+}
+.sub-row--on {
+  border-color: var(--pm-accent-soft);
+  background: var(--pm-accent-subtle);
 }
 .sub-text {
   flex: 1;
@@ -360,14 +397,96 @@ onMounted(reload)
 .sub-title {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-8);
+  gap: var(--pm-gap-6) var(--pm-gap-8);
   flex-wrap: wrap;
 }
+.sub-label {
+  font-size: var(--pm-text-body);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.sub-key {
+  font-size: var(--pm-text-micro);
+}
+.sub-desc {
+  margin: 4px 0 0;
+  line-height: 1.55;
+}
+.sub-foot {
+  margin: var(--pm-gap-12) 0 0;
+}
+/* 订阅区不再用一个白卡片去装 8 张白卡片（框里套框）：
+ * 标题直接落在画布上，每个订阅项自己就是一张卡。 */
+.sub-card {
+  padding: 0;
+  margin-bottom: var(--pm-gap-20);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+/* 发送记录：外层 pm-card 已经有边框，里面这张表不再套第二层边框 */
+.outbox-panel {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.outbox-table :deep(.vxe-body--row) {
+  height: auto;
+}
+.outbox-table :deep(.vxe-body--column .vxe-cell) {
+  height: auto !important;
+  overflow: visible;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+.outbox-table :deep(.vxe-body--column .vxe-cell--wrapper) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  height: auto;
+}
+.outbox-event {
+  font-weight: 500;
+  color: var(--pm-ink);
+}
+.outbox-body {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.45;
+  max-width: 100%;
+  color: var(--pm-ink-soft);
+}
 .err-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.45;
+  max-width: 100%;
   color: var(--pm-danger);
+}
+.sub-row :deep(.n-checkbox--indeterminate .n-checkbox-box) {
+  background-color: var(--pm-layer);
+}
+.sub-row :deep(.n-checkbox--indeterminate .n-checkbox-box__border) {
+  border-color: var(--pm-line-strong);
+}
+.sub-row :deep(.n-checkbox--indeterminate .n-checkbox-icon) {
+  color: var(--pm-ink-faint);
 }
 .body-text {
   white-space: pre-line;
   line-height: 1.5;
+}
+@media (max-width: 980px) {
+  .sub-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

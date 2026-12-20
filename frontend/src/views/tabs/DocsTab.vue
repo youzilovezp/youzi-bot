@@ -3,7 +3,7 @@
   <div>
     <h3 class="pm-section-title">需求文档</h3>
 
-    <div class="inline-form">
+    <div class="inline-form filter-card">
       <div>
         <label class="field-label" for="doc-title">文档标题</label>
         <n-input :input-props="{ id: 'doc-title' }" v-model:value="form.title" placeholder="需求文档标题" style="width: 200px" />

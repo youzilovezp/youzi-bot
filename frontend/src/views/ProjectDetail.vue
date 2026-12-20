@@ -7,11 +7,21 @@
           <n-breadcrumb-item @click="goProjects" style="cursor: pointer">项目</n-breadcrumb-item>
           <n-breadcrumb-item>{{ projectName || projectId }}</n-breadcrumb-item>
         </n-breadcrumb>
-        <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
+        <div class="pd-title-row">
+          <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
+          <span v-if="projectMeta.stage" class="stage-pill" :class="`stage-pill--${projectMeta.stage}`">
+            <i class="pm-dot" aria-hidden="true" />
+            {{ projectMeta.stage }}
+          </span>
+        </div>
+        <p v-if="projectMeta.description" class="pd-desc">{{ projectMeta.description }}</p>
+      </div>
+      <div class="pm-page-actions">
+        <n-button @click="goProjects">返回项目台账</n-button>
       </div>
     </header>
 
-    <n-tabs :value="tab" @update:value="setTab">
+    <n-tabs :value="tab" class="pd-tabs" @update:value="setTab">
       <n-tab name="overview">概览</n-tab>
       <n-tab name="docs">需求文档</n-tab>
       <n-tab name="rounds">验收轮次</n-tab>
@@ -35,18 +45,21 @@
           :empty-text="roundsEmpty"
         >
           <vxe-column field="round_no" title="轮次" width="80" />
-          <vxe-column field="result" title="结论" width="130">
+          <vxe-column field="result" title="结论" width="156">
             <template #default="{ row }">
-              <span>{{ row.result }}</span>
-              <n-tag
-                v-if="row.is_overdue"
-                size="small"
-                type="warning"
-                style="margin-left: 6px"
-                title="待验收已超过验收 SLA"
-              >
-                已超时
-              </n-tag>
+              <span class="result-cell">
+                <span class="stage-pill" :class="`stage-pill--${row.result}`">
+                  {{ row.result }}
+                </span>
+                <n-tag
+                  v-if="row.is_overdue"
+                  size="small"
+                  type="warning"
+                  title="待验收已超过验收 SLA"
+                >
+                  已超时
+                </n-tag>
+              </span>
             </template>
           </vxe-column>
           <vxe-column field="doc_version" title="依据文档版本" width="140" />
@@ -108,11 +121,30 @@
           :empty-text="followUpsEmpty"
           @cell-click="onFollowUpCellClick"
         >
-          <vxe-column field="title" title="标题" min-width="200" />
-          <vxe-column field="severity" title="严重度" width="90" />
-          <vxe-column field="status" title="状态" width="100" />
-          <vxe-column field="responsibility" title="责任归属" width="100" />
-          <vxe-column field="reopen_count" title="被打回次数" width="110" />
+          <vxe-column field="title" title="标题" min-width="220" />
+          <vxe-column field="severity" title="严重度" width="96">
+            <template #default="{ row }">
+              <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+                {{ row.severity || '—' }}
+              </span>
+            </template>
+          </vxe-column>
+          <vxe-column field="status" title="状态" width="118">
+            <template #default="{ row }">
+              <span class="stage-pill" :class="`stage-pill--${row.status}`">
+                <i class="pm-dot" aria-hidden="true" />
+                {{ row.status }}
+              </span>
+            </template>
+          </vxe-column>
+          <vxe-column field="responsibility" title="责任归属" width="100">
+            <template #default="{ row }">{{ row.responsibility || '—' }}</template>
+          </vxe-column>
+          <vxe-column field="reopen_count" title="被打回次数" width="112">
+            <template #default="{ row }">
+              <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
+            </template>
+          </vxe-column>
           <vxe-column title="操作" width="240">
             <template #default="{ row }">
               <div class="action-cell">
@@ -213,13 +245,15 @@ const route = useRoute()
 const router = useRouter()
 const projectId = computed(() => route.params.id)
 
-/** Tab 写 URL query（?tab=docs）：刷新 / 返回 / 分享链接都能回到同一个 Tab */
+/** Tab 写 URL query（?tab=docs）：刷新 / 返回 / 分享链接都能回到同一个 Tab。
+ *  没带 query 时默认落在「概览」—— 详情页的第一眼应该回答「这个项目是什么、
+ *  现在什么阶段、卡在哪」，而不是一上来只看到一张轮次表。 */
 const tab = computed({
   get: () => {
     const t = route.query.tab
     return ['overview', 'docs', 'rounds', 'followups', 'progress'].includes(t)
       ? t
-      : 'rounds'
+      : 'overview'
   },
   set: (v) => router.replace({ query: { ...route.query, tab: v } }),
 })
@@ -233,14 +267,16 @@ function setTab(v) {
 const visited = ref({
   overview: false,
   docs: false,
-  rounds: true,
+  rounds: false,
   followups: false,
   progress: false,
 })
-// 直接带 ?tab=xxx 进来时，把当前 Tab 标为已访问
+// 直接带 ?tab=xxx 进来时（含默认的 overview），把当前 Tab 标为已访问
 visited.value[tab.value] = true
 
 const projectName = ref('')
+/** 头部展示的阶段 / 说明（来自概览接口，失败不影响其他 Tab） */
+const projectMeta = ref({ stage: '', description: '' })
 const rejectModal = ref(false)
 const currentRound = ref(null)
 const assigneeOptions = ref([])
@@ -384,6 +420,10 @@ async function loadProjectName() {
   try {
     const overview = await api.projectOverview(projectId.value)
     projectName.value = overview?.project?.name || ''
+    projectMeta.value = {
+      stage: overview?.stage || '',
+      description: overview?.project?.description || '',
+    }
     document.title = projectName.value
       ? `${projectName.value} · you.zi 研发过程管理`
       : '项目详情 · you.zi 研发过程管理'
@@ -411,6 +451,11 @@ watch(tab, (v) => {
 })
 
 onMounted(() => {
+  // 默认落在概览时也把 tab 写进 URL（replace，不增加历史记录）：
+  // 刷新 / 复制链接能回到同一个 Tab，点当前 Tab 也有 tab 参数可分享。
+  if (!route.query.tab) {
+    router.replace({ query: { ...route.query, tab: tab.value } })
+  }
   roundsState.run()
   if (tab.value === 'followups') followUpsState.run()
   loadProjectName()
@@ -423,10 +468,55 @@ onMounted(() => {
   margin-bottom: var(--pm-gap-8);
   font-size: var(--pm-text-caption);
 }
+.pd-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-10);
+}
+.pd-title-row h2 {
+  margin: 0;
+}
+.pd-desc {
+  margin: var(--pm-gap-6) 0 0;
+  font-size: var(--pm-text-body);
+  line-height: 1.6;
+  color: var(--pm-ink-faint);
+  max-width: 72ch;
+}
+.pd-tabs :deep(.n-tabs-nav) {
+  border-bottom: 1px solid var(--pm-line);
+}
+.pd-tabs :deep(.n-tabs-tab) {
+  padding-bottom: var(--pm-gap-10);
+  font-weight: 500;
+}
+.pd-tabs :deep(.n-tabs-tab--active) {
+  font-weight: 600;
+}
 .pd-body {
   margin-top: var(--pm-gap-16);
 }
 .pd-section {
-  margin-top: var(--pm-gap-20);
+  margin-top: var(--pm-gap-24);
+  padding-top: var(--pm-gap-20);
+  border-top: 1px solid var(--pm-line-soft);
+}
+.result-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
 }
 </style>

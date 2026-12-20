@@ -15,8 +15,34 @@
       </div>
     </header>
 
+    <!-- 项目台账摘要：把「几件事、几件有风险」放到最上面，不用逐行数 -->
+    <div class="kpi-strip" aria-label="项目台账摘要">
+      <div class="kpi">
+        <span class="kpi-label">全部项目</span>
+        <span class="kpi-value">{{ allRows.length }}</span>
+        <span class="kpi-sub">台账里的全部项目</span>
+      </div>
+      <div class="kpi kpi--tint">
+        <span class="kpi-label">有风险</span>
+        <span class="kpi-value" :class="{ 'kpi-value--danger': summary.risk > 0 }">
+          {{ summary.risk }}
+        </span>
+        <span class="kpi-sub">未关 P0/P1 · 逾期里程碑 · 停滞</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">在办项目</span>
+        <span class="kpi-value kpi-value--accent">{{ summary.active }}</span>
+        <span class="kpi-sub">未到「验收通过 / 已验收」</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-label">验收中</span>
+        <span class="kpi-value">{{ summary.accepting }}</span>
+        <span class="kpi-sub">正在等验收结论</span>
+      </div>
+    </div>
+
     <!-- 筛选条：阶段 / PM / 只看有风险（08 §3.1 约定的列筛选；不再是一张干表） -->
-    <div class="filters pm-toolbar">
+    <div class="filters pm-toolbar filter-card">
       <div>
         <span class="field-label">阶段</span>
         <n-select
@@ -49,6 +75,9 @@
           style="width: 190px"
         />
       </div>
+      <div class="filters-hint">
+        <span class="note">共 {{ rows.length }} 个项目符合当前筛选</span>
+      </div>
     </div>
 
     <div v-if="error" class="retry-bar" role="alert">
@@ -69,41 +98,79 @@
         @cell-click="onCellClick"
         @sort-change="onSortChange"
       >
-        <vxe-column field="name" title="项目名" min-width="200" />
-        <vxe-column field="pm_name" title="PM" width="110" />
-        <vxe-column field="stage" title="当前阶段" width="110" />
+        <vxe-column field="name" title="项目名" min-width="230">
+          <template #default="{ row }">
+            <span class="cell-person">
+              <span class="cell-avatar cell-avatar--accent" aria-hidden="true">
+                {{ projectInitial(row.name) }}
+              </span>
+              <span class="cell-main">{{ row.name }}</span>
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="pm_name" title="PM" width="120">
+          <template #default="{ row }">
+            <span v-if="row.pm_name" class="cell-person">
+              <span class="cell-avatar" aria-hidden="true">{{ projectInitial(row.pm_name) }}</span>
+              <span class="cell-main">{{ row.pm_name }}</span>
+            </span>
+            <span v-else class="note">—</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="stage" title="当前阶段" width="126">
+          <template #default="{ row }">
+            <span class="stage-pill" :class="`stage-pill--${row.stage}`">
+              <i class="pm-dot" aria-hidden="true" />
+              {{ row.stage || '—' }}
+            </span>
+          </template>
+        </vxe-column>
         <vxe-column
           field="open_high_severity"
           title="未关 P0/P1"
           width="130"
           sortable
           align="right"
-          :formatter="numCell"
-        />
+        >
+          <template #default="{ row }">
+            <span
+              class="risk-num"
+              :class="{ 'risk-num--danger': row.open_high_severity > 0 }"
+            >
+              {{ numCell(row.open_high_severity) }}
+            </span>
+          </template>
+        </vxe-column>
         <vxe-column
           field="overdue_milestones"
           title="逾期里程碑"
           width="120"
           sortable
           align="right"
-          :formatter="numCell"
-        />
-        <vxe-column
-          field="stay_days"
-          title="停留天数"
-          width="130"
-          sortable
-          align="right"
-          :formatter="daysCell"
-        />
-        <vxe-column
-          field="last_activity_at"
-          title="最近更新"
-          min-width="170"
-          sortable
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column title="操作" width="110">
+        >
+          <template #default="{ row }">
+            <span
+              class="risk-num"
+              :class="{ 'risk-num--warn': row.overdue_milestones > 0 }"
+            >
+              {{ numCell(row.overdue_milestones) }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column field="stay_days" title="停留天数" width="156" sortable align="right">
+          <template #default="{ row }">
+            <span v-if="isStalled(row.stay_days)" class="risk-num risk-num--warn stay-stalled">
+              {{ daysCell(row.stay_days) }} · 停滞
+            </span>
+            <span v-else class="tabular-nums">{{ daysCell(row.stay_days) }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="last_activity_at" title="最近更新" min-width="160" sortable>
+          <template #default="{ row }">
+            <span class="tabular-nums">{{ formatDateTime(row.last_activity_at) }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column title="操作" width="96">
           <template #default="{ row }">
             <div class="action-cell">
               <n-button size="small" @click.stop="openDetail(row)">详情</n-button>
@@ -301,13 +368,30 @@ const createHasContent = computed(
   () => Boolean(form.name.trim() || form.description.trim() || form.pm_id)
 )
 
-function numCell({ cellValue }) {
+const summary = computed(() => {
+  const list = allRows.value
+  return {
+    risk: list.filter(
+      (r) =>
+        r.open_high_severity > 0 ||
+        r.overdue_milestones > 0 ||
+        isStalled(r.stay_days)
+    ).length,
+    active: list.filter((r) => !['验收通过', '已验收'].includes(r.stage)).length,
+    accepting: list.filter((r) => r.stage === '验收中').length,
+  }
+})
+
+function projectInitial(name) {
+  return String(name || '').trim().charAt(0) || '·'
+}
+
+function numCell(cellValue) {
   return cellValue == null ? '—' : String(cellValue)
 }
-function daysCell({ cellValue }) {
+function daysCell(cellValue) {
   if (cellValue == null) return '—'
-  // 超阈值就在数值旁用文字标出（不做颜色块，docs/06）：用户不用自己心算
-  return isStalled(cellValue) ? `${cellValue} 天 · 停滞` : `${cellValue} 天`
+  return `${cellValue} 天`
 }
 
 function reload() {
@@ -423,8 +507,23 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* 筛选栏走全局 .pm-toolbar（label 在上、控件在下、底部对齐），这里不再另写间距 */
+/* 筛选栏走全局 .filter-card（标签与控件同一行的扁平工具条） */
 .filters .field-label {
-  display: block;
+  display: inline;
+}
+.filters-hint {
+  margin-left: auto;
+  align-self: center;
+}
+.filters-hint .note {
+  margin: 0;
+}
+.stay-stalled {
+  min-width: 0;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.table-panel :deep(.vxe-body--row) {
+  cursor: pointer;
 }
 </style>
