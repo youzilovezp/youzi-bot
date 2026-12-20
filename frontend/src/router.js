@@ -63,6 +63,11 @@ const routes = [
   },
   { path: '/metrics', component: () => import('./views/Metrics.vue'), meta: { title: '度量' } },
   {
+    path: '/personal/:userId?',
+    component: () => import('./views/PersonalFacts.vue'),
+    meta: { title: '个人事实清单' },
+  },
+  {
     path: '/corrections',
     component: () => import('./views/Corrections.vue'),
     meta: { title: '纠错' },

@@ -245,6 +245,10 @@
         在办 <b class="tabular-nums">{{ personal.counts.in_hand }}</b> ·
         归属打回 <b class="tabular-nums">{{ personal.counts.rejects_attributed }}</b> 次
         <span v-if="personal.small_sample">（样本 &lt; 5，只给原始计数）</span>
+        <span v-if="targetUserId">
+          ·
+          <router-link :to="`/personal/${targetUserId}`">在独立页打开（含轮次与打回明细）→</router-link>
+        </span>
       </div>
       <vxe-table
         v-if="personal"
