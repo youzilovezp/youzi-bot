@@ -107,7 +107,7 @@
             v-model="board[col.key]"
             class="list"
             group="followup"
-            :animation="150"
+            :animation="sortableAnimation"
             :delay="180"
             :delay-on-touch-only="true"
             :touch-start-threshold="5"
@@ -176,6 +176,7 @@ import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { useFlipMove } from '../composables/useFlipMove.js'
+import { prefersReducedMotion } from '../composables/useReducedMotion.js'
 import { errorText, notify } from '../feedback.js'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
@@ -215,6 +216,16 @@ const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭:
  * 实测松手那一帧 x 从 366 跳到 532、y 从 190 跳到 356，没有过渡帧。
  */
 const flip = useFlipMove({})
+
+/**
+ * SortableJS 的让位补间时长。
+ *
+ * 「减少动态效果」时置 0：SortableJS 的 animation 是它自己逐帧改 transform
+ * 的 JS 补间，CSS 的 @media (prefers-reduced-motion: reduce) 压不住它
+ * （那条只管 animation-duration / transition-duration）。
+ * 置 0 之后拖拽时其它卡片直接让位，不做滑行。
+ */
+const sortableAnimation = computed(() => (prefersReducedMotion() ? 0 : 150))
 
 const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.followUps({}, { signal })
