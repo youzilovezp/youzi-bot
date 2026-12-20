@@ -227,7 +227,10 @@ def main() -> None:
             page.wait_for_timeout(400)
             ok(page.locator(".field-error").count() >= 1, "空标题提交有内联报错（不是 alert）")
             ok(page.locator(".n-modal").count() == 1, "校验失败弹窗不关")
-            page.locator(".n-modal input").nth(1).fill("回归-问题标题")
+            # 用 id 不用 .n-modal input nth(1)：D6 在标题前面加了「打回原因分类」
+            # n-select（能过滤 → 内部也有 input），按序号取就填进了那个下拉框，
+            # 标题没填 → 提交一直过不了校验 → 后面 5 条断言连锁失败。
+            page.locator("#issue-title-0").fill("回归-问题标题")
             page.wait_for_timeout(300)
             draft = page.evaluate(
                 "() => Object.keys(sessionStorage).filter(k => k.includes('reject_draft')).length"
@@ -240,7 +243,7 @@ def main() -> None:
                 page.locator('.n-dialog button:has-text("继续填写")').click()
                 page.wait_for_timeout(400)
             ok(
-                page.locator(".n-modal input").nth(1).input_value() == "回归-问题标题",
+                page.locator("#issue-title-0").input_value() == "回归-问题标题",
                 "继续填写后内容还在",
             )
             page.mouse.click(40, 400)
