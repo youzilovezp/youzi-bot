@@ -15,6 +15,9 @@
           改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。原值不覆盖，另写新记录并留审计。
         </p>
       </div>
+      <div v-if="isLead" class="pm-page-actions">
+        <n-button :loading="loadingFollowUps || loadingRejections" @click="reloadAll">刷新</n-button>
+      </div>
     </header>
 
     <div v-if="!isLead" class="retry-bar" role="alert">
@@ -25,10 +28,6 @@
       <n-tabs type="line" animated :value="activeTab" @update:value="setTab">
         <n-tab-pane name="followups" tab="工单纠错">
           <div class="corr-pane">
-            <div class="corr-toolbar">
-              <n-button :loading="loadingFollowUps" @click="loadFollowUps">刷新</n-button>
-            </div>
-
             <div v-if="followUpsError" class="retry-bar" role="alert">
               <span>加载失败：{{ errorText(followUpsError) }}</span>
               <n-button size="small" @click="loadFollowUps">重试</n-button>
@@ -42,24 +41,24 @@
               :height="followUpsHeight"
               :empty-text="followUpsEmpty"
             >
-              <vxe-column field="title" title="工单" min-width="200" />
-              <vxe-column field="project_name" title="项目" min-width="170">
+              <vxe-column field="title" title="工单" min-width="170" />
+              <vxe-column field="project_name" title="项目" min-width="140">
                 <template #default="{ row }">{{ row.project_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="assignee_name" title="负责人" width="78">
+              <vxe-column field="assignee_name" title="负责人" width="68">
                 <template #default="{ row }">{{ row.assignee_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="responsibility" title="责任归属" width="84">
+              <vxe-column field="responsibility" title="责任归属" width="74">
                 <template #default="{ row }">{{ row.responsibility || '—' }}</template>
               </vxe-column>
-              <vxe-column field="severity" title="严重度" width="74">
+              <vxe-column field="severity" title="严重度" width="62">
                 <template #default="{ row }">
                   <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
                     {{ row.severity || '—' }}
                   </span>
                 </template>
               </vxe-column>
-              <vxe-column field="status" title="状态" width="96">
+              <vxe-column field="status" title="状态" width="84">
                 <template #default="{ row }">
                   <span class="stage-pill" :class="`stage-pill--${row.status}`">
                     <i class="pm-dot" aria-hidden="true" />
@@ -67,17 +66,17 @@
                   </span>
                 </template>
               </vxe-column>
-              <vxe-column field="resolved_at" title="修复时间" width="166">
+              <vxe-column field="resolved_at" title="修复时间" width="148">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.resolved_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column field="verified_at" title="验证时间" width="166">
+              <vxe-column field="verified_at" title="验证时间" width="148">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.verified_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column title="操作" width="72">
+              <vxe-column title="操作" width="68">
                 <template #default="{ row }">
                   <n-button
                     size="small"
@@ -95,10 +94,6 @@
 
         <n-tab-pane name="rejections" tab="打回时间纠错">
           <div class="corr-pane">
-            <div class="corr-toolbar">
-              <n-button :loading="loadingRejections" @click="loadRejections">刷新</n-button>
-            </div>
-
             <div v-if="rejectionsError" class="retry-bar" role="alert">
               <span>加载失败：{{ errorText(rejectionsError) }}</span>
               <n-button size="small" @click="loadRejections">重试</n-button>
@@ -112,21 +107,21 @@
               :height="rejectionsHeight"
               :empty-text="rejectionsEmpty"
             >
-              <vxe-column field="round_no" title="轮次" width="80" />
-              <vxe-column field="project_name" title="项目" min-width="210" />
-              <vxe-column field="summary" title="打回摘要" min-width="240" />
-              <vxe-column field="reason_category" title="原因分类" width="130">
+              <vxe-column field="round_no" title="轮次" width="60" />
+              <vxe-column field="project_name" title="项目" min-width="160" />
+              <vxe-column field="summary" title="打回摘要" min-width="180" />
+              <vxe-column field="reason_category" title="原因分类" width="100">
                 <template #default="{ row }">{{ row.reason_category || '—' }}</template>
               </vxe-column>
-              <vxe-column field="rejected_at" title="打回时间" width="176">
+              <vxe-column field="rejected_at" title="打回时间" width="148">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.rejected_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column field="rejected_by_name" title="判定人" width="110">
+              <vxe-column field="rejected_by_name" title="判定人" width="80">
                 <template #default="{ row }">{{ row.rejected_by_name || '—' }}</template>
               </vxe-column>
-              <vxe-column title="操作" width="100">
+              <vxe-column title="操作" width="88">
                 <template #default="{ row }">
                   <n-button
                     size="small"
@@ -248,6 +243,12 @@ function openRejection(row) {
   rejectionModal.value = true
 }
 
+function reloadAll() {
+  if (!isLead.value) return
+  loadFollowUps()
+  loadRejections()
+}
+
 onMounted(() => {
   if (!isLead.value) return
   loadFollowUps()
@@ -257,16 +258,7 @@ onMounted(() => {
 
 <style scoped>
 .corr-pane {
-  padding-top: var(--pm-gap-4);
-}
-.corr-toolbar {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-8);
-  margin-bottom: var(--pm-gap-12);
-}
-.corr-toolbar .n-button {
-  margin-left: auto;
+  padding-top: var(--pm-gap-16);
 }
 .prio-badge {
   display: inline-flex;

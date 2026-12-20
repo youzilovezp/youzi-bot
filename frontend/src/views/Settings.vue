@@ -7,7 +7,7 @@
       </div>
     </header>
 
-    <div class="settings-grid">
+    <div class="settings-grid" :class="{ 'settings-grid--single': !isLead }">
       <div class="pm-card settings-card settings-card--wide">
         <div class="pm-card-head">
           <h3 class="pm-card-title">登录状态</h3>
@@ -50,7 +50,7 @@
         </div>
       </div>
 
-      <div class="pm-card settings-card settings-link-card">
+      <div v-if="isLead" class="pm-card settings-card settings-link-card">
         <div class="settings-card-head">
           <span class="settings-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -89,7 +89,7 @@
         <n-button @click="goNotifications">打开通知设置</n-button>
       </div>
 
-      <div class="pm-card settings-card settings-link-card">
+      <div v-if="isLead" class="pm-card settings-card settings-link-card">
         <div class="settings-card-head">
           <span class="settings-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
@@ -113,10 +113,10 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api/index.js'
-import { clearUser, setUser } from '../auth.js'
+import { clearUser, currentUser, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 
 const router = useRouter()
@@ -125,6 +125,7 @@ function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }
 const me = ref(null)
+const isLead = computed(() => (me.value || currentUser.value)?.role === 'lead')
 const mockOpenId = ref('')
 /**
  * mock 模式（后端 FEISHU_MOCK=1）才允许「以谁的身份登录」。
@@ -242,6 +243,9 @@ onMounted(async () => {
   gap: var(--pm-gap-16);
   max-width: 1200px;
   align-items: stretch;
+}
+.settings-grid--single {
+  grid-template-columns: minmax(0, 560px);
 }
 .settings-grid .pm-card {
   margin-bottom: 0;

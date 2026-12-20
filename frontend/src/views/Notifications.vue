@@ -101,17 +101,17 @@
         :height="outboxHeight"
         :empty-text="outboxEmpty"
       >
-        <vxe-column field="event_type" title="事件" width="132">
+        <vxe-column field="event_type" title="事件" width="110">
           <template #default="{ row }">
             <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="body" title="通知内容" min-width="320">
+        <vxe-column field="body" title="通知内容" min-width="210">
           <template #default="{ row }">
             <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="status" title="状态" width="108">
+        <vxe-column field="status" title="状态" width="104">
           <template #default="{ row }">
             <n-tag size="small" :type="statusType(row.status)">{{ row.status }}</n-tag>
             <span
@@ -123,8 +123,8 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="attempts" title="尝试" width="56" align="center" />
-        <vxe-column field="created_at" title="时间" width="176">
+        <vxe-column field="attempts" title="尝试" width="52" align="center" />
+        <vxe-column field="created_at" title="时间" width="156">
           <template #default="{ row }">
             <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
             <span v-if="row.sent_at" class="cell-sub tabular-nums">
@@ -132,7 +132,7 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="last_error" title="失败原因" min-width="210">
+        <vxe-column field="last_error" title="失败原因" min-width="160">
           <template #default="{ row }">
             <span v-if="row.last_error" class="err-text" :title="row.last_error">
               {{ row.last_error }}
@@ -140,7 +140,7 @@
             <span v-else class="note" style="margin: 0">—</span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="84">
+        <vxe-column title="操作" width="72">
           <template #default="{ row }">
             <n-button
               v-if="row.status === '失败' || row.status === '已跳过'"

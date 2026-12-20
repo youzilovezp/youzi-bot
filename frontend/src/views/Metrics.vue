@@ -189,7 +189,7 @@
         <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
              填了就是钉死一个区间，比率才可复现、可比较。 -->
         <div class="metric-controls-row">
-          <h4 class="metric-controls-title">统计窗口</h4>
+          <h3 class="metric-controls-title">统计窗口</h3>
           <div class="inline-form metric-inline">
             <div>
               <label class="field-label" for="metric-start">窗口起</label>
@@ -220,7 +220,7 @@
         <!-- 保存视图：存的是完整的可复现配置（tab + 时间窗口），
              不再只存 {tab} 那种空壳；列表可加载可删除 -->
         <div class="metric-controls-row">
-          <h4 class="metric-controls-title">保存视图</h4>
+          <h3 class="metric-controls-title">保存视图</h3>
           <div class="inline-form metric-inline">
             <div>
               <label class="field-label" for="view-name">保存视图名称</label>
@@ -368,7 +368,7 @@
           </svg>
         </div>
         <p class="empty-state-title">选一个成员查看事实清单</p>
-        <p class="empty-state-desc">选好成员后点「查看事实清单」。</p>
+        <p class="empty-state-desc">在上方选择成员后自动加载；也可点「查看事实清单」刷新。</p>
       </div>
     </div>
   </div>

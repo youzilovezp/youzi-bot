@@ -56,7 +56,7 @@
           </a>
         </template>
       </vxe-column>
-      <vxe-column title="版本" width="120">
+      <vxe-column title="操作" width="120">
         <template #default="{ row }">
           <n-button size="small" @click="openVersions(row)">版本历史</n-button>
         </template>

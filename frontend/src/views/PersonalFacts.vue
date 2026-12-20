@@ -189,6 +189,16 @@
             </span>
           </template>
         </vxe-column>
+        <vxe-column title="操作" width="96">
+          <template #default="{ row }">
+            <router-link
+              class="row-link"
+              :to="{ path: '/follow-ups', query: { view: 'table', q: row.title } }"
+            >
+              查看工单
+            </router-link>
+          </template>
+        </vxe-column>
       </vxe-table>
       </div>
     </template>
@@ -372,6 +382,19 @@ onMounted(() => {
 }
 .rounds-text {
   color: var(--pm-ink-soft);
+}
+.row-link {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-accent);
+  text-decoration: none;
+}
+.row-link:hover {
+  text-decoration: underline;
+}
+.row-link:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 .fact-detail {
   margin-top: var(--pm-gap-12);

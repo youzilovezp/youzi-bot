@@ -49,6 +49,7 @@
             <template #default="{ row }">
               <span class="result-cell">
                 <span class="stage-pill" :class="`stage-pill--${row.result}`">
+                  <i class="pm-dot" aria-hidden="true" />
                   {{ row.result }}
                 </span>
                 <n-tag
@@ -107,7 +108,12 @@
       </div>
 
       <div v-if="visited.followups" v-show="tab === 'followups'">
-        <h3 class="pm-section-title">快速跟进</h3>
+        <div class="pd-section-head">
+          <h3 class="pm-section-title">快速跟进</h3>
+          <n-button size="small" type="primary" @click="createFollowUpOpen = true">
+            新建工单
+          </n-button>
+        </div>
         <div v-if="followUpsError" class="retry-bar" role="alert">
           <span>加载失败：{{ errorText(followUpsError) }}</span>
           <n-button size="small" @click="followUpsState.run()">重试</n-button>
@@ -220,6 +226,11 @@
       :project-name="currentFollowUp?.project_name || projectName"
       @changed="onFollowUpChanged"
     />
+    <CreateFollowUpModal
+      v-model:show="createFollowUpOpen"
+      :default-project-id="projectId"
+      @created="onFollowUpCreated"
+    />
   </div>
 </template>
 
@@ -238,6 +249,7 @@ import ProgressTab from './tabs/ProgressTab.vue'
 import TestRunsTab from './tabs/TestRunsTab.vue'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
+import CreateFollowUpModal from '../components/CreateFollowUpModal.vue'
 import { runTransition } from '../followUpState.js'
 import { passConfirmText } from '../roundVerdict.js'
 
@@ -285,6 +297,8 @@ const busyFollowUpId = ref(null)
 /** 工单详情弹窗：打开哪一条 */
 const followUpModal = ref(false)
 const currentFollowUp = ref(null)
+/** 新建工单弹窗 */
+const createFollowUpOpen = ref(false)
 
 const roundsState = useAsyncList((signal) =>
   api.projectRounds(projectId.value, { signal })
@@ -317,7 +331,7 @@ const roundsEmpty = computed(() => {
 })
 const followUpsEmpty = computed(() => {
   if (followUpsState.loading.value) return '加载中…'
-  return '这个项目还没有跟进工单。验收判打回时会自动生成。'
+  return '这个项目还没有跟进工单。可点右上角「新建工单」，验收判打回时也会自动生成。'
 })
 
 function goProjects() {
@@ -398,6 +412,16 @@ async function onFollowUpChanged(target) {
   } else {
     followUpModal.value = false
     currentFollowUp.value = null
+  }
+}
+
+/** 新建工单成功后刷新本项目工单，并打开新工单详情 */
+async function onFollowUpCreated(res) {
+  await followUpsState.run()
+  const created = followUps.value.find((r) => r.id === res?.follow_up_id)
+  if (created) {
+    currentFollowUp.value = created
+    followUpModal.value = true
   }
 }
 
@@ -512,6 +536,16 @@ onMounted(() => {
 }
 .pd-body {
   margin-top: var(--pm-gap-16);
+}
+.pd-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-12);
+}
+.pd-section-head .pm-section-title {
+  margin: 0;
 }
 .pd-section {
   margin-top: var(--pm-gap-24);
