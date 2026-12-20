@@ -51,7 +51,10 @@ const T = tokens([
   '--pm-accent',
   '--pm-accent-hover',
   '--pm-accent-subtle',
-  '--pm-state-danger',
+  // 错误语义色（global.css 的 --pm-danger），不是严重度状态色
+  // --pm-state-danger —— 后者只给 P0 圆点用。之前这里读的是状态色，
+  // 两个语义共用一个值，改一个另一个跟着变。
+  '--pm-danger',
   '--pm-radius',
   '--pm-radius-lg',
   '--pm-font',
@@ -92,7 +95,7 @@ const LINE_STRONG = T['--pm-line-strong']
 const ACCENT = T['--pm-accent']
 const ACCENT_HOVER = T['--pm-accent-hover']
 const ACCENT_SUBTLE = T['--pm-accent-subtle']
-const DANGER = T['--pm-state-danger']
+const DANGER = T['--pm-danger']
 const RADIUS = T['--pm-radius']
 const RADIUS_LG = T['--pm-radius-lg']
 const FONT = T['--pm-font']

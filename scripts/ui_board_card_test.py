@@ -288,7 +288,7 @@ def main():
                 )
 
         # 列头：状态点 + 名字 + 计数
-        ok(page.locator(".col-state").count() == 4, "四个列头都有状态点")
+        ok(page.locator(".col h3 .col-state").count() == 4, "四个列头都有状态点")
         col_style = page.locator(".col h3").first.evaluate(
             "el => { const s = getComputedStyle(el); return {size: s.fontSize, weight: s.fontWeight} }"
         )
@@ -312,7 +312,7 @@ def main():
               };
               const out = {};
               for (const n of names) out[n] = toRgb(cs.getPropertyValue(n).trim());
-              out['__cols__'] = [...document.querySelectorAll('.col-state')]
+              out['__cols__'] = [...document.querySelectorAll('.col h3 .col-state')]
                 .map(el => getComputedStyle(el).color);
               const dot = document.querySelector('.wi-meta .pm-dot');
               out['__meta__'] = dot ? getComputedStyle(dot).backgroundColor : null;
@@ -331,6 +331,29 @@ def main():
             got = cols[idx] if idx < len(cols) else "(缺)"
             ok(got == want, f"列头「{status}」状态点用 token 色（{got}）")
 
+        # D1：状态色与强调色/错误色分层。
+        # 画布规则「One accent #006b9e, only on the primary action and the
+        # selected item」—— 之前 --pm-state-active 就是 #006b9e（= --pm-accent），
+        # 同一屏里主按钮、侧栏选中、当前 Tab、状态点全是一个蓝，看到蓝点
+        # 分不清是「状态」「严重度」还是「可点」。--pm-state-danger 又与
+        # --pm-danger 同值（错误红 vs P0 红，用户无法区分）。
+        layer = page.evaluate(
+            """() => {
+              const cs = getComputedStyle(document.documentElement);
+              const hex = (n) => cs.getPropertyValue(n).trim().toLowerCase();
+              return {
+                accent: hex('--pm-accent'),
+                stateActive: hex('--pm-state-active'),
+                danger: hex('--pm-danger'),
+                stateDanger: hex('--pm-state-danger'),
+              };
+            }"""
+        )
+        ok(layer["stateActive"] != layer["accent"],
+           f"状态色 active 与强调色不同色相（{layer['stateActive']} ≠ {layer['accent']}）")
+        ok(layer["stateDanger"] != layer["danger"],
+           f"状态色 danger 与错误色拆成两个语义（{layer['stateDanger']} ≠ {layer['danger']}）")
+
         # 卡片 meta 里的圆点是**严重度**（状态走虚线圈，不是圆点）：
         # 严重度点必须落在自己的 token 上，不能蹭状态色。
         sev_key = {"P0": "danger", "P1": "pending", "P2": "active", "P3": "idle"}
@@ -345,28 +368,38 @@ def main():
         # 状态图例：画布 column-header 件的 .states 形态（色点 + 状态名）。
         # 画布规则「颜色只由点承载」，点就得有名字可查，否则色觉障碍用户
         # 分不清「待处理」和「已关闭」。这里锁住：四项、名字与列头一致、
-        # 色点与列头状态点同色、尺寸照画布 .swatch 的 12px。
+        # **形状与列头一致**（虚线圈，不是实心圆点）、颜色与列头状态点同色。
         legend = page.evaluate(
             """() => {
               const lg = document.querySelector('.state-legend');
               if (!lg) return null;
+              const ringOf = (el) => {
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                const s = getComputedStyle(el);
+                return {
+                  w: Math.round(r.width),
+                  h: Math.round(r.height),
+                  borderStyle: s.borderTopStyle,
+                  borderWidth: s.borderTopWidth,
+                };
+              };
               const items = [...lg.querySelectorAll('.legend-item')].map(el => {
-                const dot = el.querySelector('.pm-dot');
-                const r = dot.getBoundingClientRect();
-                const ds = getComputedStyle(dot);
+                const host = el.querySelector('.col-state');
+                const ring = host ? host.querySelector('i') : null;
                 const cs = getComputedStyle(el);
                 return {
                   text: el.textContent.replace(/\\s+/g, ' ').trim(),
-                  color: ds.backgroundColor,
-                  w: Math.round(r.width),
-                  h: Math.round(r.height),
+                  hasColState: !!host,
+                  color: host ? getComputedStyle(host).color : null,
+                  ring: ringOf(ring),
                   font: cs.font,
-                  itemColor: cs.color,
                 };
               });
               const label = lg.querySelector('.legend-label');
               return {
                 items,
+                headerRing: ringOf(document.querySelector('.col h3 .col-state i')),
                 label: label ? label.textContent.trim() : null,
                 labelColor: label ? getComputedStyle(label).color : null,
                 legendGap: getComputedStyle(lg).gap,
@@ -376,19 +409,35 @@ def main():
         ok(legend is not None, "看板有状态图例")
         if legend:
             ok(len(legend["items"]) == 4, f"图例四项（实测 {len(legend['items'])}）")
-            # 图例的色点必须与对应列头状态点同色：图例是颜色的对照表，
-            # 两边不同色就等于给了张错误的表。
+            # 图例的圈必须与对应列头状态点同色、同形：图例是状态的对照表，
+            # 形状不同（原来图例是实心圆、列头是虚线圈）用户会把同一件事
+            # 当成两类标记，列头那个圈就成了无图例可查的图形。
             for idx, status in enumerate(["待处理", "处理中", "待确认", "已关闭"]):
                 item = legend["items"][idx] if idx < len(legend["items"]) else None
                 if not item:
                     ok(False, f"图例缺「{status}」")
                     continue
                 ok(item["text"] == status, f"图例第 {idx + 1} 项是「{status}」（{item['text']}）")
-                ok(item["w"] == 12 and item["h"] == 12,
-                   f"图例「{status}」色点 12×12（实测 {item['w']}×{item['h']}）")
+                ok(
+                    item["hasColState"] and item["ring"] is not None,
+                    f"图例「{status}」用与列头同形状的虚线圈（不是实心点）",
+                )
+                ok(
+                    item["ring"]
+                    and legend["headerRing"]
+                    and item["ring"]["borderStyle"] == legend["headerRing"]["borderStyle"] == "dashed",
+                    f"图例「{status}」圆环是虚线（{item['ring']}）",
+                )
+                ok(
+                    item["ring"]
+                    and legend["headerRing"]
+                    and item["ring"]["w"] == legend["headerRing"]["w"]
+                    and item["ring"]["h"] == legend["headerRing"]["h"],
+                    f"图例「{status}」圆环尺寸与列头一致（{item['ring']} vs {legend['headerRing']}）",
+                )
                 want = state_colors[f"--pm-state-{state_key[status]}"]
                 ok(item["color"] == want,
-                   f"图例「{status}」色点与列头状态点同色（{item['color']}）")
+                   f"图例「{status}」色与列头状态点同色（{item['color']}）")
             # 文字样式照画布：450 12px/14px
             if legend["items"]:
                 f0 = legend["items"][0]["font"]

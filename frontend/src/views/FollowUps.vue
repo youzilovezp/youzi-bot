@@ -79,11 +79,16 @@
       <!-- 状态图例：画布 column-header 件里的 .states 形态（色点 + 状态名）。
            画布规则是「颜色只由点承载」（the six state colours, carried only by dots），
            那点就必须有名字可查，否则色觉障碍用户无法区分「待处理」和「已关闭」。
-           列头标题本来就是状态名，不需要再给每个点加标签；图例是唯一的对照表。 -->
+           列头标题本来就是状态名，不需要再给每个点加标签；图例是唯一的对照表。
+
+           形状与列头**一致**：列头顶部是虚线圈（.col-state），图例也用它。
+           之前图例是 12px 实心圆、列头是 13px 虚线圈 —— 用户读图例学到的是
+           「实心圆 = 状态」，到列头看到虚线圈会以为是另一类标记，
+           那四个虚线圈就成了无图例可查的图形。 -->
       <div class="state-legend">
         <span class="legend-label">状态色</span>
         <span v-for="col in columns" :key="col.key" class="legend-item">
-          <span class="pm-dot" :class="`pm-dot--${col.key}`" />
+          <span class="col-state" :class="`pm-state--${col.key}`" aria-hidden="true"><i /></span>
           {{ col.title }}
         </span>
       </div>
@@ -557,8 +562,9 @@ onUnmounted(() => {
    列是「井」（f3f3f4），列头是状态点 + 名字 + 计数，卡片是白底 8px 圆角。
    画布规则：状态色只由小圆点承载，不铺面。 */
 /* 状态图例：画布 column-header 件的 .states 形态。
-   色点 12px 实心（画布 .swatch），文字 450 12px/14px ink-faint，
-   项间距 14px，点与文字间距 7px。颜色一律走 .pm-dot--*，不写新字面量。 */
+   形状与列头一致：用 .col-state 的 13px 虚线圈（不是实心 .pm-dot），
+   颜色走 .pm-state--*（与列头同一组 token），不写新字面量。
+   文字 450 12px/14px ink-faint，项间距 14px，图标与文字间距 7px。 */
 .state-legend {
   display: flex;
   align-items: center;
@@ -579,11 +585,6 @@ onUnmounted(() => {
   font-weight: 450;
   line-height: 14px;
   color: var(--pm-ink-faint);
-}
-.state-legend .pm-dot {
-  width: 12px;
-  height: 12px;
-  flex: none;
 }
 .board {
   display: flex;

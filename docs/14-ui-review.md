@@ -393,7 +393,7 @@ git update-index --cacheinfo 100644,<blob>,frontend/src/components/RejectRoundMo
 后端取 `issue.priority or issue.severity`（`services/commands_reject.py:116`）。
 画布原型也没有严重度点。合并成一个 chip：形状承载优先级，文字承载级数。
 
-断言在 `scripts/ui_board_card_test.py`（73 项，含「拖完没有重复卡片」
+断言在 `scripts/ui_board_card_test.py`（86 项，含「拖完没有重复卡片」
 「列头计数与实际卡片数一致」「卡片高度一致」三条）。
 
 ### 看板跨列移动的过渡与失败反馈（2026-12-20 修）
@@ -636,10 +636,10 @@ DOM 回到拖前布局）。
 
 ### 验证
 
-- 浏览器 `scripts/ui_board_card_test.py`：68 项（卡片结构、排版数值、状态不铺面、
+- 浏览器 `scripts/ui_board_card_test.py`：86 项（卡片结构、排版数值、状态不铺面、
   键盘可达、点卡片开详情而点动作区不打开、拖拽仍可用、
   **四个列头状态点 + 卡片严重度点必须落在对应 token 上**、
-  **状态图例四项、色点与列头状态点同色、尺寸照画布 12px**）。
+  **状态图例四项、圆环形状/尺寸/颜色与列头一致**）。
 - 后端 `pytest`：397 passed（含 `GET /api/follow-ups` 新字段的既有断言不受影响）。
 
 ### 补了状态图例：点既然承载颜色，就得能对照
@@ -660,12 +660,39 @@ DOM 回到拖前布局）。
 文字 450 12px/14px `--pm-ink-faint`、点与文字间距 7px、项间距 14px。
 颜色一律走已有的 `.pm-dot--*`，不写新字面量。
 
+> 2026-12-20 更新（D1）：图例的**形状**后来改成与列头一致的虚线圈
+> （`.col-state`），不再用实心 `.pm-dot` —— 原因见下面
+> 「状态色与强调色分层」一节。
+
 模板上把图例放在 `.board` **外面**（`v-else` 分支改成 `<template v-else>`
 包住图例 + board）。`.board` 是横向 flex，图例塞进去会挤进列的 flex 流。
 
 > 差点走错的一条路：给每个列头状态点旁加文字标签。
 > 那与画布冲突（列头标题本来就是状态名，加了是重复），
 > 且会破坏画布局部 gap 4px 的精确排布。正解是图例。
+
+### 状态色与强调色分层（D1，2026-12-20 修）
+
+**状态色曾经就是强调色**。`--pm-state-active` 原值 `#006b9e` 与 `--pm-accent`
+完全同值：同一屏里主按钮、侧栏选中、当前 Tab、以及「处理中」状态点 / P2 严重度点
+全是同一个蓝。画布规则写死 `One accent #006b9e, only on the primary action
+and the selected item`（`taste/plane/index.html:44`）—— 看到蓝点分不清它是
+「状态」「严重度」还是「可点」，是典型的无意视盲。
+
+- `--pm-state-active` → `#4f5fd6`（靛）：与 accent 的感知距离 ΔE 46.9（同色时为 0），
+  在画布底 `#f3f3f4` 上 4.81:1（非文本图形 ≥3:1），明显是另一个色相。
+- `--pm-state-danger` 与 `--pm-danger` 同值（都是 `#d03050`）→ 拆成两个语义：
+  状态红走画布自己的 `#de3131`（画布底上 4.13:1），`--pm-danger` 保持 `#d03050`
+  给错误文本/边框用。`planeTheme.js` 的 `DANGER`（`Input.borderError`）改读
+  `--pm-danger`，不再读状态色 —— 两个语义共用一个值，改一个另一个跟着变。
+- **图例形状与列头统一**：图例原来用 12px 实心 `.pm-dot`，列头是 13px 虚线圈 ——
+  用户读图例学到的是「实心圆 = 状态」，到列头看到虚线圈会当成另一类标记，
+  那 4 个虚线圈成了无图例可查的图形。图例改用与列头同一个 `.col-state`
+  虚线圈（尺寸、虚线、颜色与列头一致）。
+
+断言在 `scripts/ui_board_card_test.py`：状态色 active ≠ accent、state-danger ≠ danger、
+图例四项都是虚线圈、圆环尺寸与列头一致、颜色与列头同色。
+变异验证：把两个 token 改回旧值 → 两条新断言挂（实测失败 2 项）。
 
 ### 工单业务短码：编号要承载业务含义
 

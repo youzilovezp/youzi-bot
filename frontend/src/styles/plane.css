@@ -34,14 +34,28 @@
   --pm-accent-hover: #005f8b;
   --pm-accent-subtle: #ecf8ff;
 
-  /* 状态色：只由小圆点承载，不铺面。
+  /* 状态色：只由小圆点/虚线圈承载，不铺面。
      token 化是为了让 CSS 的 .pm-dot--* 与 JS 里取色的地方（比如看板列头的
-     状态点）读同一个值——之前 JS 里另抄了一份，改一处会漏另一处。 */
+     状态点）读同一个值——之前 JS 里另抄了一份，改一处会漏另一处。
+
+     active 不能再用 --pm-accent 的 #006b9e：
+     画布规则是「One accent #006b9e, only on the primary action and the
+     selected item」（taste/plane/index.html:44）。原来 #006b9e 同一屏里
+     同时是主按钮、侧栏选中、当前 Tab、以及「处理中」状态点 / P2 严重度点 ——
+     看到蓝点分不清它是状态、严重度还是「可点」。改成靛色 #4f5fd6：
+     与 accent 的感知距离 ΔE 46.9（同色时为 0），在画布底 #f3f3f4 上
+     4.81:1（非文本图形 ≥3:1），明显是另一个色相。
+
+     danger 也不能再与 --pm-danger 同值（都是 #d03050）：
+     一个是「P0 严重度」的状态色，一个是「错误提示」的语义色。
+     同值意味着「接口报错」和「P0 缺陷」用同一个红，用户无法区分。
+     状态色改走画布自己的红 #de3131（画布底上 4.13:1），
+     --pm-danger 保持 #d03050 给错误文本/边框用。 */
   --pm-state-idle: #8b8b8b;
-  --pm-state-active: #006b9e;
+  --pm-state-active: #4f5fd6;
   --pm-state-pending: #b26b00;
   --pm-state-done: #3c8c4e;
-  --pm-state-danger: #d03050;
+  --pm-state-danger: #de3131;
 
   /* 来源图标：淡色方块 + 同色系图标，按工单来源轻微区分。
      之前这 8 个值硬编码在 WorkItemCard.vue 的 JS 里，改 CSS 不会改 JS。
