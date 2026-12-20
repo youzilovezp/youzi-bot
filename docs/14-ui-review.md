@@ -119,7 +119,7 @@ grep -rn "font-size: [0-9]" frontend/src --include="*.vue" | grep -v rem
 
 ### D03 布局与密度（人工确认）
 
-静态扫描出 107 处内联 style。人工过了一遍：
+静态扫描出 141 处内联 style（2026-12-20 复核；初版 107 处，后续改动后重扫）。人工过了一遍：
 绝大多数是**单点布局微调**（`margin-bottom: 12px`、`width: 220`），
 没有出现「同一属性在多处重复且值不一致」的情况，即没有该抽成工具类的重复。
 
@@ -1160,9 +1160,9 @@ Tag / Timeline / TimelineItem / Empty / Tabs / Spin / Alert
 |---|---|---|
 | `FollowUpCorrectButton.vue` 是早期「列表内纠错」方案的遗留文件 | 已删 | 全仓零代码引用（独立纠错页方案已不依赖它），确认后删除 |
 | `DocsTab.vue` / `ProgressTab.vue` 的必填标记 | 误报 | 审计的 `required` 命中来自 `defineProps({ projectId: { required: true } })`，不是表单字段（见 D06）；表单字段都有 `.field-error` 内联提示 |
-| 107 处内联 style | 未改 | 人工确认无重复、无需抽取 |
+| 141 处内联 style（2026-12-20 复核） | 未改 | 人工确认无重复、无需抽取 |
 | 飞书自建应用未提审 | 阻塞在外部 | 用户暂缓（`T0b`） |
-| 12 个冻结指标只实现 5 个 | 缺口 | 见 `docs/README.md` 的对照表 |
+| 12 个冻结指标只实现 5 个 | 已改 | 2026-12-20 补齐口径表 v1 全部指标（`2c733be`），见 `docs/README.md` 的对照表 |
 | `taste/`（设计画布）、`docs/assets/`、根 `README.md`、品牌化 UI 改动、`ui_verify_isolated.sh` | 已入库 | 分批提交，见提交历史 |
 | `Login.vue` / `App.vue` 里的 2 处 px 字号 | 已改 rem 并入库 | 品牌化提交中一并修掉，全仓已无写死的 px 字号 |
 | 看板卡片的**状态色只有点、没有文字对照** | 已改 | 画布 `column-header` 件里点分两处用：列头 `.bar`（点 + 名字 + 计数，点旁无额外标签）、卡片 meta `.chip`（虚线圈 + 状态文字）。我们原先只有后两处形态中的「卡片」，且**颜色只由点承载**（画布原话 the six state colours, carried only by dots）却缺对照表。已按画布第三处形态 `.states` 补状态图例（色点 + 状态名） |
