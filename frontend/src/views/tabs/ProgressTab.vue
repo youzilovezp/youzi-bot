@@ -114,7 +114,22 @@ defineExpose({ load })
 
 <style scoped>
 .progress-form {
-  align-items: flex-end;
+  align-items: center;
+}
+/* 扁平工具条里标签与控件同一行：标签不许被挤压换行，textarea 占满剩余宽度 */
+.progress-form > div {
+  flex: 1;
+  min-width: 260px;
+  flex-wrap: nowrap;
+}
+.progress-form .field-label {
+  flex: none;
+  white-space: nowrap;
+}
+.progress-form :deep(.n-input) {
+  flex: 1;
+  min-width: 0;
+  width: auto;
 }
 .progress-panel {
   padding: var(--pm-gap-20) var(--pm-gap-24);

@@ -13,7 +13,7 @@
           <h3 class="pm-card-title">登录状态</h3>
           <span v-if="me" class="settings-who">
             <span class="pm-dot settings-who-dot" aria-hidden="true" />
-            已登录：{{ me.name }}（{{ me.role }}）
+            已登录：{{ me.name }}（{{ roleLabel(me.role) }}）
           </span>
           <span v-else class="settings-who">未登录</span>
         </div>
@@ -120,6 +120,10 @@ import { clearUser, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 
 const router = useRouter()
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+function roleLabel(role) {
+  return ROLE_LABELS[role] || role || ''
+}
 const me = ref(null)
 const mockOpenId = ref('')
 /**

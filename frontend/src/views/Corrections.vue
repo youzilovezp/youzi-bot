@@ -42,24 +42,24 @@
               :height="followUpsHeight"
               :empty-text="followUpsEmpty"
             >
-              <vxe-column field="title" title="工单" min-width="150" />
-              <vxe-column field="project_name" title="项目" min-width="180">
+              <vxe-column field="title" title="工单" min-width="200" />
+              <vxe-column field="project_name" title="项目" min-width="170">
                 <template #default="{ row }">{{ row.project_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="assignee_name" title="负责人" width="84">
+              <vxe-column field="assignee_name" title="负责人" width="78">
                 <template #default="{ row }">{{ row.assignee_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="responsibility" title="责任归属" width="90">
+              <vxe-column field="responsibility" title="责任归属" width="84">
                 <template #default="{ row }">{{ row.responsibility || '—' }}</template>
               </vxe-column>
-              <vxe-column field="severity" title="严重度" width="78">
+              <vxe-column field="severity" title="严重度" width="74">
                 <template #default="{ row }">
                   <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
                     {{ row.severity || '—' }}
                   </span>
                 </template>
               </vxe-column>
-              <vxe-column field="status" title="状态" width="100">
+              <vxe-column field="status" title="状态" width="96">
                 <template #default="{ row }">
                   <span class="stage-pill" :class="`stage-pill--${row.status}`">
                     <i class="pm-dot" aria-hidden="true" />
@@ -67,17 +67,17 @@
                   </span>
                 </template>
               </vxe-column>
-              <vxe-column field="resolved_at" title="修复时间" width="176">
+              <vxe-column field="resolved_at" title="修复时间" width="166">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.resolved_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column field="verified_at" title="验证时间" width="176">
+              <vxe-column field="verified_at" title="验证时间" width="166">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.verified_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column title="操作" width="80">
+              <vxe-column title="操作" width="72">
                 <template #default="{ row }">
                   <n-button
                     size="small"
