@@ -98,6 +98,34 @@ def vue_files() -> list[str]:
     return sorted(out)
 
 
+# ---- D04 硬编码颜色：属性与字面量的覆盖范围 --------------------------------
+#
+# 原正则 `(?<![\w-])color:\s*#([0-9a-fA-F]{6})` 有三个盲区：
+#   1. `background:` / `border:` / `box-shadow:` 等属性里的硬编码色值不查；
+#   2. `background-color:` 被 (?<![\w-]) 排除（color 前面是 `-`）；
+#   3. 3 位 hex（`#fff`）、8 位带 alpha、rgb()/rgba()/hsl()/hsla() 字面量不查。
+# D4（2026-12-20）把 D04 正则扩到全部颜色属性 + 全部字面量写法。
+# `var(--token, #hex)` 里的 fallback 也算字面量（token 改了它不会跟着变）。
+COLOR_PROPS = (
+    r"color|background(?:-color)?|"
+    r"border(?:-(?:top|right|bottom|left))?(?:-color)?|"
+    r"outline(?:-color)?|box-shadow|text-shadow|fill|stroke|caret-color|accent-color"
+)
+COLOR_LITERAL = r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)"
+_COLOR_DECL_RE = re.compile(
+    rf"(?<![\w-])({COLOR_PROPS})\s*:\s*([^;{{}}]*?)({COLOR_LITERAL})"
+)
+
+
+def d04_hardcoded_colors(contents: dict[str, str]) -> list[str]:
+    """D04 静态检查：找出 .vue 里不走语义 token 的硬编码颜色。"""
+    hits: list[str] = []
+    for f, c in contents.items():
+        for m in _COLOR_DECL_RE.finditer(c):
+            hits.append(f"{os.path.basename(f)}: {m.group(0).strip()[:60]}")
+    return hits
+
+
 def main() -> int:
     wait_for_stack()
     # 种子路径跟端口/库走（PMTOOL_SEED_FILE）：隔离验证的种子在别处，
@@ -122,13 +150,11 @@ def main() -> int:
          "; ".join(px_font[:4]) if px_font else "全部 rem")
 
     # ---- D04 颜色：是否用了语义 token 而不是硬编码色值 ----
-    hard = []
-    for f, c in contents.items():
-        for m in re.finditer(r"(?<![\w-])color:\s*#([0-9a-fA-F]{6})", c):
-            hard.append(f"{os.path.basename(f)}: {m.group(0)}")
+    # 覆盖全部颜色属性 + 全部字面量写法（见 d04_hardcoded_colors 的注释）。
+    hard = d04_hardcoded_colors(contents)
     note("D04", "pass" if not hard else "issue",
-         "颜色用语义 token 而不是硬编码",
-         "; ".join(hard[:4]) if hard else "无硬编码 color")
+         "颜色用语义 token 而不是硬编码（color/background/border/box-shadow… 全部属性 + #hex/rgb()/hsl() 全部字面量）",
+         "; ".join(hard[:4]) if hard else "无硬编码色值")
 
     # ---- D07 反馈：不能用原生 alert / confirm ----
     # 注意：feedback.js 导出的自定义 confirm() 是允许的（项目规范用它做危险确认），

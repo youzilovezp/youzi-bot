@@ -344,7 +344,7 @@ onMounted(reload)
   flex-wrap: wrap;
 }
 .err-text {
-  color: var(--pm-danger, #d03050);
+  color: var(--pm-danger);
 }
 .body-text {
   white-space: pre-line;

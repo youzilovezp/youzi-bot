@@ -771,6 +771,48 @@ padding 12 / meta gap 10、图例 gap 14、列计数用 `--pm-ink-ghost`、旧 t
 `ui_board_card_test.py` 86/86、`ui_design_audit.py` 0 问题、
 `ui_test_d2.py` 12/12。
 
+### 硬编码颜色检查扩到全部颜色属性（D4，2026-12-20 修）
+
+原始证据两条：
+
+- `WorkItemCard.vue` 的 10 个色值字面量不走 token（来源徽章 4×2 +
+  头像调色板 6 个 hex），审计脚本的 D04 正则正好查不到它们；
+- 审计脚本 D04 只扫 `color:`（且是 `#rrggbb` 形式），`background:`/`border:`
+  上的硬编码色值落在盲区。
+
+核对现状：那 10 个色值已在 `5cff26d`「头像不铺身份色」时清掉——
+来源色提进 `plane.css` 的 `--pm-src-*`（4 来源 × bg/fg 共 8 个 token），
+头像改统一底色 + 首字不再有调色板。**WorkItemCard 现在全部走 `var(--pm-*)`**。
+
+真正剩下的是审计盲区。原正则 `(?<![\w-])color:\s*#([0-9a-fA-F]{6})` 有三个问题：
+
+1. `background:` / `border:` / `box-shadow:` / `fill:` 等属性里的硬编码色值不查；
+2. `background-color:` 被 `(?<![\w-])` 排除（`color` 前面是 `-`）；
+3. 3 位 hex（`#fff`）、8 位带 alpha、`rgb()/rgba()/hsl()/hsla()` 字面量不查。
+
+改动：
+
+- `scripts/ui_design_audit.py` 抽出 `d04_hardcoded_colors(contents)` 纯函数：
+  属性覆盖 `color` / `background(-color)` / `border(-top/-right/-bottom/-left)(-color)` /
+  `outline(-color)` / `box-shadow` / `text-shadow` / `fill` / `stroke` /
+  `caret-color` / `accent-color`；字面量覆盖 `#rgb` / `#rrggbb` / `#rrggbbaa` 与
+  `rgb()/rgba()/hsl()/hsla()`。`var(--token, #hex)` 的 fallback 也算字面量
+  （token 改了 fallback 不会跟着变）。
+- 扩展后扫出唯一一处：`Notifications.vue` `.err-text { color: var(--pm-danger, #d03050); }`
+  —— `--pm-danger` 在 `global.css` 恒有定义，fallback 是重复且会过期的值，
+  改为 `var(--pm-danger)`。
+
+断言在 `scripts/ui_test_d4.py`（17 项，纯静态）：全仓 .vue 无硬编码、WorkItemCard
+无硬编码、来源色 token 在 `plane.css`、13 条合成用例（`background: #fff`、
+`border: 1px solid #000`、`background-color: #abcdef`、`rgb()`/`rgba()`、
+`box-shadow`、`border-left-color`、`var()` fallback 命中；token 引用、`#default` slot
+简写、`currentColor` 不误报）、Notifications 已去 fallback。
+
+变异验证：往 `Notifications.vue` 塞一行 `background: #fff;` → 断言挂（实测失败 1 项）。
+
+回归：`ui_test_d4.py` 17/17、`ui_design_audit.py` D04 pass（36 项 0 问题）、
+`ui_stage3_notify.py` 34/34、`ui_full_regression.py` 117/117。
+
 ### 工单业务短码：编号要承载业务含义
 
 卡片标识行那个位置，之前是「工单 id 前 8 位」（去连字符）。够短、够唯一、
