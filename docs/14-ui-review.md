@@ -734,6 +734,43 @@ padding 12 / meta gap 10、图例 gap 14、列计数用 `--pm-ink-ghost`、旧 t
 `ui_board_card_test.py` 86/86、`ui_design_audit.py` 36 项 0 问题、
 `ui_test_p1.py` 全过、`ui_test_p2_c5.py` 9/9、`ui_test_p2_c7.py` 11/11。
 
+### 顶部说明逐条判定与统一帮助入口（D3，2026-12-20 修）
+
+**13 处页面顶部说明占着首屏最显眼的位置**，其中 4 条还直接引用内部文档编号
+（`Acceptance.vue`「06-ui-reference 第 2 节」、`FollowUps.vue`「06-ui-reference 3.2」、
+`ProjectDetail.vue`「06-ui-reference 第 2 节」、`TestRunsTab.vue`「docs/01 §3.4」）——
+那是给开发者看的交叉引用，对用户零信息量。且 `.note` 与正文同为 13px，读不出
+哪句是说明、哪句是内容。
+
+逐条判定（三路）：
+
+| 判定 | 处理 | 涉及 |
+|---|---|---|
+| 引用文档编号的 | 删编号（引用只留在代码注释里） | Acceptance / FollowUps / ProjectDetail / TestRunsTab |
+| 解释全站口径/规则的 | 收进「口径说明」弹窗（`caliberHelp.js`，10 条） | Projects / Acceptance / FollowUps / Metrics / Corrections / Notifications / DocsTab / ProgressTab / TestRunsTab / Settings |
+| 权限类（首次进入即知） | 留在顶部，并精简掉复述页面内容的部分 | Users（`只有 lead 能管理：…`） |
+| 实时数据（口径版本 / 计算时间） | 保留 | Metrics |
+
+- **统一帮助入口**：侧栏底部加「口径说明」小字按钮
+  （`.sider-help .help-link`，键盘可达、`:focus-visible` 有可见焦点环），
+  打开 `components/HelpModal.vue`；内容在 `caliberHelp.js` 的 `helpSections`。
+- **`.note` 降到 caption 档**：`0.8125rem` → `var(--pm-text-caption)`（12px）。
+- 顺带修：`ui_regression.py` / `ui_design_audit.py` 的 `.note` 颜色断言还是 D2 之前的
+  `#6b6b6b`（`--pm-text-muted`）；D2 删掉该 token 后 `.note` 用的是
+  `--pm-ink-ghost`（`#656a6d` → `rgb(101,106,109)`）。审计脚本的对比度采样点也从
+  `/projects`（D3 后首屏已无 `.note`）改到 `/users`（人员页那条权限说明仍在顶部）。
+
+断言在 `scripts/ui_test_d3.py`（26 项）：7 个页面顶部说明已收走、可见文本无
+内部文档编号、人员页权限说明保留且已精简、度量页保留口径版本/计算时间、
+`.note` 12px 且色值不变、侧栏有「口径说明」入口、弹窗 10 条目含关键口径、
+关闭按钮能关、项目详情与三个 Tab 顶部说明已收走、无控制台错误。
+变异验证：把 `.note` 字号改回 13px → 对应断言挂（实测失败 1 项）。
+
+回归：`ui_test_d3.py` 26/26、`ui_regression.py` 35/35、
+`ui_full_regression.py` 117/117、`ui_requirement_regression.py` 60/60、
+`ui_board_card_test.py` 86/86、`ui_design_audit.py` 0 问题、
+`ui_test_d2.py` 12/12。
+
 ### 工单业务短码：编号要承载业务含义
 
 卡片标识行那个位置，之前是「工单 id 前 8 位」（去连字符）。够短、够唯一、

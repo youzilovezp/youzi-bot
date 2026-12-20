@@ -7,10 +7,6 @@
     </n-breadcrumb>
 
     <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
-    <div class="note">
-      5 个 Tab：概览 / 需求文档 / 验收轮次 / 快速跟进 / 进展流水（06-ui-reference 第 2 节）。
-      切 Tab 不重拉数据，也不重置滚动位置。
-    </div>
 
     <n-tabs :value="tab" @update:value="setTab">
       <n-tab name="overview">概览</n-tab>

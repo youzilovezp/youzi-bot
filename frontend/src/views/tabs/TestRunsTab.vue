@@ -3,12 +3,6 @@
        验收轮次 Tab 里展示：上面是按轮次汇总，下面是逐条执行明细。
        登记时选轮次 + 类型，提交后刷新汇总与明细。 -->
   <div class="test-runs">
-    <div class="note" style="margin-bottom: 8px">
-      「测试了几次」有双口径（docs/01 §3.4）：<b>验收口径</b>是产品验收了几轮
-      （上方表格的轮次列），<b>执行口径</b>是实际跑了多少次测试，一轮里可以跑多次。
-      下面按轮次列出每次执行。
-    </div>
-
     <div v-if="loadError" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(loadError) }}</span>
       <n-button size="small" @click="load">重试</n-button>

@@ -2,7 +2,6 @@
   <div>
     <h2 id="page-title">度量</h2>
     <div class="note">
-      团队层出比率，个人层只出事实清单（不出比率、不排名）。
       口径版本 <b>{{ meta.caliber_version || '—' }}</b>，
       计算时间 <span class="tabular-nums">{{ formatDateTime(meta.computed_at) }}</span>。
     </div>

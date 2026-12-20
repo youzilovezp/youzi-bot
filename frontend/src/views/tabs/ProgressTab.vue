@@ -2,7 +2,6 @@
   <!-- 进展流水 Tab：只增不改的时间线 -->
   <div>
     <h3>进展流水</h3>
-    <p class="note">只增不改（没有编辑与删除入口），倒序排列。</p>
 
     <div class="inline-form">
       <div style="flex: 1; min-width: 260px">

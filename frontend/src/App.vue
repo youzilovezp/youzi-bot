@@ -21,6 +21,12 @@
               aria-label="主导航"
               @update:value="onMenu"
             />
+            <!-- 统一帮助入口：口径说明不在页面顶部占位，只在这里按需打开 -->
+            <div class="sider-help">
+              <button type="button" class="help-link" @click="helpOpen = true">
+                口径说明
+              </button>
+            </div>
           </n-layout-sider>
           <n-layout-content
             data-scroll-container
@@ -40,6 +46,7 @@
             </main>
           </n-layout-content>
         </n-layout>
+        <HelpModal v-model:show="helpOpen" />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -51,15 +58,19 @@
  * 项目 / 验收 / 快速跟进 / 度量 / 设置
  * 注：验收入口聚合在项目详情里，这里保留独立入口便于「待我验收」筛选。
  */
-import { computed, defineComponent, h, watch } from 'vue'
+import { computed, defineComponent, h, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
 import { bindFeedback } from './feedback.js'
 import { currentUser } from './auth.js'
 import { planeThemeOverrides } from './planeTheme.js'
+import HelpModal from './components/HelpModal.vue'
 
 const route = useRoute()
 const router = useRouter()
+
+/** 口径说明弹窗（统一帮助入口；侧栏底部按钮打开） */
+const helpOpen = ref(false)
 
 /** Plane 主题：把画布的值灌进 naive-ui 组件 */
 const themeOverrides = planeThemeOverrides()
@@ -146,6 +157,28 @@ watch(
   color: var(--pm-ink-ghost);
   white-space: nowrap;
 }
+/* 统一帮助入口：侧栏底部的小字按钮（键盘可达，focus-visible 有可见焦点环） */
+.sider-help {
+  padding: var(--pm-gap-8) var(--pm-gap-14);
+}
+.help-link {
+  padding: var(--pm-gap-4) 0;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-faint);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.help-link:hover {
+  color: var(--pm-ink);
+}
+.help-link:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
 .main-content {
   /* 焦点落点必须看得见（WCAG 2.4.7）。
    *
@@ -160,8 +193,11 @@ watch(
   outline: 2px solid var(--pm-accent);
   outline-offset: -2px;
 }
+/* 说明文字：降到 caption 档（12px）。
+ * 原来 13px 与正文同档，读不出哪句是说明、哪句是内容（D3 判级：
+ * 说明永远是次要文字，不该抢正文的份量）。 */
 .note {
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-caption);
   color: var(--pm-ink-ghost);
   margin-bottom: var(--pm-gap-8);
 }

@@ -290,7 +290,9 @@ def main() -> int:
                  f"页面文本 {len(body)} 字")
 
         # D04 对比度实测
-        page.goto(f"{UI}/projects")
+        # 采样点用 /users：D3 把各页顶部说明收进「口径说明」入口之后，/projects
+        # 首屏不再有 .note；人员页那条权限说明是仅存的顶部 .note。
+        page.goto(f"{UI}/users")
         page.wait_for_timeout(1500)
         contrast = page.evaluate(
             """() => {
@@ -299,7 +301,7 @@ def main() -> int:
                 return getComputedStyle(el).color
             }"""
         )
-        note("D04", "pass" if contrast == "rgb(107, 107, 107)" else "manual",
+        note("D04", "pass" if contrast == "rgb(101, 106, 109)" else "manual",
              f".note 次要文字颜色（实测 {contrast}）", "WCAG AA 需 ≥4.5:1")
 
         # D10 触控命中区

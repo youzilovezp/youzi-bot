@@ -9,11 +9,6 @@
        页面只对 lead 开放（路由守卫 + 后端接口都只有 lead 能改）。 -->
   <div>
     <h2 id="page-title">纠错</h2>
-    <div class="note">
-      纠错改的是业绩口径（责任归属、严重度、修复/验证时间、打回时间）。
-      原值不会被覆盖：原记录保留，另写一条新记录并标记「已被纠错取代」，
-      同时留审计（含理由）。<b>理由必填</b>。
-    </div>
 
     <div v-if="!isLead" class="retry-bar" role="alert">
       <span>纠错是 lead 的专属操作。当前账号（{{ meName }}）不能纠错。</span>

@@ -1,9 +1,6 @@
 <template>
   <div>
     <h2 id="page-title">设置</h2>
-    <div class="note">
-      用户、通知订阅、飞书接入。默认用飞书登录（登录页），账号密码作为备用。
-    </div>
 
     <n-space vertical style="max-width: 520px">
       <n-card title="登录状态">

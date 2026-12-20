@@ -1,10 +1,6 @@
 <template>
   <div>
     <h2 id="page-title">快速跟进</h2>
-    <div class="note">
-      看板 + 表格双视图（06-ui-reference 3.2）：同一批数据，视图是筛选/分组的投影。
-      默认看板；拖拽改状态走状态机命令，非法转移被服务端拒绝。
-    </div>
 
     <n-space style="margin-bottom: 12px">
       <n-button :type="view === 'board' ? 'primary' : 'default'" @click="setView('board')">
