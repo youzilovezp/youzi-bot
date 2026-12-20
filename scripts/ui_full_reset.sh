@@ -76,6 +76,9 @@ kill_port() {
 }
 # SKIP_SERVICES=1 时不杀也不重启：标准栈上的服务不属于本次重建，
 # 杀了调用方就连不上了（它手里的 API/UI 地址还是这两个端口）。
+#
+# DROP DATABASE 会掐断正在跑的后端连接池里的连接；后端靠 db.py 的
+# pool_pre_ping 在下次取连接时探活、丢掉死连接重建，所以这里不用管连接。
 if [ "$SKIP_SERVICES" = "1" ]; then
   echo "   跳过：不动 ${API_PORT}/${UI_PORT} 上的服务"
 else

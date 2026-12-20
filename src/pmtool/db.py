@@ -24,7 +24,11 @@ def get_database_url() -> str:
 
 
 def make_engine(url: str | None = None):
-    return create_engine(url or get_database_url(), future=True)
+    # pool_pre_ping：取连接时先探活。回归脚本的 reset_db() 会 DROP DATABASE 重建库
+    # （scripts/ui_full_reset.sh 对标准栈只重建库、不重启后端），
+    # 连接池里留着的死连接若直接拿去用会抛 OperationalError → HTTP 500；
+    # 探活失败时 SQLAlchemy 会丢掉它并换一条新的。
+    return create_engine(url or get_database_url(), future=True, pool_pre_ping=True)
 
 
 def make_session_factory(engine):
