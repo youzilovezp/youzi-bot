@@ -1,27 +1,30 @@
 <template>
   <div>
-    <h2 id="page-title">人员</h2>
-    <div class="note">
-      只有 lead 能管理：角色是权限的根，其他人能改角色就等于能自己提权。
-    </div>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">人员</h2>
+        <p class="pm-page-sub">
+          只有 lead 能管理：角色是权限的根，其他人能改角色就等于能自己提权。
+        </p>
+      </div>
+      <div class="pm-page-actions">
+        <n-checkbox v-model:checked="showInactive" aria-label="显示已停用">显示已停用</n-checkbox>
+        <n-button :loading="loading" @click="reload">刷新</n-button>
+        <n-button type="primary" @click="openCreate">建号</n-button>
+      </div>
+    </header>
 
     <div v-if="loadError" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(loadError) }}</span>
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
-    <n-space style="margin-bottom: 12px">
-      <n-button type="primary" @click="openCreate">建号</n-button>
-      <n-button :loading="loading" @click="reload">刷新</n-button>
-      <n-checkbox v-model:checked="showInactive" aria-label="显示已停用">显示已停用</n-checkbox>
-    </n-space>
-
+    <div class="table-panel">
     <vxe-table
       ref="usersTable"
-      border
       show-overflow="title"
       :data="rows"
-      :height="460"
+      :height="tableHeight"
       :empty-text="emptyText"
     >
       <vxe-column field="name" title="姓名" min-width="120" />
@@ -32,7 +35,10 @@
       </vxe-column>
       <vxe-column field="active" title="状态" width="90">
         <template #default="{ row }">
-          <span :class="row.active ? '' : 'muted'">{{ row.active ? '启用' : '停用' }}</span>
+          <span class="user-state" :class="row.active ? 'user-state--on' : 'user-state--off'">
+            <i class="pm-dot" aria-hidden="true" />
+            {{ row.active ? '启用' : '停用' }}
+          </span>
         </template>
       </vxe-column>
       <vxe-column title="操作" width="260" fixed="right">
@@ -42,7 +48,8 @@
             <n-button size="small" @click="openReset(row)">重置密码</n-button>
             <n-button
               size="small"
-              :type="row.active ? 'warning' : 'default'"
+              :type="row.active ? 'error' : 'default'"
+              :secondary="row.active"
               @click="toggleActive(row)"
             >
               {{ row.active ? '停用' : '启用' }}
@@ -51,6 +58,7 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </div>
 
     <!-- 建号 -->
     <n-modal
@@ -175,8 +183,11 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 
 const rows = ref([])
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const tableHeight = computed(() => tableHeightFor(rows.value))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: usersTable } = useTableScroll(rows, 'users')
 const loading = ref(false)
@@ -351,7 +362,19 @@ watch(showInactive, () => reload())
 </script>
 
 <style scoped>
-.muted {
+/* 状态：小圆点 + 文字（不靠颜色单独传意），启用绿点、停用灰点 */
+.user-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.user-state--on .pm-dot {
+  background: var(--pm-state-done);
+}
+.user-state--off {
   color: var(--pm-ink-ghost);
+}
+.user-state--off .pm-dot {
+  background: var(--pm-state-idle);
 }
 </style>

@@ -1,7 +1,7 @@
 <template>
   <!-- 进展流水 Tab：只增不改的时间线 -->
   <div>
-    <h3>进展流水</h3>
+    <h3 class="pm-section-title">进展流水</h3>
 
     <div class="inline-form">
       <div style="flex: 1; min-width: 260px">
@@ -32,15 +32,17 @@
 
     <n-spin :show="loading" :delay="SPIN_DELAY_MS">
       <n-empty v-if="!entries.length" :description="emptyText" />
-      <n-timeline v-else>
-        <n-timeline-item
-          v-for="e in entries"
-          :key="e.id"
-          :title="e.author_name || '—'"
-          :content="e.body"
-          :time="formatDateTime(e.created_at)"
-        />
-      </n-timeline>
+      <div v-else class="pm-card progress-panel">
+        <n-timeline>
+          <n-timeline-item
+            v-for="e in entries"
+            :key="e.id"
+            :title="e.author_name || '—'"
+            :content="e.body"
+            :time="formatDateTime(e.created_at)"
+          />
+        </n-timeline>
+      </div>
     </n-spin>
   </div>
 </template>

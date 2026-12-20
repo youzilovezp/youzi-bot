@@ -53,7 +53,11 @@ TABLE_JS = """
   const out = []
   for (const r of document.querySelectorAll('.vxe-body--row')) {
     const st = r.querySelector(`td[colid="${sc}"]`)
-    const status = st?.querySelector('.vxe-cell--label')?.textContent.trim() || '?'
+    // 2026-12-20 改版后状态列是自定义模板（.status-pill 药丸），不再有 .vxe-cell--label
+    const status =
+      st?.querySelector('.status-pill')?.textContent.trim() ||
+      st?.querySelector('.vxe-cell')?.textContent.trim() ||
+      '?'
     const acts = [...r.querySelectorAll('.action-cell button')]
       .map(b => b.textContent.trim()).filter(Boolean)
     const note = r.querySelector('.action-terminal')?.textContent.trim() || ''
@@ -96,8 +100,9 @@ def main():
                 continue
             seen.add(st)
             pg.evaluate(
-                '(i) => document.querySelectorAll(".vxe-body--row")[i]'
-                '.querySelector(".vxe-cell--label")?.click()',
+                '(i) => { const row = document.querySelectorAll(".vxe-body--row")[i];'
+                ' const cell = row?.querySelector(".status-pill") || row?.querySelector(".vxe-cell");'
+                ' cell?.click(); }',
                 idx,
             )
             pg.wait_for_selector(".fu-foot", timeout=8000)

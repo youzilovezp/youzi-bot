@@ -138,6 +138,7 @@
               data-main
               tabindex="-1"
               class="main-content"
+              :class="{ 'main-content--public': isPublic }"
               aria-labelledby="page-title"
             >
               <router-view />
@@ -550,6 +551,10 @@ watch(
 .main-content--kbd:focus {
   outline: 2px solid var(--pm-accent);
   outline-offset: -2px;
+}
+/* 登录页：主容器不留内边距，登录页自己控制留白 */
+.main-content--public {
+  padding: 0;
 }
 
 /* 说明文字：caption 档（12px），颜色 --pm-ink-ghost（实测 rgb(101,106,109)） */

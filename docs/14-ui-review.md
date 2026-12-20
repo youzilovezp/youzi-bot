@@ -1253,3 +1253,52 @@ cd /tmp/tree/frontend && npx vite build
 - 登录页与其他视图只继承新 token / 壳层 / 字阶，未逐页重排（仍保留旧表格与表单样式）。
 - 手机端表格用表内横向滚动，没有做成卡片化列表。
 - 状态图例已并入列头文字；上文 2026-12-20 早先「补图例」的设计契约由本次改版取代。
+
+## 2026-12-20 UI 改版（续）：逐页统一
+
+上一段改版只重做了快速跟进页与壳层，其余视图仍是旧表格与旧控件。这一轮把统一铺开到全部页面
+（业务行为、路由、状态机、接口不变）：
+
+- **全局层**（`global.css` / `vxe-table.css` / `utils/tableHeight.js`）：
+  - 统一页头 `.pm-page-head`（标题 + 12px 说明 + 右侧操作）、工具条 `.pm-toolbar`、
+    白色卡片 `.pm-card`、小节标题 `.pm-section-title`（16/600）与表格白面板 `.table-panel`。
+  - 分段控件 `.segmented` / `.seg-btn` 提到全局（验收轮次筛选、度量团队/个人层共用）。
+  - vxe-table 统一皮肤：表头透明底 / 12px / 600 / ghost 色，行悬停 `--pm-surface`；各页去掉 `border`
+    （无竖向网格线），由 `.table-panel` 提供外框。
+  - `tableHeightFor(rows)`：行少贴合内容、行多封顶 560 内滚，替换各页写死的 180–480 高度。
+- **页面**：
+  - 项目台账：页头（阈值基准移到副标题）+ 三列筛选工具条；表格面板化、高度自适应。
+  - 项目详情 / 概览 / 需求文档 / 测试执行记录 / 进展流水：面包屑收进页头；小节标题统一 16/600；
+    全部表格面板化与自适应高度；概览健康度卡片改自适应栅格；进展流水时间线包白面板。
+  - 验收轮次：待验收/全部轮次改分段控件，刷新移到页头；表格面板化。
+  - 纠错：页头说明；两张表去掉 `fixed="right"` 并收紧列宽（修复「验证时间」被操作列遮住半截）；
+    表格面板化与自适应高度。
+  - 通知：订阅列表与发送记录收进 `.pm-card`；「默认（…）」标签从 warning 改为 default 无边框（降噪）；
+    发送记录表格面板化。
+  - 人员：页头操作区（显示已停用/刷新/建号）；状态列改「圆点 + 文字」；停用按钮由实心橙改为
+    浅红 secondary（危险动作不再抢主视觉）。
+  - 度量：团队层/个人层改分段控件；指标卡改 `auto-fill` 栅格（去掉固定 230px 宽）；
+    统计窗口与保存视图收进一张控件卡片；个人层事实表加面板与自适应高度。
+  - 设置：四张卡片改 2 列网格（登录状态通栏），管理入口按钮统一为默认按钮。
+  - 个人事实清单：页头 + 工具条；三张表加面板与自适应高度；小节间距统一。
+  - 登录页：左右分栏品牌卡（左侧强调色品牌区 + 三条产品事实，右侧登录操作；≤760px 隐去左栏）；
+    登录路由下主内容区去掉内边距（`.main-content--public`）。
+- **测试契约**：`scripts/ui_test_p2_c7.py` 读取状态改从 `.status-pill`（改版把状态列换成了自定义药丸，
+  旧测试还找 `.vxe-cell--label` 一直取到 `?`）；点击行打开详情弹窗同样点药丸。
+
+### 验证（隔离栈，最终编辑之后）
+
+- 通过：`ui_test_d2` `d3` `d4` `d5` `d6`、`ui_test_p1`、`ui_test_p2_scroll` `p2_subs` `p2_c5` `p2_c7`、
+  `ui_board_card_test`、`ui_test_swimlanes`、`ui_followup_modal_test`、`ui_regression`、
+  `ui_requirement_regression`、`ui_full_regression`、`ui_full_sections`、`ui_design_audit`、
+  `ui_test_doc_versions`、`ui_test_personal_page`、`ui_test_sla`、`ui_accept_assignee_test`、
+  `ui_stage1_users`、`ui_stage2_testruns`、`ui_stage3_notify`、`ui_stage4_correct`、
+  `ui_stage5_metrics`、`ui_stage8b_undo`
+- `ui_design_audit.py` 36 项检查问题 0（人工确认 3 项）。
+- `npm run build` 通过。
+
+### 遗留（诚实清单）
+
+- 手机端表格仍是表内横向滚动，未做卡片化列表。
+- 弹窗（建项目/建号/改信息/重置密码等）沿用 naive 默认排版，只继承了新 token 与按钮样式。
+- 内联 style 仍有一百余处（多为宽度/布局），未逐页清理。

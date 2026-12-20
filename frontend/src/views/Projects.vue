@@ -1,42 +1,54 @@
 <template>
   <div>
-    <h2 id="page-title">项目台账</h2>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">项目台账</h2>
+        <!-- 阈值基准写在界面上（不是只写在文档里）：没有它，「停留天数」只是个数字，
+             用户判断不了自己的项目算不算卡住（A6-1）。 -->
+        <p class="pm-page-sub">
+          停留超过 {{ STALL_DAYS }} 天算「停滞」；「任一风险」= 未关 P0/P1、逾期里程碑、停滞三者之一。
+        </p>
+      </div>
+      <div class="pm-page-actions">
+        <n-button :loading="loading" @click="reload">刷新</n-button>
+        <n-button v-if="canCreate" type="primary" @click="openCreate">建项目</n-button>
+      </div>
+    </header>
 
     <!-- 筛选条：阶段 / PM / 只看有风险（08 §3.1 约定的列筛选；不再是一张干表） -->
-    <div class="filters">
-      <span class="field-label">阶段</span>
-      <n-select
-        aria-label="按阶段筛选"
-        v-model:value="stageFilter"
-        :options="stageOptions"
-        clearable
-        placeholder="全部"
-        style="width: 150px"
-      />
-      <span class="field-label">PM</span>
-      <n-select
-        aria-label="按 PM 筛选"
-        v-model:value="pmFilter"
-        :options="pmOptions"
-        clearable
-        placeholder="全部"
-        style="width: 150px"
-      />
-      <span class="field-label">只看有风险</span>
-      <n-select
-        aria-label="风险筛选"
-        v-model:value="riskFilter"
-        :options="riskOptions"
-        placeholder="不限"
-        style="width: 170px"
-      />
-      <n-button :loading="loading" @click="reload">刷新</n-button>
-      <n-button v-if="canCreate" type="primary" @click="openCreate">建项目</n-button>
-    </div>
-    <!-- 阈值基准写在界面上（不是只写在文档里）：没有它，「停留天数」只是个数字，
-         用户判断不了自己的项目算不算卡住（A6-1）。 -->
-    <div class="note">
-      停留超过 {{ STALL_DAYS }} 天算「停滞」；「任一风险」= 未关 P0/P1、逾期里程碑、停滞三者之一。
+    <div class="filters pm-toolbar">
+      <div>
+        <span class="field-label">阶段</span>
+        <n-select
+          aria-label="按阶段筛选"
+          v-model:value="stageFilter"
+          :options="stageOptions"
+          clearable
+          placeholder="全部"
+          style="width: 150px"
+        />
+      </div>
+      <div>
+        <span class="field-label">PM</span>
+        <n-select
+          aria-label="按 PM 筛选"
+          v-model:value="pmFilter"
+          :options="pmOptions"
+          clearable
+          placeholder="全部"
+          style="width: 150px"
+        />
+      </div>
+      <div>
+        <span class="field-label">只看有风险</span>
+        <n-select
+          aria-label="风险筛选"
+          v-model:value="riskFilter"
+          :options="riskOptions"
+          placeholder="不限"
+          style="width: 190px"
+        />
+      </div>
     </div>
 
     <div v-if="error" class="retry-bar" role="alert">
@@ -46,12 +58,12 @@
     </div>
 
     <n-spin :show="loading" :delay="SPIN_DELAY_MS">
+      <div class="table-panel">
       <vxe-table
         ref="projectsTable"
-        border
         show-overflow="title"
         :data="rows"
-        :height="460"
+        :height="tableHeight"
         :empty-text="emptyText"
         :sort-config="{ defaultSort: defaultSort }"
         @cell-click="onCellClick"
@@ -99,6 +111,7 @@
           </template>
         </vxe-column>
       </vxe-table>
+      </div>
     </n-spin>
 
     <n-modal
@@ -167,6 +180,7 @@ import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { isStalled, STALL_DAYS } from '../utils/health.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -269,6 +283,8 @@ const rows = computed(() =>
 
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: projectsTable } = useTableScroll(rows, 'projects')
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const tableHeight = computed(() => tableHeightFor(rows.value))
 
 const defaultSort = computed(() =>
   sortBy.value ? { field: sortBy.value, order: sortOrder.value } : undefined
@@ -407,14 +423,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--pm-gap-8);
-  margin-bottom: var(--pm-gap-12);
-}
+/* 筛选栏走全局 .pm-toolbar（label 在上、控件在下、底部对齐），这里不再另写间距 */
 .filters .field-label {
-  margin: 0;
+  display: block;
 }
 </style>

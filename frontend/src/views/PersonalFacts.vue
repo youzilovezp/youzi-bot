@@ -1,11 +1,13 @@
 <template>
   <div>
-    <h2 id="page-title">个人事实清单</h2>
-    <div class="note">
-      个人层只出可下钻的事实清单，不出比率、不排名（口径表铁律）。
-    </div>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">个人事实清单</h2>
+        <p class="pm-page-sub">个人层只出可下钻的事实清单，不出比率、不排名（口径表铁律）。</p>
+      </div>
+    </header>
 
-    <div class="inline-form">
+    <div class="inline-form pm-toolbar">
       <div>
         <span class="field-label">成员</span>
         <n-select
@@ -40,13 +42,13 @@
         <span v-if="personal.small_sample">（样本 &lt; 5，只给原始计数）</span>
       </div>
 
-      <h3>接手记录</h3>
+      <h3 class="pm-section-title">接手记录</h3>
+      <div class="table-panel">
       <vxe-table
         ref="factsTable"
-        border
         show-overflow="title"
         :data="personal.facts"
-        height="320"
+        :height="factsHeight"
         empty-text="这个时间窗口内没有接手记录。"
         @cell-click="onFactClick"
       >
@@ -70,13 +72,14 @@
           </template>
         </vxe-column>
       </vxe-table>
+      </div>
 
       <!-- 点一行看原始记录：该项的轮次明细 -->
       <div v-if="picked" class="fact-detail">
         <h4>轮次明细 · {{ picked.project_name }}</h4>
+        <div class="table-panel">
         <vxe-table
           :data="picked.rounds || []"
-          border
           show-overflow="title"
           empty-text="没有轮次记录。"
         >
@@ -89,20 +92,22 @@
             :formatter="({ cellValue }) => formatDateTime(cellValue)"
           />
         </vxe-table>
+        </div>
       </div>
 
-      <h3>归属打回明细（引入人口径）</h3>
+      <h3 class="pm-section-title">归属打回明细（引入人口径）</h3>
+      <div class="table-panel">
       <vxe-table
         :data="personal.rejected_items || []"
-        border
         show-overflow="title"
-        height="200"
+        :height="rejectedHeight"
         empty-text="该时间窗口内没有归属到本人的打回问题。"
       >
         <vxe-column field="title" title="工单" min-width="220" />
         <vxe-column field="severity" title="严重度" width="90" />
         <vxe-column field="status" title="状态" width="110" />
       </vxe-table>
+      </div>
     </template>
   </div>
 </template>
@@ -114,6 +119,7 @@ import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -124,6 +130,9 @@ const loading = ref(false)
 const error = ref(null)
 const personal = ref(null)
 const picked = ref(null)
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const factsHeight = computed(() => tableHeightFor(personal.value?.facts))
+const rejectedHeight = computed(() => tableHeightFor(personal.value?.rejected_items))
 
 // 表格滚动位置：离开页面再回来恢复到上次看的位置（按成员分开存）
 const { tableRef: factsTable } = useTableScroll(
@@ -196,7 +205,7 @@ onMounted(() => {
 
 <style scoped>
 .personal-summary {
-  margin: var(--pm-gap-8) 0;
+  margin: var(--pm-gap-4) 0 var(--pm-gap-20);
 }
 .fact-detail {
   margin-top: var(--pm-gap-12);

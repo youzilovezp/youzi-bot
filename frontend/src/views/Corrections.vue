@@ -8,58 +8,65 @@
 
        页面只对 lead 开放（路由守卫 + 后端接口都只有 lead 能改）。 -->
   <div>
-    <h2 id="page-title">纠错</h2>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">纠错</h2>
+        <p class="pm-page-sub">
+          改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。原值不覆盖，另写新记录并留审计。
+        </p>
+      </div>
+    </header>
 
     <div v-if="!isLead" class="retry-bar" role="alert">
       <span>纠错是 lead 的专属操作。当前账号（{{ meName }}）不能纠错。</span>
     </div>
 
     <template v-else>
-      <n-tabs type="line" animated style="margin-top: 12px">
+      <n-tabs type="line" animated>
         <n-tab-pane name="followups" tab="工单纠错">
-          <div style="margin-top: 12px">
-            <n-space style="margin-bottom: 10px">
+          <div class="corr-pane">
+            <div class="corr-toolbar">
               <n-button :loading="loadingFollowUps" @click="loadFollowUps">刷新</n-button>
-            </n-space>
+            </div>
 
             <div v-if="followUpsError" class="retry-bar" role="alert">
               <span>加载失败：{{ errorText(followUpsError) }}</span>
               <n-button size="small" @click="loadFollowUps">重试</n-button>
             </div>
 
+            <div class="table-panel">
             <vxe-table
               ref="correctionsFollowUpsTable"
-              border
               show-overflow="title"
               :data="followUps"
-              height="420"
+              :height="followUpsHeight"
               :empty-text="followUpsEmpty"
             >
-              <vxe-column field="title" title="工单" min-width="220" />
-              <vxe-column field="project_name" title="项目" min-width="150">
+              <vxe-column field="title" title="工单" min-width="190" />
+              <vxe-column field="project_name" title="项目" min-width="130">
                 <template #default="{ row }">{{ row.project_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="assignee_name" title="负责人" width="110">
+              <vxe-column field="assignee_name" title="负责人" width="90">
                 <template #default="{ row }">{{ row.assignee_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="responsibility" title="责任归属" width="100">
+              <vxe-column field="responsibility" title="责任归属" width="96">
                 <template #default="{ row }">{{ row.responsibility || '—' }}</template>
               </vxe-column>
-              <vxe-column field="severity" title="严重度" width="90" />
-              <vxe-column field="status" title="状态" width="100" />
+              <vxe-column field="severity" title="严重度" width="80" />
+              <vxe-column field="status" title="状态" width="90" />
               <vxe-column
                 field="resolved_at"
                 title="修复时间"
-                width="180"
+                width="168"
                 :formatter="({ cellValue }) => formatDateTime(cellValue)"
               />
               <vxe-column
                 field="verified_at"
                 title="验证时间"
-                width="180"
+                width="168"
                 :formatter="({ cellValue }) => formatDateTime(cellValue)"
               />
-              <vxe-column title="操作" width="110" fixed="right">
+              <vxe-column title="操作" width="88">
                 <template #default="{ row }">
                   <n-button
                     size="small"
@@ -71,26 +78,27 @@
                 </template>
               </vxe-column>
             </vxe-table>
+            </div>
           </div>
         </n-tab-pane>
 
         <n-tab-pane name="rejections" tab="打回时间纠错">
-          <div style="margin-top: 12px">
-            <n-space style="margin-bottom: 10px">
+          <div class="corr-pane">
+            <div class="corr-toolbar">
               <n-button :loading="loadingRejections" @click="loadRejections">刷新</n-button>
-            </n-space>
+            </div>
 
             <div v-if="rejectionsError" class="retry-bar" role="alert">
               <span>加载失败：{{ errorText(rejectionsError) }}</span>
               <n-button size="small" @click="loadRejections">重试</n-button>
             </div>
 
+            <div class="table-panel">
             <vxe-table
               ref="correctionsRejectionsTable"
-              border
               show-overflow="title"
               :data="rejections"
-              height="420"
+              :height="rejectionsHeight"
               :empty-text="rejectionsEmpty"
             >
               <vxe-column field="round_no" title="轮次" width="80" />
@@ -108,7 +116,7 @@
               <vxe-column field="rejected_by_name" title="判定人" width="110">
                 <template #default="{ row }">{{ row.rejected_by_name || '—' }}</template>
               </vxe-column>
-              <vxe-column title="操作" width="110" fixed="right">
+              <vxe-column title="操作" width="100">
                 <template #default="{ row }">
                   <n-button
                     size="small"
@@ -120,6 +128,7 @@
                 </template>
               </vxe-column>
             </vxe-table>
+            </div>
           </div>
         </n-tab-pane>
       </n-tabs>
@@ -145,6 +154,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { currentUser } from '../auth.js'
 import { errorText } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 import CorrectFollowUpModal from '../components/CorrectFollowUpModal.vue'
 import CorrectRejectionTimeModal from '../components/CorrectRejectionTimeModal.vue'
 
@@ -165,6 +175,10 @@ const loadingRejections = ref(false)
 const rejectionsError = ref(null)
 const rejectionModal = ref(false)
 const rejectionTarget = ref(null)
+
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const followUpsHeight = computed(() => tableHeightFor(followUps.value))
+const rejectionsHeight = computed(() => tableHeightFor(rejections.value))
 
 const followUpsEmpty = computed(() => {
   if (loadingFollowUps.value) return '加载中…'
@@ -218,3 +232,15 @@ onMounted(() => {
   loadRejections()
 })
 </script>
+
+<style scoped>
+.corr-pane {
+  padding-top: var(--pm-gap-12);
+}
+.corr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  margin-bottom: var(--pm-gap-12);
+}
+</style>

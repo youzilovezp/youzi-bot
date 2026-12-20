@@ -67,11 +67,11 @@
     </div>
     <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
 
+    <div class="table-panel">
     <vxe-table
-      border
       show-overflow="title"
       :data="rows"
-      height="260"
+      :height="tableHeight"
       :empty-text="emptyText"
     >
       <vxe-column field="round_no" title="轮次" width="80" />
@@ -100,6 +100,7 @@
         <template #default="{ row }">{{ row.external_ref || '—' }}</template>
       </vxe-column>
     </vxe-table>
+    </div>
   </div>
 </template>
 
@@ -108,6 +109,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDateTime } from '../../utils/format.js'
+import { tableHeightFor } from '../../utils/tableHeight.js'
 
 const props = defineProps({
   projectId: { type: String, required: true },
@@ -116,6 +118,8 @@ const props = defineProps({
 const emit = defineEmits(['changed'])
 
 const runs = ref([])
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const tableHeight = computed(() => tableHeightFor(rows.value))
 const loading = ref(false)
 const loadError = ref(null)
 const submitting = ref(false)

@@ -37,10 +37,11 @@
   --vxe-ui-font-darken-color: var(--pm-ink-ghost);
   --vxe-ui-font-disabled-color: var(--pm-ink-ghost);
 
-  /* 表头：字重收到 500（画布：500 给卡片与列标题，600 是上限） */
-  --vxe-ui-table-header-font-weight: 500;
-  --vxe-ui-table-header-font-color: var(--pm-ink-soft);
-  --vxe-ui-table-header-background-color: var(--pm-layer);
+  /* 表头：字重收到 600 上限；背景透明，让白色面板透出来（所有表格都在 .table-panel 里） */
+  --vxe-ui-table-header-font-weight: 600;
+  --vxe-ui-table-header-font-color: var(--pm-ink-ghost);
+  --vxe-ui-table-header-background-color: transparent;
+  --vxe-ui-table-row-hover-background-color: var(--pm-surface);
 
   /* 行高：40px。原来 48px 是为了塞下 44px 的操作按钮，
      现在按钮改用伪元素撑命中区（视觉仍是 28px），行高可以降回来。
@@ -153,4 +154,18 @@
  * :not(.col--active)（同样是类），再加 :has(.action-cell) 一个限定。 */
 .vxe-table--render-default .vxe-body--column:not(.col--active) > .vxe-cell > .vxe-cell--wrapper:has(.action-cell) {
   overflow: visible;
+}
+
+/* 统一表格皮肤（2026-12-20 逐页统一）：
+ * - 表头 12px / 600 / ghost 色，与卡片 caption、页内小标题同一梯队；
+ * - 行悬停用 --pm-surface 浅底（变量已在上面的 :root 里设）；
+ * - 各页去掉 border prop（无竖向网格线），由 .table-panel 提供外框。 */
+.vxe-table .vxe-header--column {
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+  color: var(--pm-ink-ghost);
+  letter-spacing: 0.02em;
+}
+.vxe-table--render-default .vxe-body--row:hover {
+  background-color: var(--pm-surface);
 }

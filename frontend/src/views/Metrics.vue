@@ -1,28 +1,41 @@
 <template>
   <div>
-    <h2 id="page-title">度量</h2>
-    <div class="note">
-      口径版本 <b>{{ meta.caliber_version || '—' }}</b>，
-      计算时间 <span class="tabular-nums">{{ formatDateTime(meta.computed_at) }}</span>。
-    </div>
-
-    <!-- 统计窗口：数字的含义由它决定，不显示就没法解释这些比率。
-         后端不传窗口参数时默认「本季度」，所以窗口会随时间自己漂移 ——
-         三个月前看到的 33.3% 和今天看到的 33.3% 可能不是同一批数据。 -->
-    <div v-if="windowText" class="note" style="margin-top: -4px">
-      统计窗口 <b class="tabular-nums">{{ windowText }}</b>
-      <span v-if="!windowPinned">（未指定，取本季度）</span>
-    </div>
-
-    <n-space style="margin-bottom: 12px">
-      <n-button :type="tab === 'team' ? 'primary' : 'default'" @click="setTab('team')">
-        团队层
-      </n-button>
-      <n-button :type="tab === 'personal' ? 'primary' : 'default'" @click="setTab('personal')">
-        个人层
-      </n-button>
-      <n-button :loading="loading" @click="reload">刷新</n-button>
-    </n-space>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">度量</h2>
+        <p class="pm-page-sub">
+          口径版本 <b>{{ meta.caliber_version || '—' }}</b>，
+          计算时间 <span class="tabular-nums">{{ formatDateTime(meta.computed_at) }}</span>
+          <template v-if="windowText">
+            ；统计窗口 <b class="tabular-nums">{{ windowText }}</b>
+            <span v-if="!windowPinned">（未指定，取本季度）</span>
+          </template>
+        </p>
+      </div>
+      <div class="pm-page-actions">
+        <div class="segmented" role="group" aria-label="度量维度">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ 'seg-btn--active': tab === 'team' }"
+            :aria-pressed="tab === 'team'"
+            @click="setTab('team')"
+          >
+            团队层
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ 'seg-btn--active': tab === 'personal' }"
+            :aria-pressed="tab === 'personal'"
+            @click="setTab('personal')"
+          >
+            个人层
+          </button>
+        </div>
+        <n-button :loading="loading" @click="reload">刷新</n-button>
+      </div>
+    </header>
 
     <div v-if="loadError" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(loadError) }}</span>
@@ -31,8 +44,8 @@
 
     <!-- 团队层：三个指标 -->
     <div v-if="tab === 'team'">
-      <n-space style="margin-bottom: 12px">
-        <n-card title="接手数" style="width: 230px">
+      <div class="team-grid">
+        <n-card title="接手数">
           <div class="big stat-value">{{ team.assignment_count?.value ?? '—' }}</div>
           <div class="note">
             <span
@@ -44,7 +57,7 @@
             </span>
           </div>
         </n-card>
-        <n-card title="一次通过率" style="width: 230px">
+        <n-card title="一次通过率">
           <div class="big stat-value">{{ formatPercent(team.first_pass_rate?.value) }}</div>
           <div class="note tabular-nums">
             {{ team.first_pass_rate?.numerator ?? 0 }} ÷ {{ team.first_pass_rate?.denominator ?? 0 }}
@@ -55,7 +68,7 @@
             {{ team.first_pass_rate.note }}
           </div>
         </n-card>
-        <n-card title="平均验收轮次" style="width: 230px">
+        <n-card title="平均验收轮次">
           <div class="big stat-value">
             {{ formatNumber(team.avg_acceptance_rounds?.value) }}
           </div>
@@ -68,7 +81,7 @@
         </n-card>
         <!-- 返工率：轮次维度（打回轮次 ÷ 验收总轮次），
              不是 1 − 一次通过率，一个项目被打回 2 次在这两个口径里算法不同 -->
-        <n-card title="返工率" style="width: 230px">
+        <n-card title="返工率">
           <div class="big stat-value">{{ formatPercent(team.rework_rate?.value) }}</div>
           <div class="note tabular-nums">
             打回 {{ team.rework_rate?.numerator ?? 0 }} ÷ 总轮次
@@ -77,7 +90,7 @@
           <div class="note">轮次维度，不等于 1 − 一次通过率</div>
         </n-card>
         <!-- N 次内通过率：项目队列，分母是期内已通过项目数 -->
-        <n-card title="N 次内通过率" style="width: 230px">
+        <n-card title="N 次内通过率">
           <div class="big stat-value">
             {{ formatPercent(team.within_n_pass_rate?.n2?.value) }}
           </div>
@@ -92,17 +105,17 @@
           </div>
         </n-card>
         <!-- docs/11 §3 其余口径：窗口各不相同，卡片上各说各的 -->
-        <n-card title="在手项目数" style="width: 230px">
+        <n-card title="在手项目数">
           <div class="big stat-value">{{ team.in_hand_projects?.value ?? '—' }}</div>
           <div class="note">期末（窗口止）仍在手的接手记录</div>
         </n-card>
-        <n-card title="被打回轮次" style="width: 230px">
+        <n-card title="被打回轮次">
           <div class="big stat-value">
             {{ team.blocked_rounds_count?.value ?? '—' }}
           </div>
           <div class="note">按 rejection.rejected_at 入窗</div>
         </n-card>
-        <n-card title="打回问题数" style="width: 230px">
+        <n-card title="打回问题数">
           <div class="big stat-value">{{ rejectIssueTotal }}</div>
           <div class="note tabular-nums">
             <span v-for="[sev, cnt] in rejectIssueRows" :key="sev">{{ sev }} {{ cnt }}　</span>
@@ -110,7 +123,7 @@
           </div>
           <div class="note">按 severity 分列，不含已作废行</div>
         </n-card>
-        <n-card title="研发被打回次数" style="width: 230px">
+        <n-card title="研发被打回次数">
           <div class="big stat-value">
             {{ team.dev_reject_counts?.value ?? '—' }}
           </div>
@@ -126,7 +139,7 @@
           </div>
           <div class="note">责任=研发，归属看 origin_assignment_id</div>
         </n-card>
-        <n-card title="修复时长" style="width: 230px">
+        <n-card title="修复时长">
           <div class="note">按 severity：median / P90（天）</div>
           <div
             v-for="(v, sev) in team.fix_duration?.by_severity || {}"
@@ -140,7 +153,7 @@
             {{ team.fix_duration.note }}
           </div>
         </n-card>
-        <n-card title="返工周期" style="width: 230px">
+        <n-card title="返工周期">
           <div class="big stat-value">{{ formatDays(team.rework_cycle?.value) }}</div>
           <div class="note tabular-nums">
             样本 {{ team.rework_cycle?.sample_size ?? 0 }} 次打回
@@ -149,63 +162,70 @@
             {{ team.rework_cycle.note }}
           </div>
         </n-card>
-      </n-space>
-
-      <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
-           填了就是钉死一个区间，比率才可复现、可比较。 -->
-      <div class="inline-form">
-        <div>
-          <label class="field-label" for="metric-start">窗口起</label>
-          <n-input
-            :input-props="{ id: 'metric-start' }"
-            v-model:value="windowStart"
-            placeholder="YYYY-MM-DD"
-            style="width: 150px"
-          />
-        </div>
-        <div>
-          <label class="field-label" for="metric-end">窗口止</label>
-          <n-input
-            :input-props="{ id: 'metric-end' }"
-            v-model:value="windowEnd"
-            placeholder="YYYY-MM-DD"
-            style="width: 150px"
-          />
-        </div>
-        <div class="note" style="margin: 0; align-self: flex-end; padding-bottom: 6px">
-          两项都填才生效；清掉就回到「本季度」。
-        </div>
       </div>
 
-      <!-- 保存视图：存的是完整的可复现配置（tab + 时间窗口），
-           不再只存 {tab} 那种空壳；列表可加载可删除 -->
-      <div class="inline-form">
-        <div>
-          <label class="field-label" for="view-name">保存视图名称</label>
-          <n-input
-            :input-props="{ id: 'view-name' }"
-            v-model:value="viewName"
-            placeholder="如：本季度团队看板"
-            style="width: 200px"
-            maxlength="64"
-          />
+      <!-- 统计窗口与保存视图：口径的可复现配置，收进同一张卡片 -->
+      <div class="pm-card metric-controls">
+        <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
+             填了就是钉死一个区间，比率才可复现、可比较。 -->
+        <div class="metric-controls-row">
+          <h4 class="metric-controls-title">统计窗口</h4>
+          <div class="inline-form metric-inline">
+            <div>
+              <label class="field-label" for="metric-start">窗口起</label>
+              <n-input
+                :input-props="{ id: 'metric-start' }"
+                v-model:value="windowStart"
+                placeholder="YYYY-MM-DD"
+                style="width: 150px"
+              />
+            </div>
+            <div>
+              <label class="field-label" for="metric-end">窗口止</label>
+              <n-input
+                :input-props="{ id: 'metric-end' }"
+                v-model:value="windowEnd"
+                placeholder="YYYY-MM-DD"
+                style="width: 150px"
+              />
+            </div>
+            <div class="note metric-note">两项都填才生效；清掉就回到「本季度」。</div>
+          </div>
         </div>
-        <n-button :loading="savingView" :disabled="savingView" @click="saveView">
-          保存当前视图
-        </n-button>
-      </div>
-      <div class="saved-views">
-        <span class="note" style="margin: 0">已存视图：</span>
-        <template v-if="savedViews.length">
-          <span v-for="v in savedViews" :key="v.id" class="saved-view">
-            <n-button text size="small" @click="applyView(v)">{{ v.name }}</n-button>
-            <n-tag size="small" :bordered="false">
-              {{ v.shared ? '团队' : '我的' }}
-            </n-tag>
-            <n-button text size="small" @click="removeView(v)">删除</n-button>
-          </span>
-        </template>
-        <span v-else class="note" style="margin: 0">暂无</span>
+
+        <!-- 保存视图：存的是完整的可复现配置（tab + 时间窗口），
+             不再只存 {tab} 那种空壳；列表可加载可删除 -->
+        <div class="metric-controls-row">
+          <h4 class="metric-controls-title">保存视图</h4>
+          <div class="inline-form metric-inline">
+            <div>
+              <label class="field-label" for="view-name">保存视图名称</label>
+              <n-input
+                :input-props="{ id: 'view-name' }"
+                v-model:value="viewName"
+                placeholder="如：本季度团队看板"
+                style="width: 200px"
+                maxlength="64"
+              />
+            </div>
+            <n-button :loading="savingView" :disabled="savingView" @click="saveView">
+              保存当前视图
+            </n-button>
+          </div>
+          <div class="saved-views">
+            <span class="note" style="margin: 0">已存视图：</span>
+            <template v-if="savedViews.length">
+              <span v-for="v in savedViews" :key="v.id" class="saved-view">
+                <n-button text size="small" @click="applyView(v)">{{ v.name }}</n-button>
+                <n-tag size="small" :bordered="false">
+                  {{ v.shared ? '团队' : '我的' }}
+                </n-tag>
+                <n-button text size="small" @click="removeView(v)">删除</n-button>
+              </span>
+            </template>
+            <span v-else class="note" style="margin: 0">暂无</span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -250,13 +270,12 @@
           <router-link :to="`/personal/${targetUserId}`">在独立页打开（含轮次与打回明细）→</router-link>
         </span>
       </div>
+      <div v-if="personal" class="table-panel">
       <vxe-table
-        v-if="personal"
         ref="metricsFactsTable"
-        border
         show-overflow="title"
         :data="personal.facts"
-        height="320"
+        :height="factsHeight"
         empty-text="这个时间窗口内没有接手或打回事实。"
       >
         <vxe-column field="project_name" title="项目" min-width="200" />
@@ -269,6 +288,7 @@
         />
         <vxe-column field="in_hand" title="在办" width="80" />
       </vxe-table>
+      </div>
       <div v-else-if="!loadingPersonal" class="note">
         选一个成员后点「查看事实清单」。
       </div>
@@ -283,6 +303,7 @@ import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime, formatDays, formatNumber, formatPercent } from '../utils/format.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -340,6 +361,8 @@ const windowText = computed(() => {
 const savedViews = ref([])
 const viewName = ref('')
 const personal = ref(null)
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const factsHeight = computed(() => tableHeightFor(personal.value?.facts))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置。
 // 表格的数据是 personal.facts，所以盯 personal（换了个人，事实清单也换了）。
 const { tableRef: metricsFactsTable } = useTableScroll(
@@ -504,6 +527,47 @@ watch([windowStart, windowEnd], () => {
 .big {
   font-size: 1.625rem;
   font-weight: 600;
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(224px, 1fr));
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+  align-items: start;
+}
+.team-grid :deep(.n-card) {
+  margin: 0;
+  box-shadow: var(--pm-shadow-panel);
+}
+.team-grid :deep(.n-card .note) {
+  margin-bottom: var(--pm-gap-4);
+}
+.metric-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-12);
+  margin-bottom: 0;
+}
+.metric-controls-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pm-gap-8) var(--pm-gap-18);
+}
+.metric-controls-title {
+  margin: 0 0 6px;
+  flex: 0 0 100%;
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+  color: var(--pm-ink-ghost);
+}
+.metric-inline {
+  margin-bottom: var(--pm-gap-12);
+}
+.metric-note {
+  margin: 0;
+  align-self: flex-end;
+  padding-bottom: 6px;
 }
 .saved-views {
   display: flex;

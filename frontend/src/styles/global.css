@@ -261,6 +261,141 @@ textarea {
   color: var(--pm-tag-warning-fg);
 }
 
+/* 统一页头：标题 + 说明在左，操作区在右。
+ * 各页原来只有裸 <h2>，说明与按钮散在下面，页面之间节奏不一。
+ * 与 FollowUps 的 .fu-head 同构（那边保留自己的类，回归断言绑了它）。 */
+.pm-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pm-gap-16);
+  margin-bottom: var(--pm-gap-20);
+}
+.pm-page-head-main {
+  min-width: 0;
+}
+.pm-page-head h2 {
+  margin: 0 0 var(--pm-gap-6);
+}
+.pm-page-sub {
+  margin: 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
+  color: var(--pm-ink-ghost);
+}
+.pm-page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  flex-shrink: 0;
+}
+
+/* 筛选/操作工具条：控件对齐底部（带 label 的字段和按钮同基线） */
+.pm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--pm-gap-8) var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+}
+.pm-toolbar .field-label {
+  margin-bottom: var(--pm-gap-4);
+}
+.pm-toolbar-check {
+  display: inline-flex;
+  align-items: center;
+  height: var(--pm-control-h);
+  padding-bottom: 2px;
+}
+
+/* 分段控件：视图/维度切换（看板/表格、团队层/个人层、待验收/全部）。
+ * 与 FollowUps 的 .segmented/.seg-btn 同一形态，跨页复用同一套类名。 */
+.segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--pm-layer);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-lg);
+}
+.seg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 var(--pm-gap-12);
+  border: 0;
+  border-radius: var(--pm-radius);
+  background: transparent;
+  font: inherit;
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--pm-ink-faint);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    color var(--pm-dur) var(--pm-ease), box-shadow var(--pm-dur) var(--pm-ease);
+}
+.seg-btn:hover {
+  color: var(--pm-ink);
+}
+.seg-btn--active {
+  background: var(--pm-ground);
+  color: var(--pm-ink);
+  box-shadow: var(--pm-shadow-segment);
+}
+.seg-btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 1px;
+}
+
+/* 表格/列表统一白面板：圆角 12 + 发丝线 + 浅阴影。
+ * 表格自带的白底与面板融合，靠行间发丝线分隔。 */
+.table-panel {
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-xl);
+  box-shadow: var(--pm-shadow-panel);
+  overflow: hidden;
+  padding: var(--pm-gap-4);
+}
+
+/* Tab 内的小节标题：比页面标题低一档（16/600），与卡片标题同阶 */
+.pm-section-title {
+  margin: 0 0 var(--pm-gap-12);
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.pm-section-title:not(:first-child) {
+  margin-top: var(--pm-gap-20);
+}
+
+/* 白色卡片容器（订阅列表、设置卡片等非表格面板） */
+.pm-card {
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-xl);
+  box-shadow: var(--pm-shadow-panel);
+  padding: var(--pm-gap-16) var(--pm-gap-20);
+  margin-bottom: var(--pm-gap-16);
+}
+.pm-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-12);
+}
+.pm-card-title {
+  margin: 0;
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

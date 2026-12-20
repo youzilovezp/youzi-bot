@@ -1,16 +1,34 @@
 <template>
   <div>
-    <h2 id="page-title">验收轮次</h2>
-
-    <n-space style="margin-bottom: 12px">
-      <n-button :type="filter === 'pending' ? 'primary' : 'default'" @click="setFilter('pending')">
-        待验收
-      </n-button>
-      <n-button :type="filter === 'all' ? 'primary' : 'default'" @click="setFilter('all')">
-        全部轮次
-      </n-button>
-      <n-button :loading="loading" @click="reload">刷新</n-button>
-    </n-space>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">验收轮次</h2>
+        <p class="pm-page-sub">研发提交验收后进入「待验收」；验收人判通过或打回，打回会生成快速跟进工单。</p>
+      </div>
+      <div class="pm-page-actions">
+        <div class="segmented" role="group" aria-label="验收轮次筛选">
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ 'seg-btn--active': filter === 'pending' }"
+            :aria-pressed="filter === 'pending'"
+            @click="setFilter('pending')"
+          >
+            待验收
+          </button>
+          <button
+            type="button"
+            class="seg-btn"
+            :class="{ 'seg-btn--active': filter === 'all' }"
+            :aria-pressed="filter === 'all'"
+            @click="setFilter('all')"
+          >
+            全部轮次
+          </button>
+        </div>
+        <n-button :loading="loading" @click="reload">刷新</n-button>
+      </div>
+    </header>
 
     <!-- 接口失败：保留上一次数据 + 可重试入口（原来是 console.error 吞掉，列表变空） -->
     <div v-if="error" class="retry-bar" role="alert">
@@ -20,12 +38,12 @@
     </div>
 
     <n-spin :show="loading" :delay="SPIN_DELAY_MS">
+      <div class="table-panel">
       <vxe-table
         ref="acceptanceTable"
-        border
         show-overflow="title"
         :data="rows"
-        height="480"
+        :height="tableHeight"
         :empty-text="emptyText"
         @cell-click="onCellClick"
       >
@@ -78,6 +96,7 @@
           </template>
         </vxe-column>
       </vxe-table>
+      </div>
     </n-spin>
 
     <RejectRoundModal
@@ -98,6 +117,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 import { passConfirmText } from '../roundVerdict.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 
@@ -116,6 +136,8 @@ const { data, loading, error, stale, run } = useAsyncList((signal) =>
 const rows = computed(() => data.value || [])
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: acceptanceTable } = useTableScroll(rows, 'acceptance')
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const tableHeight = computed(() => tableHeightFor(rows.value))
 
 const rejectModal = ref(false)
 const currentRound = ref(null)

@@ -1,31 +1,31 @@
 <template>
   <!-- 概览 Tab：阶段（派生）+ 健康度 + 里程碑 + 阻塞 + 接手 -->
   <div v-if="data">
-    <h3>概览</h3>
+    <h3 class="pm-section-title">概览</h3>
 
-    <n-space style="margin-bottom: 12px" align="center">
+    <div class="ov-stage">
       <n-tag type="info" size="large">当前阶段：{{ data.stage }}</n-tag>
-      <span class="note" style="margin: 0">阶段由轮次与里程碑派生，不手工维护</span>
-    </n-space>
+      <span class="note">阶段由轮次与里程碑派生，不手工维护</span>
+    </div>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
-    <n-space style="margin-bottom: 16px">
-      <n-card size="small" title="未关闭 P0/P1" style="width: 160px">
-        <span class="stat-value">{{ data.health.open_high_severity }}</span>
+    <div class="health-grid">
+      <n-card size="small" title="未关闭 P0/P1">
+        <div class="stat-value health-value">{{ data.health.open_high_severity }}</div>
       </n-card>
-      <n-card size="small" title="逾期里程碑" style="width: 160px">
-        <span class="stat-value">{{ data.health.overdue_milestones }}</span>
+      <n-card size="small" title="逾期里程碑">
+        <div class="stat-value health-value">{{ data.health.overdue_milestones }}</div>
       </n-card>
-      <n-card size="small" title="停留天数" style="width: 160px">
-        <span class="stat-value">{{ data.health.stay_days ?? '—' }}</span>
-        <span v-if="isStalled(data.health.stay_days)" class="note" style="margin: 0 0 0 4px">
-          · 停滞
-        </span>
+      <n-card size="small" title="停留天数">
+        <div class="stat-value health-value">
+          {{ data.health.stay_days ?? '—' }}
+          <span v-if="isStalled(data.health.stay_days)" class="note health-stalled">· 停滞</span>
+        </div>
       </n-card>
-    </n-space>
+    </div>
     <div class="note">停留超过 {{ STALL_DAYS }} 天算「停滞」。</div>
 
-    <h4>里程碑</h4>
+    <h4 class="pm-sub-title">里程碑</h4>
     <div class="inline-form">
       <div>
         <label class="field-label" for="ms-name">里程碑名</label>
@@ -55,11 +55,11 @@
         加里程碑
       </n-button>
     </div>
+    <div class="table-panel">
     <vxe-table
-      border
       show-overflow="title"
       :data="data.milestones"
-      height="220"
+      :height="msHeight"
       empty-text="还没有里程碑。填上面的表单加第一个。"
     >
       <vxe-column field="name" title="名称" min-width="180" />
@@ -100,8 +100,9 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </div>
 
-    <h4 style="margin-top: 16px">阻塞项</h4>
+    <h4 class="pm-sub-title">阻塞项</h4>
     <div class="inline-form">
       <div style="flex: 1; min-width: 220px">
         <label class="field-label" for="blk-title">阻塞描述</label>
@@ -130,11 +131,11 @@
         登记阻塞
       </n-button>
     </div>
+    <div class="table-panel">
     <vxe-table
-      border
       show-overflow="title"
       :data="data.blockers"
-      height="200"
+      :height="blkHeight"
       empty-text="没有登记阻塞项。"
     >
       <vxe-column field="title" title="描述" min-width="200" />
@@ -162,8 +163,9 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </div>
 
-    <h4 style="margin-top: 16px">接手记录</h4>
+    <h4 class="pm-sub-title">接手记录</h4>
     <div class="inline-form">
       <div>
         <span class="field-label">研发</span>
@@ -193,11 +195,11 @@
         指派
       </n-button>
     </div>
+    <div class="table-panel">
     <vxe-table
-      border
       show-overflow="title"
       :data="data.assignments"
-      height="180"
+      :height="asgHeight"
       empty-text="还没有指派。选一个研发点「指派」，接手后他才能提交验收。"
     >
       <vxe-column field="dev_name" title="研发" width="120" />
@@ -230,6 +232,7 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </div>
   </div>
 
   <!-- 失败：保留上一次数据 + 可重试入口（原来是 alert 后界面不动） -->
@@ -241,16 +244,21 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDate, formatDateTime } from '../../utils/format.js'
 import { isStalled, STALL_DAYS } from '../../utils/health.js'
+import { tableHeightFor } from '../../utils/tableHeight.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
 const data = ref(null)
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const msHeight = computed(() => tableHeightFor(data.value?.milestones))
+const blkHeight = computed(() => tableHeightFor(data.value?.blockers))
+const asgHeight = computed(() => tableHeightFor(data.value?.assignments))
 const loadError = ref(null)
 const devOptions = ref([])
 const levelOptions = ['高', '中', '低'].map((v) => ({ label: v, value: v }))
@@ -405,3 +413,43 @@ watch(
 
 defineExpose({ load })
 </script>
+
+<style scoped>
+.ov-stage {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+}
+.ov-stage .note {
+  margin: 0;
+}
+.health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: var(--pm-gap-12);
+  max-width: 680px;
+  margin-bottom: var(--pm-gap-8);
+}
+.health-grid :deep(.n-card) {
+  margin: 0;
+  box-shadow: var(--pm-shadow-panel);
+}
+.health-value {
+  font-size: var(--pm-text-page-lg);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.health-stalled {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-state-pending);
+}
+.health-grid + .note {
+  margin-bottom: var(--pm-gap-20);
+}
+.pm-sub-title {
+  margin: var(--pm-gap-20) 0 var(--pm-gap-10);
+  font-size: var(--pm-text-title);
+  font-weight: 600;
+}
+</style>

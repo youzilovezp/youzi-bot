@@ -1,6 +1,11 @@
 <template>
   <div>
-    <h2 id="page-title">通知</h2>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">通知</h2>
+        <p class="pm-page-sub">按「人 × 事件类型」订阅要收到的通知，并查看发送记录与失败原因。</p>
+      </div>
+    </header>
 
     <div v-if="loadError" class="retry-bar" role="alert">
       <span>加载失败：{{ errorText(loadError) }}</span>
@@ -8,7 +13,10 @@
     </div>
 
     <!-- 订阅 -->
-    <n-card title="我的订阅" style="margin-bottom: 16px">
+    <div class="pm-card">
+      <div class="pm-card-head">
+        <h3 class="pm-card-title">我的订阅</h3>
+      </div>
       <div v-if="subsError" class="retry-bar" role="alert">
         <span>订阅加载失败：{{ errorText(subsError) }}</span>
         <n-button size="small" @click="loadSubs">重试</n-button>
@@ -36,39 +44,44 @@
               <n-tag v-else-if="stateOf(e.key) === 'unsubscribed'" size="small" type="default">
                 已退订
               </n-tag>
-              <n-tag v-else size="small" type="warning">默认（{{ defaultRoleText(e) }}）</n-tag>
+              <n-tag v-else size="small" type="default" :bordered="false">
+                默认（{{ defaultRoleText(e) }}）
+              </n-tag>
             </div>
             <div class="note" style="margin: 0">{{ e.description }}</div>
           </div>
         </div>
       </n-spin>
 
-      <div class="note" style="margin-top: 10px">
+      <div class="note" style="margin: 12px 0 0">
         退订只影响你自己，不会改别人的通知。
       </div>
-    </n-card>
+    </div>
 
     <!-- 发送记录 -->
-    <n-card title="发送记录">
-      <n-space style="margin-bottom: 10px">
-        <n-select
-          v-model:value="statusFilter"
-          :options="statusOptions"
-          aria-label="按状态筛选"
-          clearable
-          placeholder="全部状态"
-          style="width: 150px"
-          @update:value="loadOutbox"
-        />
-        <n-button :loading="outboxLoading" @click="loadOutbox">刷新</n-button>
-      </n-space>
+    <div class="pm-card">
+      <div class="pm-card-head">
+        <h3 class="pm-card-title">发送记录</h3>
+        <div class="pm-toolbar outbox-toolbar">
+          <n-select
+            v-model:value="statusFilter"
+            :options="statusOptions"
+            aria-label="按状态筛选"
+            clearable
+            placeholder="全部状态"
+            style="width: 150px"
+            @update:value="loadOutbox"
+          />
+          <n-button :loading="outboxLoading" @click="loadOutbox">刷新</n-button>
+        </div>
+      </div>
 
+      <div class="table-panel">
       <vxe-table
         ref="outboxTable"
-        border
         show-overflow="title"
         :data="outbox"
-        height="320"
+        :height="outboxHeight"
         :empty-text="outboxEmpty"
       >
         <vxe-column field="event_type" title="事件" width="170">
@@ -127,7 +140,8 @@
           </template>
         </vxe-column>
       </vxe-table>
-    </n-card>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -138,6 +152,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 
 const events = ref([])
 const subs = ref({})          // { event_type: 'subscribed' | 'unsubscribed' | null }
@@ -145,6 +160,8 @@ const subsLoading = ref(false)
 const subsError = ref(null)
 
 const outbox = ref([])
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const outboxHeight = computed(() => tableHeightFor(outbox.value))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: outboxTable } = useTableScroll(outbox, 'notifications-outbox')
 const outboxLoading = ref(false)
@@ -323,11 +340,14 @@ onMounted(reload)
 </script>
 
 <style scoped>
+.outbox-toolbar {
+  margin-bottom: 0;
+}
 .sub-row {
   display: flex;
   align-items: flex-start;
   gap: var(--pm-gap-10);
-  padding: var(--pm-gap-8) 0;
+  padding: var(--pm-gap-10) 0;
   border-bottom: 1px solid var(--pm-line);
 }
 .sub-row:last-child {

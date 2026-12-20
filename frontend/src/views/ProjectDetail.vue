@@ -1,12 +1,15 @@
 <template>
   <div>
-    <!-- 面包屑 + 项目名：原来只写「项目详情」，用户看不出这是哪个项目（评估鸿沟） -->
-    <n-breadcrumb style="margin-bottom: 8px">
-      <n-breadcrumb-item @click="goProjects" style="cursor: pointer">项目</n-breadcrumb-item>
-      <n-breadcrumb-item>{{ projectName || projectId }}</n-breadcrumb-item>
-    </n-breadcrumb>
-
-    <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <!-- 面包屑 + 项目名：原来只写「项目详情」，用户看不出这是哪个项目（评估鸿沟） -->
+        <n-breadcrumb class="pd-crumb">
+          <n-breadcrumb-item @click="goProjects" style="cursor: pointer">项目</n-breadcrumb-item>
+          <n-breadcrumb-item>{{ projectName || projectId }}</n-breadcrumb-item>
+        </n-breadcrumb>
+        <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
+      </div>
+    </header>
 
     <n-tabs :value="tab" @update:value="setTab">
       <n-tab name="overview">概览</n-tab>
@@ -16,19 +19,19 @@
       <n-tab name="progress">进展流水</n-tab>
     </n-tabs>
 
-    <div style="margin-top: 16px" :data-tab="tab">
+    <div class="pd-body" :data-tab="tab">
       <div v-if="visited.rounds" v-show="tab === 'rounds'">
-        <h3>验收轮次</h3>
+        <h3 class="pm-section-title">验收轮次</h3>
         <div v-if="roundsError" class="retry-bar" role="alert">
           <span>加载失败：{{ errorText(roundsError) }}</span>
           <n-button size="small" @click="roundsState.run()">重试</n-button>
         </div>
+        <div class="table-panel">
         <vxe-table
           ref="roundsTable"
-          border
           show-overflow="title"
           :data="rounds"
-          height="300"
+          :height="roundsHeight"
           :empty-text="roundsEmpty"
         >
           <vxe-column field="round_no" title="轮次" width="80" />
@@ -81,26 +84,27 @@
             </template>
           </vxe-column>
         </vxe-table>
+        </div>
       </div>
 
       <!-- 测试执行记录（「测试了几次」的执行口径，docs/01 3.4） -->
-      <div v-if="visited.rounds" v-show="tab === 'rounds'" style="margin-top: 20px">
-        <h3>测试执行记录</h3>
+      <div v-if="visited.rounds" v-show="tab === 'rounds'" class="pd-section">
+        <h3 class="pm-section-title">测试执行记录</h3>
         <TestRunsTab :project-id="projectId" :rounds="rounds" @changed="reloadRounds" />
       </div>
 
       <div v-if="visited.followups" v-show="tab === 'followups'">
-        <h3>快速跟进</h3>
+        <h3 class="pm-section-title">快速跟进</h3>
         <div v-if="followUpsError" class="retry-bar" role="alert">
           <span>加载失败：{{ errorText(followUpsError) }}</span>
           <n-button size="small" @click="followUpsState.run()">重试</n-button>
         </div>
+        <div class="table-panel">
         <vxe-table
           ref="followUpsTable"
-          border
           show-overflow="title"
           :data="followUps"
-          height="360"
+          :height="followUpsHeight"
           :empty-text="followUpsEmpty"
           @cell-click="onFollowUpCellClick"
         >
@@ -152,6 +156,7 @@
             </template>
           </vxe-column>
         </vxe-table>
+        </div>
       </div>
 
       <!-- 首次切到该 Tab 才挂载，之后一直留着（v-show）：
@@ -194,6 +199,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 import OverviewTab from './tabs/OverviewTab.vue'
 import DocsTab from './tabs/DocsTab.vue'
 import ProgressTab from './tabs/ProgressTab.vue'
@@ -253,6 +259,9 @@ const followUpsState = useAsyncList((signal) =>
 
 const rounds = computed(() => roundsState.data.value || [])
 const followUps = computed(() => followUpsState.data.value || [])
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const roundsHeight = computed(() => tableHeightFor(rounds.value))
+const followUpsHeight = computed(() => tableHeightFor(followUps.value))
 // 表格滚动位置：组件重建（离开页面再回来）时恢复。
 // 键要带 project_id —— 不同项目是不同的表，位置不能串。
 const { tableRef: roundsTable } = useTableScroll(
@@ -408,3 +417,16 @@ onMounted(() => {
   loadAssignees()
 })
 </script>
+
+<style scoped>
+.pd-crumb {
+  margin-bottom: var(--pm-gap-8);
+  font-size: var(--pm-text-caption);
+}
+.pd-body {
+  margin-top: var(--pm-gap-16);
+}
+.pd-section {
+  margin-top: var(--pm-gap-20);
+}
+</style>

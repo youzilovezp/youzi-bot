@@ -1,7 +1,7 @@
 <template>
   <!-- 需求文档 Tab：索引入口 + 验收时的版本快照口径 -->
   <div>
-    <h3>需求文档</h3>
+    <h3 class="pm-section-title">需求文档</h3>
 
     <div class="inline-form">
       <div>
@@ -32,12 +32,12 @@
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
+    <div class="table-panel">
     <vxe-table
       ref="docsTable"
-      border
       show-overflow="title"
       :data="docs"
-      height="320"
+      :height="tableHeight"
       :empty-text="emptyText"
     >
       <vxe-column field="title" title="标题" min-width="200" />
@@ -62,6 +62,7 @@
         </template>
       </vxe-column>
     </vxe-table>
+    </div>
 
     <!-- 版本历史 / 在线预览（正文快照）/ 版本 diff -->
     <DocVersionsModal
@@ -80,10 +81,13 @@ import DocVersionsModal from '../../components/DocVersionsModal.vue'
 import { useTableScroll } from '../../composables/useTableScroll.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDateTime } from '../../utils/format.js'
+import { tableHeightFor } from '../../utils/tableHeight.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 
 const docs = ref([])
+// 表格高度：行少贴合内容，行多封顶 560 内滚
+const tableHeight = computed(() => tableHeightFor(docs.value))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: docsTable } = useTableScroll(docs, 'project-docs')
 const loadError = ref(null)

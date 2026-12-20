@@ -1,112 +1,130 @@
 <template>
   <div class="login-page">
-    <n-card class="login-card">
-      <div class="login-brand">
-        <img src="/favicon.svg" alt="" width="34" height="34" />
-        <div>
-          <div class="login-brand-name">you.zi</div>
-          <div class="login-brand-sub">研发过程管理</div>
+    <div class="login-shell">
+      <aside class="login-aside">
+        <div class="login-aside-brand">
+          <img
+            src="/favicon.svg"
+            alt=""
+            width="40"
+            height="40"
+            class="login-aside-mark"
+          />
+          <div>
+            <div class="login-aside-name">you.zi</div>
+            <div class="login-aside-sub">研发过程管理</div>
+          </div>
         </div>
-      </div>
+        <p class="login-aside-lead">把研发过程度量说清楚的小团队工具。</p>
+        <ul class="login-aside-list">
+          <li>项目台账、验收轮次、快速跟进，一条链路看全</li>
+          <li>个人层只出事实清单，不出比率、不排名</li>
+          <li>业绩口径可纠错、留审计，原值不覆盖</li>
+        </ul>
+        <div class="login-aside-foot">you.zi · 研发过程管理</div>
+      </aside>
 
-      <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
-           之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
-      <h1 id="page-title" class="login-title">登录</h1>
+      <section class="login-main">
+        <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
+             之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
+        <h1 id="page-title" class="login-title">登录</h1>
+        <p class="login-hint">使用飞书账号登录工作台。</p>
 
-      <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
-      <n-space vertical :size="12">
-        <n-button
-          type="primary"
-          size="large"
-          class="login-btn-feishu"
-          :loading="feishuLoading"
-          :disabled="feishuLoading || !feishuReady"
-          @click="startFeishu"
-        >
-          用飞书登录
-        </n-button>
-
-        <div v-if="feishuProblem" class="login-error" role="alert">
-          {{ feishuProblem }}
-        </div>
-        <div v-else class="note">
-          用你的飞书账号登录。账号需由管理员预先开通。
-        </div>
-
-        <div class="login-alt">
-          <button
-            type="button"
-            class="login-alt-toggle"
-            :aria-expanded="showPassword ? 'true' : 'false'"
-            aria-controls="login-password-form"
-            @click="showPassword = !showPassword"
+        <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
+        <n-space vertical :size="12">
+          <n-button
+            type="primary"
+            size="large"
+            class="login-btn-feishu"
+            :loading="feishuLoading"
+            :disabled="feishuLoading || !feishuReady"
+            @click="startFeishu"
           >
-            {{ showPassword ? '收起账号密码登录' : '改用账号密码登录' }}
-          </button>
-        </div>
+            用飞书登录
+          </n-button>
 
-        <!-- 备用路径：账号密码。默认收起 —— 飞书是默认登录方式。 -->
-        <form
-          v-show="showPassword"
-          id="login-password-form"
-          class="login-form"
-          @submit.prevent="submit"
-        >
-          <n-space vertical :size="12">
-            <div>
-              <label class="field-label" for="login-username">账号</label>
-              <n-input
-                :input-props="{
-                  id: 'login-username',
-                  name: 'username',
-                  autocomplete: 'username',
-                  autocapitalize: 'none',
-                  autocorrect: 'off',
-                  spellcheck: 'false',
-                  enterkeyhint: 'next',
-                }"
-                v-model:value="username"
-                placeholder="账号，例如 admin"
-              />
-            </div>
+          <div v-if="feishuProblem" class="login-error" role="alert">
+            {{ feishuProblem }}
+          </div>
+          <div v-else class="note">
+            用你的飞书账号登录。账号需由管理员预先开通。
+          </div>
 
-            <div>
-              <label class="field-label" for="login-password">密码</label>
-              <n-input
-                type="password"
-                show-password-on="click"
-                :input-props="{
-                  id: 'login-password',
-                  name: 'password',
-                  autocomplete: 'current-password',
-                  enterkeyhint: 'go',
-                }"
-                v-model:value="password"
-                placeholder="密码"
-              />
-            </div>
-
-            <div v-if="error" class="login-error" role="alert">{{ error }}</div>
-
-            <n-button
-              type="primary"
-              size="large"
-              id="login-password-submit"
-              class="login-submit"
-              attr-type="submit"
-              :loading="loggingIn"
-              :disabled="loggingIn"
+          <div class="login-alt">
+            <button
+              type="button"
+              class="login-alt-toggle"
+              :aria-expanded="showPassword ? 'true' : 'false'"
+              aria-controls="login-password-form"
+              @click="showPassword = !showPassword"
             >
-              登录
-            </n-button>
+              {{ showPassword ? '收起账号密码登录' : '改用账号密码登录' }}
+            </button>
+          </div>
 
-            <div class="note">
-              默认账号 admin / admin。登录后进入你刚才打开的页面。
-            </div>
-          </n-space>
-        </form>
-      </n-space>
-    </n-card>
+          <!-- 备用路径：账号密码。默认收起 —— 飞书是默认登录方式。 -->
+          <form
+            v-show="showPassword"
+            id="login-password-form"
+            class="login-form"
+            @submit.prevent="submit"
+          >
+            <n-space vertical :size="12">
+              <div>
+                <label class="field-label" for="login-username">账号</label>
+                <n-input
+                  :input-props="{
+                    id: 'login-username',
+                    name: 'username',
+                    autocomplete: 'username',
+                    autocapitalize: 'none',
+                    autocorrect: 'off',
+                    spellcheck: 'false',
+                    enterkeyhint: 'next',
+                  }"
+                  v-model:value="username"
+                  placeholder="账号，例如 admin"
+                />
+              </div>
+
+              <div>
+                <label class="field-label" for="login-password">密码</label>
+                <n-input
+                  type="password"
+                  show-password-on="click"
+                  :input-props="{
+                    id: 'login-password',
+                    name: 'password',
+                    autocomplete: 'current-password',
+                    enterkeyhint: 'go',
+                  }"
+                  v-model:value="password"
+                  placeholder="密码"
+                />
+              </div>
+
+              <div v-if="error" class="login-error" role="alert">{{ error }}</div>
+
+              <n-button
+                type="primary"
+                size="large"
+                id="login-password-submit"
+                class="login-submit"
+                attr-type="submit"
+                :loading="loggingIn"
+                :disabled="loggingIn"
+              >
+                登录
+              </n-button>
+
+              <div class="note">
+                默认账号 admin / admin。登录后进入你刚才打开的页面。
+              </div>
+            </n-space>
+          </form>
+        </n-space>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -233,45 +251,100 @@ async function submit() {
 
 <style scoped>
 .login-page {
+  min-height: 100vh;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding-top: 8vh;
+  padding: var(--pm-gap-32) var(--pm-gap-24);
+  box-sizing: border-box;
+  background: var(--pm-canvas);
 }
-.login-card {
+/* 左右分栏：左边品牌与产品主张（强调色实底），右边登录操作 */
+.login-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) minmax(0, 420px);
   width: 100%;
-  max-width: 420px;
+  max-width: 780px;
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-xl);
+  box-shadow: var(--pm-shadow-popover);
+  overflow: hidden;
 }
-.login-brand {
+.login-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-16);
+  padding: var(--pm-gap-32) var(--pm-gap-28);
+  background: var(--pm-accent);
+  color: var(--pm-ground);
+}
+.login-aside-brand {
   display: flex;
   align-items: center;
   gap: var(--pm-gap-10);
-  margin-bottom: var(--pm-gap-14);
 }
-.login-brand img {
-  border-radius: 8px;
+.login-aside-mark {
   flex: none;
+  padding: 4px;
+  background: var(--pm-ground);
+  border-radius: var(--pm-radius-lg);
+  box-sizing: border-box;
 }
-.login-brand-name {
-  font-size: 1.25rem;
+.login-aside-name {
+  font-size: 1.375rem;
   font-weight: 600;
   line-height: 1.1;
 }
-.login-brand-sub {
-  font-size: 0.75rem;
+.login-aside-sub {
+  font-size: var(--pm-text-caption);
+  opacity: 0.85;
+}
+.login-aside-lead {
+  margin: var(--pm-gap-8) 0 0;
+  font-size: var(--pm-text-title);
+  font-weight: 500;
+  line-height: 1.6;
+}
+.login-aside-list {
+  margin: 0;
+  padding-left: 1.1em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-8);
+  font-size: var(--pm-text-caption);
+  line-height: 1.6;
+  opacity: 0.92;
+}
+.login-aside-foot {
+  margin-top: auto;
+  font-size: var(--pm-text-micro);
+  letter-spacing: 0.08em;
+  opacity: 0.65;
+  text-transform: uppercase;
+}
+.login-main {
+  display: flex;
+  flex-direction: column;
+  padding: var(--pm-gap-32) var(--pm-gap-28);
+}
+/* 登录页标题：有正确的语义层级与可读的对比度 */
+.login-title {
+  font-size: var(--pm-text-page-lg);
+  font-weight: 600;
+  color: var(--pm-ink);
+  margin-bottom: var(--pm-gap-6);
+}
+.login-hint {
+  margin: 0 0 var(--pm-gap-20);
+  font-size: var(--pm-text-caption);
   color: var(--pm-ink-ghost);
 }
 .login-error {
   color: var(--pm-danger);
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-caption);
 }
-/* 登录页标题：视觉上不抢（品牌名已经是最大的字），
-   但要有正确的语义层级与可读的对比度。 */
-.login-title {
-  font-size: var(--pm-text-page);
-  font-weight: 600;
-  color: var(--pm-ink);
-  margin-bottom: var(--pm-gap-8);
-}
+.login-btn-feishu,
 .login-submit {
   width: 100%;
 }
@@ -285,7 +358,7 @@ async function submit() {
   border: 0;
   padding: 0;
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-caption);
   color: var(--pm-accent);
   cursor: pointer;
   text-decoration: underline;
@@ -302,5 +375,18 @@ async function submit() {
 }
 .login-form {
   padding-top: var(--pm-gap-8);
+}
+@media (max-width: 760px) {
+  .login-page {
+    align-items: flex-start;
+    padding: var(--pm-gap-16);
+  }
+  .login-shell {
+    grid-template-columns: 1fr;
+    max-width: 440px;
+  }
+  .login-aside {
+    display: none;
+  }
 }
 </style>

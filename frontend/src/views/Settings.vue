@@ -1,13 +1,21 @@
 <template>
   <div>
-    <h2 id="page-title">设置</h2>
+    <header class="pm-page-head">
+      <div class="pm-page-head-main">
+        <h2 id="page-title">设置</h2>
+        <p class="pm-page-sub">账号与登录状态，以及管理入口。</p>
+      </div>
+    </header>
 
-    <n-space vertical style="max-width: 520px">
-      <n-card title="登录状态">
+    <div class="settings-grid">
+      <div class="pm-card settings-card settings-card--wide">
+        <div class="pm-card-head">
+          <h3 class="pm-card-title">登录状态</h3>
+        </div>
         <div class="note">
           登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
         </div>
-        <n-space style="margin-top: 8px">
+        <div class="settings-actions">
           <n-button
             :type="me ? 'default' : 'primary'"
             :loading="loggingIn"
@@ -20,13 +28,11 @@
             登出
           </n-button>
           <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
-        </n-space>
-        <div v-if="me" class="note" style="margin-top: 8px">
-          已登录：{{ me.name }}（{{ me.role }}）
         </div>
-        <div v-else class="note" style="margin-top: 8px">未登录</div>
+        <div v-if="me" class="settings-who">已登录：{{ me.name }}（{{ me.role }}）</div>
+        <div v-else class="settings-who">未登录</div>
 
-        <div v-if="isMock" style="margin-top: 8px">
+        <div v-if="isMock" class="settings-mock">
           <label class="field-label" for="mock-open-id">
             mock 模式：以谁的身份登录（须已在 users 表里）
           </label>
@@ -39,37 +45,40 @@
             仅本地开发用：直接指定身份，跳过授权。正式使用请走登录页的飞书登录。
           </div>
         </div>
-      </n-card>
+      </div>
 
-      <n-card title="纠错">
-        <div class="note">
+      <div class="pm-card settings-card">
+        <div class="pm-card-head">
+          <h3 class="pm-card-title">纠错</h3>
+        </div>
+        <p class="settings-desc">
           改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。
           原值不覆盖，另写新记录并留审计。理由必填，仅 lead 可用。
-        </div>
-        <n-button type="primary" style="margin-top: 8px" @click="goCorrections">
-          打开纠错页
-        </n-button>
-      </n-card>
+        </p>
+        <n-button @click="goCorrections">打开纠错页</n-button>
+      </div>
 
-      <n-card title="通知订阅">
-        <div class="note">
+      <div class="pm-card settings-card">
+        <div class="pm-card-head">
+          <h3 class="pm-card-title">通知订阅</h3>
+        </div>
+        <p class="settings-desc">
           按「人 × 事件类型」订阅你要收到的通知，并查看通知的发送记录与失败原因。
-        </div>
-        <n-button type="primary" style="margin-top: 8px" @click="goNotifications">
-          打开通知设置
-        </n-button>
-      </n-card>
+        </p>
+        <n-button @click="goNotifications">打开通知设置</n-button>
+      </div>
 
-      <n-card title="人员管理">
-        <div class="note">
+      <div class="pm-card settings-card">
+        <div class="pm-card-head">
+          <h3 class="pm-card-title">人员管理</h3>
+        </div>
+        <p class="settings-desc">
           建号、改角色、停用启用、重置密码。人员列表在独立页面，
           只有 lead 能操作（角色是权限的根）。
-        </div>
-        <n-button type="primary" style="margin-top: 8px" @click="goUsers">
-          打开人员列表
-        </n-button>
-      </n-card>
-    </n-space>
+        </p>
+        <n-button @click="goUsers">打开人员列表</n-button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -192,3 +201,53 @@ onMounted(async () => {
   }
 })
 </script>
+
+<style scoped>
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pm-gap-16);
+  max-width: 1040px;
+  align-items: start;
+}
+.settings-grid .pm-card {
+  margin-bottom: 0;
+}
+.settings-card--wide {
+  grid-column: 1 / -1;
+}
+.settings-card .pm-card-head {
+  margin-bottom: var(--pm-gap-8);
+}
+.settings-desc {
+  margin: 0 0 var(--pm-gap-12);
+  font-size: var(--pm-text-body);
+  line-height: 1.6;
+  color: var(--pm-ink-faint);
+}
+.settings-card .note {
+  margin-bottom: var(--pm-gap-12);
+}
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  margin: var(--pm-gap-12) 0 var(--pm-gap-10);
+}
+.settings-who {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+}
+.settings-mock {
+  margin-top: var(--pm-gap-12);
+  padding-top: var(--pm-gap-12);
+  border-top: 1px solid var(--pm-line);
+  max-width: 420px;
+}
+@media (max-width: 760px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
