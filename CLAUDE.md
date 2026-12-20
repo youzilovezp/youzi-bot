@@ -105,6 +105,29 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 （UI 从 5273 起、API 从 5800 起，各在 200 个端口内找），实际拿到的未必是这两个数；
 库名由 API 端口派生，所以两套并行跑不会撞库。
 
+#### 隔离验证的清理流程
+
+隔离库「跑完自动删」的前提是启动器**正常收摊**。收摊是 `trap cleanup EXIT`：
+SIGTERM 会触发，SIGKILL 不会。启动器被 `kill -9` 强杀时整段收摊不跑，
+pidfile 里的 pid、隔离库、vite 全留下（vite 变 ppid=1 的孤儿继续占端口）。
+手动清残留按下面三步，**顺序不能换**：
+
+1. **先分辨「残留」和「在用」** —— 本机多套验证并行，正在用的库删了会让对方报
+   `AdminShutdown` 和 `database "..." does not exist`。
+   `pg_stat_activity` 看该库有无连接、`pgrep -f "ui_probe\|ui_regression\|ui_verify_isolated"`
+   看有无验证在跑，两项都为空才算残留。清理脚本别写成「删掉所有 `pmtool_verify_iso_*`」，
+   要按库名逐个来。
+2. **杀进程（含孤儿）** —— 按 pidfile 杀进程组（负号 pid，`kill -9 -$p`），
+   孤儿 vite 不在 pidfile 里，要按 cwd 认本仓的：
+   `pgrep -f vite | while read p; do lsof -p $p -a -d cwd -Fn | grep -q youzi-bot && kill -9 $p; done`。
+   **别只按端口杀** —— 本仓 vite 占的是随机冷端口，会漏；别的项目也有 vite，会误伤。
+3. **再删库** —— 先 `pg_terminate_backend` 断掉残留连接，再
+   `DROP DATABASE ... WITH (FORCE)`。静默的 `DROP` 失败会留下旧库，
+   下次建库撞上，表现为怪异的连锁错误。
+
+隔离启动器已经内置了这套保护：库名**无条件**由端口派生、不继承宿主环境的
+`PMTOOL_DB_NAME`（否则多套并行会互相 DROP 对方的库），起栈时也会清掉同名旧库。
+
 ### 改后端之后
 
 - 业绩字段（责任归属、严重度、修复/验证时间、打回时间）的写入**必须走命令接口 + 留审计**，
@@ -143,8 +166,8 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 | `pytest` 报 `database "pmtool_test" does not exist` | 老版本的 conftest 不建库。**现在会自动建**，若仍报这个错说明 `PMTOOL_TEST_DSN` 指到了没有建库权限的库 |
 | `UniqueViolation ... ix_users_username` | 测试库有上一轮的残留账号 |
 | 单独跑全过、一起跑随机挂 | 两个进程共用同一个测试库。给隔离库起独立名字（`PMTOOL_TEST_DSN`） |
-| 隔离验证跑完端口还占着、vite 进程越攒越多 | 收摊靠 `trap cleanup EXIT`，**SIGTERM 会触发、SIGKILL 不会**——启动器被 `kill -9` 强杀时收摊不跑，pidfile 里的 pid 和 vite 全留下（vite 变 ppid=1 的孤儿）。真遇到残留：`for pf in /tmp/pmtool_iso_*.pid; do p=$(cat $pf); kill -9 -$p; done`（杀进程组，负号号）＋ 按 cwd 找本仓孤儿 vite：`pgrep -f vite \| while read p; do lsof -p $p -a -d cwd -Fn \| grep -q youzi-bot && kill -9 $p; done`——**别只按端口杀**，别把别的项目的 vite 杀了 |
-| 清理残留时把别人正在跑的验证搞挂 | 清理脚本常写成「删掉所有 `pmtool_verify_iso_*`」。本机多套验证并行时，正在用的库也被删掉，对方报 `AdminShutdown: terminating connection due to administrator command` 和 `database "..." does not exist`。**动手前先分清「残留」和「在用」**：查 `pg_stat_activity` 有无连接、查 `pgrep -f ui_probe\|ui_regression\|ui_verify_isolated` 有无验证在跑，两项都为空才是残留。测清理脚本本身要用一次性库，别拿 `drop_dbs()` 这种批量删除函数去试——它删的是全部而不是你指定的那个 |
+| 隔离验证跑完端口还占着、vite 进程越攒越多 | 启动器被 `kill -9` 强杀时收摊不跑（`trap cleanup EXIT` 只认 SIGTERM 不认 SIGKILL），pidfile 里的 pid 和 vite 全留下，vite 变 ppid=1 的孤儿。清理步骤见上面「隔离验证的清理流程」 |
+| 清理残留时把别人正在跑的验证搞挂 | 清理脚本写成「删掉所有 `pmtool_verify_iso_*`」，把别人正在用的库也删了，对方报 `AdminShutdown` 和 `database "..." does not exist`。**先分辨「残留」和「在用」**再动手，步骤见上面「隔离验证的清理流程」 |
 | 前端构建缺文件 | 有文件从未入库。`git status` 看一眼，别假设 HEAD 是完整的 |
 
 ---
