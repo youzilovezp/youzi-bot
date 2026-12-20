@@ -122,6 +122,7 @@
               :key="item.id"
               :item="item"
               :pending="pendingIds.includes(item.id)"
+              :error="cardErrors[item.id]"
               @open="onCardOpen"
             >
               <!-- 键盘替代路径：拖拽不是唯一入口（WCAG 2.5.7） -->
@@ -168,12 +169,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { VueDraggable } from 'vue-draggable-plus'
 import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
+import { useFlipMove } from '../composables/useFlipMove.js'
 import { errorText, notify } from '../feedback.js'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import UndoButton from '../components/UndoButton.vue'
@@ -205,6 +207,15 @@ const columns = [
 
 const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
 
+/**
+ * 卡片跨列移动的空间连续性（FLIP）。
+ *
+ * 落位与回滚都走它：先量旧位置，DOM 更新后再量新位置，
+ * 中间补一段过渡。否则卡片是「瞬间跳」过去的 ——
+ * 实测松手那一帧 x 从 366 跳到 532、y 从 190 跳到 356，没有过渡帧。
+ */
+const flip = useFlipMove({})
+
 const { data, loading, error, stale, run } = useAsyncList((signal) =>
   api.followUps({}, { signal })
 )
@@ -222,6 +233,17 @@ const { tableRef: followUpsTableView } = useTableScroll(rows, 'follow-ups-table'
  * 现在只有一个集合，两个用途都从它取。
  */
 const pendingIds = ref([])
+/**
+ * 命令失败时，错误落在**哪张卡**上：id -> 错误文案。
+ *
+ * 为什么要就地提示：naive-ui 的 message 挂在屏幕顶部居中，
+ * 实测离出错的卡片 356px —— 卡片在看板第四列而用户在看第一列时，
+ * 提示完全在视野外，用户只看到卡片跳回去却不知道为什么。
+ * 就地提示让「哪张卡出错了、为什么」和卡在一起。
+ *
+ * toast 仍然留着：屏幕顶部那条是全局信号，屏幕滚动后仍可见。
+ */
+const cardErrors = ref({})
 /** 工单详情弹窗 */
 const detailModal = ref(false)
 const currentItem = ref(null)
@@ -346,19 +368,40 @@ async function applyCommand(id, from, to) {
   // 整个乐观块被跳过：卡片同时留在两列，列计数也错（15/16 而不是 14/15）。
   //
   // 改成按 id 在所有列里找：不管它此刻在哪列，都能把它摘出来。
+  //
+  // 挪之前量一次位置（FLIP 的 First）。
+  // 拖拽路径已经在 onDragStart 量过了（那时节点还在原列）；
+  // 按钮/下拉路径是在这里才发生移动，所以在这里量。
+  if (!flip.hasCaptured()) flip.capture()
   const srcCol = columns.find((c) => board[c.key].some((r) => r.id === id))
   const item = srcCol ? board[srcCol.key].find((r) => r.id === id) : null
   if (item) {
     board[srcCol.key] = board[srcCol.key].filter((r) => r.id !== id)
     board[to] = [...board[to], { ...item, status: to }]
   }
+  await nextTick()
+  flip.play()
   try {
     // 走共享状态机（与表格、项目详情页、弹窗同一份转移表）
     await runTransition(from, to, api, id)
+    // 这次成功了，卡上之前挂的错误就过时了，清掉
+    if (cardErrors.value[id]) {
+      const next = { ...cardErrors.value }
+      delete next[id]
+      cardErrors.value = next
+    }
     await run()
   } catch (e) {
     // 回滚：服务端拒绝（非法转移 / 越权）时以服务端数据为准重排卡片
+    //
+    // 回滚也走一遍 FLIP：卡片从「乐观放的位置」滑回「服务端说的位置」，
+    // 用户能看到它「被退回」，而不是凭空跳回去。
+    flip.capture()
     syncBoard()
+    await nextTick()
+    flip.play()
+    // 错误提示落在出错的那张卡上（就地），不只是屏幕顶上的 toast
+    cardErrors.value = { ...cardErrors.value, [id]: errorText(e) }
     notify.error(e)
   } finally {
     pendingIds.value = pendingIds.value.filter((x) => x !== id)
@@ -397,6 +440,9 @@ function columnAtPoint(x, y) {
 function onDragStart(e) {
   dragging.value = true
   dragCancelled = false
+  // FLIP 的 First 必须在**拖起时**量：松手后 SortableJS 已经把节点
+  // 搬到目标列了，那时再量量到的已经是新位置，没有「旧位置」可补间。
+  flip.capture()
 }
 
 async function onDragEnd(e) {

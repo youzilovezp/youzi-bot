@@ -127,6 +127,10 @@
       </span>
     </div>
 
+    <!-- 内联错误：命令失败时贴在卡上，说明「这张卡没改成，为什么」。
+         role="alert" 让读屏用户也能听到，不必盯着屏幕顶上的 toast。 -->
+    <p v-if="error" class="wi-error" role="alert">{{ error }}</p>
+
     <!-- 动作区：点它不触发卡片本身（卡片点击 = 打开详情）。
          keydown 要在这里停：keydown 从内层按钮冒泡到卡片根时，卡片根的
          处理器会抢先吃掉 Enter/Space（并 preventDefault 掉按钮自己的
@@ -148,6 +152,14 @@ const props = defineProps({
   item: { type: Object, required: true },
   /** 乐观更新中：降低对比度并禁止交互 */
   pending: { type: Boolean, default: false },
+  /**
+   * 命令失败时内联显示的错误文案。
+   *
+   * 为什么放在卡上而不是只靠 toast：toast 挂在屏幕顶部居中，
+   * 实测离这张卡 356px —— 卡片在第四列而用户在看第一列时，
+   * 提示在视野外，用户只看到卡片跳回去却不知道为什么。
+   */
+  error: { type: String, default: '' },
   /** 拖拽中（vuedraggable 的 chosen-class） */
   chosen: { type: Boolean, default: false },
 })
@@ -279,6 +291,14 @@ function onActionsKeydown(e) {
 .card-pending .wi-meta,
 .card-pending .status-dot {
   opacity: 0.65;
+}
+
+/* 内联错误：贴在卡上，不是屏幕顶上那条 toast */
+.wi-error {
+  margin: 8px 0 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
+  color: var(--pm-danger);
 }
 
 /* 标识行 */
