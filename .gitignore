@@ -89,3 +89,8 @@ src/pmtool.egg-info/
 backups/
 .playwright-mcp/
 *.png
+
+# 例外：README 用的界面截图要入库。
+# 上面那条 *.png 是给本地临时产物（截图、调试输出）用的，
+# 但 docs/assets/shots/ 里的是 README 正式引用的图，缺了 README 就白屏。
+!docs/assets/shots/*.png
