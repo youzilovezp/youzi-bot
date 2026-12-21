@@ -342,6 +342,7 @@
                 <span class="count">{{ sec.boards[col.key].length }}</span>
               </h3>
               <VueDraggable
+                :key="`drg-${boardEpoch}`"
                 v-model="sec.boards[col.key]"
                 class="list"
                 :group="sec.group"
@@ -352,12 +353,13 @@
                 :fallback-tolerance="6"
                 ghost-class="card-ghost"
                 chosen-class="card-chosen"
+                @move="onSortableMove"
                 @start="onDragStart"
                 @end="onDragEnd"
               >
                 <WorkItemCard
                   v-for="item in sec.boards[col.key]"
-                  :key="item.id"
+                  :key="`${boardEpoch}:${item.id}`"
                   :item="item"
                   :pending="pendingIds.includes(item.id)"
                   :error="cardErrors[item.id]"
@@ -953,6 +955,9 @@ const createOpen = ref(false)
 const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => run())
 /** 拖拽中标记：Esc 取消时置 dragCancelled，松手时据此回滚 */
 const dragging = ref(false)
+// 拖起时记下卡片的 id：dragend 时 dataTransfer 可能已被清空，
+// 跨泳道兜底要靠它找出「那张被搬走的卡」。
+let draggingFid = null
 let dragCancelled = false
 
 /**
@@ -971,7 +976,28 @@ function onDragEndNative(e) {
   if (dropEffect === 'none') {
     dragCancelled = true
     notify.info('已取消拖拽，松手后回滚')
+    return
   }
+  // 跨泳道拖拽：SortableJS 在 drop 阶段就按 group 名拒绝跨组落卡，
+  // 但**节点已经被搬到另一条泳道的列里了**，而 @end 事件在跨组被拒时
+  // 不触发 —— onDragEnd 里的清理逻辑没机会跑。结果那张卡从原泳道消失
+  // （DOM 里查不到 data-fid，界面上就是「卡片不见了」）。
+  //
+  // 这里用原生 dragend 兜底：它是捕获阶段的，SortableJS 搬完节点后
+  // 一定会冒泡上来。从 dataTransfer 里拿到被拖的 fid，判定它现在落在
+  // 哪条泳道；跨了就把它摘掉并让 Vue 重建看板。
+  if (!laneField.value) return
+  // dragend 时 dataTransfer 可能已被清空，用拖起时记下的 fid 更可靠。
+  const fid = draggingFid
+  if (!fid) return
+  const el = document.querySelector(`.card[data-fid="${fid}"]`)
+  if (!el) return
+  const fromLane = laneOfId(fid)
+  const toLane = el.closest('[data-lane]')?.dataset?.lane
+  if (!fromLane || !toLane || fromLane === toLane) return
+  dropStaleNodes(fid)
+  syncBoard()
+  boardEpoch.value += 1
 }
 
 /**
@@ -1143,9 +1169,27 @@ function columnAtPoint(x, y, lane) {
   return null
 }
 
+/**
+ * 跨泳道拖拽：SortableJS 的 group 名按泳道分开，本来就禁止跨组落卡。
+ * 但「禁止」发生在 drop 阶段 —— 那时 SortableJS 已经把节点搬到另一条泳道
+ * 的列里了，而 @end 事件在跨组被拒时**不触发**，我们的清理逻辑没机会跑：
+ * 结果卡片从原泳道消失（DOM 里查不到 data-fid）。
+ *
+ * onMove 在**搬运前**触发，返回 false 就当场拒绝，节点不会被搬走。
+ * 这是唯一能在不留下残局的前提下拦下跨泳道拖拽的时机。
+ */
+function onSortableMove(evt) {
+  if (!laneField.value) return true
+  const fromLane = evt.from?.closest?.('[data-lane]')?.dataset?.lane
+  const toLane = evt.to?.closest?.('[data-lane]')?.dataset?.lane
+  if (!fromLane || !toLane || fromLane === toLane) return true
+  return false
+}
+
 function onDragStart(e) {
   dragging.value = true
   dragCancelled = false
+  draggingFid = e.item?.dataset?.fid || null
   // FLIP 的 First 必须在**拖起时**量：松手后 SortableJS 已经把节点
   // 搬到目标列了，那时再量量到的已经是新位置，没有「旧位置」可补间。
   flip.capture()
@@ -1168,6 +1212,11 @@ async function onDragEnd(e) {
     // 节点归位交给 vdom，不再手工 appendChild（手工搬会跟 vdom 打架）。
     if (fid) {
       dropStaleNodes(fid)
+      syncBoard()
+      // 强制重建：只删节点 + 改数据不够 —— vdom 里那张卡的 key 没变，
+      // Vue 会复用那个已经被摘掉的元素，结果卡片彻底不见了。
+      boardEpoch.value += 1
+      await nextTick()
     }
     dragCancelled = false
     await run()
@@ -1197,6 +1246,9 @@ async function onDragEnd(e) {
     if (fid && lane && to !== from) {
       dropStaleNodes(fid)
       syncBoard()
+      // 强制重建看板子树：光删节点 + 改数据不够，vdom 会复用那个已被摘掉的
+      // 元素，卡片就彻底不见了。自增 boardEpoch 让 Vue 整块重挂。
+      boardEpoch.value += 1
       await nextTick()
     }
     await run()
