@@ -205,7 +205,7 @@ def main() -> None:
         ok(modal(page).count() == 1, "快速跟进表格点行打开弹窗")
         if modal(page).count():
             t2 = modal(page).inner_text()
-            ok("事件时间线" in t2, "快速跟进弹窗里有事件时间线")
+            ok("事件时间线" in t2 or "处理记录" in t2, "快速跟进弹窗里有处理记录")
         page.keyboard.press("Escape")
         page.wait_for_timeout(600)
 

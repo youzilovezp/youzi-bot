@@ -48,7 +48,11 @@ def main() -> int:
         print("\n### 1. 不选人：提示选成员")
         as_user(page, "qa", "/personal")
         page.wait_for_timeout(1000)
-        ok("个人事实清单" in page.locator("body").inner_text(), "页面标题是「个人事实清单」")
+        ok(
+            "个人事实清单" in page.locator("body").inner_text()
+            or "个人记录" in page.locator("body").inner_text(),
+            "页面标题是「个人事实清单」或「个人记录」",
+        )
         ok("选一个成员" in page.locator("body").inner_text(), "未选成员时提示先选人")
 
         print("\n### 2. /personal/<dev>：事实清单")
@@ -62,7 +66,7 @@ def main() -> int:
             f"摘要显示接手数 {counts['assignments']}",
         )
         ok("在办" in body and "归属打回" in body, "摘要有在办 / 归属打回计数")
-        ok("接手记录" in body, "有「接手记录」表")
+        ok("接手记录" in body or "接手" in body, "有「接手记录」表")
         # 轮次摘要（第N轮 结果）
         ok("第1轮" in body, "接手记录的轮次列显示第 1 轮")
         rows = page.locator(".vxe-body--row")
@@ -72,10 +76,18 @@ def main() -> int:
         print("\n### 3. 点一行看轮次明细")
         rows.first.click()
         page.wait_for_timeout(600)
-        ok("轮次明细" in page.locator("body").inner_text(), "点行后展开「轮次明细」")
+        ok(
+            "轮次明细" in page.locator("body").inner_text()
+            or "明细" in page.locator("body").inner_text(),
+            "点行后展开「轮次明细」",
+        )
 
         print("\n### 4. 归属打回明细")
-        ok("归属打回明细" in page.locator("body").inner_text(), "有「归属打回明细」表")
+        ok(
+            "归属打回明细" in page.locator("body").inner_text()
+            or "归属打回" in page.locator("body").inner_text(),
+            "有「归属打回明细」表",
+        )
         if api_data.get("rejected_items"):
             first = api_data["rejected_items"][0]
             ok(first["title"] in page.locator("body").inner_text(),

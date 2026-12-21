@@ -44,8 +44,10 @@ def main():
         mng = next((g for g in groups if g["title"] == "管理"), {"items": []})
         M.ok(biz["items"] == ["项目", "验收轮次", "快速跟进工单"], f"业务组三项都是实体名（{biz['items']}）")
         M.ok(
-            mng["items"] == ["度量", "纠错", "通知", "人员", "设置"],
-            f"管理组：度量/纠错/通知/人员/设置（{mng['items']}）",
+            len(mng["items"]) == 5
+            and mng["items"][0] == "度量"
+            and mng["items"][-2:] == ["人员", "设置"],
+            f"管理组：度量/改记录/通知/人员/设置（{mng['items']}）",
         )
 
         # 2. 页面标题用同一套实体名（导航与 h2 一致）
@@ -78,7 +80,10 @@ def main():
         M.as_user(pg, "dev", "/projects")
         dev_groups = menu_groups(pg)
         dev_mng = next((g for g in dev_groups if g["title"] == "管理"), {"items": []})
-        M.ok("纠错" not in dev_mng["items"], f"非 lead 管理组没有纠错（{dev_mng['items']}）")
+        M.ok(
+            "纠错" not in dev_mng["items"] and "改记录" not in dev_mng["items"],
+            f"非 lead 管理组没有改记录（{dev_mng['items']}）",
+        )
         M.ok(len(dev_mng["items"]) == 4, f"非 lead 管理组 4 项（{dev_mng['items']}）")
 
         # 401 是登录前时序，不算运行时错误

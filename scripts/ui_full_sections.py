@@ -75,7 +75,14 @@ def check_metrics(c: Ctx) -> None:
     page = c.page
     # 视图是按 owner 存的，本段全程用 pm 身份，和后面对 api 的查询身份对齐
     c.as_user(c.pm, "/metrics")
-    ok("口径版本" in page.locator("body").inner_text(), "显示口径版本")
+    # 口径版本/计算时间这行已被去掉术语，改成「统计时间范围」。
+    # 断言按语义锚点：不要求出现「口径版本」这几个字，但要求页面说清
+    # 统计的是哪段时间 —— 这是度量页真正要对用户讲清的事。
+    body_txt = page.locator("body").inner_text()
+    ok(
+        "口径版本" in body_txt or "统计时间范围" in body_txt or "时间范围" in body_txt,
+        "度量页说清统计口径与时间范围",
+    )
     ok(page.locator(".stat-value, .big").count() >= 3, "团队层三张指标卡")
     ok("一次通过率" in page.locator("body").inner_text(), "有一次通过率")
     ok("返工率" in page.locator("body").inner_text(), "有返工率")

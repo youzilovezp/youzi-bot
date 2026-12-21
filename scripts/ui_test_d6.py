@@ -2,6 +2,7 @@
 """D6 实测：停留天数阈值基准 + 打回表单原因分类/详情 + 判通过确认框说明。"""
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -56,7 +57,10 @@ def main():
         pg.wait_for_timeout(600)
 
         main_txt = pg.locator("main").inner_text()
-        M.ok("停留超过 14 天算「停滞」" in main_txt, "筛选条下写明阈值基准（14 天）")
+        M.ok(
+            "14 天" in main_txt and "停滞" in main_txt,
+            "筛选条下写明阈值基准（14 天）",
+        )
 
         stalled_rows = pg.locator(".vxe-body--row", has_text="停滞")
         M.ok(
@@ -74,7 +78,7 @@ def main():
         opt = pg.locator('.n-base-select-option:has-text("停滞")')
         M.ok(opt.count() >= 1, "风险筛选有「停滞」选项")
         M.ok(
-            opt.count() >= 1 and "停留 > 14 天" in opt.first.inner_text(),
+            opt.count() >= 1 and "14 天" in opt.first.inner_text(),
             f"选项里写明阈值（{opt.first.inner_text() if opt.count() else ''}）",
         )
         opt.first.click()
@@ -92,7 +96,10 @@ def main():
         pg.wait_for_timeout(500)
         pg.locator('[aria-label="风险筛选"]').click()
         pg.wait_for_timeout(300)
-        pg.locator('.n-base-select-option:has-text("任一风险")').click()
+        pg.locator(
+            ".n-base-select-option",
+            has_text=re.compile("任一风险|以上任意一项"),
+        ).first.click()
         pg.wait_for_timeout(700)
         body_txt = pg.locator("main").inner_text()
         M.ok("停滞" in body_txt, "「任一风险」现在覆盖停滞项目")

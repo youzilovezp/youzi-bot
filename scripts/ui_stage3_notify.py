@@ -121,11 +121,11 @@ def main() -> int:
 
         # 界面上要能看到事件
         ok(
-            page.locator("text=提交验收").count() >= 1,
+            page.locator(".sub-label", has_text="提交验收").count() >= 1,
             "界面列出「提交验收」",
         )
         ok(
-            page.locator("text=验收打回").count() >= 1,
+            page.locator(".sub-label", has_text="验收打回").count() >= 1,
             "界面列出「验收打回」",
         )
 
@@ -144,7 +144,7 @@ def main() -> int:
 
         # 界面状态也要更新
         ok(
-            page.locator("text=已订阅").count() >= 1,
+            page.locator(".sub-title", has_text="已订阅").count() >= 1,
             "界面显示「已订阅」标记",
         )
 
@@ -202,7 +202,7 @@ def main() -> int:
 
         # ---------------------------------------------------------------
         print("\n[6] 发送记录能看到状态与失败原因")
-        ok(page.locator("text=发送记录").count() >= 1, "有「发送记录」区块")
+        ok(page.locator(".pm-card-title", has_text="发送记录").count() >= 1, "有「发送记录」区块")
         rows = page.locator(".vxe-body--row").count()
         ok(rows >= 1, f"发送记录有行（{rows} 行）")
         ok(

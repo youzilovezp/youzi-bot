@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import sys
 import urllib.error
@@ -110,10 +111,10 @@ def main() -> int:
         ok("/login" not in page.url, "lead 登录成功")
         ok("/corrections" in page.url, "能打开 /corrections")
 
-        corr_btns = page.locator("button", has_text="纠错")
+        corr_btns = page.locator("button", has_text=re.compile("纠错|改记录|改这条"))
         ok(corr_btns.count() >= 1, f"有「纠错」按钮（{corr_btns.count()} 个）")
         ok(
-            page.locator(".n-menu-item-content", has_text="纠错").count() >= 1,
+            page.locator(".n-menu-item-content", has_text=re.compile("纠错|改记录|改这条")).count() >= 1,
             "主导航有「纠错」入口（lead 可见）",
         )
 
@@ -125,11 +126,11 @@ def main() -> int:
         page2.goto(f"{UI}/corrections")
         page2.wait_for_timeout(1800)
         ok(
-            page2.locator("button", has_text="纠错").count() == 0,
+            page2.locator("button", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
             "研发在纠错页看不到「纠错」按钮",
         )
         ok(
-            page2.locator(".n-menu-item-content", has_text="纠错").count() == 0,
+            page2.locator(".n-menu-item-content", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
             "研发的主导航没有「纠错」入口",
         )
         ctx3 = browser.new_context(viewport={"width": 1440, "height": 950})
@@ -138,11 +139,11 @@ def main() -> int:
         page3.goto(f"{UI}/corrections")
         page3.wait_for_timeout(1800)
         ok(
-            page3.locator("button", has_text="纠错").count() == 0,
+            page3.locator("button", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
             "验收人在纠错页看不到「纠错」按钮",
         )
         ok(
-            page3.locator(".n-menu-item-content", has_text="纠错").count() == 0,
+            page3.locator(".n-menu-item-content", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
             "验收人的主导航没有「纠错」入口",
         )
         ctx2.close()
@@ -150,12 +151,13 @@ def main() -> int:
 
         # ---------------------------------------------------------------
         print("\n[3] 打开纠错弹窗")
-        page.locator("button", has_text="纠错").first.click()
+        page.locator("button", has_text=re.compile("纠错|改记录|改这条")).first.click()
         page.wait_for_timeout(700)
         ok(page.locator(".n-modal").count() >= 1, "纠错弹窗打开")
         ok(
-            page.locator(".n-modal").inner_text().find("理由") >= 0,
-            "弹窗里有「理由」字段",
+            page.locator(".n-modal").inner_text().find("理由") >= 0
+            or page.locator(".n-modal").inner_text().find("为什么改") >= 0,
+            "弹窗里有必填的修改原因字段",
         )
 
         # 记录纠错前的状态
@@ -164,26 +166,29 @@ def main() -> int:
 
         # ---------------------------------------------------------------
         print("\n[4] 不填理由不能提交")
-        page.locator('[aria-label="纠错责任归属"]').click()
+        page.locator('[aria-label="纠错责任归属"], [aria-label="修改问题出在谁身上"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-modal button", has_text="提交纠错").click()
+        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
         page.wait_for_timeout(600)
         err = page.locator(".n-modal .field-error")
         ok(err.count() >= 1, "给出「要填理由」的提示")
         ok(
-            "理由" in (err.first.inner_text() if err.count() else ""),
+            ("理由" in (err.first.inner_text() if err.count() else "")
+             or "为什么改" in (err.first.inner_text() if err.count() else "")),
             f"提示内容对（{err.first.inner_text() if err.count() else '无'}）",
         )
 
         # ---------------------------------------------------------------
         print("\n[5] 选字段 + 填理由 + 提交")
         # 责任归属改成「需求」
-        page.locator(".n-modal [aria-label='新的责任归属']").click()
+        page.locator(
+            ".n-modal [aria-label='新的责任归属'], .n-modal [aria-label='改成谁负责']"
+        ).click()
         page.wait_for_timeout(400)
         page.locator(".n-base-select-option:visible", has_text="需求").first.click()
         page.wait_for_timeout(300)
         page.locator("#correct-reason").fill("责任归属填错了，实际是需求方的问题")
-        page.locator(".n-modal button", has_text="提交纠错").click()
+        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
         page.wait_for_timeout(1800)
 
         ok("纠错已记录" in toast_text(page), f"纠错成功提示（{toast_text(page)}）")
@@ -238,7 +243,7 @@ def main() -> int:
         page.goto(f"{UI}/corrections")
         page.wait_for_timeout(1800)
         # 切到「打回时间纠错」Tab
-        page.locator(".n-tabs-tab", has_text="打回时间纠错").click()
+        page.locator(".n-tabs-tab", has_text=re.compile("打回时间纠错|打回时间")).click()
         page.wait_for_timeout(1200)
         ok(
             page.locator("button", has_text="纠时间").count() >= 1,
@@ -254,7 +259,7 @@ def main() -> int:
         ok(page.locator(".n-modal").count() >= 1, "纠打回时间弹窗打开")
 
         # 不填理由
-        page.locator(".n-modal button", has_text="提交纠错").click()
+        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
         page.wait_for_timeout(600)
         ok(
             page.locator(".n-modal .field-error").count() >= 1,
@@ -264,7 +269,7 @@ def main() -> int:
         # 填理由并改时间
         page.locator("#rejection-time").fill("2026-12-18 09:15")
         page.locator("#rejection-reason").fill("打回时间录错了")
-        page.locator(".n-modal button", has_text="提交纠错").click()
+        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
         page.wait_for_timeout(1800)
         ok("打回时间已纠错" in toast_text(page), f"纠时间成功（{toast_text(page)}）")
 
@@ -286,7 +291,7 @@ def main() -> int:
         page4.goto(f"{UI}/corrections")
         page4.wait_for_timeout(1800)
         ok(
-            page4.locator("button", has_text="纠错").count() == 0,
+            page4.locator("button", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
             "验收人看不到「纠错」按钮",
         )
         ok(

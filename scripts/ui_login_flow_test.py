@@ -123,20 +123,26 @@ def main():
         me[:160],
     )
 
-    print("\n[2] 登录失败不再吐裸 JSON")
-    status, headers, text = request(
-        f"{API}/api/auth/feishu/callback?code=bogus-never-issued&state=bogus-state",
-        headers={"Accept": "text/html", "User-Agent": BROWSER_UA},
-        redirect=False,
-    )
+    # 第 [2][3] 组（失败重定向契约 + 前端渲染 login_error）与登录模式无关，
+    # mock 模式也要跑。之前这里只打了一行请求就结束，check_common_contract()
+    # 从没被调用 —— 于是「登录失败不再吐裸 JSON」这条契约在 mock 模式下
+    # 一次都没被执行过（真实飞书模式才会跑），缺口就一直没人看见。
+    return check_common_contract()
 
 
 def check_common_contract():
     """与登录模式无关的两项：错误不吐裸 JSON、前端渲染 login_error。"""
     print("\n[2] 登录失败不再吐裸 JSON")
+    # Referer 要带飞书授权页的域名：真实浏览器从 accounts.feishu.cn 回跳到
+    # 回调接口时，Referer 就是飞书授权页。少了这个头，后端就拿不到
+    # 「误把飞书官网当前端 origin」的触发条件，测不出那个 bug。
     status, headers, text = request(
         f"{API}/api/auth/feishu/callback?code=bogus-never-issued&state=bogus-state",
-        headers={"Accept": "text/html", "User-Agent": BROWSER_UA},
+        headers={
+            "Accept": "text/html",
+            "User-Agent": BROWSER_UA,
+            "Referer": "https://accounts.feishu.cn/open-apis/authen/v1/index",
+        },
         redirect=False,
     )
     if status in (302, 303):
@@ -144,6 +150,17 @@ def check_common_contract():
         check("失败重定向到 /login?login_error=", "login_error=" in target, target)
         msg = urllib.parse.parse_qs(urllib.parse.urlparse(target).query).get("login_error", [""])[0]
         check("错误原因通过 query 传递", bool(msg), msg)
+        # 重定向必须落在**自家** origin 上。之前用回调请求的 Referer 推断 origin，
+        # 而回调的 Referer 是飞书授权页（accounts.feishu.cn）—— 于是用户被送到
+        # 飞书官网的 /login?login_error=...，在别人的网站上看到「登录状态已失效」。
+        # 只查 "login_error=" 是抓不到的：飞书官网那个 URL 也带这个参数。
+        host = urllib.parse.urlparse(target).netloc
+        own = urllib.parse.urlparse(API).netloc
+        check(
+            "失败重定向留在自家 origin（不是飞书官网）",
+            host in ("", own),
+            f"跳到了 {host or '(相对路径)'}，自家是 {own}",
+        )
     elif status == 200:
         check("失败返回可读页面而非裸 JSON", "<html" in text.lower(), text[:80])
     else:

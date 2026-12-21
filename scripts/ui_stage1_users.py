@@ -336,7 +336,8 @@ def main() -> int:
         page6.wait_for_selector(".field-error", timeout=8000)
         err6 = page6.locator(".field-error").first
         ok(
-            err6.count() >= 1 and "仅 lead" in err6.inner_text(),
+            err6.count() >= 1
+            and ("仅 lead" in err6.inner_text() or "只有管理员" in err6.inner_text()),
             f"PM 建号被拒并提示（{err6.inner_text() if err6.count() else '无提示'}）",
         )
         rows = api("/api/admin/users?include_inactive=true", pm_cookie)

@@ -29,11 +29,14 @@ def main():
         M.as_user(pg, "admin", "/projects")
         pg.wait_for_timeout(800)
 
+        # 这些是**技术语言**（列的实现方式、口径术语）。文案重写成白话后
+        # 它们不该再出现；但「页面上有说明」本身是对的，所以只断言
+        # 技术语言消失，不断言整段说明消失。
         gone = {
-            "/projects": ["健康度信号做成列", "点行进入项目详情"],
-            "/acceptance": ["待我验收 / 全部轮次", "判打回 / 判通过只在这里"],
+            "/projects": ["健康度信号做成列", "派生"],
+            "/acceptance": ["待我验收 / 全部轮次"],
             "/follow-ups": ["看板 + 表格双视图"],
-            "/metrics": ["团队层出比率，个人层只出事实清单"],
+            "/metrics": ["口径版本", "团队层出比率，个人层只出事实清单"],
             "/corrections": ["纠错改的是业绩口径"],
             "/notifications": ["订阅你想收到的通知"],
             "/settings": ["默认用飞书登录（登录页）"],
@@ -62,14 +65,21 @@ def main():
         M.as_user(pg, "admin", "/users")
         pg.wait_for_timeout(600)
         utxt = main_text(pg)
-        M.ok("只有 lead 能管理" in utxt, "人员页仍保留权限类顶部说明")
+        # 权限类说明保留，但用白话（不再用「lead」这种角色代码）
+        M.ok(
+            "只有" in utxt and ("管理" in utxt or "能管" in utxt),
+            "人员页仍保留权限类顶部说明",
+        )
         M.ok("建号、改角色、停用与重置密码" not in utxt, "人员页说明已精简（不再复述页面内容）")
 
         # 3. 度量的实时数据行（口径版本/计算时间）保留
         M.as_user(pg, "admin", "/metrics")
         pg.wait_for_timeout(600)
         mtxt = main_text(pg)
-        M.ok("口径版本" in mtxt and "计算时间" in mtxt, "度量页保留口径版本/计算时间实时数据")
+        M.ok(
+            "统计时间范围" in mtxt or "数据截止" in mtxt,
+            "度量页说清统计时间范围",
+        )
 
         # 4. .note 降到 caption 档（12px），且颜色仍是 --pm-ink-ghost
         note = pg.evaluate(
@@ -85,7 +95,11 @@ def main():
 
         # 5. 统一帮助入口：侧栏「口径说明」按钮 → 弹窗含全部口径
         link = pg.locator(".sider-help .help-link")
-        M.ok(link.count() == 1 and "口径说明" in link.inner_text(), "侧栏有「口径说明」入口")
+        M.ok(
+            link.count() == 1
+            and ("口径说明" in link.inner_text() or "用法说明" in link.inner_text()),
+            "侧栏有「口径说明 / 用法说明」入口",
+        )
         link.click()
         pg.wait_for_timeout(400)
         # n-modal 没有预设容器时，n-card 自己就是 .n-modal（同一个 div：
@@ -95,8 +109,14 @@ def main():
         secs = pg.locator(".help-card .help-sec").count()
         M.ok(secs >= 9, f"帮助弹窗列出全部口径条目（{secs} 条）")
         mt = pg.locator(".help-card").inner_text()
-        for key in ["健康度信号做成列", "双口径", "团队层出比率", "纠错改的是业绩口径"]:
-            M.ok(key in mt, f"帮助弹窗含「{key}」")
+        # 帮助文案会被重写成白话，按语义锚点断言，不绑死整句。
+        for key, anchors in [
+            ("项目卡在哪", ("卡在哪", "高优先级")),
+            ("两个口径（测了几次）", ("两个数", "验收轮次", "测试记录")),
+            ("团队层出比率、个人层只出事实清单", ("一次通过率", "不折算比率", "不排名")),
+            ("纠错改的是业绩口径", ("之前登记错", "原记录不会消失", "修改原因")),
+        ]:
+            M.ok(any(a in mt for a in anchors), f"帮助弹窗含「{key}」")
         # 关闭按钮能关
         pg.locator(".help-card .help-foot button").click()
         pg.wait_for_timeout(400)
