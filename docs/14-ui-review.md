@@ -2078,3 +2078,63 @@ impeccable 双代理复审结果：项目列表 **28/40 → 32/40**，快速跟�
 - 弹窗里还有 `n-space` / 自定义 `.field-row` 的旧写法没全部换成新的
   `.field-actions` / `.field-grid`（RejectRoundModal 的问题列表结构特殊，
   暂时保留自己的排版）。不急，但下次动这些弹窗时可以顺手统一。
+
+## 2026-12-21 补记：真实飞书登录链路的核实
+
+我在上一轮汇报里说「登录页的飞书登录在 `FEISHU_MOCK=0` 时才生效，本机是 mock 模式
+—— 真实飞书链路没在本机验证过」。**这句话是错的**，这里把核实过程与证据记下来。
+
+### 为什么是错的
+
+`.env` 里写着 `FEISHU_MOCK=0`，而 `FEISHU_MOCK` 的默认值是 `1`（mock）。
+`16f4a65` 把 `.env` 的加载点从 `__main__.py` 的 `main()` 提到 `pmtool/config.py`，
+并**在装配应用时调用**（`api/app.py` 顶层 `load_env()`）——
+所以 `uvicorn pmtool.api.app:app` 这条路（`ui_full_reset.sh` 与全部隔离验证都走它）
+也能读到 `.env`。
+
+即：本机跑的后端**一直是真实飞书模式**，不是 mock。
+
+### 实测证据
+
+起一个后端（`uvicorn pmtool.api.app:app`，读仓库根 `.env`）：
+
+```
+GET /api/auth/mode  →  {"mock": false, "feishu_ready": true}
+```
+
+真实飞书授权 URL 正常生成：
+
+```
+https://accounts.feishu.cn/open-apis/authen/v1/authorize
+  ?client_id=cli_abacdf6f24f8dd1d
+  &response_type=code
+  &redirect_uri=http%3A%2F%2F127.0.0.1%3A5963%2Fapi%2Fauth%2Ffeishu%2Fcallback
+  &state=...
+```
+
+浏览器实测（生产构建 + 代理到该后端）：
+
+- 登录页「用飞书登录」按钮**可用**（不是禁用态），页面没有「飞书登录不可用」的报错；
+- 点它确实跳到 `accounts.feishu.cn` 的真实授权页（上面那个 URL），
+  `redirect_uri` 指向本服务的回调端点。
+
+失败路径也是自家 origin（`16f4a65` 修的那条）：
+
+```
+GET /api/auth/feishu/callback?code=bogus&state=bogus   (Accept: text/html)
+→ 302 Location: http://127.0.0.1:5963/login?login_error=登录状态已失效或已使用过，请重新发起登录
+```
+
+不是飞书官网 —— 那正是 `16f4a65` 修的问题（回调请求的 Referer 是飞书授权页，
+拿它当 origin 会把用户送到别人家的网站）。
+
+### 之前验证过的那次
+
+第六轮记录里写过「**真实飞书栈**（`mock: false`，`feishu_ready: true`）闭环回归通过：
+验收人判打回 → 工单归给被验收的研发 → 开始处理 → 提交复验 → 通过 → 已关闭」。
+更早的 `b8f49aa`（第二轮审计修复）也把真实飞书路径修过一遍，并补了
+`tests/test_t4_feishu_sdk.py`（monkeypatch SDK 的 Transport，让它走完
+verify → token 管理 → 序列化 → 解析的真实路径）。
+
+**教训**：汇报「某条链路没验证过」之前，先去查文档和提交历史 ——
+这一轮我凭印象说「本机是 mock 模式」，而仓库里两处写着相反的结论。
