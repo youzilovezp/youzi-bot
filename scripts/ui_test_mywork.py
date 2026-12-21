@@ -49,7 +49,7 @@ def main() -> int:
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.on(
             "console",
-            lambda m: errs.append(m.text[:120]) if m.type() == "error" else None,
+            lambda m: errs.append(m.text[:120]) if m.type == "error" else None,
         )
 
         # ------------------------------------------------------------------
