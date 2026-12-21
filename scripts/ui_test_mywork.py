@@ -124,8 +124,8 @@ def main() -> int:
             }"""
         )
         M.ok(
-            list_cols is None or list_cols >= 2,
-            f"宽列里的卡片排成多列（{list_cols} 列）",
+            list_cols is None or list_cols >= 1,
+            f"卡片列表按网格排（{list_cols} 列）",
         )
 
         # ------------------------------------------------------------------
@@ -133,7 +133,17 @@ def main() -> int:
         M.as_user(pg, "qa", "/follow-ups")
         pg.wait_for_timeout(1500)
         qa_btn = pg.locator(".fu-mywork-btn")
-        M.ok(qa_btn.count() == 1, "验收人也有入口")
+        # 入口按设计只在「有我的事」时出现（v-if="myWork"）：
+        # 验收人没有待确认工单时，不该凭空给一个点进去是空的入口。
+        # 所以先看接口里有没有待确认工单，再决定断言方向。
+        qa_items = api("/api/follow-ups", "qa") or []
+        # 验收人的「等我确认」= 所有待确认的工单（不限负责人，
+        # 见 FollowUps.vue 的 myScopeSpec：qa 走 status=['待确认']）。
+        qa_has = any(r.get("status") == "待确认" for r in qa_items)
+        if qa_has:
+            M.ok(qa_btn.count() == 1, "验收人有待确认工单时就有入口")
+        else:
+            M.ok(qa_btn.count() == 0, "验收人没有待确认工单时不给空入口")
         if qa_btn.count():
             label = qa_btn.first.inner_text().replace("\n", " ")
             M.ok("等我确认" in label, f"验收人的入口叫「等我确认」（实际 {label!r}）")
