@@ -181,7 +181,7 @@ def test_login_target_uses_origin_captured_at_start(monkeypatch):
 def test_oauth_login_issues_session(client, engine, monkeypatch):
     """走完整 mock OAuth 流程：拿到会话 Cookie，能调 /api/auth/me。"""
     monkeypatch.setenv("FEISHU_MOCK", "1")
-    open_id = _make_user(engine, name="孙华袖", role="pm")
+    open_id = _make_user(engine, name="测试用户", role="pm")
 
     from urllib.parse import parse_qs, urlparse
 
@@ -198,7 +198,7 @@ def test_oauth_login_issues_session(client, engine, monkeypatch):
 
     me = client.get("/api/auth/me")
     assert me.status_code == 200
-    assert me.json()["name"] == "孙华袖"
+    assert me.json()["name"] == "测试用户"
 
 
 def test_oauth_callback_returns_to_frontend_not_authorize_host(
@@ -215,7 +215,7 @@ def test_oauth_callback_returns_to_frontend_not_authorize_host(
     """
     monkeypatch.setenv("FEISHU_MOCK", "1")
     monkeypatch.delenv("FRONTEND_BASE_URL", raising=False)
-    open_id = _make_user(engine, name="孙华袖", role="pm")
+    open_id = _make_user(engine, name="测试用户", role="pm")
 
     from urllib.parse import parse_qs, urlparse
 

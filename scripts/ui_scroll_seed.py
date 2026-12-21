@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src"))
 
-from pmtool.db import make_engine, make_session_factory  # noqa: E402
+from pmtool.db import get_database_url, make_engine, make_session_factory  # noqa: E402
 from pmtool.models import (  # noqa: E402
     DevAssignment,
     FollowUp,
@@ -26,7 +26,11 @@ from pmtool.models import (  # noqa: E402
 )
 from pmtool.services.passwords import hash_password  # noqa: E402
 
-DSN = os.environ.get("PMTOOL_TEST_DSN") or os.environ.get("DATABASE_URL")
+# PMTOOL_TEST_DSN 优先是刻意的：滚动回归有时直接跑在测试库上。
+# 两个都没给时退回默认连接串（按 PMTOOL_DB_* 分量拼装），不要传 None ——
+# make_engine(None) 会当成「用默认」再解析一次，但 make_engine(DSN) 传 None
+# 与不传语义不同，容易踩坑。
+DSN = os.environ.get("PMTOOL_TEST_DSN") or get_database_url()
 
 COUNT = int(os.environ.get("PMTOOL_SCROLL_ROWS", "60"))
 PROJECT_COUNT = int(os.environ.get("PMTOOL_SCROLL_PROJECTS", "40"))

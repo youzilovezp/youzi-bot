@@ -215,9 +215,13 @@ def main() -> int:
                 "-c",
                 (
                     "import sys;sys.path.insert(0,'src');"
-                    "import os;os.environ['DATABASE_URL']="
-                    "'postgresql+psycopg://postgres:postgres@127.0.0.1:5433/'"
-                    "+os.environ.get('PMTOOL_DB_NAME','pmtool_dev');"
+                    "import os;os.environ['DATABASE_URL']=os.environ.get('DATABASE_URL') or ("
+                    "'postgresql+psycopg://%s:%s@%s:%s/%s' % ("
+                    "os.environ.get('PMTOOL_DB_USER') or os.environ.get('POSTGRES_USER') or 'postgres',"
+                    "os.environ.get('PMTOOL_DB_PASSWORD') or os.environ.get('POSTGRES_PASSWORD') or 'postgres',"
+                    "os.environ.get('PMTOOL_DB_HOST','127.0.0.1'),"
+                    "os.environ.get('PMTOOL_DB_PORT','5433'),"
+                    "os.environ.get('PMTOOL_DB_NAME','pmtool_dev')));"
                     "from pmtool.db import make_engine,make_session_factory;"
                     "from pmtool.models import FollowUp;"
                     "f=make_session_factory(make_engine(os.environ['DATABASE_URL']));"

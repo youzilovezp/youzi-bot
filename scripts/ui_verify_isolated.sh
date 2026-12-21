@@ -12,6 +12,10 @@ set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PY="$ROOT/.venv/bin/python"
+
+# 数据库连接参数与 scripts/db_env.sh 保持一份，不写死 127.0.0.1:5433。
+# 5433 是本机基建的映射端口，别人 clone 后 PostgreSQL 可能在 5432。
+source "$ROOT/scripts/db_env.sh"
 # 库名跟端口绑，不跟进程绑：本机常有多个验证并行，各用各的端口，
 # 库名也必须跟着端口分开，否则一套会把另一套的库删掉
 # （表现为建库后突然「database does not exist」——是别人把库删了）。
@@ -51,7 +55,7 @@ port_is_free() {
   # 1) 端口没人监听
   lsof -tiTCP:"$p" -sTCP:LISTEN -P >/dev/null 2>&1 && return 1
   # 2) 同名库不存在（残留库会让 DROP/CREATE 序列出现奇异的连锁错误）
-  if PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
+  if pmtool_psql_admin \
       -tAc "SELECT 1 FROM pg_database WHERE datname='pmtool_verify_iso_${p}'" \
       2>/dev/null | grep -q 1; then
     return 1
@@ -141,7 +145,7 @@ if [ -n "${PMTOOL_DB_NAME:-}" ] && [ "$PMTOOL_DB_NAME" != "pmtool_verify_iso_${A
 fi
 export PMTOOL_DB_NAME="pmtool_verify_iso_${API_PORT}"
 # 库名定了再拼连接串，顺序不能反
-export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${PMTOOL_DB_NAME}"
+export DATABASE_URL="$(pmtool_dsn "$PMTOOL_DB_NAME")"
 # 把宿主环境里的 PMTOOL_TEST_DSN 清掉：它是「后端单测用的库」，
 # 和隔离验证的库是两回事。带着它跑，播种脚本会优先用它
 # （ui_scroll_seed.py: DSN = PMTOOL_TEST_DSN or DATABASE_URL），
@@ -187,7 +191,7 @@ cleanup() {
   sleep 1
   wait 2>/dev/null
   # 验证库用完就删：留着会和别人的测试互相干扰
-  PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
+  pmtool_psql_admin \
     -c "DROP DATABASE IF EXISTS ${PMTOOL_DB_NAME};" >/dev/null 2>&1
   # 释放端口锁：留着会让后面重跑以为端口被占（锁里记的 pid 已经不在了，
   # 下一套会先删残留锁再抢，但少一道清理更干净）。
@@ -204,12 +208,12 @@ echo "→ 建独立验证库 ${PMTOOL_DB_NAME}"
 # 而不是把对方踢掉。
 # DROP DATABASE 有别的连接时会失败；有连接就得先踢掉（FORCE），
 # 否则 DROP 静默失败、后面的 CREATE 撞上旧库，表现为怪异的连锁错误。
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
+pmtool_psql_admin \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
       WHERE datname = '${PMTOOL_DB_NAME}' AND pid <> pg_backend_pid();" >/dev/null 2>&1
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
+pmtool_psql_admin \
   -c "DROP DATABASE IF EXISTS ${PMTOOL_DB_NAME};" >/dev/null 2>&1
-PGPASSWORD=postgres psql -h 127.0.0.1 -p 5433 -U postgres -d postgres \
+pmtool_psql_admin \
   -c "CREATE DATABASE ${PMTOOL_DB_NAME};" >/dev/null 2>&1 || {
   echo "✗ 建库失败"; exit 1
 }

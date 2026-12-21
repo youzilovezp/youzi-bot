@@ -15,11 +15,11 @@ from datetime import datetime, timedelta, timezone
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-DSN = os.environ.get(
-    "DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
-)
+from pmtool.db import get_database_url, make_engine, make_session_factory  # noqa: E402
 
-from pmtool.db import make_engine, make_session_factory  # noqa: E402
+# 连接串由 pmtool.dsn 统一解析（DATABASE_URL 优先，否则按 PMTOOL_DB_* 分量拼装），
+# 不写死 127.0.0.1:5433 —— 那是本机基建的映射端口，别人 clone 后未必一样。
+DSN = get_database_url()
 from pmtool.models import (  # noqa: E402
     Blocker,
     DevAssignment,

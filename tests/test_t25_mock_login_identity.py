@@ -149,8 +149,8 @@ def test_mock_login_as_user_by_username(client, engine, monkeypatch):
     monkeypatch.setenv("FEISHU_MOCK", "1")
     factory = make_session_factory(engine)
     session = factory()
-    username = f"sunhx_{uuid.uuid4().hex[:6]}"
-    u = User(name="孙华袖", username=username, role="pm", feishu_open_id=f"ou_{uuid.uuid4().hex[:8]}")
+    username = f"testuser_{uuid.uuid4().hex[:6]}"
+    u = User(name="测试用户", username=username, role="pm", feishu_open_id=f"ou_{uuid.uuid4().hex[:8]}")
     session.add(u)
     session.flush()
     uid = u.id
@@ -234,8 +234,8 @@ def test_resolve_identity_prefers_as_user_over_admin(engine, monkeypatch):
     session = factory()
     # 迁移已经预置了 admin，这里只加另一个人
     # 用户名要带随机后缀：测试库可能被上一轮残留占用（CLAUDE.md 里的老坑）
-    username = f"sunhx_{uuid.uuid4().hex[:6]}"
-    other = User(name="孙华袖", username=username, role="pm", feishu_open_id="ou_sun")
+    username = f"testuser_{uuid.uuid4().hex[:6]}"
+    other = User(name="测试用户", username=username, role="pm", feishu_open_id="ou_other")
     session.add(other)
     session.flush()
     admin = session.query(User).filter(User.username == "admin").one()

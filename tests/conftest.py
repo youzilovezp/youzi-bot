@@ -26,10 +26,26 @@ from sqlalchemy.engine import make_url
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
+from pmtool.dsn import build_dsn  # noqa: E402
+
+# 测试库连接串：PMTOOL_TEST_DSN 覆盖整条；没给就按 PMTOOL_DB_* 分量拼装
+# （端口跟着本机实际的 PostgreSQL 走，不要焊死 5433）。
+#
+# 库名固定是 pmtool_test，不跟 PMTOOL_DB_NAME 走 —— 测试库的用途是固定的，
+# 而 PMTOOL_DB_NAME 是「开发库」的名字，两个用途不能混。
 TEST_DSN = os.environ.get(
     "PMTOOL_TEST_DSN",
-    "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test",
+    build_dsn(name="pmtool_test"),
 )
+
+
+def default_test_dsn() -> str:
+    """当前生效的测试库连接串。
+
+    测试文件里要自己连库时用这个，不要各写一份字面量 ——
+    写了六份，改端口就漏五份。
+    """
+    return TEST_DSN
 
 
 def _ensure_database_exists(dsn: str) -> None:

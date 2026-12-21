@@ -6,7 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PG=lumen-rag-postgres
+# 数据库连接参数（host/port/user/password）与 scripts/db_env.sh 保持一份。
+# 不写死 `127.0.0.1:5433`：5433 是本机基建的映射端口，别人 clone 后
+# PostgreSQL 可能在 5432。改用 PMTOOL_DB_PORT（或 DATABASE_URL）覆盖。
+source "$(dirname "$0")/db_env.sh"
+
 # 库名与种子文件可覆盖：本机可能同时有别的验证在跑，共用同一个库会互相清
 # （表现为「刚跑完就找不到数据」「open_id 不在白名单」）。
 #
@@ -26,7 +30,7 @@ if [ -z "$DB_NAME" ]; then
 fi
 [ -n "$DB_NAME" ] || DB_NAME=pmtool_dev
 SEED_FILE="${PMTOOL_SEED_FILE:-$(pwd)/backups/ui_full_seed.json}"
-DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${DB_NAME}"
+DSN="$(pmtool_dsn "$DB_NAME")"
 
 # 端口也可覆盖：本机可能有别的验证占着 18000/5173，抢端口会让它把自己的后端
 # 顶掉（表现为「种子和库里的 open_id 对不上」「mock 登录说不在白名单」）。
@@ -35,8 +39,10 @@ DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/${DB_NAME}"
 # 两种情况下端口都得跟隔离栈一致，不能各起各的。
 API_PORT="${PMTOOL_API_PORT:-18000}"
 UI_PORT="${PMTOOL_UI_PORT:-5173}"
-# 解析出来的库名要给下面起后端的 heredoc 用（它读不到 shell 变量）。
-export DB_NAME API_PORT UI_PORT
+# 解析出来的库名/端口要给下面起后端的 heredoc 用（它读不到 shell 变量）。
+# PMTOOL_DB_NAME 也要 export：回归脚本里的子进程（ui_stage3/4）靠这个环境变量
+# 找到库，不 export 的话它们会退回 pmtool_dev，在隔离验证里读错库。
+export DB_NAME API_PORT UI_PORT DSN PMTOOL_DB_NAME="$DB_NAME"
 
 # 标准栈（5173/18000）是平时开发用的那套，它的前端不该被别处的重置顺手杀掉。
 #
@@ -86,8 +92,11 @@ else
   kill_port "$UI_PORT"
   sleep 1
 fi
-docker exec "$PG" psql -U postgres -q -c "DROP DATABASE IF EXISTS ${DB_NAME} WITH (FORCE)" >/dev/null
-docker exec "$PG" psql -U postgres -q -c "CREATE DATABASE ${DB_NAME}" >/dev/null
+# 用本机 psql 而不是 `docker exec <容器>`：容器名是本机基建的名字，
+# 别人 clone 下来没有这个容器；本地 psql 连的是同一个端口
+# （compose 把 PG 映射到 55433，原生 PG 直接就是那个端口）。
+pmtool_psql_admin -q -c "DROP DATABASE IF EXISTS \"${DB_NAME}\" WITH (FORCE)" >/dev/null
+pmtool_psql_admin -q -c "CREATE DATABASE \"${DB_NAME}\"" >/dev/null
 
 echo "== 2/5 迁移 =="
 DATABASE_URL="$DSN" .venv/bin/python -m alembic upgrade head >/dev/null
@@ -117,7 +126,8 @@ api_port = os.environ["API_PORT"]
 ui_port = os.environ["UI_PORT"]
 env = dict(os.environ)
 env.update({
-    "DATABASE_URL": f"postgresql+psycopg://postgres:postgres@127.0.0.1:5433/{db_name}",
+    # 连接串由 shell 拼好传进来（DSN 已含 host/port/user/password/库名）。
+    "DATABASE_URL": os.environ["DSN"],
     "OUTBOX_AUTOSTART": "0",
     "FEISHU_MOCK": "1",
     "LOGIN_SUCCESS_REDIRECT": f"http://127.0.0.1:{ui_port}/settings?login=ok",

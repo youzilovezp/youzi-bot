@@ -23,7 +23,9 @@ target_metadata = Base.metadata
 
 
 def _url() -> str:
-    return os.environ.get("DATABASE_URL") or get_database_url()
+    # get_database_url() 已经处理了「DATABASE_URL 优先、否则按 PMTOOL_DB_* 分量
+    # 拼装」的规则，这里不再自己读一遍环境变量 —— 两处各读一遍早晚会漂。
+    return get_database_url()
 
 
 def run_migrations_offline() -> None:

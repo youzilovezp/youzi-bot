@@ -11,6 +11,9 @@
 #   2. RESTORE_DB=pmtool_restore scripts/restore.sh <备份>
 #   3. 校验行数（脚本自动打印）
 #   4. drop 临时库
+#
+# PG_CONTAINER 不给就直连本机 PostgreSQL（与 scripts/db_env.sh 的参数一致）；
+# 给了就从容器里跑 psql。
 
 set -euo pipefail
 
@@ -20,10 +23,20 @@ if [[ -z "$FILE" || ! -f "$FILE" ]]; then
   exit 1
 fi
 
-PG_CONTAINER="${PG_CONTAINER:-lumen-rag-postgres}"
-PG_USER="${POSTGRES_USER:-postgres}"
+source "$(dirname "$0")/db_env.sh"
+# 容器名不写死：之前钉的是本机基建的名字，别人 clone 下来没有这个容器。
+PG_CONTAINER="${PG_CONTAINER:-}"
 RESTORE_DB="${RESTORE_DB:-${POSTGRES_DB:-pmtool}}"
 CONFIRM="${CONFIRM_OVERWRITE:-0}"
+
+# 统一 psql 入口：直连或走容器。
+psql_run() {
+  if [[ -n "$PG_CONTAINER" ]]; then
+    docker exec -i "$PG_CONTAINER" psql -U "$PMTOOL_DB_USER" "$@"
+  else
+    psql -h "$PMTOOL_DB_HOST" -p "$PMTOOL_DB_PORT" -U "$PMTOOL_DB_USER" "$@"
+  fi
+}
 
 echo "[restore] 源文件: $FILE"
 echo "[restore] 目标库: $RESTORE_DB"
@@ -37,21 +50,20 @@ fi
 gzip -t "$FILE" || { echo "[restore] 失败：备份文件损坏" >&2; exit 1; }
 
 # 1. 重建目标库（先断开连接，再 drop/create）
-docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d postgres -v ON_ERROR_STOP=1 \
+psql_run -d postgres -v ON_ERROR_STOP=1 \
   -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$RESTORE_DB' AND pid<>pg_backend_pid();" \
   >/dev/null
-docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d postgres -v ON_ERROR_STOP=1 \
+psql_run -d postgres -v ON_ERROR_STOP=1 \
   -c "DROP DATABASE IF EXISTS \"$RESTORE_DB\";"
-docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d postgres -v ON_ERROR_STOP=1 \
+psql_run -d postgres -v ON_ERROR_STOP=1 \
   -c "CREATE DATABASE \"$RESTORE_DB\";"
 
 # 2. 灌数据
-gzip -dc "$FILE" | docker exec -i "$PG_CONTAINER" psql -U "$PG_USER" -d "$RESTORE_DB" \
-  -v ON_ERROR_STOP=1 -q
+gzip -dc "$FILE" | psql_run -d "$RESTORE_DB" -v ON_ERROR_STOP=1 -q
 
 # 3. 校验：关键表都要有行数输出
 echo "[restore] 校验关键表行数:"
-docker exec "$PG_CONTAINER" psql -U "$PG_USER" -d "$RESTORE_DB" -t -A -F$'\t' -c "
+psql_run -d "$RESTORE_DB" -t -A -F$'\t' -c "
 SELECT 'users', count(*) FROM users
 UNION ALL SELECT 'projects', count(*) FROM projects
 UNION ALL SELECT 'dev_assignments', count(*) FROM dev_assignments

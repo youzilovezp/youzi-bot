@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from pmtool.dsn import DEFAULT_DSN, database_url
 from pmtool.models import Base
 
 # 本机开发库。原先指向 pmtool_test —— 那个库本机根本不存在（连不上），
@@ -16,11 +17,14 @@ from pmtool.models import Base
 # pmtool_dev 是本机实际在用的库：README 与 docs 都用它，UI 种子脚本也往它写。
 # 测试不走这里：tests/conftest.py 用自己的 PMTOOL_TEST_DSN，且会把
 # DATABASE_URL 设成那条 DSN，所以 make_engine() 在测试里连的是测试库。
-DEFAULT_DSN = "postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
+#
+# 连接串不再焊死端口：5433 只是本机基建的映射端口，别人 clone 后用
+# PMTOOL_DB_PORT / DATABASE_URL 就能改。拼装规则见 pmtool/dsn.py。
 
 
 def get_database_url() -> str:
-    return os.environ.get("DATABASE_URL", DEFAULT_DSN)
+    """当前生效的连接串：DATABASE_URL 优先，否则按 PMTOOL_DB_* 分量拼装。"""
+    return database_url()
 
 
 def make_engine(url: str | None = None):
