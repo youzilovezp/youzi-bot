@@ -17,7 +17,12 @@ export default defineConfig({
   // 用 VITE_CACHE_DIR 把它按实例隔离开。生产构建不用这个（build 不写缓存）。
   cacheDir: process.env.VITE_CACHE_DIR || undefined,
   server: {
-    port: 5173,
+    // 端口可用 FRONTEND_PORT 覆盖；默认 5173。
+    // strictPort：端口被占时直接报错，不要静默换到 5174 ——
+    // 静默换端口会让隔离验证脚本连到别人的服务，失败信息还极具误导性
+    // （实测踩过：脚本以为在测自己的页面，实际测的是同机另一个 vite）。
+    port: Number(process.env.FRONTEND_PORT || 5173),
+    strictPort: true,
     host: '127.0.0.1',
     proxy: { '/api': apiTarget },
   },

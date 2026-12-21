@@ -68,6 +68,21 @@ def main():
     jar = CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
 
+    mode_status, _, mode_body = request(f"{API}/api/auth/mode")
+    is_mock = False
+    if mode_status == 200:
+        try:
+            is_mock = bool(json.loads(mode_body).get("mock"))
+        except json.JSONDecodeError:
+            pass
+    print(f"    后端模式：{'mock' if is_mock else '真实飞书'}")
+    if not is_mock:
+        # 真实飞书模式下 authorize_url 指向 accounts.feishu.cn，浏览器跳转后
+        # 由飞书回传 code —— 这里拿不到 code，mock 契约无法验证。
+        # 这不是失败，是模式不同：只跑与模式无关的两项通用契约。
+        print("    跳过 mock 契约断言（真实飞书模式），只验证 [2][3] 两项通用契约")
+        return check_common_contract()
+
     status, _, body = request(
         f"{API}/api/auth/feishu/login",
         headers={"Referer": "http://localhost:5173/login", "Accept": "application/json"},
@@ -108,6 +123,16 @@ def main():
         me[:160],
     )
 
+    print("\n[2] 登录失败不再吐裸 JSON")
+    status, headers, text = request(
+        f"{API}/api/auth/feishu/callback?code=bogus-never-issued&state=bogus-state",
+        headers={"Accept": "text/html", "User-Agent": BROWSER_UA},
+        redirect=False,
+    )
+
+
+def check_common_contract():
+    """与登录模式无关的两项：错误不吐裸 JSON、前端渲染 login_error。"""
     print("\n[2] 登录失败不再吐裸 JSON")
     status, headers, text = request(
         f"{API}/api/auth/feishu/callback?code=bogus-never-issued&state=bogus-state",

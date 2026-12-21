@@ -382,7 +382,10 @@ fi
 echo "→ 跑 $SCRIPT"
 # 用 $PY（项目 venv 的 python），不要硬编码 python3：playwright 只装在
 # .venv 里，用系统 python3 会报 "No module named 'playwright'"。
-"$PY" "$ROOT/scripts/$SCRIPT"
+#
+# 认证契约类脚本（ui_login_flow_test.py）默认打 18000，那可能是本机另一套
+# dev 栈（模式不同、库不同），断言会对着错误的部署失败。必须指到本实例。
+PMTOOL_LOGIN_API="$API" "$PY" "$ROOT/scripts/$SCRIPT"
 code=$?
 
 if [ $code -ne 0 ]; then
