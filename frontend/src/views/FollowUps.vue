@@ -353,7 +353,6 @@
                 :fallback-tolerance="6"
                 ghost-class="card-ghost"
                 chosen-class="card-chosen"
-                @move="onSortableMove"
                 @start="onDragStart"
                 @end="onDragEnd"
               >
@@ -912,11 +911,41 @@ const sections = computed(() => {
       title: l.title,
       boards: b,
       total,
-      // 泳道内共用一组名，跨泳道不同组 → SortableJS 不允许跨泳道落卡
-      group: `followup-${l.key}`,
+      // 泳道内共用一组名，跨泳道不同组 → SortableJS 不允许跨泳道落卡。
+      //
+      // put 用**函数形式**：SortableJS 在把卡片放进目标列之前问它
+      // 「放不放得下」，返回 false 就当场拒绝，节点根本不会被搬走 ——
+      // 这是唯一不留残局的时机。
+      //
+      // 为什么不用 onMove：vue-draggable-plus 0.6.1 会把所有 onXxx 选项
+      // 包一层再传给 SortableJS，而那层包装**丢掉了返回值**，
+      // onMove 里 return false 到不了 SortableJS（实测：卡片照样被搬走）。
+      //
+      // put 的参数是**两个 Sortable 实例**（不是 DOM 元素），
+      // 泳道要从实例的 .el 上找。
+      group: {
+        name: `followup-${l.key}`,
+        put: (to, from) => canDropInto(to?.el, from?.el),
+      },
     }
   })
 })
+
+/**
+ * 能不能把卡片放进目标列。
+ * 跨泳道不行（状态机也管不了跨分组）；同泳道内可以。
+ */
+function canDropInto(toEl, fromEl) {
+  const toLane = toEl?.closest?.('[data-lane]')?.dataset?.lane
+  const fromLane = fromEl?.closest?.('[data-lane]')?.dataset?.lane
+  if (!toLane || !fromLane || toLane === fromLane) return true
+  // 拒绝时要说清楚为什么：否则卡片「弹回去」，用户只当是系统抽风。
+  if (!crossLaneNotified.value) {
+    crossLaneNotified.value = true
+    notify.warning('不能在分组之间拖动。想换状态，用卡片上的「改状态」')
+  }
+  return false
+}
 
 /** 拖拽卡片所属的泳道（无泳道模式返回 null） */
 function laneOfId(id) {
@@ -959,6 +988,8 @@ const dragging = ref(false)
 // 跨泳道兜底要靠它找出「那张被搬走的卡」。
 let draggingFid = null
 let dragCancelled = false
+// 跨泳道拒绝提示只弹一次：onMove 在拖动过程中会反复触发。
+const crossLaneNotified = ref(false)
 
 /**
  * Esc 取消：靠 dragend 的 dropEffect 判定，不是靠 keydown。
@@ -1175,20 +1206,13 @@ function columnAtPoint(x, y, lane) {
  * 的列里了，而 @end 事件在跨组被拒时**不触发**，我们的清理逻辑没机会跑：
  * 结果卡片从原泳道消失（DOM 里查不到 data-fid）。
  *
- * onMove 在**搬运前**触发，返回 false 就当场拒绝，节点不会被搬走。
- * 这是唯一能在不留下残局的前提下拦下跨泳道拖拽的时机。
+ * 拦截放在 group.put（函数形式）里 —— SortableJS 在**把节点搬走之前**
+ * 问它「放不放得下」，返回 false 就当场拒绝，节点没动过，不需要任何清理。
  */
-function onSortableMove(evt) {
-  if (!laneField.value) return true
-  const fromLane = evt.from?.closest?.('[data-lane]')?.dataset?.lane
-  const toLane = evt.to?.closest?.('[data-lane]')?.dataset?.lane
-  if (!fromLane || !toLane || fromLane === toLane) return true
-  return false
-}
-
 function onDragStart(e) {
   dragging.value = true
   dragCancelled = false
+  crossLaneNotified.value = false
   draggingFid = e.item?.dataset?.fid || null
   // FLIP 的 First 必须在**拖起时**量：松手后 SortableJS 已经把节点
   // 搬到目标列了，那时再量量到的已经是新位置，没有「旧位置」可补间。
@@ -1807,7 +1831,6 @@ onUnmounted(() => {
 .board--wide .col:not(.col--empty) .list {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
 }
-
 /* 空列给一句「暂无工单」，不做大框 */
 .list:empty::before {
   content: '暂无工单';
@@ -1845,6 +1868,14 @@ onUnmounted(() => {
   }
   .col--empty {
     flex: 0 0 72px;
+  }
+  /* 只剩一列有卡时，让它**独占一行**。
+     否则三个空窄条（72×3）+ 间隙会从一列里抢走 300px 宽，
+     那一列只剩 434px —— 卡片按 minmax(260px) 排就只排得下一列，
+     白白浪费了「多列网格」的意图。
+     独占一行后列宽回到整行，卡片能排两到三列。 */
+  .board--wide .col:not(.col--empty) {
+    flex: 1 0 100%;
   }
 }
 @media (max-width: 640px) {

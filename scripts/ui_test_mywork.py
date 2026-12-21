@@ -125,9 +125,39 @@ def main() -> int:
             }"""
         )
         M.ok(
-            list_cols is None or list_cols >= 1,
-            f"卡片列表按网格排（{list_cols} 列）",
+            list_cols is None or list_cols >= 2,
+            f"宽列里的卡片排成多列（{list_cols} 列）",
         )
+
+        # ------------------------------------------------------------------
+        print("\n[3b] 窄屏（1024）：有卡的那列要独占一行，不能被空窄条抢走宽度")
+        pg.set_viewport_size({"width": 1024, "height": 900})
+        pg.reload()
+        pg.wait_for_timeout(1600)
+        narrow = pg.evaluate(
+            """() => {
+                const col = document.querySelector('.col:not(.col--empty)');
+                const board = document.querySelector('.board');
+                if (!col) return null;
+                const list = col.querySelector('.list');
+                return {
+                    colW: Math.round(col.getBoundingClientRect().width),
+                    listCols: getComputedStyle(list).gridTemplateColumns.split(' ').length,
+                    boardOverflow: board.scrollWidth > board.clientWidth + 1,
+                };
+            }"""
+        )
+        M.ok(narrow is not None, "窄屏下能取到有卡的列")
+        if narrow:
+            M.ok(
+                narrow["colW"] >= 600,
+                f"窄屏下有卡的列够宽（{narrow['colW']}px）",
+            )
+            M.ok(narrow["listCols"] >= 2, f"窄屏下卡片仍排成多列（{narrow['listCols']} 列）")
+            M.ok(not narrow["boardOverflow"], "窄屏下看板没有横向溢出")
+        pg.set_viewport_size({"width": 1440, "height": 900})
+        pg.reload()
+        pg.wait_for_timeout(1200)
 
         # ------------------------------------------------------------------
         print("\n[4] 验收人视角：入口叫「等我确认」")
