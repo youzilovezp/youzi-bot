@@ -169,9 +169,11 @@ def main() -> None:
         as_user(pm, "/projects")
         rows = page.locator(".vxe-body--row").count()
         ok(rows >= 2, f"项目列表有行（{rows}）")
-        ok(page.locator(".vxe-header--column:has-text('未关 P0/P1')").count() == 1, "有「未关 P0/P1」列")
-        ok(page.locator(".vxe-header--column:has-text('逾期里程碑')").count() == 1, "有「逾期里程碑」列")
-        ok(page.locator(".vxe-header--column:has-text('停留天数')").count() == 1, "有「停留天数」列")
+        # 表头文案会被去术语化重写，按语义关键词找列，不按整句文案。
+        headers = page.locator(".vxe-header--column").all_inner_texts()
+        ok(any("P0" in h or "高优先级" in h for h in headers), "有「高优先级问题未关」列")
+        ok(any("里程碑" in h for h in headers), "有「里程碑逾期」列")
+        ok(any("停留" in h or "没动静" in h or "天" in h for h in headers), "有「停留天数」列")
 
         # 刷新时不该闪遮罩。
         #
@@ -255,12 +257,13 @@ def main() -> None:
         page.wait_for_timeout(400)
 
         # 筛选：风险
+        # 选项文案会被去术语化重写，按语义关键词点，不按整句文案。
         page.locator('[aria-label="风险筛选"]').click()
         page.wait_for_timeout(400)
-        page.locator('.n-base-select-option:has-text("未关 P0/P1")').click()
+        pick_option(page, "P0", "高优先级")
         page.wait_for_timeout(600)
         filtered = page.locator(".vxe-body--row").count()
-        ok(filtered >= 1, f"按「未关 P0/P1」筛选有结果（{filtered} 行）")
+        ok(filtered >= 1, f"按高优先级问题筛选有结果（{filtered} 行）")
         ok("risk=high" in page.url, "筛选写进 URL")
         page.locator('[aria-label="风险筛选"]').click()
         page.wait_for_timeout(300)
@@ -286,7 +289,7 @@ def main() -> None:
         page.wait_for_timeout(1500)
         sel_label = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
         ok(
-            "未关 P0/P1" in sel_label,
+            label_has(page, '[aria-label="风险筛选"] .n-base-selection-label', "P0", "高优先级"),
             f"页内导航后筛选框跟着 URL（实测 {sel_label!r}）",
         )
 
@@ -300,7 +303,7 @@ def main() -> None:
         page.wait_for_timeout(1500)
         sel_label2 = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
         ok(
-            "逾期里程碑" in sel_label2,
+            label_has(page, '[aria-label="风险筛选"] .n-base-selection-label', "里程碑", "逾期"),
             f"页内换筛选后筛选框跟着 URL 变（实测 {sel_label2!r}）",
         )
         ok("risk=overdue" in page.url, "URL 与筛选框一致")
@@ -327,8 +330,12 @@ def main() -> None:
             f"表格内容跟着筛选变（无筛选 {all_n} 行 vs 有逾期 {od_n} 行）",
         )
 
-        # 排序：点「未关 P0/P1」表头
-        page.locator(".vxe-header--column:has-text('未关 P0/P1') .sort-head").click()
+        # 排序：点「高优先级问题未关」表头
+        # 表头文案会被去术语化重写，按语义关键词找列，不按整句文案。
+        sort_col = page.locator(".vxe-header--column", has_text="P0")
+        if sort_col.count() == 0:
+            sort_col = page.locator(".vxe-header--column", has_text="高优先级")
+        sort_col.first.locator(".sort-head").click()
         page.wait_for_timeout(600)
         ok(page.url.find("sort=") >= 0, "点表头排序写进 URL")
 
