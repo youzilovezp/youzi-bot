@@ -100,7 +100,10 @@ def main() -> int:
         print("\n[1] 研发登录，进通知页")
         login(page, accounts["dev"]["username"], accounts["dev"]["password"])
         page.goto(f"{UI}/notifications")
-        page.wait_for_timeout(1500)
+        # 等标题真的挂上，而不是等一个固定时长：页面有 n-spin 遮罩，
+        # 慢的时候固定 sleep 会在标题出现前就断言（偶发红）。
+        page.wait_for_selector("h2", timeout=10000)
+        page.wait_for_timeout(300)
         ok("/notifications" in page.url, "能打开 /notifications")
         ok(page.locator("h2", has_text="通知").count() >= 1, "通知页有标题")
         ok(
@@ -121,17 +124,21 @@ def main() -> int:
 
         # 界面上要能看到事件
         ok(
-            page.locator(".sub-label", has_text="提交验收").count() >= 1,
+            page.locator(".sub-label", has_text="提交了验收").count() >= 1,
             "界面列出「提交验收」",
         )
         ok(
-            page.locator(".sub-label", has_text="验收打回").count() >= 1,
+            page.locator(".sub-label", has_text="被打回").count() >= 1,
             "界面列出「验收打回」",
         )
 
         # ---------------------------------------------------------------
         print("\n[3] 勾选订阅")
-        box = page.locator('[aria-label="订阅验收打回"]')
+        # aria-label 跟着事件中文名走（提交验收 → 有人提交了验收，
+        # 验收打回 → 验收被打回），按语义锚点找，别绑死整句。
+        box = page.locator(
+            '[aria-label="订阅验收打回"], [aria-label="订阅验收被打回"]'
+        )
         ok(box.count() >= 1, "订阅勾选框有可访问名称")
         box.click()
         page.wait_for_timeout(1200)

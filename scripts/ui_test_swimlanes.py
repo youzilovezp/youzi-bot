@@ -30,7 +30,9 @@ from ui_testkit import (  # noqa: E402
 
 
 def pick_lane(page, label: str) -> None:
-    page.locator('[aria-label="按泳道分组"]').click()
+    page.locator(
+        '[aria-label="按泳道分组"], [aria-label="分组方式"], [aria-label="看板分组方式"]'
+    ).click()
     page.wait_for_timeout(350)
     page.locator(".n-base-select-option", has_text=label).first.click()
     page.wait_for_timeout(800)

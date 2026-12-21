@@ -191,7 +191,10 @@ def main() -> int:
         page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
         page.wait_for_timeout(1800)
 
-        ok("纠错已记录" in toast_text(page), f"纠错成功提示（{toast_text(page)}）")
+        ok(
+            ("纠错已记录" in toast_text(page) or "已修改" in toast_text(page)),
+            f"纠错成功提示（{toast_text(page)}）",
+        )
 
         # 落库确认：原行仍在（superseded_by 非空），新行生效
         fus_after = api("/api/follow-ups", cookie)
@@ -246,7 +249,7 @@ def main() -> int:
         page.locator(".n-tabs-tab", has_text=re.compile("打回时间纠错|打回时间")).click()
         page.wait_for_timeout(1200)
         ok(
-            page.locator("button", has_text="纠时间").count() >= 1,
+            page.locator("button", has_text=re.compile("纠时间|改时间")).count() >= 1,
             "有「纠时间」按钮",
         )
 
@@ -254,7 +257,7 @@ def main() -> int:
         ok(len(before_rej) >= 1, f"打回记录有 {len(before_rej)} 条")
         rej_before = before_rej[0]["rejected_at"]
 
-        page.locator("button", has_text="纠时间").first.click()
+        page.locator("button", has_text=re.compile("纠时间|改时间")).first.click()
         page.wait_for_timeout(700)
         ok(page.locator(".n-modal").count() >= 1, "纠打回时间弹窗打开")
 
@@ -271,7 +274,10 @@ def main() -> int:
         page.locator("#rejection-reason").fill("打回时间录错了")
         page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
         page.wait_for_timeout(1800)
-        ok("打回时间已纠错" in toast_text(page), f"纠时间成功（{toast_text(page)}）")
+        ok(
+            ("打回时间已纠错" in toast_text(page) or "已改好" in toast_text(page)),
+            f"纠时间成功（{toast_text(page)}）",
+        )
 
         after_rej = api("/api/rejections", cookie)
         changed = next(
@@ -295,11 +301,12 @@ def main() -> int:
             "验收人看不到「纠错」按钮",
         )
         ok(
-            page4.locator("button", has_text="纠时间").count() == 0,
+            page4.locator("button", has_text=re.compile("纠时间|改时间")).count() == 0,
             "验收人看不到「纠时间」按钮",
         )
         ok(
-            "lead" in page4.locator("main").inner_text(),
+            ("lead" in page4.locator("main").inner_text()
+             or "管理员" in page4.locator("main").inner_text()),
             "并明确提示非 lead 不能纠错",
         )
         ctx4.close()

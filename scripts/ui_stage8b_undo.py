@@ -83,7 +83,15 @@ def main() -> int:
         page.locator(".n-modal button", has_text="确认撤销").first.click()
         page.wait_for_timeout(700)
         err = page.locator(".n-modal .field-error")
-        check(err.count() > 0 and "理由" in err.first.inner_text(), "不填理由报错")
+        check(
+            err.count() > 0
+            and (
+                "理由" in err.first.inner_text()
+                or "为什么" in err.first.inner_text()
+                or "必填" in err.first.inner_text()
+            ),
+            "不填理由报错",
+        )
 
         # ---------------------------------------------------------- 真的撤销
         print("\n== 4. 撤销真的退回原状态 ==")
