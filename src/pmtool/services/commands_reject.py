@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from pmtool.models import FollowUp, Rejection, TestRound, User
+from pmtool.models import DevAssignment, FollowUp, Rejection, TestRound, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import follow_up_codes as codes_svc
 from pmtool.services import permissions as perm
@@ -104,6 +104,18 @@ def reject_round(
     follow_up_ids: list[str] = []
     # 短码一次预留一批：一次打回写 n 条，逐条查最大值会让同批拿到同一个号
     codes = codes_svc.reserve_codes(session, "验收打回", len(issues))
+
+    # 没指定负责人的问题，默认归给**本轮被验收的那个研发**。
+    #
+    # 打回的意思就是「这版你没做好，改了再交」—— 那个研发正是要动手的人。
+    # 之前不指定就存成空，于是这张工单谁都动不了（权限是「只有负责人能开始
+    # 处理」），验收人打完回单子就躺在那儿没人能推进，除非有人记得去改负责人。
+    reviewed_dev_id = None
+    if rnd.assignment_id:
+        asg = session.get(DevAssignment, rnd.assignment_id)
+        if asg is not None:
+            reviewed_dev_id = asg.dev_id
+
     for issue, code in zip(issues, codes, strict=True):
         fu = FollowUp(
             code=code,
@@ -115,7 +127,8 @@ def reject_round(
             severity=issue.severity,
             priority=issue.priority or issue.severity,
             status="待处理",
-            assignee_id=issue.assignee_id,
+            # 没指定负责人 → 本轮被验收的研发；要指给别人就显式选
+            assignee_id=issue.assignee_id or reviewed_dev_id,
             verifier_id=issue.verifier_id,
             responsibility=issue.responsibility,
             # 问题引入人 = 本轮被验收的接手记录（转手后接手人不背前任轮次）

@@ -76,7 +76,7 @@
             v-if="assigneeOptions.length"
             v-model:value="issue.assignee_id"
             :options="assigneeOptions"
-            placeholder="负责人（可选）"
+            placeholder="默认是这版的负责人"
             aria-label="负责人"
             clearable
             class="issue-assignee"
@@ -195,7 +195,7 @@ const notifyTargets = computed(() => {
       return opt ? opt.label : id
     })
   const uniq = [...new Set(names)]
-  return uniq.length ? uniq.join('、') : '该项目的接手研发（未指定负责人时按项目归属通知）'
+  return uniq.length ? uniq.join('、') : '这版的接手研发（不选负责人时默认归他）'
 })
 
 // 打开时优先恢复草稿（同一轮次）；关闭后清掉

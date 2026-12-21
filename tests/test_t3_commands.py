@@ -153,6 +153,45 @@ def test_reject_round_creates_rejection_and_n_follow_ups(db, world):
     assert all(f.origin_assignment_id == world["assignment"].id for f in fus)
 
 
+def test_reject_round_defaults_assignee_to_reviewed_dev(db, world):
+    """打回的问题没指定负责人时，默认归给本轮被验收的那个研发。
+
+    为什么：打回的意思就是「这版你没做好，改了再交」—— 那个研发正是要动手的人。
+    之前不指定就存成空，于是工单**谁都动不了**（权限是「只有负责人能开始处理」），
+    验收人打完回单子就躺在那儿没人能推进。
+    """
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    res = cmd.reject_round(
+        db, world["qa"], rnd.round_id, [cmd.IssueInput(title="登录按钮错位")]
+    )
+    db.flush()
+    fu = db.get(FollowUp, res.follow_up_ids[0])
+    assert fu.assignee_id == world["dev"].id, "默认归给被验收的研发"
+
+    # 并且这张单真的能被那个研发推进
+    from pmtool.services import follow_up_start
+
+    follow_up_start.start_follow_up(db, world["dev"], fu.id)
+    db.flush()
+    assert fu.status == "处理中"
+
+
+def test_reject_round_explicit_assignee_wins(db, world):
+    """显式指定负责人时以指定的为准（不被默认的研发覆盖）。"""
+    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+    db.flush()
+    res = cmd.reject_round(
+        db,
+        world["qa"],
+        rnd.round_id,
+        [cmd.IssueInput(title="登录按钮错位", assignee_id=world["qa"].id)],
+    )
+    db.flush()
+    fu = db.get(FollowUp, res.follow_up_ids[0])
+    assert fu.assignee_id == world["qa"].id
+
+
 def test_reject_round_one_rejection_per_round(db, world):
     rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
     db.flush()
