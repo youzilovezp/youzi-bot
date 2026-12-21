@@ -20,6 +20,7 @@ from pmtool.models import (  # noqa: E402
     FollowUp,
     Milestone,
     Project,
+    Rejection,
     TestRound,
     User,
 )
@@ -127,8 +128,62 @@ def main() -> None:
             )
         )
     s.add_all(rows)
+    s.flush()
+
+    # 「验收打回」的工单要挂上**真的**打回记录。
+    #
+    # 之前这些工单只写了 source="验收打回"，rejection_id 是空的 ——
+    # 于是详情弹窗里「哪一轮验收打的」永远是「—」，用户从工单跳不回
+    # 那一轮验收。**种子数据在骗人**：界面上说「验收打回」，实际没有打回。
+    # 演示与回归都建立在这个假前提上。
+    #
+    # 现在给每个项目造一条真的打回轮次 + rejection，工单通过
+    # rejection_id 关联回去。
+    rejected_fus = [f for f in rows if f.source == "验收打回"]
+    by_project: dict[str, list[FollowUp]] = {}
+    for f in rejected_fus:
+        by_project.setdefault(f.project_id, []).append(f)
+
+    for pid, fus in by_project.items():
+        asg = (
+            s.query(DevAssignment)
+            .filter(DevAssignment.project_id == pid)
+            .first()
+        )
+        if asg is None:
+            continue
+        # 用 max+1 而不是 count+1：轮次号可能有缺口（count+1 会撞唯一约束
+        # uq_test_round_project_round）
+        max_no = (
+            s.query(TestRound)
+            .filter(TestRound.project_id == pid)
+            .order_by(TestRound.round_no.desc())
+            .first()
+        )
+        round_no = (max_no.round_no + 1) if max_no else 1
+        rnd = TestRound(
+            project_id=pid,
+            assignment_id=asg.id,
+            round_no=round_no,
+            tester_id=qa.id,
+            result="打回",
+            doc_version="v1",
+        )
+        s.add(rnd)
+        s.flush()
+        rej = Rejection(
+            test_round_id=rnd.id,
+            rejected_by=qa.id,
+            reason_category="功能缺陷",
+            summary=f"第 {rnd.round_no} 轮验收未通过",
+        )
+        s.add(rej)
+        s.flush()
+        for f in fus:
+            f.rejection_id = rej.id
+
     s.commit()
-    print(f"滚动锚定种子完成：{COUNT} 条工单，两个项目")
+    print(f"滚动锚定种子完成：{COUNT} 条工单，两个项目（含验收打回关联）")
 
 
 if __name__ == "__main__":
