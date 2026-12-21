@@ -174,6 +174,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
+import { roleName } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 
 const events = ref([])
@@ -227,8 +228,7 @@ function isSubscribed(key) {
 
 function defaultRoleText(e) {
   if ((e.default_roles || []).length) {
-    const names = { qa: '验收人', lead: 'Lead', pm: 'PM', dev: '研发' }
-    return e.default_roles.map((r) => names[r] || r).join('、')
+    return e.default_roles.map((r) => roleName(r)).join('、')
   }
   // 不是按角色广播的事件（指派研发只通知本人、阻塞通知负责人）
   return e.default_hint || '不通知'

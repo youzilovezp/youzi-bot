@@ -241,6 +241,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { ROLE_LABELS } from '../terms.js'
 import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
@@ -267,13 +268,15 @@ const resetPassword = ref('')
 const form = reactive({ name: '', username: '', password: '', role: 'dev', team: '', feishu_open_id: '' })
 const editForm = reactive({ name: '', role: 'dev', team: '', feishu_open_id: '' })
 
+// 角色选项：label 走 terms.js 的 ROLE_LABELS，保证全站一个说法
+// （之前这里写的是「Lead」，通知页写的是「Lead」，侧栏写的是「管理员」，
+// 同一个角色三个叫法）。
 const roleOptions = [
-  { label: '研发', value: 'dev' },
-  { label: 'PM', value: 'pm' },
-  { label: '验收', value: 'qa' },
-  { label: 'Lead', value: 'lead' },
+  { label: ROLE_LABELS.dev, value: 'dev' },
+  { label: ROLE_LABELS.pm, value: 'pm' },
+  { label: ROLE_LABELS.qa, value: 'qa' },
+  { label: ROLE_LABELS.lead, value: 'lead' },
 ]
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
 
 function roleLabel(role) {
   return ROLE_LABELS[role] || role || '—'

@@ -99,6 +99,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
+import { ROLE_LABELS } from '../terms.js'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -117,7 +118,6 @@ const severityOptions = [
   { label: 'P2 · 一般', value: 'P2' },
   { label: 'P3 · 轻微', value: 'P3' },
 ]
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
 
 const form = reactive({
   title: '',

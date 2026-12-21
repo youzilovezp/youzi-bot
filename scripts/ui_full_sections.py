@@ -118,9 +118,10 @@ def check_metrics(c: Ctx) -> None:
     page.wait_for_timeout(400)
     page.locator(".n-base-select-option", has_text="李四").first.click()
     page.wait_for_timeout(300)
-    page.locator('button:has-text("查看事实清单")').click()
+    # 按钮文案去术语化后叫「看他的记录」，按语义锚点找，别绑死整句。
+    page.locator('button:has-text("看他的记录"), button:has-text("查看事实清单")').first.click()
     page.wait_for_timeout(1500)
-    ok("期内接手" in page.locator("body").inner_text(), "个人层显示事实清单计数")
+    ok("接手过" in page.locator("body").inner_text(), "个人层显示接手计数")
 
     # 团队层：应用已存视图（它存的是 tab=team）
     page.locator('button:has-text("团队层")').click()

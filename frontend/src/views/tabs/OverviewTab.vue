@@ -55,7 +55,7 @@
         <n-input
           :input-props="{ id: 'ms-date' }"
           v-model:value="msForm.planned_at"
-          placeholder="YYYY-MM-DD"
+          placeholder="如 2026-12-31"
           style="width: 170px"
         />
       </div>

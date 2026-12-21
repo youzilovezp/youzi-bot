@@ -32,6 +32,8 @@ BANNED = [
     ("终态", "状态机术语"),
     ("泳道", "敏捷黑话"),
     ("lead", "角色代码，界面上应写「管理员」"),
+    ("Lead", "角色代码，界面上应写「管理员」"),
+    ("查看事实清单", "内部术语：个人层事实清单"),
     ("resolved_at", "数据库字段名"),
     ("verified_at", "数据库字段名"),
     ("origin_assignment_id", "数据库字段名"),
@@ -82,10 +84,19 @@ def main() -> int:
         ctx = browser.new_context(viewport={"width": 1440, "height": 950})
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-        page.on(
-            "console",
-            lambda m: errors.append(f"console: {m.text[:160]}") if m.type == "error" else None,
-        )
+
+        def _on_console(m):
+            # 未登录探测 /api/auth/me 会回 401，前端靠它判断登录态 ——
+            # 这是预期行为，不是错误。全仓「无 console error」的检查不该
+            # 被这个挡下来，否则每次跑都红。
+            if m.type != "error":
+                return
+            text = m.text[:160]
+            if "401" in text and "Unauthorized" in text:
+                return
+            errors.append(f"console: {text}")
+
+        page.on("console", _on_console)
 
         login(page)
 

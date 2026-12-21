@@ -187,6 +187,7 @@ import { currentUser, clearUser } from './auth.js'
 import api from './api/index.js'
 import { planeThemeOverrides } from './planeTheme.js'
 import HelpModal from './components/HelpModal.vue'
+import { ROLE_LABELS } from './terms.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -246,7 +247,6 @@ function navIcon(name) {
 }
 
 /** 角色短名：侧栏用户名旁边的身份标记 */
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
 function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }

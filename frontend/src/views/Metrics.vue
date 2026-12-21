@@ -195,7 +195,7 @@
               <n-input
                 :input-props="{ id: 'metric-start' }"
                 v-model:value="startInput"
-                placeholder="YYYY-MM-DD"
+                placeholder="如 2026-01-01"
                 style="width: 150px"
                 @blur="commitWindow"
                 @keyup.enter="commitWindow"
@@ -206,7 +206,7 @@
               <n-input
                 :input-props="{ id: 'metric-end' }"
                 v-model:value="endInput"
-                placeholder="YYYY-MM-DD"
+                placeholder="如 2026-01-01"
                 style="width: 150px"
                 @blur="commitWindow"
                 @keyup.enter="commitWindow"
@@ -273,7 +273,7 @@
           :disabled="!targetUserId || loadingPersonal"
           @click="loadPersonal"
         >
-          查看事实清单
+          看他的记录
         </n-button>
         <p class="note personal-picker-note">
           个人层只列事实：接手记录与打回明细，不打分、不排名。
@@ -367,7 +367,7 @@
           </svg>
         </div>
         <p class="empty-state-title">选一个人看他的记录</p>
-        <p class="empty-state-desc">在上方选一个人就会自动加载；也可点「查看事实清单」刷新。</p>
+        <p class="empty-state-desc">在上方选一个人就会自动加载；也可点「看他的记录」刷新。</p>
       </div>
     </div>
   </div>
@@ -381,6 +381,8 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime, formatDays, formatNumber, formatPercent } from '../utils/format.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
+import { currentUser } from '../auth.js'
+import { ROLE_LABELS } from '../terms.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -393,8 +395,19 @@ const tab = computed({
 function setTab(v) {
   tab.value = v
 }
+/** 当前登录用户的 id（/api/auth/me 给的是 user_id）。 */
+const currentUserId = computed(
+  () => currentUser.value?.user_id || currentUser.value?.id || null
+)
+
 const targetUserId = computed({
-  get: () => route.query.user || null,
+  // 没指定看谁时，默认看**自己**：个人层最高频的用法就是「我这段时间做了什么」。
+  // 原来不填就空着，用户要先开下拉、找到自己、再选 —— 一步就能看完的事，
+  // 偏要三步。
+  //
+  // 只有当「自己」这一层看不到时（不适用的情况由后端返回 403 处理），
+  // 才落回空值让用户自己选。
+  get: () => route.query.user || currentUserId.value || null,
   set: (v) => router.replace({ query: { ...route.query, user: v || undefined } }),
 })
 
@@ -534,7 +547,6 @@ const activeLoading = computed(
 )
 
 /** 成员列表：dev / pm / qa / lead 全部（个人层能看谁由后端权限决定） */
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
 
 function memberInitial(name) {
   return String(name || '').trim().charAt(0) || '·'

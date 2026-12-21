@@ -129,10 +129,10 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { clearUser, currentUser, setUser } from '../auth.js'
+import { ROLE_LABELS } from '../terms.js'
 import { notify } from '../feedback.js'
 
 const router = useRouter()
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
 function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }

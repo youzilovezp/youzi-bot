@@ -216,6 +216,7 @@ import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { ROLE_LABELS } from '../terms.js'
 import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 
@@ -290,7 +291,6 @@ async function load() {
   }
 }
 
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
 
 async function loadMembers() {
   try {

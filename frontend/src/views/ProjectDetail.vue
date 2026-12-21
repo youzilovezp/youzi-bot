@@ -17,7 +17,7 @@
         <p v-if="projectMeta.description" class="pd-desc">{{ projectMeta.description }}</p>
       </div>
       <div class="pm-page-actions">
-        <n-button @click="goProjects">返回项目台账</n-button>
+        <n-button @click="goProjects">返回项目列表</n-button>
       </div>
     </header>
 

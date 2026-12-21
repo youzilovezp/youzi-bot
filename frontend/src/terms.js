@@ -17,8 +17,19 @@
  *   - 不写实现：怎么存的、怎么算的，用户不需要知道。
  */
 
-/** 角色名：侧栏、成员下拉、表单里都用这一份 */
-export const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
+/**
+ * 角色名：侧栏、成员下拉、表单、通知默认路由里都用这一份。
+ *
+ * 之前每个文件各写一份，四份里有三份把 lead 写成「Lead」——
+ * 界面上出现「默认（验收人、Lead）」，用户不知道 Lead 是谁。
+ * 统一到一处：lead 在界面上叫「管理员」。
+ */
+export const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收人', lead: '管理员' }
+
+/** 角色代码 → 人话；未知角色回退到原值（不猜）。 */
+export function roleName(role) {
+  return ROLE_LABELS[role] || role
+}
 
 /**
  * 工单到了最后一步，不能再改状态了。
