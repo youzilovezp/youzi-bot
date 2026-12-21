@@ -79,6 +79,11 @@ def main() -> None:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
+        # 关掉浏览器自己的滚动恢复：go_back 是 history 导航，
+        # history.scrollRestoration 默认 auto，浏览器会把上次的
+        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
+        # 不关掉就跟路由的还原抢，量到的是浏览器那一手的结果（时好时坏）。
+        page.add_init_script("()=>{try{history.scrollRestoration='manual';}catch(e){}}")
         cerr: list[str] = []
         page.on("console", lambda m: cerr.append(f"{m.text[:160]}") if m.type == "error" else None)
         page.on("pageerror", lambda e: cerr.append(f"pageerror: {e}"))

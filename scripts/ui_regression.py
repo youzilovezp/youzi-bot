@@ -113,6 +113,12 @@ def main() -> None:
     with sync_playwright() as p:
         b = p.chromium.launch()
         page = b.new_page(viewport={"width": 1440, "height": 900})
+        # 关掉浏览器自己的滚动恢复：go_back 是 history 导航，
+        # history.scrollRestoration 默认 auto，浏览器会把上次的
+        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
+        # 不关掉就跟路由的还原抢，量到的是浏览器那一手的结果（时好时坏）。
+        # add_init_script 每次导航都生效，不用担心某个 goto 把设置冲掉。
+        page.add_init_script("()=>{try{history.scrollRestoration='manual';}catch(e){}}")
         console_errors: list[str] = []
         page.on(
             "console",

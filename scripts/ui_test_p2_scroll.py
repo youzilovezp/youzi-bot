@@ -193,6 +193,12 @@ def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch()
         pg = br.new_page(viewport={"width": 1440, "height": 900})
+        # 关掉浏览器自己的滚动恢复：pg.goto / pg.go_back 是 history 导航，
+        # history.scrollRestoration 默认 auto，浏览器会把上次的
+        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
+        # 不关掉就跟路由的还原抢，量到的是浏览器那一手的结果（时好时坏）。
+        # add_init_script 每次导航都生效，不用担心某个 goto 把设置冲掉。
+        pg.add_init_script("()=>{try{history.scrollRestoration='manual';}catch(e){}}")
         pg.goto(f"{UI}/login")
         pg.wait_for_timeout(1200)
         expand_password_form(pg)
@@ -200,10 +206,6 @@ def main():
         pg.fill("#login-password", "admin")
         pg.click("#login-password-submit")
         pg.wait_for_timeout(2500)
-        # 关掉浏览器自己的滚动恢复：pg.goto 是整页刷新，
-        # history.scrollRestoration 默认 auto，浏览器会把上次的
-        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
-        pg.evaluate("()=>{history.scrollRestoration='manual';}")
 
         # ================= C1 =================
         print("C1 表格滚动锚定", flush=True)
@@ -335,10 +337,6 @@ def main():
 
         # 清掉之前用例留下的位置，从干净状态开始
         pg.evaluate("(k)=>sessionStorage.removeItem(k)", SCROLL_KEY)
-        # 关掉浏览器自己的滚动恢复：pg.goto 是整页刷新，
-        # history.scrollRestoration 默认 auto，浏览器会把上次的
-        # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。
-        pg.evaluate("()=>{history.scrollRestoration='manual';}")
 
         # 造一个带 query 的位置，确认键是 fullPath
         pg.goto(f"{UI}/projects?stage=%E9%AA%8C%E6%94%B6%E4%B8%AD", wait_until="networkidle")
