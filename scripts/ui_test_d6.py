@@ -133,7 +133,7 @@ def main():
         dlg = pg.locator(".n-dialog")
         M.ok(dlg.count() == 1, "判通过弹出确认框")
         dtext = dlg.inner_text() if dlg.count() else ""
-        M.ok("不可再打回" in dtext, "确认框写明不可再打回")
+        M.ok("不能再打回这一轮" in dtext, "确认框写明不可再打回")
         M.ok("不能再打回这一轮" in dtext, "确认框说明范围：这一轮不能再打回")
         M.ok("改不了这一轮的通过结论" in dtext, "确认框说明改记录的边界（改不了这一轮的通过结论）")
         M.ok("新一轮" in dtext, "确认框给出出路（重新提交新一轮验收）")

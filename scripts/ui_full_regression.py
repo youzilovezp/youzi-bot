@@ -527,7 +527,7 @@ def main() -> None:
         page.locator('button:has-text("判通过")').first.click()
         page.wait_for_timeout(500)
         ok(page.locator(".n-dialog").count() == 1, "判通过弹出确认框（不是原生 confirm）")
-        ok("不可再打回" in page.locator(".n-dialog").inner_text(), "确认框说明后果")
+        ok("不能再打回这一轮" in page.locator(".n-dialog").inner_text(), "确认框说明后果")
         page.locator('.n-dialog button:has-text("取消")').click()
         page.wait_for_timeout(400)
         r = [x for x in api(f"/api/projects/{proj}/rounds", pm) if x["id"] == seed["round_pending"]][0]
