@@ -342,6 +342,38 @@ def click_option(page, concept: str, last: bool = True) -> str:
 SCROLL_CONTAINER = "[data-scroll-container] .n-layout-scroll-container"
 
 
+def scroll_top_text(page) -> str | None:
+    """取滚动容器视口顶部那条内容的文字（用来判断「看到的是不是同一批内容」）。
+
+    为什么不能只看 scrollTop：内容在视口**上方**加载时会变高，
+    浏览器为保持视口里的内容不动，把 scrollTop 同步抬高（实测 240 → 268，
+    正好是内容增长的那 28px）。这时用户看到的仍是同一批内容 ——
+    位置是对的，数值变了。
+
+    所以判断「位置还原了没有」要看视口顶部的内容，不能只看数值。
+    """
+    try:
+        return page.evaluate(
+            """(s)=>{
+              const e=document.querySelector(s);
+              if(!e) return null;
+              const top=e.getBoundingClientRect().top;
+              let best=null,bestD=Infinity;
+              for(const n of e.querySelectorAll('*')){
+                const r=n.getBoundingClientRect();
+                if(r.height===0||r.width===0) continue;
+                if(n.children.length) continue;      // 只看叶子节点
+                const d=r.top-top;
+                if(d>=-2&&d<bestD){bestD=d;best=n;}
+              }
+              return best?best.innerText.replace(/\\s+/g,' ').trim():null;
+            }""",
+            SCROLL_CONTAINER,
+        )
+    except Exception:
+        return None
+
+
 def scroll_restore(page, target: int, timeout_ms: int = 6000) -> tuple[bool, int]:
     """等「返回后滚动位置还原」到位，返回 (是否还原, 最终 scrollTop)。
 

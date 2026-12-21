@@ -23,7 +23,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_restore, wait_leave_login  # noqa: E402
+from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_restore, scroll_top_text, wait_leave_login  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件路径可覆盖（PMTOOL_SEED_FILE）：隔离验证不能读共享那份
@@ -300,13 +300,26 @@ def main() -> None:
             "() => { const el = document.querySelector('%s');"
             " el.scrollTop = 240; return el.scrollTop; }" % SCROLL_CONTAINER
         )
+        # 记下视口顶部看到的是哪条内容，返回后比对它。
+        # 不能只比 scrollTop 数值：内容在视口上方加载会变高，浏览器为保持
+        # 视口内容不动会把 scrollTop 同步抬高（实测 240 → 268，正好是内容
+        # 增长的那 28px）—— 这时用户看到的仍是同一批内容，位置是对的。
+        page.wait_for_timeout(300)
+        top_before = scroll_top_text(page)
         page.locator('.n-menu-item:has-text("项目")').click()
         page.wait_for_timeout(1200)
         page.go_back()
         # 还原是异步的（router.js 用 rAF 轮询到容器能滚了才写 scrollTop），
         # 这里轮询等它到位，别采样一次就下结论。
         restored, after = scroll_restore(page, before)
-        ok(restored, f"返回后滚动位置还原（{before} → {after}）")
+        top_after = scroll_top_text(page)
+        ok(
+            restored
+            and top_before is not None
+            and top_before != ""
+            and top_before == top_after,
+            f"返回后滚动位置还原（{before} → {after}，视口顶行{'一致' if top_before == top_after else '变了'}）",
+        )
         page.set_viewport_size({"width": 1440, "height": 900})
 
         # ------------------------------------------------------------------
