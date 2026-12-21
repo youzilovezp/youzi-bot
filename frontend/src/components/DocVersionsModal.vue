@@ -110,10 +110,10 @@
       <div class="docv-sub">版本对比</div>
       <div class="docv-line">
         <n-select
-          aria-label="对比基线"
+          aria-label="对比旧版本"
           v-model:value="diffFrom"
           :options="versionOptions"
-          placeholder="基线版本"
+          placeholder="旧版本"
           style="width: 170px"
         />
         <span class="docv-arrow">→</span>

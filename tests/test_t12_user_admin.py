@@ -178,7 +178,7 @@ def test_cannot_demote_last_active_lead(w):
     auth(client, users["lead"])
     r = client.post(f"/api/admin/users/{users['lead'].id}/update", json={"role": "dev"})
     assert r.status_code == 400
-    assert "lead" in r.json()["detail"]
+    assert "管理员" in r.json()["detail"]
 
 
 def test_non_lead_cannot_change_role(w):

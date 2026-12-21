@@ -260,7 +260,7 @@ def test_milestone_level_validated(client):
         json={"title": "x", "level": "超高"},
     )
     assert r.status_code == 400
-    assert "阻塞级别非法" in r.json()["detail"]
+    assert "阻塞级别只能是" in r.json()["detail"]
 
 
 # ---------------------------------------------------------------------------

@@ -75,7 +75,7 @@ def first_pass_rate(session: Session, start: datetime, end: datetime) -> dict:
     queue = _project_queue(session, start, end)
     project_ids = [row[0] for row in queue]
     if not project_ids:
-        return {"value": None, "numerator": 0, "denominator": 0, "note": "分母为 0，不出值"}
+        return {"value": None, "numerator": 0, "denominator": 0, "note": "这段时间没有项目，不出数"}
 
     # 每个项目第 1 轮的结论
     passed_first = session.execute(
@@ -377,7 +377,7 @@ def rework_rate(session: Session, start: datetime, end: datetime) -> dict:
             "denominator": 0,
             "rejected_rounds": 0,
             "total_rounds": 0,
-            "note": "分母为 0，不出值",
+            "note": "这段时间没有项目，不出数",
         }
     return {
         "value": round(rejected / total, 4),
@@ -415,7 +415,7 @@ def within_n_pass_rate(session: Session, start: datetime, end: datetime, n: int)
             "value": None,
             "numerator": 0,
             "denominator": 0,
-            "note": "分母为 0，不出值",
+            "note": "这段时间没有项目，不出数",
         }
 
     # 每个已通过项目的最终通过轮次

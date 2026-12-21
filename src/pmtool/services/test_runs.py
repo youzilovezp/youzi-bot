@@ -82,7 +82,7 @@ def _to_result(t: TestRun) -> TestRunResult:
 def assert_can_record(session: Session, actor: User, round_row: TestRound, run_type: str) -> None:
     """谁能在这轮上登记什么类型的测试执行。"""
     if run_type not in TYPE_ROLES:
-        raise TestRunError(f"测试类型非法: {run_type}（只能 {'/'.join(VALID_TYPES)}）")
+        raise TestRunError(f"测试类型只能是 {'/'.join(VALID_TYPES)}，收到的是 {run_type}")
     if actor.role not in TYPE_ROLES[run_type]:
         raise perm.PermissionDenied(
             f"只有这个项目的被指派研发能登记测试"

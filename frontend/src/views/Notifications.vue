@@ -411,7 +411,7 @@ async function loadOutbox() {
 async function retry(row) {
   const ok = await confirm({
     title: '重试这条通知？',
-    content: '会重新放回发送队列（幂等键不变，不会重复发送）。',
+    content: '会重新放回发送队列，同一条不会发两遍。',
     positiveText: '重试',
     type: 'info',
   })

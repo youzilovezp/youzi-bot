@@ -75,14 +75,14 @@ def correct_follow_up(
 
     # 2. 必须填理由
     if not reason or not reason.strip():
-        raise CommandError("纠错必须填写理由")
+        raise CommandError("改记录必须填理由")
 
     # 2.5 已是历史记录（被后续纠错取代）：拒，并指回当前有效行
     if fu.superseded_by is not None:
         live = _live_follow_up_id(session, fu.id)
         raise CommandError(
-            f"工单 {fu.id} 已被纠错作废（现在有效的是 {live}）；"
-            f"请对 {live} 纠错，不要对历史行纠"
+            f"工单 {fu.id} 已经被改过了，现在有效的是 {live}；"
+            f"请改 {live}，不要改历史记录"
         )
 
     # 3. 只允许纠「可纠字段」：不含 status / result（那两项只能经命令走状态机）
@@ -91,13 +91,14 @@ def correct_follow_up(
         banned = sorted(unknown & {"status", "result"})
         if banned:
             raise CommandError(
-                f"{banned} 不能经纠错修改（状态只能走状态机命令：resolve/verify/pass）"
+                f"状态和结论不能直接改（{'、'.join(banned)}），"
+                "要改状态得走工单操作：开始处理、提交复验、关闭"
             )
         if "rejected_at" in unknown:
             raise CommandError(
                 "rejected_at 在 rejections 表上，请用 correct_rejection_time(rejection_id, ...)"
             )
-        raise CommandError(f"不可纠错的字段: {sorted(unknown)}")
+        raise CommandError(f"不能改的字段: {sorted(unknown)}")
 
     # 4. 填过了的才需要纠错；首次填写走 reject_round 时的责任归属
     new = audit_svc.supersede_follow_up(
@@ -153,7 +154,7 @@ def correct_rejection_time(
 
     # 2. 必须填理由
     if not reason or not reason.strip():
-        raise CommandError("纠错必须填写理由")
+        raise CommandError("改打回时间必须填理由")
 
     old = rej.rejected_at
 
@@ -171,7 +172,7 @@ def correct_rejection_time(
             rej.id,
             "rejected_at",
             old,
-            f"{rejected_at.isoformat()}（纠错，理由: {reason}）",
+            f"{rejected_at.isoformat()}（改记录，理由: {reason}）",
             actor.id,
         ),
     )
@@ -190,8 +191,8 @@ def reject_superseded(session: Session, fu: FollowUp) -> None:
         return
     live = _live_follow_up_id(session, fu.id)
     raise CommandError(
-        f"工单 {fu.id} 已被纠错作废（现在有效的是 {live}）；"
-        f"请对 {live} 操作，不要对历史行操作"
+        f"工单 {fu.id} 已经被改过了，现在有效的是 {live}；"
+        f"请改 {live}，不要改历史记录"
     )
 
 __all__ = [

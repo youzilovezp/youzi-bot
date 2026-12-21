@@ -166,10 +166,7 @@ def undo_follow_up(
 
     # 权限：执行者本人，或 lead
     if actor.role != "lead" and target.actor_id != actor.id:
-        raise perm.PermissionDenied(
-            "只有移动过它的人或管理员能撤销"
-            "（只有执行者本人或 lead 可以撤销）"
-        )
+        raise perm.PermissionDenied("只有移动过它的人或管理员能撤销")
 
     # 目标状态必须来自真实轨迹（undo_target 已保证），且不能等于当前状态
     if target.from_status == fu.status:

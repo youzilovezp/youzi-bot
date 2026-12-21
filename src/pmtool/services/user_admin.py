@@ -100,7 +100,7 @@ def create_user(
     if len(name) > 64:
         raise UserManagementError(f"姓名过长（{len(name)} 字，上限 64）")
     if role not in VALID_ROLES:
-        raise UserManagementError(f"角色非法: {role}（只能 {'/'.join(VALID_ROLES)}）")
+        raise UserManagementError(f"角色只能是 {'/'.join(VALID_ROLES)}，收到的是 {role}")
     if not username:
         raise UserManagementError("账号不能为空")
     if len(username) > 64:
@@ -190,12 +190,12 @@ def update_user(
 
     if role is not None:
         if role not in VALID_ROLES:
-            raise UserManagementError(f"角色非法: {role}（只能 {'/'.join(VALID_ROLES)}）")
+            raise UserManagementError(f"角色只能是 {'/'.join(VALID_ROLES)}，收到的是 {role}")
         if role != u.role:
             # 降级 lead 时要确认「除了他之外还有别的启用 lead」，
             # 否则系统会失去最后一个管理员
             if u.role == "lead" and not _has_other_active_lead(session, u.id):
-                raise UserManagementError("系统至少要保留一个启用的 lead")
+                raise UserManagementError("系统至少要保留一个启用的管理员")
             changes["role"] = (u.role, role)
             u.role = role
 
@@ -242,7 +242,7 @@ def set_active(session: Session, actor: User, user_id: str, active: bool) -> Use
     if u.id == actor.id and not active:
         raise UserManagementError("不能停用自己（会锁死管理员入口）")
     if not active and u.role == "lead" and not _has_other_active_lead(session, u.id):
-        raise UserManagementError("系统至少要保留一个启用的 lead")
+        raise UserManagementError("系统至少要保留一个启用的管理员")
     if u.active == active:
         return _to_result(u)
 

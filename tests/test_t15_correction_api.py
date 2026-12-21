@@ -218,7 +218,7 @@ def test_cannot_correct_status(w):
         json={"corrected_fields": {"status": "已关闭"}, "reason": "试试"},
     )
     assert r.status_code == 400
-    assert "状态机" in r.json()["detail"]
+    assert "状态和结论不能直接改" in r.json()["detail"]
 
 
 # ---------------------------------------------------------------------------

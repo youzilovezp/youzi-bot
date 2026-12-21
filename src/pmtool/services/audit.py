@@ -253,7 +253,7 @@ def supersede_follow_up(
                 new.id,
                 field,
                 getattr(original, field, None),
-                f"{_to_text(value)}（纠错，理由: {reason}）",
+                f"{_to_text(value)}（改记录，理由: {reason}）",
                 actor_id,
             ),
         )

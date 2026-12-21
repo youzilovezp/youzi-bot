@@ -217,10 +217,16 @@ const priorityDiffers = computed(() => {
   return Boolean(sev && pri && sev !== pri)
 })
 
-/** 事件类型 → 人话。服务端写的是「状态转移」「复验不通过」「纠错」。 */
+/**
+ * 事件类型 → 人话。服务端写的是「状态转移」「复验不通过」「纠错」。
+ *
+ * 「纠错」是内部叫法，界面上统一叫「改记录」—— 全站的改记录入口都叫这个名字，
+ * 用户在工单时间线里看到同一个词，才知道点进去能改什么。
+ * 服务端的值不变（枚举里是「纠错」），只改显示。
+ */
 function eventLabel(type) {
   if (type === '复验不通过') return '复验不通过'
-  if (type === '纠错') return '纠错'
+  if (type === '纠错') return '改记录'
   if (type === '状态转移') return '状态转移'
   return type
 }

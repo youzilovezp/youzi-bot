@@ -54,7 +54,7 @@ def create_follow_up(
     if source not in CREATABLE_SOURCES:
         raise CommandError("来源只能是日常 / 线上 / 客户")
     if severity not in VALID_SEVERITIES:
-        raise CommandError(f"严重度非法: {severity}（只能 {'/'.join(VALID_SEVERITIES)}）")
+        raise CommandError(f"严重度只能是 {'/'.join(VALID_SEVERITIES)}，收到的是 {severity}")
 
     detail_text = (detail or "").strip() or None
     if detail_text and len(detail_text) > 5000:

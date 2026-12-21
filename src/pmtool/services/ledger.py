@@ -66,8 +66,7 @@ def assert_can_maintain(session: Session, actor: User, project_id: str) -> Proje
     if role == "pm" and project.pm_id == actor.id:
         return project
     raise perm.PermissionDenied(
-        f"只有这个项目的 PM 能维护它的台账"
-        "（仅该项目的 PM 或 lead）"
+        f"只有这个项目的 PM 或管理员能维护它的台账"
     )
 
 
@@ -161,7 +160,7 @@ def assign_dev(
     assert_can_maintain(session, actor, project_id)
 
     if role not in ("主责", "协作"):
-        raise LedgerError(f"接手角色非法: {role}（只能 主责 / 协作）")
+        raise LedgerError(f"接手角色只能是 主责 或 协作，收到的是 {role}")
 
     dev = session.get(User, dev_id)
     if dev is None:
@@ -379,7 +378,7 @@ def add_blocker(
     if len(title) > 200:
         raise LedgerError(f"阻塞项标题过长（{len(title)} 字，上限 200）")
     if level not in ("高", "中", "低"):
-        raise LedgerError(f"阻塞级别非法: {level}（只能 高 / 中 / 低）")
+        raise LedgerError(f"阻塞级别只能是 高 / 中 / 低，收到的是 {level}")
 
     blk = Blocker(project_id=project_id, title=title, level=level, owner_id=owner_id)
     session.add(blk)

@@ -22,6 +22,7 @@ from pmtool.services.commands_base import (
     NotFound,
     enqueue_notice,
 )
+from pmtool.services.follow_up_create import VALID_SEVERITIES
 from pmtool.state_machines import IllegalTransition, round_can_transition
 
 
@@ -47,7 +48,7 @@ class IssueInput:
         if self.responsibility not in ("研发", "需求", "环境", "第三方"):
             raise CommandError(f"责任归属非法: {self.responsibility}")
         if self.severity not in ("P0", "P1", "P2", "P3"):
-            raise CommandError(f"严重度非法: {self.severity}")
+            raise CommandError(f"严重度只能是 {'/'.join(VALID_SEVERITIES)}，收到的是 {self.severity}")
 
 
 @dataclass(frozen=True)
