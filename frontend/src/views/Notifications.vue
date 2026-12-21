@@ -97,13 +97,25 @@
       <div class="pm-card-head">
         <h3 class="pm-card-title">发送记录</h3>
         <div class="pm-toolbar outbox-toolbar">
+          <!-- 按事件筛：后端一直支持 event_type 参数，界面上没给入口。
+               发送记录多了以后，「哪类通知没发出去」只能靠肉眼扫事件列 ——
+               有了这个下拉，一眼就能只盯某一类（比如只看失败的「提交复验」）。 -->
+          <n-select
+            v-model:value="eventTypeFilter"
+            :options="eventTypeOptions"
+            aria-label="按事件筛选"
+            clearable
+            placeholder="全部事件"
+            style="width: 170px"
+            @update:value="loadOutbox"
+          />
           <n-select
             v-model:value="statusFilter"
             :options="statusOptions"
             aria-label="按状态筛选"
             clearable
             placeholder="全部状态"
-            style="width: 150px"
+            style="width: 130px"
             @update:value="loadOutbox"
           />
           <n-button :loading="outboxLoading" @click="loadOutbox">刷新</n-button>
@@ -205,9 +217,17 @@ const { tableRef: outboxTable } = useTableScroll(outbox, 'notifications-outbox')
 const outboxLoading = ref(false)
 const outboxError = ref(null)
 const statusFilter = ref(null)
+/** 发送记录的事件类型筛选（后端 /api/notification/outbox?event_type= 一直支持）。 */
+const eventTypeFilter = ref(null)
 const busyId = ref('')
 
 const loadError = computed(() => subsError.value || outboxError.value)
+
+/** 事件筛选项：直接用订阅列表里的事件（同一批事件类型，别写死两份）。 */
+const eventTypeOptions = computed(() => [
+  { label: '全部事件', value: null },
+  ...events.value.map((e) => ({ label: e.label, value: e.key })),
+])
 
 const statusOptions = [
   { label: '待发', value: '待发' },
@@ -377,9 +397,10 @@ async function loadOutbox() {
   outboxLoading.value = true
   outboxError.value = null
   try {
-    outbox.value = await api.notificationOutbox(
-      statusFilter.value ? { status: statusFilter.value } : {}
-    )
+    const params = {}
+    if (statusFilter.value) params.status = statusFilter.value
+    if (eventTypeFilter.value) params.event_type = eventTypeFilter.value
+    outbox.value = await api.notificationOutbox(params)
   } catch (e) {
     outboxError.value = e
   } finally {
