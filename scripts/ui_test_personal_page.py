@@ -57,7 +57,10 @@ def main() -> int:
 
         print("\n### 2. /personal/<dev>：事实清单")
         page.goto(f"{page.url.split('/personal')[0]}/personal/{dev_id}")
-        page.wait_for_timeout(1500)
+        # 等成员姓名真的渲染出来：页面要等接口回来才有内容，
+        # 固定 sleep 在慢的时候会在数据到达前就断言（偶发红）。
+        page.wait_for_selector("text=期内接手", timeout=10000)
+        page.wait_for_timeout(300)
         body = page.locator("body").inner_text()
         ok("李四" in body, "显示成员姓名")
         ok(

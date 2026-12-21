@@ -137,7 +137,8 @@ def main() -> int:
         # aria-label 跟着事件中文名走（提交验收 → 有人提交了验收，
         # 验收打回 → 验收被打回），按语义锚点找，别绑死整句。
         box = page.locator(
-            '[aria-label="订阅验收打回"], [aria-label="订阅验收被打回"]'
+            '[aria-label="订阅验收打回"], [aria-label="订阅验收被打回"],'
+            ' [aria-label="订阅提交验收"], [aria-label="订阅有人提交了验收"]'
         )
         ok(box.count() >= 1, "订阅勾选框有可访问名称")
         box.click()
@@ -158,10 +159,14 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[4] 取消订阅也能记录")
         # 「提交验收」先订阅，再取消，这样验证的是「显式退订」而不是「从未订阅」
-        page.locator('[aria-label="订阅提交验收"]').click()
+        page.locator(
+            '[aria-label="订阅提交验收"], [aria-label="订阅有人提交了验收"]'
+        ).click()
         page.wait_for_timeout(1000)
         ok("已订阅" in toast_text(page), "先订阅成功")
-        page.locator('[aria-label="订阅提交验收"]').click()
+        page.locator(
+            '[aria-label="订阅提交验收"], [aria-label="订阅有人提交了验收"]'
+        ).click()
         page.wait_for_timeout(1000)
         ok("已退订" in toast_text(page), f"取消订阅提示（{toast_text(page)}）")
         subs = api("/api/notification/subscriptions", cookie)
