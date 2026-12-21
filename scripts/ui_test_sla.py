@@ -1,8 +1,12 @@
 """验收 SLA 超时升级：接口超时标记 + UI 超时标签 + 手动触发升级 + outbox 通知。
 
-隔离跑时 API 要带 ACCEPTANCE_SLA_HOURS=0（否则刚提交的待验收轮次不到 24h，不会超时）：
+隔离跑时需要 API 带 ACCEPTANCE_SLA_HOURS=0（否则刚提交的待验收轮次不到 24h，
+不会超时）。scripts/ui_verify_isolated.sh 见到本脚本会自动注入这个值，
+直接跑即可：
 
-    ACCEPTANCE_SLA_HOURS=0 bash scripts/ui_verify_isolated.sh ui_test_sla.py
+    bash scripts/ui_verify_isolated.sh ui_test_sla.py
+
+手工起 API 时才需要自己加：ACCEPTANCE_SLA_HOURS=0 ...
 """
 
 from __future__ import annotations

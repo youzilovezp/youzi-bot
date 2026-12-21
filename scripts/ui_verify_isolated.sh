@@ -243,6 +243,11 @@ with open(runner, "w") as f:
 env = dict(os.environ)
 env["OUTBOX_AUTOSTART"] = "0"
 env["FEISHU_MOCK"] = "1"
+# SLA 类脚本要验证「刚提交的待验收轮次已超时」，默认 24 小时的 SLA 下
+# 刚提交的轮次当然不超时 —— 之前靠调用者手工加 ACCEPTANCE_SLA_HOURS=0，
+# 忘了加就 9 项全红。这里按脚本名自动注入，调用方不用记。
+if os.environ.get("PMTOOL_ISO_SCRIPT", "").endswith("ui_test_sla.py"):
+    env["ACCEPTANCE_SLA_HOURS"] = "0"
 with open(os.environ["PMTOOL_ISO_API_LOG"], "wb") as log:
     proc = subprocess.Popen(
         [sys.executable, runner],
@@ -259,6 +264,7 @@ PMTOOL_ISO_API_PORT="$API_PORT" PMTOOL_ISO_ROOT="$ROOT" PMTOOL_ISO_SRC="$ROOT/sr
   PMTOOL_ISO_API_LOG="${ISO_LOG_PREFIX}_api.log" \
   PMTOOL_ISO_API_RUNNER="${ISO_LOG_PREFIX}_api_entry.py" \
   PMTOOL_ISO_API_PIDFILE="${ISO_LOG_PREFIX}_api.pid" \
+  PMTOOL_ISO_SCRIPT="$SCRIPT" \
   LOGIN_SUCCESS_REDIRECT="$UI/settings?login=ok" \
   "$PY" "${ISO_LOG_PREFIX}_api_run.py"
 
