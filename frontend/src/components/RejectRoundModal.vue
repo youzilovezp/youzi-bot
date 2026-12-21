@@ -114,7 +114,7 @@
       </div>
       <div class="rej-foot">
         <n-button :disabled="submitting" @click="addIssue">+ 加一条问题</n-button>
-        <n-space>
+        <div class="field-actions">
           <n-button :disabled="submitting" @click="requestClose">取消</n-button>
           <n-button
             type="primary"
@@ -122,9 +122,9 @@
             :disabled="submitting"
             @click="submit"
           >
-            提交打回
+            打回并生成工单
           </n-button>
-        </n-space>
+        </div>
       </div>
   </n-modal>
 </template>
@@ -420,6 +420,11 @@ function onUpdateShow(v) {
   margin-top: var(--pm-gap-14);
   padding-top: 14px;
   border-top: 1px solid var(--pm-line);
+}
+/* 动作区嵌在 .rej-foot 里（左边是「+ 加一条问题」），
+   所以不要外层的上边距 —— 否则底部会多出一截空白。 */
+.rej-foot .field-actions {
+  margin-top: 0;
 }
 
 @media (max-width: 560px) {

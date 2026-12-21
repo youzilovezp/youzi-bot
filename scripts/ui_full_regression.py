@@ -546,7 +546,7 @@ def main() -> None:
         page.locator('.n-modal button:has-text("+ 加一条问题")').click()
         page.wait_for_timeout(300)
         page.locator('#issue-title-1').fill("点击验证-问题二")
-        page.locator('.n-modal button:has-text("提交打回")').click()
+        page.locator('.n-modal button:has-text("打回并生成工单"), .n-modal button:has-text("提交打回")').click()
         page.wait_for_timeout(2000)
         ok(page.locator(".n-modal").count() == 0, "提交后弹窗关闭")
         r = [x for x in api(f"/api/projects/{proj}/rounds", pm) if x["id"] == seed["round_pending"]][0]

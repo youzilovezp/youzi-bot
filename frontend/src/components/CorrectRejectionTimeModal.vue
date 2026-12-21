@@ -47,7 +47,7 @@
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>
       <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
 
-      <n-space style="margin-top: 12px">
+      <div class="field-actions">
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
           type="primary"
@@ -57,7 +57,7 @@
         >
           确认修改
         </n-button>
-      </n-space>
+      </div>
     </n-card>
   </n-modal>
 </template>
@@ -165,7 +165,4 @@ async function submit() {
 </script>
 
 <style scoped>
-.field-row {
-  margin: var(--pm-gap-10) 0;
-}
 </style>

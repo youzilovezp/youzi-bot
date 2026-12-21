@@ -114,7 +114,7 @@ def main() -> int:
         if ta.count():
             ta.fill("补充验收意见")
 
-        submit = page.locator('.n-modal button:has-text("提交打回")').first
+        submit = page.locator('.n-modal button:has-text("打回并生成工单"), .n-modal button:has-text("提交打回")').first
         ok(submit.count() > 0, "有提交打回按钮")
         if submit.count():
             submit.click()
