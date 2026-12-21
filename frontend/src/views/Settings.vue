@@ -9,43 +9,56 @@
 
     <div class="settings-grid" :class="{ 'settings-grid--single': !isLead }">
       <div class="pm-card settings-card settings-card--wide">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">登录状态</h3>
-          <span v-if="me" class="settings-who">
-            <span class="pm-dot settings-who-dot" aria-hidden="true" />
-            已登录：{{ me.name }}（{{ roleLabel(me.role) }}）
-          </span>
-          <span v-else class="settings-who">未登录</span>
-        </div>
-        <div class="note">
-          登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
-        </div>
-        <div class="settings-actions">
-          <n-button
-            :type="me ? 'default' : 'primary'"
-            :loading="loggingIn"
-            :disabled="loggingIn"
-            @click="startFeishuLogin"
-          >
-            用飞书登录
-          </n-button>
-          <n-button v-if="me" :loading="loggingOut" :disabled="loggingOut" @click="logout">
-            登出
-          </n-button>
-          <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
-        </div>
+        <div class="settings-login-grid">
+          <div class="settings-login-main">
+            <div class="pm-card-head">
+              <h3 class="pm-card-title">登录状态</h3>
+              <span v-if="me" class="settings-who">
+                <span class="pm-dot settings-who-dot" aria-hidden="true" />
+                已登录：{{ me.name }}（{{ roleLabel(me.role) }}）
+              </span>
+              <span v-else class="settings-who">未登录</span>
+            </div>
+            <p class="settings-login-note">
+              登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
+            </p>
+            <div class="settings-actions">
+              <n-button
+                :type="me ? 'default' : 'primary'"
+                :loading="loggingIn"
+                :disabled="loggingIn"
+                @click="startFeishuLogin"
+              >
+                用飞书登录
+              </n-button>
+              <n-button v-if="me" :loading="loggingOut" :disabled="loggingOut" @click="logout">
+                登出
+              </n-button>
+              <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
+            </div>
+          </div>
 
-        <div v-if="isMock" class="settings-mock">
-          <label class="field-label" for="mock-open-id">
-            mock 模式：以谁的身份登录（须已在 users 表里）
-          </label>
-          <n-input
-            :input-props="{ id: 'mock-open-id' }"
-            v-model:value="mockOpenId"
-            placeholder="feishu_open_id，例如 ou_me_pm"
-          />
-          <div class="note" style="margin-top: 4px">
-            仅本地开发用：直接指定身份，跳过授权。正式使用请走登录页的飞书登录。
+          <div v-if="isMock" class="settings-panel settings-mock">
+            <h4 class="settings-panel-title">mock 身份</h4>
+            <label class="field-label" for="mock-open-id">
+              以谁的身份登录（须已在 users 表里）
+            </label>
+            <n-input
+              :input-props="{ id: 'mock-open-id' }"
+              v-model:value="mockOpenId"
+              placeholder="feishu_open_id，例如 ou_me_pm"
+            />
+            <p class="settings-panel-note">
+              仅本地开发用：直接指定身份，跳过授权。正式使用请走登录页的飞书登录。
+            </p>
+          </div>
+          <div v-else class="settings-panel settings-login-facts">
+            <h4 class="settings-panel-title">登录方式</h4>
+            <dl class="settings-fact-list">
+              <div><dt>默认</dt><dd>飞书 OAuth</dd></div>
+              <div><dt>备用</dt><dd>账号密码</dd></div>
+              <div><dt>会话</dt><dd><code>pmtool_session</code> Cookie</dd></div>
+            </dl>
           </div>
         </div>
       </div>
@@ -241,11 +254,13 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--pm-gap-16);
-  max-width: 1200px;
   align-items: stretch;
 }
 .settings-grid--single {
   grid-template-columns: minmax(0, 560px);
+}
+.settings-grid--single .settings-login-grid {
+  grid-template-columns: 1fr;
 }
 .settings-grid .pm-card {
   margin-bottom: 0;
@@ -255,6 +270,62 @@ onMounted(async () => {
 }
 .settings-card .pm-card-head {
   margin-bottom: var(--pm-gap-8);
+}
+.settings-login-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  gap: var(--pm-gap-24);
+  align-items: start;
+}
+.settings-login-note {
+  margin: 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.6;
+  color: var(--pm-ink-ghost);
+}
+.settings-panel {
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  background: var(--pm-canvas);
+  padding: var(--pm-gap-12) var(--pm-gap-14);
+}
+.settings-panel-title {
+  margin: 0 0 var(--pm-gap-8);
+  font-size: var(--pm-text-caption);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--pm-ink-ghost);
+}
+.settings-panel-note {
+  margin: 6px 0 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.55;
+  color: var(--pm-ink-ghost);
+}
+.settings-login-facts .settings-panel-title {
+  margin-bottom: var(--pm-gap-10);
+}
+.settings-fact-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-fact-list > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--pm-gap-8);
+}
+.settings-fact-list dt {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+}
+.settings-fact-list dd {
+  margin: 0;
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-soft);
+  text-align: right;
 }
 .settings-card-head {
   display: flex;
@@ -300,15 +371,12 @@ onMounted(async () => {
   margin-top: auto;
   align-self: flex-start;
 }
-.settings-card .note {
-  margin-bottom: var(--pm-gap-12);
-}
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--pm-gap-8);
-  margin: var(--pm-gap-12) 0 var(--pm-gap-10);
+  margin: var(--pm-gap-14) 0 0;
 }
 .settings-who {
   display: inline-flex;
@@ -320,14 +388,11 @@ onMounted(async () => {
 .settings-who-dot {
   background: var(--pm-state-done);
 }
-.settings-mock {
-  margin-top: var(--pm-gap-12);
-  padding-top: var(--pm-gap-12);
-  border-top: 1px solid var(--pm-line);
-  max-width: 420px;
-}
 @media (max-width: 980px) {
   .settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .settings-login-grid {
     grid-template-columns: 1fr;
   }
 }

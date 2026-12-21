@@ -706,13 +706,36 @@ watch([tab, targetUserId], ([t, uid]) => {
 }
 .team-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(236px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--pm-gap-12);
   margin-bottom: var(--pm-gap-12);
   align-items: stretch;
 }
+/* 过程指标 7 张卡：第一行 4 张、第二行 3 张，两行都铺满，不留半行空白 */
 .team-grid--tight {
-  grid-template-columns: repeat(auto-fill, minmax(218px, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+.team-grid--tight > :deep(.n-card) {
+  grid-column: span 3;
+}
+.team-grid--tight > :deep(.n-card:nth-child(n + 5)) {
+  grid-column: span 4;
+}
+@media (max-width: 1100px) {
+  .team-grid,
+  .team-grid--tight {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .team-grid--tight > :deep(.n-card),
+  .team-grid--tight > :deep(.n-card:nth-child(n + 5)) {
+    grid-column: auto;
+  }
+}
+@media (max-width: 640px) {
+  .team-grid,
+  .team-grid--tight {
+    grid-template-columns: 1fr;
+  }
 }
 .team-grid :deep(.n-card) {
   margin: 0;
