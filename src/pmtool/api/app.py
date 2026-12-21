@@ -18,10 +18,18 @@ from pmtool.api.routes_notifications import router as notifications_router
 from pmtool.api.routes_test_runs import router as test_runs_router
 from pmtool.api.routes_undo import router as undo_router
 from pmtool.api.routes_users import router as users_router
+from pmtool.config import load_env
 from pmtool.db import make_engine, make_session_factory
 from pmtool.services import feishu_auth, outbox_worker, sessions as sessions_svc
 from pmtool.services import password_auth
 from pydantic import BaseModel
+
+# 仓库根的 .env 必须在**装配应用时**读，不能只在某个入口脚本里读：
+# 入口有若干条（python -m pmtool / uvicorn pmtool.api.app:app / 部署脚本），
+# 装配只有一处。以前只在 __main__ 里读，于是 uvicorn 那条路读不到 .env，
+# FEISHU_MOCK 拿默认值 → 明明配了真实飞书却跑 mock。
+# 真实环境变量优先（override=False），CI 注入的变量不会被 .env 盖掉。
+load_env()
 
 
 class LoginIn(BaseModel):
@@ -94,6 +102,28 @@ def _login_success_target(frontend_origin: str) -> str:
     if not frontend_origin:
         return target  # 同源部署时相对路径就是对的
     return frontend_origin + target
+
+
+def _callback_frontend_origin(request: Request) -> str:
+    """**回调场景**下前端 origin 是哪个。
+
+    为什么要单独一个函数：`_frontend_origin` 用 Referer 推断，而回调请求的
+    Referer 是飞书授权页（accounts.feishu.cn），不是前端页面。拿它当 origin
+    会把用户 302 到飞书官网的 /login —— 用户在别人的网站上看到
+    「登录状态已失效」，完全不知道要回哪个系统。
+
+    回调时能拿到的可靠信息只有两个：
+    - `FRONTEND_BASE_URL`：显式配了最稳；
+    - 本服务的 origin（`request.base_url`）：同源部署（nginx 反代）时，
+      前端页面和回调在同一个 origin，相对路径就是对的。
+
+    发起登录时记进 `pending_states` 的 origin 最准，但失败发生在查表**之前**
+    （state 未知 / 回调缺参数）就取不到它了 —— 那两种情况只能退回上面两个来源。
+    """
+    base = os.environ.get("FRONTEND_BASE_URL", "").strip().rstrip("/")
+    if base:
+        return base
+    return str(request.base_url).rstrip("/")
 
 
 def _login_error_redirect(
@@ -219,16 +249,22 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         if not code or not state:
             detail = "缺少 code 或 state（登录回调不完整，请重新发起登录）"
             if "text/html" in (request.headers.get("accept") or ""):
-                return _login_error_redirect(request, detail, _frontend_origin(request))
+                return _login_error_redirect(
+                    request, detail, _callback_frontend_origin(request)
+                )
             raise HTTPException(status_code=400, detail=detail)
         if state not in app.state.pending_states:
             # state 未知/已用：回调重复打开、链接过期、或根本没走我们的登录入口。
             # 浏览器看到裸 JSON 只会懵，这里给一个能点回登录页的页面。
             detail = "登录状态已失效或已使用过，请重新发起登录"
             if "text/html" in (request.headers.get("accept") or ""):
-                return _login_error_redirect(request, detail, _frontend_origin(request))
+                return _login_error_redirect(
+                    request, detail, _callback_frontend_origin(request)
+                )
             raise HTTPException(status_code=400, detail=detail)
         # 发起登录时记下的前端 origin（回调时拿不到，见 _frontend_origin）
+        # 拿不到就是空串 —— 此时重定向用相对路径：同源部署（nginx 反代）下
+        # 相对路径就是对的，跨域部署靠 FRONTEND_BASE_URL 兜（见 _frontend_origin）。
         frontend_origin = app.state.pending_states.pop(state, "") or ""
         try:
             user = feishu_auth.complete_login(
@@ -241,11 +277,15 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
             )
         except feishu_auth.NotWhitelisted as e:
             if "text/html" in (request.headers.get("accept") or ""):
-                return _login_error_redirect(request, str(e), frontend_origin)
+                return _login_error_redirect(
+                    request, str(e), frontend_origin or _callback_frontend_origin(request)
+                )
             raise HTTPException(status_code=403, detail=str(e)) from e
         except feishu_auth.LoginError as e:
             if "text/html" in (request.headers.get("accept") or ""):
-                return _login_error_redirect(request, str(e), frontend_origin)
+                return _login_error_redirect(
+                    request, str(e), frontend_origin or _callback_frontend_origin(request)
+                )
             raise HTTPException(status_code=401, detail=str(e)) from e
 
         # 登录成功：签发本系统自己的会话（不持有飞书 token）
