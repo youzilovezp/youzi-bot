@@ -1,3 +1,11 @@
+[build-system]
+# 必须显式声明：不写的话 pip 会用「隐式 setuptools + 现拉 setuptools」的老路径，
+# 在没有预装 setuptools 或网络受限时直接失败（实测干净 venv 里
+# `pip install -e .` 卡在 "Could not find a version that satisfies setuptools>=40.8.0"）。
+# 写了 build-system 之后 pip 用 PEP 517 隔离构建，构建后端由本文件钉死。
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "pmtool"
 version = "0.1.0"
@@ -25,6 +33,10 @@ dev = [
     "pytest-asyncio>=0.25",
     "anyio>=4.8",
     "pytest-env>=1.1",
+    # UI 回归脚本（scripts/ui_*.py）全靠 playwright 驱动真实浏览器。
+    # 之前它只存在于本机 .venv 里、没写进任何依赖文件 —— 别人 clone 下来
+    # 照 README 跑 UI 回归，直接 ModuleNotFoundError: No module named 'playwright'。
+    "playwright>=1.47",
 ]
 
 [tool.pytest.ini_options]
