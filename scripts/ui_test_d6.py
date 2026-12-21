@@ -20,22 +20,33 @@ def shift_project_created_at(project_id, days):
 
     选 project2 是因为它没有轮次/进展（_last_activity 只剩 created_at），
     也没有 P0/P1 与逾期里程碑 —— 是一个纯「停滞」样本。
+
+    为什么用原生 SQL 而不是 ORM 赋值：`Project.created_at` 带
+    `server_default=func.now()`，新行的值由数据库在 INSERT 时生成。
+    之后 `p.created_at = ...; s.commit()` 在同一 session 里往往仍按
+    INSERT 语义处理，改不动已落库的值 —— 表现是「改库脚本打印 ok，
+    但查出来 age_days 还是 0」，测试随后就找不到「停滞」那个项目。
+    直接 UPDATE 最稳。
     """
     code = (
         "import sys; sys.path.insert(0, 'src');"
         "from datetime import datetime, timedelta, timezone;"
+        "from sqlalchemy import text;"
         "from pmtool.db import make_engine, make_session_factory;"
-        "from pmtool.models import Project;"
         "import os;"
         "f = make_session_factory(make_engine(os.environ['DATABASE_URL']));"
         "s = f();"
-        f"p = s.get(Project, {project_id!r});"
-        f"p.created_at = datetime.now(timezone.utc) - timedelta(days={days});"
-        "s.commit(); s.close(); print('ok')"
+        "ts = datetime.now(timezone.utc) - timedelta(days=%d);" % days
+        + "n = s.execute(text('UPDATE projects SET created_at = :ts WHERE id = :id'),"
+        " {'ts': ts, 'id': %r}).rowcount;" % project_id
+        + "s.commit(); s.close();"
+        "print('shifted', n)"
     )
     r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
     if r.returncode != 0:
         raise SystemExit(f"改库失败：{r.stderr[-400:]}")
+    if "shifted 1" not in r.stdout:
+        raise SystemExit(f"改库没生效：{r.stdout.strip()} {r.stderr[-200:]}")
 
 
 def main():

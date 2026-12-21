@@ -458,6 +458,15 @@ const SEV_ORDER = ['P0', 'P1', 'P2', 'P3']
 const SRC_ORDER = ['验收打回', '日常', '线上', '客户']
 
 const board = reactive({ 待处理: [], 处理中: [], 待确认: [], 已关闭: [] })
+// 看板子树的重建代号：自增一次就强制 Vue 整块重建看板。
+//
+// 为什么需要：SortableJS 直接搬 DOM 节点，Vue 的 vdom 不知道。跨泳道拖拽
+// 被拒时 SortableJS 已经把节点搬到别的泳道去了，我们把它摘掉，但 vdom 里
+// 那张卡片的 key 还在 —— Vue 认为它没变，复用同一个（已经被摘掉的）元素，
+// 结果卡片彻底消失（DOM 里查不到 data-fid）。
+// 光 syncBoard() 改数据没用：key 相同就复用节点。
+// 自增这个代号作 :key，整棵子树重建，节点归位交给 vdom。
+const boardEpoch = ref(0)
 
 /**
  * 卡片跨列移动的空间连续性（FLIP）。
@@ -1178,6 +1187,18 @@ async function onDragEnd(e) {
   const to = byPointer || (lane ? null : e.to?.closest?.('[data-col]')?.dataset?.col)
   // 同列内排序 / 松手仍在原列：不动库，只刷视图（列表顺序以服务端排序为准）
   if (!to || to === from) {
+    // 跨泳道落点被拒时，SortableJS 已经把节点搬到**另一条泳道**的列里了。
+    // 不清掉它，Vue 会在原列再画一张 → 同一张卡在两条泳道各出现一份
+    // （实测跨泳道拖拽后，DOM 里卡片的 closest('[data-lane]') 指向错误的泳道）。
+    // Esc 取消路径已经这么做了；跨泳道拒绝这条路径原来漏了。
+    //
+    // 光 dropStaleNodes 还不够：board 数组没变，Vue 的 vdom 认为卡片还在原位，
+    // 不会重画 —— 必须 syncBoard() 让它按数据重新排一次。
+    if (fid && lane && to !== from) {
+      dropStaleNodes(fid)
+      syncBoard()
+      await nextTick()
+    }
     await run()
     return
   }
