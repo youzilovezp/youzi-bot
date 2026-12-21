@@ -42,7 +42,16 @@
         style="max-width: 280px"
       />
 
-      <!-- 每条问题作为一个 fieldset，错误就地显示（不弹 alert） -->
+      <!-- 每条问题作为一个 fieldset，错误就地显示（不弹 alert）
+
+           排版从「一行塞五个控件」改成「有标签的网格」：
+           原来一行里是 标题输入框 + 严重度 + 责任归属 + 负责人 + 删除按钮，
+           三个下拉**没有标签**，用户看到「P2 · 一般 | 研发（代码/实现） |
+           默认是这版的负责人」根本不知道哪个是哪个；而且输入框 min-width
+           220px 会把整行挤到换行，一行变三行还看不出对应关系。
+
+           现在：标题占一整行，三个下拉各带标签排一行，细节单独一行。
+           每条问题之间用分隔线断开（原来只有一条 border-top）。 -->
       <fieldset
         v-for="(issue, i) in form.issues"
         :key="i"
@@ -50,59 +59,76 @@
         :aria-invalid="errors[i] ? 'true' : undefined"
       >
         <legend class="sr-only">问题 {{ i + 1 }}</legend>
-        <label class="field-label field-label--required" :for="`issue-title-${i}`">
-          问题 {{ i + 1 }}
-        </label>
-        <div class="issue-row">
-          <n-input
-            :input-props="{ id: `issue-title-${i}` }"
-            v-model:value="issue.title"
-            placeholder="一句话说清是什么问题"
-            class="issue-title"
-            maxlength="200"
-            @update:value="clearError(i)"
-          />
-          <n-select
-            v-model:value="issue.severity"
-            :options="severityOptions"
-            aria-label="严重度"
-            class="issue-sev"
-          />
-          <n-select
-            v-model:value="issue.responsibility"
-            :options="responsibilityOptions"
-            aria-label="问题出在谁身上"
-            class="issue-resp"
-          />
-          <n-select
-            v-if="assigneeOptions.length"
-            v-model:value="issue.assignee_id"
-            :options="assigneeOptions"
-            placeholder="默认是这版的负责人"
-            aria-label="负责人"
-            clearable
-            class="issue-assignee"
-          />
+
+        <div class="issue-head">
+          <label class="field-label field-label--required" :for="`issue-title-${i}`">
+            问题 {{ i + 1 }}
+          </label>
           <n-button
             v-if="form.issues.length > 1"
             quaternary
+            size="small"
             class="issue-remove"
             @click="removeIssue(i)"
           >
             删掉这条
           </n-button>
         </div>
-        <!-- 问题详情（follow_up.detail）：复现步骤 / 补充说明，可选 -->
-        <label class="field-label field-label--optional" :for="`issue-detail-${i}`">
-          问题 {{ i + 1 }} 的细节
-        </label>
+
         <n-input
-          :input-props="{ id: `issue-detail-${i}` }"
-          v-model:value="issue.detail"
-          type="textarea"
-          placeholder="补充复现步骤或说明（可选）"
-          :autosize="{ minRows: 1, maxRows: 4 }"
+          :input-props="{ id: `issue-title-${i}` }"
+          v-model:value="issue.title"
+          placeholder="一句话说清是什么问题"
+          class="issue-title"
+          maxlength="200"
+          @update:value="clearError(i)"
         />
+
+        <div class="issue-grid">
+          <div>
+            <span class="field-label">有多严重</span>
+            <n-select
+              v-model:value="issue.severity"
+              :options="severityOptions"
+              aria-label="有多严重"
+              class="issue-cell"
+            />
+          </div>
+          <div>
+            <span class="field-label">问题出在谁身上</span>
+            <n-select
+              v-model:value="issue.responsibility"
+              :options="responsibilityOptions"
+              aria-label="问题出在谁身上"
+              class="issue-cell"
+            />
+          </div>
+          <div v-if="assigneeOptions.length">
+            <span class="field-label field-label--optional">谁来做</span>
+            <n-select
+              v-model:value="issue.assignee_id"
+              :options="assigneeOptions"
+              placeholder="默认是这版的负责人"
+              aria-label="谁来做"
+              clearable
+              class="issue-cell"
+            />
+          </div>
+        </div>
+
+        <!-- 问题详情（follow_up.detail）：复现步骤 / 补充说明，可选 -->
+        <div class="issue-detail">
+          <label class="field-label field-label--optional" :for="`issue-detail-${i}`">
+            细节
+          </label>
+          <n-input
+            :input-props="{ id: `issue-detail-${i}` }"
+            v-model:value="issue.detail"
+            type="textarea"
+            placeholder="复现步骤、环境、期望结果"
+            :autosize="{ minRows: 1, maxRows: 4 }"
+          />
+        </div>
         <div v-if="errors[i]" class="field-error" role="alert">{{ errors[i] }}</div>
       </fieldset>
 
@@ -371,32 +397,46 @@ function onUpdateShow(v) {
   margin: var(--pm-gap-12) 0 0;
 }
 
-.issue-row {
+/* 问题标题行：左边是「问题 N」，右边是删除按钮 */
+.issue-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--pm-gap-8);
+  margin-bottom: var(--pm-gap-4);
 }
-
-.issue-title {
-  flex: 1;
-  min-width: 220px;
+.issue-head .field-label {
+  margin-bottom: 0;
 }
-
-.issue-sev {
-  width: 96px;
-}
-
-.issue-resp {
-  width: 120px;
-}
-
-.issue-assignee {
-  width: 150px;
-}
-
 .issue-remove {
-  margin-left: auto;
+  flex: none;
+}
+
+/* 标题输入框独占一行：它是这一条里最需要空间的地方，
+   原来 min-width:220px 挤在五个控件的一行里，实际会把整行挤到换行。 */
+.issue-title {
+  width: 100%;
+}
+
+/* 三个下拉各带标签排一行。
+   原来它们没有标签（一行里三个无标签的下拉），用户根本分不清
+   哪个是严重度、哪个是责任归属、哪个是负责人。 */
+.issue-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pm-gap-10);
+  margin-top: var(--pm-gap-10);
+}
+.issue-cell {
+  width: 100%;
+}
+.issue-detail {
+  margin-top: var(--pm-gap-10);
+}
+@media (max-width: 560px) {
+  .issue-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* 通知对象：淡底一层，和表单区隔开 */
