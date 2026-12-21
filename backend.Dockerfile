@@ -2,13 +2,18 @@
 FROM python:3.13-slim
 
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+    PYTHONDONTWRITEBYTECODE=1
+# 不钉 PIP_INDEX_URL：写死国内镜像会让镜像外的机器（CI、Linux 开发机、
+# 其它国家）拉包变慢甚至拉不到。
+# 国内用户想走镜像时加 --build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple。
+# ARG 在后续 RUN 里就是环境变量，不用再 ENV 转发（ENV 转发的空值会让 pip 拿到空索引）。
+ARG PIP_INDEX_URL
 
 WORKDIR /app
 
 # 先装依赖（利用层缓存）
 COPY pyproject.toml ./
+# 依赖清单在 pyproject.toml 里，这里用 pip 直接装，避免再维护一份重复的版本列表。
 RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir \
       "fastapi==0.168.1" "uvicorn[standard]>=0.34" "pydantic>=2.10" \

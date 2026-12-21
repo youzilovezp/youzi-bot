@@ -1,0 +1,46 @@
+# Docker 构建上下文排除清单。
+#
+# 没有这个文件时 `docker compose build` 会把整个目录打包发给守护进程 ——
+# 本机 .venv 318MB + frontend/node_modules 243MB + .git 4MB，
+# 每次构建都要传 500MB+ 过去，第一次构建还会因为传输慢而超时。
+#
+# 只排除**构建时用不到**的东西。src / alembic / frontend/src / config 必须留着。
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 前端
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.impeccable/
+
+# 版本控制与编辑器
+.git/
+.github/
+.idea/
+.vscode/
+.pi/
+.serena/
+
+# 本地产物与状态
+backups/
+.playwright-mcp/
+.tmp_bin/
+.tmp_pw/
+.tmp_vite_cache/
+.impeccable/
+*.log
+
+# 环境文件：.env 不进镜像（里面可能有飞书凭据）。
+# 只排除 .env 本身，.env.example 要留着（不是运行必需，但排查时有用）。
+.env
+.env.*
+!.env.example
