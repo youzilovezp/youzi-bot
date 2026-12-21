@@ -19,20 +19,16 @@
           <div class="sub-head-left">
             <h3 class="pm-card-title">我的订阅</h3>
             <span class="sub-stats" aria-label="订阅状态统计">
-              <span>已订阅 <b class="tabular-nums">{{ subStats.subscribed }}</b></span>
-              <span>默认 <b class="tabular-nums">{{ subStats.defaults }}</b></span>
-              <span>已退订 <b class="tabular-nums">{{ subStats.unsubscribed }}</b></span>
+              <span>只发给我 <b class="tabular-nums">{{ subStats.subscribed }}</b></span>
+              <span>按角色发 <b class="tabular-nums">{{ subStats.defaults }}</b></span>
+              <span>不发给我 <b class="tabular-nums">{{ subStats.unsubscribed }}</b></span>
             </span>
           </div>
           <span class="note sub-legend">
-            勾上＝这件事只通知我；半选＝按角色通知相关的人；取消勾选＝不通知我
+            每一件事选一种：只发给我 / 按角色发 / 不发给我
           </span>
         </div>
       </div>
-      <p class="note sub-state-legend">
-        每一行右边的标签就是它现在的状态：<b>已订阅</b>＝只发给我，
-        <b>默认</b>＝按角色发，<b>已退订</b>＝不发给我。
-      </p>
       <div v-if="subsError" class="retry-bar" role="alert">
         <span>订阅加载失败：{{ errorText(subsError) }}</span>
         <n-button size="small" @click="loadSubs">重试</n-button>
@@ -47,26 +43,45 @@
             :class="{ 'sub-row--on': stateOf(e.key) === 'subscribed' }"
             :aria-invalid="subsError ? 'true' : undefined"
           >
-            <n-checkbox
-              :checked="isSubscribed(e.key)"
-              :indeterminate="stateOf(e.key) === null"
-              :aria-label="`订阅${e.label}`"
-              @update:checked="(v) => toggle(e.key, v)"
-            />
             <div class="sub-text">
               <div class="sub-title">
                 <span class="sub-label">{{ e.label }}</span>
-                <n-tag v-if="stateOf(e.key) === 'subscribed'" size="small" type="success">
-                  已订阅
-                </n-tag>
-                <n-tag v-else-if="stateOf(e.key) === 'unsubscribed'" size="small" type="default">
-                  已退订
-                </n-tag>
-                <n-tag v-else size="small" type="default" :bordered="false">
-                  默认{{ defaultRoleText(e) ? `（${defaultRoleText(e)}）` : '' }}
-                </n-tag>
               </div>
               <div class="note sub-desc">{{ e.description }}</div>
+              <!-- 三态按钮组：不用复选框。
+                   复选框的「半选」是界面里最难懂的状态 —— 用户得先读图例才知道
+                   半选是什么意思，而且点两次才能看出区别。
+                   改成三个并列的按钮，每个按钮**写清自己的意思**：
+                   只发给我 / 按角色发 / 不发给我。选哪个就是哪个，不用推理。 -->
+              <div class="sub-choice" role="group" :aria-label="`${e.label} 怎么通知`">
+                <button
+                  type="button"
+                  class="sub-choice-btn"
+                  :class="{ 'sub-choice-btn--on': stateOf(e.key) === 'subscribed' }"
+                  :aria-pressed="stateOf(e.key) === 'subscribed'"
+                  @click="toggle(e.key, true)"
+                >
+                  只发给我
+                </button>
+                <button
+                  type="button"
+                  class="sub-choice-btn"
+                  :class="{ 'sub-choice-btn--on': stateOf(e.key) === null }"
+                  :aria-pressed="stateOf(e.key) === null"
+                  @click="setDefault(e.key)"
+                >
+                  按角色发{{ defaultRoleText(e) ? `（${defaultRoleText(e)}）` : '' }}
+                </button>
+                <button
+                  type="button"
+                  class="sub-choice-btn"
+                  :class="{ 'sub-choice-btn--on': stateOf(e.key) === 'unsubscribed' }"
+                  :aria-pressed="stateOf(e.key) === 'unsubscribed'"
+                  @click="toggle(e.key, false)"
+                >
+                  不发给我
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -222,10 +237,6 @@ function stateOf(key) {
   return subs.value[key] ?? null
 }
 
-function isSubscribed(key) {
-  return stateOf(key) === 'subscribed'
-}
-
 function defaultRoleText(e) {
   if ((e.default_roles || []).length) {
     return e.default_roles.map((r) => roleName(r)).join('、')
@@ -295,23 +306,45 @@ const subsPending = new Map() // event_type → 还没落地的操作数
 const subsSeq = new Map() // event_type → 发起序号
 let subsSeqCounter = 0
 
-function toggle(key, checked) {
+/**
+ * 设置某一种事件的订阅状态。
+ *
+ * 三种状态（界面上是三个并列的按钮，不是三态复选框）：
+ *   'subscribed'   只发给我
+ *   null           按角色发（默认）—— 没有订阅行
+ *   'unsubscribed' 不发给我
+ *
+ * 三态走同一个函数，因为它们**共用同一套并发处理**：
+ * 同一 event_type 的请求必须按发起顺序到达服务端（后到的赢），
+ * 所以每个 key 一条串行链 + 发起序号记账。
+ */
+function setSubState(key, next) {
   // 乐观更新：界面立刻响应，不等网络
   const seq = ++subsSeqCounter
   subsSeq.set(key, seq)
-  subs.value = { ...subs.value, [key]: checked ? 'subscribed' : 'unsubscribed' }
+  subs.value = { ...subs.value, [key]: next }
   subsPending.set(key, (subsPending.get(key) || 0) + 1)
 
   // 接到该 key 的队尾，保证同一 event_type 的请求按发起顺序到达服务端
   const prev = subsQueue.get(key) || Promise.resolve()
   const task = prev
     .catch(() => {}) // 前一个失败不阻断队列
-    .then(() => api.setNotificationSubscriptions([
-      { event_type: key, subscribed: checked },
-    ]))
+    .then(() =>
+      next === null
+        ? api.resetNotificationSubscription(key)
+        : api.setNotificationSubscriptions([
+            { event_type: key, subscribed: next === 'subscribed' },
+          ])
+    )
     .then(() => {
       if (subsSeq.get(key) !== seq) return // 用户后来又改主意了，别用旧结果提示
-      notify.success(checked ? '已订阅' : '已退订')
+      notify.success(
+        next === 'subscribed'
+          ? '以后只发给我'
+          : next === 'unsubscribed'
+            ? '以后不发给我'
+            : '以后按角色发'
+      )
     })
     .catch((e) => {
       if (subsSeq.get(key) !== seq) return // 同上：不是最后一次意图就静默
@@ -328,6 +361,16 @@ function toggle(key, checked) {
     })
   subsQueue.set(key, task)
   return task
+}
+
+/** 选「只发给我」/「不发给我」 */
+function toggle(key, checked) {
+  return setSubState(key, checked ? 'subscribed' : 'unsubscribed')
+}
+
+/** 选「按角色发」（恢复默认） */
+function setDefault(key) {
+  return setSubState(key, null)
 }
 
 async function loadOutbox() {
@@ -448,23 +491,60 @@ onMounted(reload)
   font-weight: 600;
   color: var(--pm-ink);
 }
-.sub-key {
-  font-size: var(--pm-text-micro);
-}
 .sub-desc {
   margin: 4px 0 0;
   line-height: 1.55;
 }
+/* 三态按钮组：替代三态复选框。
+   复选框的「半选」是界面里最难懂的状态 —— 用户得先读图例才知道半选是
+   「按角色发」，而且点两次才看得出区别。改成三个并列按钮后，
+   选哪个就是哪个，不用推理。
+
+   视觉上按 segmented control 做：一组按钮互斥，选中的那个压深色。
+   不用每个按钮都装边框（三个框套在一起会碎），改成整组一个底槽。 */
+.sub-choice {
+  display: inline-flex;
+  margin-top: var(--pm-gap-8);
+  padding: 2px;
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius);
+  background: var(--pm-layer);
+  gap: 2px;
+}
+.sub-choice-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  border-radius: calc(var(--pm-radius) - 1px);
+  font-family: inherit;
+  font-size: var(--pm-text-caption);
+  line-height: 1.4;
+  color: var(--pm-ink-soft);
+  padding: 5px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--pm-dur) var(--pm-ease),
+    color var(--pm-dur) var(--pm-ease);
+}
+.sub-choice-btn:hover {
+  background: var(--pm-ground);
+  color: var(--pm-ink);
+}
+.sub-choice-btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 1px;
+}
+.sub-choice-btn--on {
+  background: var(--pm-ink);
+  color: var(--pm-ground);
+  font-weight: 500;
+}
+.sub-choice-btn--on:hover {
+  background: var(--pm-ink);
+  color: var(--pm-ground);
+}
 .sub-foot {
   margin: var(--pm-gap-12) 0 0;
-}
-.sub-state-legend {
-  margin: 0 0 var(--pm-gap-12);
-  line-height: 1.6;
-}
-.sub-state-legend b {
-  font-weight: 600;
-  color: var(--pm-ink-soft);
 }
 /* 订阅区不再用一个白卡片去装 8 张白卡片（框里套框）：
  * 标题直接落在画布上，每个订阅项自己就是一张卡。 */

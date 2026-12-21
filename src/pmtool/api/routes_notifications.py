@@ -40,6 +40,10 @@ class SetSubscriptionsIn(BaseModel):
     items: list[SubscriptionItem] = Field(min_length=1, max_length=50)
 
 
+class ResetSubscriptionIn(BaseModel):
+    event_type: str
+
+
 # ---------------------------------------------------------------------------
 # 事件类型清单
 # ---------------------------------------------------------------------------
@@ -92,6 +96,21 @@ def api_set_subscriptions(body: SetSubscriptionsIn, session: SessionDep, user: U
     except subs_svc.SubscriptionError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return results
+
+
+@router.post("/subscriptions/reset")
+def api_reset_subscription(
+    body: ResetSubscriptionIn, session: SessionDep, user: UserDep
+):
+    """把一种事件恢复成「默认（按角色发）」。
+
+    之前只能订阅 / 退订，退订之后**回不去默认** —— 用户的意图是
+    「按角色发就好」，但没这个出口。现在补上这一态。
+    """
+    try:
+        return subs_svc.reset_subscription(session, user, body.event_type)
+    except subs_svc.SubscriptionError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 # ---------------------------------------------------------------------------

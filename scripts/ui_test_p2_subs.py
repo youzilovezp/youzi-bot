@@ -82,12 +82,17 @@ def main():
         )
 
         # ---- 1. 连点三次同一事件类型：请求必须按点击顺序发出 ----
-        cb = pg.locator(".sub-row .n-checkbox").first
-        ok(cb.count() >= 1, "订阅复选框存在")
+        # 订阅控件现在是**三态按钮组**（只发给我 / 按角色发 / 不发给我），
+        # 不再是三态复选框。连点「只发给我」与「不发给我」交替，
+        # 验证的仍然是「同一 event_type 的请求按发起顺序到达服务端」。
+        row = pg.locator(".sub-row").first
+        only_me = row.locator(".sub-choice-btn", has_text="只发给我").first
+        not_me = row.locator(".sub-choice-btn", has_text="不发给我").first
+        ok(only_me.count() >= 1 and not_me.count() >= 1, "订阅选项按钮存在")
 
-        # 连点三次：订阅 → 退订 → 订阅
-        for _ in range(3):
-            cb.click()
+        # 交替点三次：订阅 → 退订 → 订阅
+        for b in (only_me, not_me, only_me):
+            b.click()
             pg.wait_for_timeout(40)
         pg.wait_for_timeout(2500)
 
@@ -136,9 +141,8 @@ def main():
         ui_state = pg.evaluate(
             """()=>{
               const row=document.querySelector('.sub-row');
-              const tag=row.querySelector('.n-tag');
-              return {tag: tag?tag.innerText.trim():null,
-                      checked: !!row.querySelector('.n-checkbox--checked')};
+              const on=row.querySelector('.sub-choice-btn--on');
+              return {tag: on?on.innerText.trim():null};
             }"""
         )
         srv = pg.evaluate(
@@ -148,7 +152,7 @@ def main():
               return j.find(x=>x.event_type==='round.submitted').state;
             }"""
         )
-        srv_tag = {"subscribed": "已订阅", "unsubscribed": "已退订"}.get(srv, None)
+        srv_tag = {"subscribed": "只发给我", "unsubscribed": "不发给我"}.get(srv, None)
         ok(
             srv_tag is not None and ui_state["tag"] == srv_tag,
             "界面显示与服务端一致",
@@ -157,12 +161,10 @@ def main():
 
         # ---- 3. 不同事件类型互不阻塞 ----
         pg.evaluate("()=>window.__posts=[]")
-        cbs = pg.locator(".sub-row .n-checkbox")
-        cbs.nth(0).click()
-        pg.wait_for_timeout(30)
-        cbs.nth(1).click()
-        pg.wait_for_timeout(30)
-        cbs.nth(2).click()
+        rows = pg.locator(".sub-row")
+        for i in range(3):
+            rows.nth(i).locator(".sub-choice-btn", has_text="只发给我").first.click()
+            pg.wait_for_timeout(30)
         pg.wait_for_timeout(2500)
         posts2 = pg.evaluate("()=>window.__posts || []")
         types = []

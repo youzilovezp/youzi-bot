@@ -133,43 +133,43 @@ def main() -> int:
         )
 
         # ---------------------------------------------------------------
-        print("\n[3] 勾选订阅")
-        # aria-label 跟着事件中文名走（提交验收 → 有人提交了验收，
-        # 验收打回 → 验收被打回），按语义锚点找，别绑死整句。
-        # n-checkbox 会把 aria-label 同时挂在外层 div 和内层 input 上，
-        # 所以必须 .first，否则 strict mode 报「匹配到 2 个」。
-        def sub_box(label: str):
-            return page.locator(f'[aria-label="订阅{label}"]').first
+        print("\n[3] 选「只发给我」")
+        # 三态按钮组（不是三态复选框）：每一件事一行三个按钮 ——
+        # 只发给我 / 按角色发 / 不发给我。每个按钮写清自己的意思。
+        def sub_btn(event_label: str, choice: str):
+            """找到某件事的某个选项按钮。"""
+            row = page.locator(".sub-row", has=page.locator(".sub-label", has_text=event_label))
+            return row.locator(".sub-choice-btn", has_text=choice).first
 
-        box = sub_box("验收被打回")
-        ok(box.count() == 1, "订阅勾选框有可访问名称")
-        box.click()
+        btn = sub_btn("验收被打回", "只发给我")
+        ok(btn.count() == 1, "「只发给我」按钮存在")
+        btn.click()
         page.wait_for_timeout(1200)
-        ok("已订阅" in toast_text(page), f"订阅成功提示（{toast_text(page)}）")
+        ok("只发给我" in toast_text(page), f"订阅成功提示（{toast_text(page)}）")
 
         subs = api("/api/notification/subscriptions", cookie)
         got = {s["event_type"]: s["subscribed"] for s in subs}
         ok(got.get("round.rejected") is True, "后端记录已订阅 round.rejected")
-        ok(got.get("round.submitted") is False, "没勾的仍是未订阅")
+        ok(got.get("round.submitted") is False, "没选的仍是未订阅")
 
-        # 界面状态也要更新
+        # 界面状态也要更新：选中的那个按钮压深色
         ok(
-            page.locator(".sub-title", has_text="已订阅").count() >= 1,
-            "界面显示「已订阅」标记",
+            page.locator(".sub-choice-btn--on", has_text="只发给我").count() >= 1,
+            "界面标出当前选中的选项",
         )
 
         # ---------------------------------------------------------------
-        print("\n[4] 取消订阅也能记录")
-        # 「有人提交了验收」先订阅，再取消，这样验证的是「显式退订」而不是「从未订阅」
-        sub_box("有人提交了验收").click()
+        print("\n[4] 选「不发给我」也能记录")
+        # 「有人提交了验收」先订阅，再退订，这样验证的是「显式退订」而不是「从未订阅」
+        sub_btn("有人提交了验收", "只发给我").click()
         page.wait_for_timeout(1000)
-        ok("已订阅" in toast_text(page), "先订阅成功")
-        sub_box("有人提交了验收").click()
+        ok("只发给我" in toast_text(page), "先订阅成功")
+        sub_btn("有人提交了验收", "不发给我").click()
         page.wait_for_timeout(1000)
-        ok("已退订" in toast_text(page), f"取消订阅提示（{toast_text(page)}）")
+        ok("不发给我" in toast_text(page), f"退订提示（{toast_text(page)}）")
         subs = api("/api/notification/subscriptions", cookie)
         got = {s["event_type"]: s["subscribed"] for s in subs}
-        ok(got.get("round.submitted") is False, "取消后未订阅")
+        ok(got.get("round.submitted") is False, "退订后未订阅")
         states = {s["event_type"]: s["state"] for s in subs}
         ok(
             states.get("round.submitted") == "unsubscribed",

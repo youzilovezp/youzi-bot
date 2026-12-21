@@ -207,6 +207,50 @@ def set_subscription(
     }
 
 
+def reset_subscription(session: Session, actor: User, event_type: str) -> dict:
+    """把一种事件恢复成「默认（按角色发）」。
+
+    为什么需要这个：之前只能订阅 / 退订，**退订之后回不去默认** ——
+    用户的意图是「按角色发就好」，但没这个出口，只能退订了事，
+    结果该收的收不到。这是三态里唯一缺的一态。
+
+    做法：把订阅行删掉（没行 = 走默认路由，跟从没设过一样）。
+    删行而不是再写一行「默认」：默认路由是**读时判定**的，
+    留一行会让「默认」变成另一种显式状态，判定逻辑要多一个分支。
+
+    已经退订的行也删：它表达的是「我不要」，而用户现在说「按角色发」，
+    两者直接矛盾，删掉就是回到默认值。
+    """
+    spec = _validate_event_type(event_type)
+
+    sub = session.execute(
+        select(NotificationSubscription).where(
+            NotificationSubscription.user_id == actor.id,
+            NotificationSubscription.event_type == event_type,
+        )
+    ).scalar_one_or_none()
+
+    if sub is not None:
+        session.delete(sub)
+        session.flush()
+        audit_svc.record_changes(
+            session,
+            "notification_subscription",
+            sub.id,
+            {
+                "event_type": (None, event_type),
+                "subscribed": (True, None),
+            },
+            actor.id,
+        )
+
+    return {
+        "event_type": spec.key,
+        "label": spec.label,
+        "subscribed": None,
+    }
+
+
 def set_subscriptions_bulk(
     session: Session, actor: User, items: list[tuple[str, bool]]
 ) -> list[dict]:

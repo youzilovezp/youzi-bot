@@ -220,6 +220,8 @@ export const api = {
   notificationSubscriptions: (opts = {}) => request('/notification/subscriptions', opts),
   setNotificationSubscriptions: (items) =>
     post('/notification/subscriptions', { items }),
+  resetNotificationSubscription: (eventType) =>
+    post('/notification/subscriptions/reset', { event_type: eventType }),
   notificationOutbox: (params = {}, opts = {}) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v != null && v !== '')

@@ -113,6 +113,69 @@ def test_unsubscribe_is_recorded(w):
     assert got["round.submitted"]["state"] == "unsubscribed"
 
 
+def test_reset_returns_to_default(w):
+    """恢复默认：订阅 / 退订之后要能回到「按角色发」。
+
+    之前只能订阅 / 退订，**退订之后回不去默认** —— 用户的意图是
+    「按角色发就好」，但没这个出口，只能退订了事，结果该收的收不到。
+    """
+    client, factory, ctx = w
+    auth(client, ctx["dev"])
+    # 先退订
+    client.post(
+        "/api/notification/subscriptions",
+        json={"items": [{"event_type": "round.passed", "subscribed": False}]},
+    )
+    subs = client.get("/api/notification/subscriptions").json()
+    got = {x["event_type"]: x for x in subs}
+    assert got["round.passed"]["state"] == "unsubscribed"
+
+    # 再恢复默认
+    r = client.post(
+        "/api/notification/subscriptions/reset",
+        json={"event_type": "round.passed"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["subscribed"] is None
+
+    subs = client.get("/api/notification/subscriptions").json()
+    got = {x["event_type"]: x for x in subs}
+    assert got["round.passed"]["state"] is None, "没有订阅行 = 走默认路由"
+
+
+def test_reset_removes_the_row(w):
+    """恢复默认是把订阅行删掉，不是写一行「默认」。
+
+    默认路由是读时判定的；留一行会让「默认」变成第三种显式状态。
+    """
+    client, factory, ctx = w
+    auth(client, ctx["dev"])
+    client.post(
+        "/api/notification/subscriptions",
+        json={"items": [{"event_type": "round.passed", "subscribed": True}]},
+    )
+    client.post(
+        "/api/notification/subscriptions/reset",
+        json={"event_type": "round.passed"},
+    )
+    session = factory()
+    n = session.query(subs_svc.NotificationSubscription).filter(
+        subs_svc.NotificationSubscription.user_id == ctx["dev"].id
+    ).count()
+    session.close()
+    assert n == 0, "恢复默认后不该留下订阅行"
+
+
+def test_reset_unknown_event_type_is_400(w):
+    client, _f, ctx = w
+    auth(client, ctx["dev"])
+    r = client.post(
+        "/api/notification/subscriptions/reset",
+        json={"event_type": "no.such.event"},
+    )
+    assert r.status_code == 400
+
+
 def test_resubscribe_reactivates_same_row(w):
     """退订后再订阅应复活同一行，不留重复。"""
     client, factory, ctx = w
