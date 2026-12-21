@@ -278,17 +278,30 @@ with open(os.environ["PMTOOL_ISO_UI_LOG"], "wb") as log:
         "VITE_API_TARGET": os.environ["PMTOOL_ISO_API"],
         "VITE_CACHE_DIR": os.environ["PMTOOL_ISO_VITE_CACHE"],
     }
+    # 直接调本地 vite 二进制，不走 npx：npx 会做一次包解析（可能访问
+    # registry / npm 缓存），在离线或受限环境里会以 exit 255 静默失败，
+    # 表现为「服务没起来（ui=000）」且没有任何日志。仓库里已装好
+    # node_modules/vite，直接 node 启动更确定也更快；确实没装才回退 npx。
+    vite_bin = os.path.join(
+        os.environ["PMTOOL_ISO_FE"], "node_modules", "vite", "bin", "vite.js"
+    )
+    cmd = (
+        ["node", vite_bin, "--port", os.environ["PMTOOL_ISO_UI_PORT"],
+         "--strictPort", "--host=127.0.0.1", "--bypass-lock"]
+        if os.path.exists(vite_bin)
+        else ["npx", "vite", "--port", os.environ["PMTOOL_ISO_UI_PORT"],
+              "--strictPort", "--host=127.0.0.1", "--bypass-lock"]
+    )
     proc = subprocess.Popen(
-        ["npx", "vite", "--port", os.environ["PMTOOL_ISO_UI_PORT"],
-         "--strictPort", "--host=127.0.0.1", "--bypass-lock"],
+        cmd,
         cwd=os.environ["PMTOOL_ISO_FE"],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env=env,
         start_new_session=True,
     )
-# 记进程组 id：`npx vite` 会再 fork 一个真正的 vite 进程，npx 本身很快退出
-# ——只杀它的 pid 杀不到真正的 vite，真正的 vite 会被 launchd 收养（ppid=1）
-# 留下来继续占端口（表现为隔离验证跑完端口不释放，跑多了攒下一堆孤儿 vite）。
+# 记进程组 id：vite 本身可能再 fork 子进程（--bypass-lock 时会），
+# 父进程退出后真正的 vite 会被 launchd 收养（ppid=1）留下来继续占端口
+# （表现为隔离验证跑完端口不释放，跑多了攒下一堆孤儿 vite）。
 #
 # start_new_session=True 让子进程自成会话，进程组 id == proc.pid，
 # 父脚本用 `kill -9 -<pid>` 就能连 npx 和 vite 一起收掉。
@@ -346,7 +359,7 @@ for _ in $(seq 1 60); do
 done
 
 if [ "${api_ok:-000}" != "200" ] || [ "${ui_ok:-000}" != "200" ]; then
-  echo "✗ 服务没起来（api=$api_ok ui=$ui_ok）"
+  echo "✗ 服务没起来（api=${api_ok} ui=${ui_ok}）"
   tail -20 "${ISO_LOG_PREFIX}_api.log" "${ISO_LOG_PREFIX}_ui.log"
   exit 1
 fi
@@ -367,7 +380,9 @@ fi
 }
 
 echo "→ 跑 $SCRIPT"
-python3 "$ROOT/scripts/$SCRIPT"
+# 用 $PY（项目 venv 的 python），不要硬编码 python3：playwright 只装在
+# .venv 里，用系统 python3 会报 "No module named 'playwright'"。
+"$PY" "$ROOT/scripts/$SCRIPT"
 code=$?
 
 if [ $code -ne 0 ]; then

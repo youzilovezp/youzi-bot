@@ -164,25 +164,39 @@ def test_mock_login_with_as_user_logs_in_whitelisted_user(engine):
     assert cb.status_code == 200, cb.text
     assert cb.json()["name"] == "张敏"
 
-    session.execute(text("DELETE FROM user_sessions WHERE user_id = :i"), {"i": user.id})
+    session.execute(text("DELETE FROM user_sessions WHERE id IN (SELECT id FROM user_sessions WHERE user_id = :i)"), {"i": user.id})
     session.execute(text("DELETE FROM users WHERE id = :i"), {"i": user.id})
     session.commit()
     session.close()
 
 
-def test_mock_login_without_as_user_uses_mock_code(engine):
-    """不带 as_user 时 mock 仍发固定 code（对不上白名单 → 403，语义正确）。"""
+def test_mock_login_without_as_user_lands_on_admin(engine):
+    """不带 as_user 时落到迁移预置的 admin（而不是发一个对不上白名单的固定 code）。
+
+    早先的期望是「403，语义正确」—— 那其实把 bug 当成了契约：
+    mock 固定发 open_id='mock-open-id'，只有靠 seed 脚本改写 admin 的
+    open_id 才能对上号，一重建库就复发（本仓库反复出现过）。
+    现在身份由库解析（按 users.id 落位），不带 as_user 也能登进去。
+    """
     factory = make_session_factory(engine)
-    session = factory()
-    app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
+    app = create_app(session_factory=factory)
     client = TestClient(app)
+
+    # 库里要有 username='admin' 的账号 —— 那就是 resolver 落的默认身份。
+    # 别的测试可能删过它，所以这里保证它存在。
+    session = factory()
+    if session.query(User).filter(User.username == "admin").one_or_none() is None:
+        session.add(User(name="管理员", role="lead", username="admin"))
+        session.commit()
+    session.close()
+
     st = client.get("/api/auth/feishu/login").json()
     from urllib.parse import parse_qs, urlparse
 
     code = parse_qs(urlparse(st["authorize_url"]).query)["code"][0]
     cb = client.get("/api/auth/feishu/callback", params={"code": code, "state": st["state"]})
-    assert cb.status_code == 403
-    session.close()
+    assert cb.status_code == 200, cb.text
+    assert cb.json()["name"] == "管理员"
 
 
 def test_redirect_uri_is_absolute(engine):

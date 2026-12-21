@@ -56,12 +56,17 @@ def main() -> None:
     s.add_all([pm, dev, dev2, qa, lead])
     s.flush()
 
-    # 本地 mock 飞书登录（FEISHU_MOCK=1）在登录页点「用飞书登录」时不带 as_user，
-    # 后端 mock 固定发 open_id=mock-open-id。绑定到 migration 预置的 admin（lead）：
-    # 否则回调必 403「open_id mock-open-id 不在白名单（请 PM 预先录入该成员）」。
+    # 本地 mock 飞书登录（FEISHU_MOCK=1）不带 as_user 时，登录身份由后端从库里
+    # 解析（优先取迁移预置的 admin 账号，按 users.id 落位）。
+    # 早先这里把 admin 的 feishu_open_id 改写成 "mock-open-id" 来对齐后端的
+    # 硬编码常量 —— 那个耦合一断（重建库、跑别的 seed）登录就 403，
+    # 本仓库已因此复发多次。身份解析现在不依赖任何 open_id 字面量，
+    # 所以这里什么都不用做。
     admin = s.query(User).filter(User.username == "admin").one_or_none()
-    if admin is not None:
-        admin.feishu_open_id = "mock-open-id"
+    if admin is not None and not admin.feishu_open_id:
+        # 预置 admin 本来就没有 open_id（它用账号密码登录）。
+        # 留一个可辨识的占位值，通知外发的收件人映射才有 key。
+        admin.feishu_open_id = f"ou_local_admin_{tag}"
 
     # 两个项目：主项目铺满状态，第二个用来验证列表多行/筛选/排序
     proj = Project(name=f"全功能主项目 {tag}", description="回归用", pm_id=pm.id)

@@ -32,6 +32,10 @@
 
         <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
         <n-space vertical :size="12">
+          <!-- 登录失败原因（后端送回 ?login_error=）。放在这里而不是密码表单里：
+               飞书登录失败时密码表单是收起的，错误藏在折叠区里等于没显示。 -->
+          <div v-if="error" class="login-error" role="alert">{{ error }}</div>
+
           <n-button
             type="primary"
             size="large"
@@ -102,8 +106,6 @@
                   placeholder="密码"
                 />
               </div>
-
-              <div v-if="error" class="login-error" role="alert">{{ error }}</div>
 
               <n-button
                 type="primary"
@@ -186,6 +188,12 @@ onMounted(async () => {
   // 飞书 OAuth 回调回来可能带 ?login=ok（走的是另一条登录路径）
   const params = new URLSearchParams(window.location.search)
   if (params.get('login')) {
+    window.history.replaceState({}, '', '/login')
+  }
+  // 登录失败被后端送回来时带 ?login_error=<原因>：显示出来，别让用户对着一屏白。
+  const loginError = params.get('login_error')
+  if (loginError) {
+    error.value = loginError
     window.history.replaceState({}, '', '/login')
   }
   const user = await resolveAuth(true)

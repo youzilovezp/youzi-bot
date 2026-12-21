@@ -1,0 +1,141 @@
+"""mock 飞书登录的端到端验证（不依赖浏览器）。
+
+为什么用 HTTP 而不是 Playwright：本仓库的 UI 回归已经在浏览器层面覆盖了
+「点按钮 → 跳授权 → 回工作台」，这里专门盯**认证契约**，用纯 HTTP 更稳、
+不受浏览器/沙箱影响，也能在 CI 上跑。
+
+覆盖三件事：
+1. 不带 as_user 的 mock 登录落到 admin —— 早先的 bug：mock 后端硬编码
+   `mock-open-id`，而库里 admin 的 open_id 是别的值，回调按 open_id 查
+   白名单必然 403。修法是按**用户 id** 落位，不再依赖任何 open_id 字面量。
+2. 登录失败不再吐裸 JSON —— 浏览器看到 `{"detail": "..."}` 只会懵，
+   现在 302 到 /login?login_error=...，由前端渲染。
+3. 前端 Login.vue 会读取并渲染 login_error。
+
+用法：需要先起一个后端（默认 127.0.0.1:18000），再跑：
+    .venv/bin/python scripts/ui_login_flow_test.py
+环境变量 PMTOOL_LOGIN_API 可覆盖后端地址。
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.cookiejar import CookieJar
+
+API = os.environ.get("PMTOOL_LOGIN_API", "http://127.0.0.1:18000").rstrip("/")
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BROWSER_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120 Safari/537.36"
+)
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("  OK   " if cond else "  FAIL ") + name + (f" — {detail}" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """不跟随重定向 —— 我们要检查 Location 头本身。"""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def request(url, *, headers=None, redirect=True, opener=None):
+    req = urllib.request.Request(url, headers=headers or {})
+    if opener is not None:
+        op = opener
+    elif redirect:
+        op = urllib.request.build_opener()
+    else:
+        op = urllib.request.build_opener(NoRedirect)
+    try:
+        with op.open(req, timeout=15) as resp:
+            return resp.status, resp.headers, resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers, exc.read().decode("utf-8", "replace")
+
+
+def main():
+    print("[1] mock 飞书登录落到 admin（原来 403）")
+    jar = CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+
+    status, _, body = request(
+        f"{API}/api/auth/feishu/login",
+        headers={"Referer": "http://localhost:5173/login", "Accept": "application/json"},
+        opener=opener,
+    )
+    check("login 端点返回 200 JSON", status == 200, f"status={status} body={body[:80]}")
+    if status != 200:
+        return 1
+    payload = json.loads(body)
+    authorize_url = payload.get("authorize_url", "")
+    state = payload.get("state", "")
+    check("authorize_url 指向 mock callback", "callback" in authorize_url, authorize_url)
+    check("带回 state", bool(state), state)
+
+    qs = urllib.parse.parse_qs(urllib.parse.urlparse(authorize_url).query)
+    code = (qs.get("code") or [""])[0]
+    check("authorize_url 带回 code", bool(code), authorize_url)
+    if not code or not state:
+        return 1
+
+    status, headers, text = request(
+        f"{API}/api/auth/feishu/callback?code={urllib.parse.quote(code)}"
+        f"&state={urllib.parse.quote(state)}",
+        headers={"Accept": "text/html", "User-Agent": BROWSER_UA},
+        redirect=False,
+        opener=opener,
+    )
+    check("callback 不再 403", status in (200, 302, 303), f"status={status} body={text[:100]}")
+    if status in (302, 303):
+        target = headers.get("Location", "")
+        check("callback 302 回前端", "localhost:5173" in target or "/projects" in target, target)
+        check("成功时不带 login_error", "login_error" not in target, target)
+
+    s2, _, me = request(f"{API}/api/auth/me", opener=opener)
+    check(
+        "会话已建立（/api/auth/me 返回姓名与角色）",
+        s2 == 200 and '"name"' in me and '"role"' in me,
+        me[:160],
+    )
+
+    print("\n[2] 登录失败不再吐裸 JSON")
+    status, headers, text = request(
+        f"{API}/api/auth/feishu/callback?code=bogus-never-issued&state=bogus-state",
+        headers={"Accept": "text/html", "User-Agent": BROWSER_UA},
+        redirect=False,
+    )
+    if status in (302, 303):
+        target = headers.get("Location", "")
+        check("失败重定向到 /login?login_error=", "login_error=" in target, target)
+        msg = urllib.parse.parse_qs(urllib.parse.urlparse(target).query).get("login_error", [""])[0]
+        check("错误原因通过 query 传递", bool(msg), msg)
+    elif status == 200:
+        check("失败返回可读页面而非裸 JSON", "<html" in text.lower(), text[:80])
+    else:
+        check("失败是重定向或可读页面", False, f"status={status} body={text[:100]}")
+
+    print("\n[3] 前端 Login.vue 渲染 login_error")
+    src = open(os.path.join(ROOT, "frontend", "src", "views", "Login.vue"), encoding="utf-8").read()
+    check("Login.vue 读取 login_error 参数", "login_error" in src)
+    check("有错误提示元素", "login-error" in src)
+
+    print()
+    if failures:
+        print(f"✗ 失败 {len(failures)} 项：" + "、".join(failures))
+        return 1
+    print("✓ 登录流程验证通过")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

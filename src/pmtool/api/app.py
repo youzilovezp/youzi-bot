@@ -96,6 +96,29 @@ def _login_success_target(frontend_origin: str) -> str:
     return frontend_origin + target
 
 
+def _login_error_redirect(
+    request: Request, detail: str, frontend_origin: str
+):
+    """登录失败时把浏览器送回前端登录页，并带上可读原因。
+
+    之前这里直接抛 HTTPException，浏览器整页跳到回调后看到的是
+    `{"detail": "open_id ... 不在白名单"}` —— 一坨 JSON，用户不知道
+    下一步该做什么。浏览器流程（Accept: text/html）改成 302 回登录页，
+    把原因带在 query 上，由前端渲染成可读提示。
+
+    API 调用（非浏览器）不走这里，仍然返回 JSON。
+    """
+    from urllib.parse import quote
+
+    from fastapi.responses import RedirectResponse
+
+    target = "/login"
+    if frontend_origin:
+        target = frontend_origin + target
+    target = f"{target}?login_error={quote(detail)}"
+    return RedirectResponse(url=target, status_code=302)
+
+
 def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -133,7 +156,25 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
     if session_factory is None:
         session_factory = make_session_factory(make_engine())
     app.state.session_factory = session_factory
-    app.state.feishu_backend = backend or feishu_auth.build_backend()
+
+    def _resolve_mock_identity(
+        as_user: str | None,
+    ) -> feishu_auth.MockIdentity | None:
+        """从库里解析本地 mock 登录该落到哪个用户。
+
+        mock backend 需要访问 DB，所以在这里注入（backend 本身无状态，
+        session 每次现开现关）。
+        """
+        with session_factory() as s:
+            return feishu_auth.resolve_mock_identity(s, as_user)
+
+    if backend is None:
+        backend = feishu_auth.build_backend(resolve_identity=_resolve_mock_identity)
+    elif isinstance(backend, feishu_auth.MockAuthBackend) and backend.resolve_identity is None:
+        # 外部传进来的 mock backend（测试里常见）：若它还没有库内解析器，补上，
+        # 否则「不带 as_user 的登录」找不到身份 —— 那正是本 bug 的表现。
+        backend.resolve_identity = _resolve_mock_identity
+    app.state.feishu_backend = backend
     # 简单内存态 state 存储（单机 MVP；多实例部署要换 Redis）
     app.state.pending_states = {}
 
@@ -176,9 +217,17 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
         session: Session = Depends(get_session),
     ):
         if not code or not state:
-            raise HTTPException(status_code=400, detail="缺少 code 或 state")
+            detail = "缺少 code 或 state（登录回调不完整，请重新发起登录）"
+            if "text/html" in (request.headers.get("accept") or ""):
+                return _login_error_redirect(request, detail, _frontend_origin(request))
+            raise HTTPException(status_code=400, detail=detail)
         if state not in app.state.pending_states:
-            raise HTTPException(status_code=400, detail="state 未知或已使用")
+            # state 未知/已用：回调重复打开、链接过期、或根本没走我们的登录入口。
+            # 浏览器看到裸 JSON 只会懵，这里给一个能点回登录页的页面。
+            detail = "登录状态已失效或已使用过，请重新发起登录"
+            if "text/html" in (request.headers.get("accept") or ""):
+                return _login_error_redirect(request, detail, _frontend_origin(request))
+            raise HTTPException(status_code=400, detail=detail)
         # 发起登录时记下的前端 origin（回调时拿不到，见 _frontend_origin）
         frontend_origin = app.state.pending_states.pop(state, "") or ""
         try:
@@ -191,8 +240,12 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
                 state,
             )
         except feishu_auth.NotWhitelisted as e:
+            if "text/html" in (request.headers.get("accept") or ""):
+                return _login_error_redirect(request, str(e), frontend_origin)
             raise HTTPException(status_code=403, detail=str(e)) from e
         except feishu_auth.LoginError as e:
+            if "text/html" in (request.headers.get("accept") or ""):
+                return _login_error_redirect(request, str(e), frontend_origin)
             raise HTTPException(status_code=401, detail=str(e)) from e
 
         # 登录成功：签发本系统自己的会话（不持有飞书 token）
