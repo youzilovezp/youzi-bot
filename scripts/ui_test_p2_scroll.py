@@ -172,6 +172,23 @@ def anchor_top_delta(pg, text):
     )
 
 
+def near_saved_offset(delta, anchor, tol: int = 12) -> bool:
+    """离顶距离是不是「跟存的时候差不多」。
+
+    为什么不能写死阈值（比如 <= 20）：
+    锚点记的是**离开时视口顶部那条内容离顶多少像素**（offset）。
+    视口顶部那条内容不一定紧贴顶部 —— 上面可能有一段留白、筛选器或标题，
+    锚点落在标题上时 offset 本来就是 60、100 这种数。
+    还原做对了就是「回到同样的 offset」，跟 offset 本身多大无关。
+
+    所以判据是「还原后的离顶距离 ≈ 存下来的 offset」，
+    而不是「离顶 <= 20」—— 后者会把还原正确的视图误判成没还原。
+    """
+    if delta is None or not anchor:
+        return False
+    return abs(delta - (anchor.get("offset") or 0)) <= tol
+
+
 def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch()
@@ -448,12 +465,12 @@ def main():
         d_plain = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
         d_query = anchor_top_delta(pg, a_query.get("text")) if a_query else None
         ok(
-            d_plain is not None and d_plain <= 20,
+            d_plain is not None and near_saved_offset(d_plain, a_plain),
             "回无 query 的视图，视口顶部还是它自己存的那条内容",
-            f"落到了 {back}，自己那条内容离顶 {d_plain}px",
+            f"落到了 {back}，自己那条内容离顶 {d_plain}px（存的时候是 {a_plain.get('offset')}px）",
         )
         ok(
-            d_query is None or d_query > 60,
+            d_query is None or not near_saved_offset(d_query, a_query),
             "没还原成另一个视图的内容",
             f"另一个视图的内容离顶 {d_query}px",
         )
@@ -464,12 +481,12 @@ def main():
         d_query2 = anchor_top_delta(pg, a_query.get("text")) if a_query else None
         d_plain2 = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
         ok(
-            d_query2 is not None and d_query2 <= 20,
+            d_query2 is not None and near_saved_offset(d_query2, a_query),
             "回带 query 的视图，视口顶部还是它自己存的那条内容",
-            f"落到了 {q_back}，自己那条内容离顶 {d_query2}px",
+            f"落到了 {q_back}，自己那条内容离顶 {d_query2}px（存的时候是 {a_query.get('offset')}px）",
         )
         ok(
-            d_plain2 is None or d_plain2 > 60,
+            d_plain2 is None or not near_saved_offset(d_plain2, a_plain),
             "没还原成另一个视图的内容",
             f"另一个视图的内容离顶 {d_plain2}px",
         )

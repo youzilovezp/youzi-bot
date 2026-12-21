@@ -377,6 +377,12 @@ def scroll_top_text(page) -> str | None:
 def scroll_restore(page, target: int, timeout_ms: int = 6000) -> tuple[bool, int]:
     """等「返回后滚动位置还原」到位，返回 (是否还原, 最终 scrollTop)。
 
+    **这个判据是像素，只适用于「按像素还原」的旧实现。**
+
+    router.js 现在按**锚点**还原（把「同一条内容」放回视口顶），内容高度变了
+    的话像素会差几像素，但用户看到的仍是同一批内容 —— 拿像素判会误报。
+    判「位置还原了没有」请用 `wait_scroll_top`（比视口顶行内容）。
+
     为什么不能采样一次就断言：还原是异步的，router.js 的 afterEach 里
     用 requestAnimationFrame 轮询，等子组件首屏数据到位、容器能滚了才写
     scrollTop（内容区在 n-layout-content 里，不是 window，scrollBehavior 拿不到）。
@@ -397,5 +403,30 @@ def scroll_restore(page, target: int, timeout_ms: int = 6000) -> tuple[bool, int
             return True, last
         if time.monotonic() >= deadline:
             return False, last
+        page.wait_for_timeout(200)
+
+
+def wait_scroll_top(page, want: str | None, timeout_ms: int = 8000) -> tuple[int, str | None]:
+    """等「视口顶部那条内容」变成 want，返回 (最终 scrollTop, 视口顶行文字)。
+
+    为什么按内容等而不是按像素等：router.js 按**锚点**还原 —— 把「同一条内容」
+    放回视口顶，不受内容高度影响。所以「位置还原了没有」的唯一可靠判据是
+    视口顶行的内容；scrollTop 数值会差几像素（内容上方长高时浏览器还会
+    主动抬高 scrollTop 保持视口不动），拿它判会误报「没还原」。
+
+    轮询而不是采样一次：还原是异步的（router.js 用 rAF 轮询到能滚到目标位置），
+    子组件首屏数据还没到时容器高度是 0，滚不动。
+    """
+    deadline = time.monotonic() + timeout_ms / 1000
+    while True:
+        top = scroll_top_text(page)
+        scroll_top = page.evaluate(
+            "() => { const el = document.querySelector('%s');"
+            " return el ? el.scrollTop : -1; }" % SCROLL_CONTAINER
+        )
+        if want is None or top == want:
+            return scroll_top, top
+        if time.monotonic() >= deadline:
+            return scroll_top, top
         page.wait_for_timeout(200)
 
