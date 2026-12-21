@@ -269,7 +269,11 @@ def api_projects(session: SessionDep, user: UserDep):
     from pmtool.services import project_list as project_list_svc
 
     rows = session.query(Project).order_by(Project.name).all()
-    return [project_list_svc.project_summary(session, p) for p in rows]
+    # viewer_id 传下去：每行多一个「我是不是当前负责人」的标记，
+    # 列表页据此提供「只看我接手的项目」。
+    return [
+        project_list_svc.project_summary(session, p, viewer_id=user.id) for p in rows
+    ]
 
 
 @router.get("/projects/{project_id}/rounds")

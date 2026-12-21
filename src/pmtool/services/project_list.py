@@ -18,7 +18,15 @@ from datetime import date, datetime
 
 from sqlalchemy.orm import Session
 
-from pmtool.models import FollowUp, Milestone, ProgressEntry, Project, TestRound, User
+from pmtool.models import (
+    DevAssignment,
+    FollowUp,
+    Milestone,
+    ProgressEntry,
+    Project,
+    TestRound,
+    User,
+)
 from pmtool.services import progress as progress_svc
 
 
@@ -48,10 +56,32 @@ def _last_activity(
     return max(stamps) if stamps else None
 
 
-def project_summary(session: Session, project: Project) -> dict:
-    """一个项目的列表行：基础字段 + 派生健康度。"""
+def project_summary(
+    session: Session, project: Project, viewer_id: str | None = None
+) -> dict:
+    """一个项目的列表行：基础字段 + 派生健康度。
+
+    viewer_id 给定时多一个字段 `i_take_it`（我是不是当前负责人）：
+    列表页据此把「我接手的项目」筛出来。
+    之前列表只有「PM」一列，研发打开项目页看到的是全部项目 ——
+    要知道自己手上那几个卡在哪，得自己一个一个点进去看。
+    """
     today = date.today()
     pm = session.get(User, project.pm_id) if project.pm_id else None
+
+    # 我是不是当前负责人（ended_at 为空 = 还在手上）。
+    i_take_it = False
+    if viewer_id:
+        i_take_it = (
+            session.query(DevAssignment)
+            .filter(
+                DevAssignment.project_id == project.id,
+                DevAssignment.dev_id == viewer_id,
+                DevAssignment.ended_at.is_(None),
+            )
+            .count()
+            > 0
+        )
 
     open_high = (
         session.query(FollowUp)
@@ -82,4 +112,5 @@ def project_summary(session: Session, project: Project) -> dict:
         "overdue_milestones": overdue,
         "stay_days": stay_days,
         "last_activity_at": last.isoformat() if last else None,
+        "i_take_it": i_take_it,
     }

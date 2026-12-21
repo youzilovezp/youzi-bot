@@ -10,6 +10,23 @@
             {{ s.title }} {{ s.count }}
           </span>
         </p>
+        <!-- 「我的工作」：一行说清「我现在该干什么」。
+             之前一进来只有「共 80 张工单」，用户得自己开「负责人」下拉找自己 ——
+             80 张里找自己那几张，是这个页面最高频的动作，不该让用户自己做。
+             按钮直接点，带的筛选条件写进 URL（刷新/分享/后退都还在）。 -->
+        <div v-if="myWork" class="fu-mywork">
+          <button
+            type="button"
+            class="fu-mywork-btn"
+            :class="{ 'fu-mywork-btn--on': myScope === 'mine' }"
+            :aria-pressed="myScope === 'mine'"
+            @click="setMyScope(myScope === 'mine' ? '' : 'mine')"
+          >
+            <span class="fu-mywork-label">{{ myWork.label }}</span>
+            <span class="fu-mywork-count tabular-nums">{{ myWork.count }}</span>
+          </button>
+          <span class="fu-mywork-note">{{ myWork.note }}</span>
+        </div>
       </div>
       <div class="fu-head-actions">
         <div class="segmented" role="group" aria-label="视图切换">
@@ -302,11 +319,18 @@
             {{ sec.title }}
             <span class="count">{{ sec.total }}</span>
           </h3>
-          <div class="board" :class="{ 'board--grouped': !!laneField }">
+          <div
+            class="board"
+            :class="{
+              'board--grouped': !!laneField,
+              'board--wide': wideBoard,
+            }"
+          >
             <div
               v-for="col in visibleColumns"
               :key="col.key"
               class="col"
+              :class="{ 'col--empty': colIsEmpty(col.key) }"
               :data-col="col.key"
               :aria-label="sec.title ? `${sec.title} / ${col.key}列` : `${col.key}列`"
             >
@@ -407,6 +431,7 @@ import EmptyState from '../components/EmptyState.vue'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { actionsFor, nextTransitions, runTransition } from '../followUpState.js'
 import { severityHint } from '../terms.js'
+import { currentUser } from '../auth.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -541,9 +566,68 @@ const hasActiveFilters = computed(
         statusFilter.value ||
         assigneeFilter.value ||
         severityFilter.value ||
-        sourceFilter.value
+        sourceFilter.value ||
+        myScope.value
     )
 )
+
+/**
+ * 「我的工作」：每个人打开页面第一眼要看到的东西。
+ *
+ * 为什么不能只靠「负责人」筛选器：那是七个下拉里的一个，用户得先知道
+ * 自己叫什么、再开下拉、再选自己。80 张工单里找自己那几张是这个页面
+ * 最高频的动作，不该让用户自己做。
+ *
+ * 各角色看到什么不一样（角色不同，要做的事就不同）：
+ *   - 研发：自己负责的、还没做完的（待处理 / 处理中）
+ *   - 验收人：等着他们确认的（待确认）
+ *   - PM / 管理员：没人认领的（没人做，得有人接）
+ *
+ * 状态用 URL 里的 ?mine=1 表达，不新增后端接口：筛选还是在前端做，
+ * 刷新 / 分享 / 后退都还在。
+ */
+const myScope = computed({
+  get: () => (route.query.mine === '1' ? 'mine' : ''),
+  set: (v) => setQuery({ mine: v === 'mine' ? '1' : undefined }),
+})
+
+/** 当前用户在这个页面上的「我的工作」范围；没有范围时返回 null（不显示按钮）。 */
+const myScopeSpec = computed(() => {
+  const role = currentUser.value?.role
+  // 接口给的是 user_id，不是 id（/api/auth/me 的形状）。
+  const id = currentUser.value?.user_id || currentUser.value?.id
+  if (!role || !id) return null
+  if (role === 'dev') {
+    return { label: '我负责的', status: ['待处理', '处理中'], assigneeId: id, note: '你负责、还没做完的' }
+  }
+  if (role === 'qa') {
+    return { label: '等我确认', status: ['待确认'], assigneeId: null, note: '研发说改好了，等你确认的' }
+  }
+  return { label: '没人认领', status: ['待处理'], assigneeId: '__none__', note: '还没人接手的' }
+})
+
+/** 「我的工作」命中数：不受当前筛选影响（否则数字会随筛选跳，用户不信它）。 */
+const myWork = computed(() => {
+  const spec = myScopeSpec.value
+  if (!spec) return null
+  const hit = rawRows.value.filter((r) => {
+    if (!spec.status.includes(r.status)) return false
+    if (spec.assigneeId === '__none__') return !r.assignee_id
+    if (spec.assigneeId) return r.assignee_id === spec.assigneeId
+    return true
+  })
+  // 一个都没有就不显示这个入口：一张恒为 0 的卡是摆设，
+  // 用户点了得到一个空列表，反而以为功能坏了。
+  //
+  // 但**已经打开**这个筛选时不隐藏：否则用户点进来看到空列表，
+  // 想关掉却找不到那个按钮（它消失了），只能改地址栏。
+  if (!hit.length && !myScope.value) return null
+  return { count: hit.length, note: spec.note, label: spec.label }
+})
+
+function setMyScope(v) {
+  myScope.value = v
+}
 
 /** 筛选 + 排序后的工单；看板与表格共用这一份。 */
 const rows = computed(() => {
@@ -560,6 +644,17 @@ const rows = computed(() => {
     }
     if (severityFilter.value && r.severity !== severityFilter.value) return false
     if (sourceFilter.value && r.source !== sourceFilter.value) return false
+    // 「我的工作」：按角色给的范围筛（见 myScopeSpec 的说明）。
+    // 与其他筛选是「且」的关系：叠加在已有条件上，不悄悄清掉用户的其它选择。
+    const spec = myScopeSpec.value
+    if (myScope.value && spec) {
+      if (!spec.status.includes(r.status)) return false
+      if (spec.assigneeId === '__none__') {
+        if (r.assignee_id) return false
+      } else if (spec.assigneeId && r.assignee_id !== spec.assigneeId) {
+        return false
+      }
+    }
     if (keyword) {
       const hay = [r.code, r.title, r.project_name, r.assignee_name, r.detail]
         .filter(Boolean)
@@ -587,10 +682,52 @@ const rows = computed(() => {
   return sorted
 })
 
-/** 状态筛选生效时，看板只显示选中的那一列（避免空列噪音）。 */
-const visibleColumns = computed(() =>
-  statusFilter.value ? columns.filter((c) => c.key === statusFilter.value) : columns
+/**
+ * 看板显示哪几列。
+ *
+ * 之前只在「状态筛选」生效时隐藏其它列；其余筛选（如「我负责的」）生效时，
+ * 四个状态列照旧全排开 —— 筛选后三个列都是空的，一屏就被空列吃掉一半，
+ * 用户得自己数哪一列有东西。
+ *
+ * 为什么不直接隐藏空列（那更干脆）：**隐藏 = 拖不动了**。
+ * 看板的主要交互是「把卡拖到下一个状态」，目标列没了就没有落点，
+ * 用户只能改用卡上的按钮 —— 那是降级，不是优化。
+ *
+ * 所以空列**压窄**而不是移除：留一条能看见、能落进去的窄条，
+ * 拖过去之后那一列就有卡了，会自动恢复正常宽度。
+ *
+ * 全局：没有任何筛选时，四列全显示（空的列本身也是信息：
+ * 「现在没有待验收的」）。
+ */
+const visibleColumns = computed(() => {
+  if (statusFilter.value) return columns.filter((c) => c.key === statusFilter.value)
+  if (!hasActiveFilters.value) return columns
+  const nonEmpty = new Set(rows.value.map((r) => r.status))
+  return columns
+})
+
+/** 这一列在当前筛选下有没有卡；没有的列压窄（但保留，当拖拽落点）。 */
+function colIsEmpty(colKey) {
+  return !rows.value.some((r) => r.status === colKey)
+}
+
+/** 有没有空列；有的话空列压窄（但保留，当拖拽落点）。 */
+const hasEmptyColumn = computed(() =>
+  hasActiveFilters.value && columns.some((c) => colIsEmpty(c.key))
 )
+
+/**
+ * 看板是否需要「列里的卡片排成网格」。
+ *
+ * 只有一列有卡时（筛选后），那一列会拿到几乎整个宽度；
+ * 卡片保持单列排布的话，一屏只看得到 4 张 —— 宽度浪费了。
+ * 这时把列里的卡片排成网格，一屏能看 12 张。
+ */
+const wideBoard = computed(() => {
+  const nonEmpty = columns.filter((c) => !colIsEmpty(c.key))
+  // 非空列 ≤ 1 且总列数 ≥ 2 时才算「宽」
+  return nonEmpty.length === 1 && columns.length > 1
+})
 
 /** 标题下的概览：只列出有工单的状态（空状态不占位） */
 const statusSummary = computed(() =>
@@ -638,6 +775,9 @@ function clearFilters() {
     assignee: undefined,
     severity: undefined,
     source: undefined,
+    // 「我的工作」也是筛选：清不干净的话，用户点了「清除筛选」列表还是空的，
+    // 会以为这个按钮坏了。
+    mine: undefined,
   })
 }
 
@@ -1148,6 +1288,76 @@ onUnmounted(() => {
   background: var(--pm-ground);
   color: var(--pm-ink-soft);
 }
+/* 「我的工作」：一个按钮 + 一句解释。
+   做成可点的按钮而不是文字，是因为它是一个真开关（点了就只看待做的，
+   再点取消）；做成按钮也能让用户一眼看出「这里能筛」，
+   而不像一句说明文字那样容易被当成装饰跳过去。
+   选中态用墨色实底 + 反白字，与项目页 KPI 卡的选中态同一套语言。 */
+.fu-mywork {
+  margin-top: var(--pm-gap-10);
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-10);
+  flex-wrap: wrap;
+}
+.fu-mywork-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--pm-line-strong);
+  border-radius: var(--pm-radius);
+  background: var(--pm-ground);
+  color: var(--pm-ink);
+  font-family: inherit;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--pm-dur) var(--pm-ease),
+    border-color var(--pm-dur) var(--pm-ease);
+}
+.fu-mywork-btn:hover {
+  background: var(--pm-layer);
+  border-color: var(--pm-ink-ghost);
+}
+.fu-mywork-btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+.fu-mywork-btn--on {
+  background: var(--pm-ink);
+  border-color: var(--pm-ink);
+  color: var(--pm-ground);
+}
+.fu-mywork-btn--on:hover {
+  background: var(--pm-ink);
+  border-color: var(--pm-ink);
+}
+.fu-mywork-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--pm-layer);
+  color: var(--pm-ink-soft);
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+}
+.fu-mywork-btn--on .fu-mywork-count {
+  /* 激活态是反色：按钮底转深，字转浅。用 token 表达，
+     不要写 rgba(255,255,255,.22) 这种硬编码 —— 半透明白在不同底色上
+     深浅不一，而且全仓「.vue 无硬编码色值」的检查会拦下来。 */
+  background: var(--pm-ink);
+  color: var(--pm-ground);
+}
+.fu-mywork-note {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+}
 .fu-head-actions {
   display: flex;
   align-items: center;
@@ -1410,15 +1620,53 @@ onUnmounted(() => {
   margin-left: 0;
 }
 .board {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* 用 flex 而不是 grid：grid 的所有列共享一套列宽定义，
+     没法让「空列窄、有卡列宽」共存 —— 而这正是筛选后需要的。
+     flex 下每个列自己定宽：空的 flex: 0 0 72px（拖拽落点），
+     有卡的 flex: 1 1 0（平分剩下的）。 */
+  display: flex;
   gap: var(--pm-gap-20);
-  align-items: start;
+  align-items: flex-start;
 }
 .col {
+  /* 列本身是纵向 flex（列头 + 卡片列表） */
   display: flex;
   flex-direction: column;
+  /* 有卡的列平分宽度；空列用 .col--empty 压窄 */
+  flex: 1 1 0;
   min-width: 0;
+}
+/* 空列：窄条，但**不隐藏** —— 它是拖拽的落点。
+   宽度留 96px：够放下「待处理」三个字横排（竖排折行很难看），
+   也够把卡拖进去。 */
+.col--empty {
+  flex: 0 0 96px;
+  max-width: 96px;
+  min-height: 120px;
+  opacity: 0.72;
+}
+.col--empty .col-title {
+  font-size: var(--pm-text-micro);
+  letter-spacing: -0.02em;
+}
+/* 空列里只留状态名（状态点与计数省掉：窄条塞不下，计数本来就是 0）。 */
+.col--empty .col-state,
+.col--empty .count {
+  display: none;
+}
+.col--empty .list {
+  min-height: 100px;
+  /* 强制单列：下面 .board--wide 的多列规则按父级选，
+     这里再钉一次，免得以后改选择器时漏回 260px 造成横向溢出
+     （实测空列 scrollWidth 260 > clientWidth 96，整个看板多出 164px）。 */
+  grid-template-columns: minmax(0, 1fr);
+}
+.col--empty .list:empty::before {
+  content: '空';
+  padding: 10px 4px;
+  font-size: var(--pm-text-micro);
+}
+.col {
   min-height: calc(100vh - 300px);
   padding: 0;
   background: transparent;
@@ -1475,6 +1723,18 @@ onUnmounted(() => {
   align-content: start;
   padding-bottom: 4px;
 }
+
+/* 列变宽时（比如筛选后只剩一列有卡），列里的卡片排成多列网格：
+   否则一张宽列里卡片竖着排，一屏只能看 4 张；排成网格能看 12 张。
+   minmax(260px, 1fr) 保证卡片不会窄到标题折行。
+
+   只给**有卡的列**用：空列是 96px 窄条，里面的网格若也按 260px 排，
+   内容宽度会超出窄条（实测 scrollWidth 260 > clientWidth 96），
+   整个看板就多出 164px 横向溢出。 */
+.board--wide .col:not(.col--empty) .list {
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+}
+
 /* 空列给一句「暂无工单」，不做大框 */
 .list:empty::before {
   content: '暂无工单';
@@ -1501,11 +1761,17 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1080px) {
+  /* 窄屏：列换行排（flex-wrap），每行两张。
+     grid 时代这里写的是 grid-template-columns，board 改成 flex 后它就不生效了。 */
   .board {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    flex-wrap: wrap;
   }
   .col {
+    flex: 1 1 calc(50% - var(--pm-gap-10));
     min-height: 220px;
+  }
+  .col--empty {
+    flex: 0 0 72px;
   }
 }
 @media (max-width: 640px) {

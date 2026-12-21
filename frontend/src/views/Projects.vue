@@ -17,6 +17,21 @@
 
     <!-- 项目台账摘要：点击任意卡片即按该口径筛选（工作台入口，不是静态展示） -->
     <div class="kpi-strip" role="group" aria-label="项目台账摘要（全局计数）">
+      <!-- 「我接手的」放在最前：研发/PM 打开这一页，第一个要看的通常就是
+           「我手上的那几个怎么样了」。没接手任何项目的人看不到这张卡
+           （否则就是个恒为 0 的摆设）。 -->
+      <button
+        v-if="myProjectCount > 0"
+        type="button"
+        class="kpi kpi--button"
+        :class="{ 'kpi--selected': mineOnly }"
+        :aria-pressed="mineOnly"
+        @click="mineOnly = !mineOnly"
+      >
+        <span class="kpi-label">我接手的</span>
+        <span class="kpi-value">{{ myProjectCount }}</span>
+        <span class="kpi-sub">我当前负责的项目</span>
+      </button>
       <button
         type="button"
         class="kpi kpi--button"
@@ -429,6 +444,21 @@ const activeOnly = computed({
   get: () => route.query.active === '1',
   set: (v) => setQuery({ active: v ? '1' : undefined }),
 })
+/**
+ * 「只看我接手的项目」。
+ *
+ * 列表页原本只有「PM」一列，研发打开看到的是全部项目 —— 要知道自己手上
+ * 那几个卡在哪，得一个个点进去。研发最常问的就是「我接的项目现在怎样」，
+ * 把它做成一张可点的卡比让他们自己去筛 PM 列快得多。
+ */
+const mineOnly = computed({
+  get: () => route.query.mine === '1',
+  set: (v) => setQuery({ mine: v ? '1' : undefined }),
+})
+/** 我当前负责的项目数（后端每行带 i_take_it）。 */
+const myProjectCount = computed(
+  () => allRows.value.filter((r) => r.i_take_it).length
+)
 
 /**
  * 排序状态只读：排序由表格的 @sort-change 直接写 URL（一次 replace 改两个 query），
@@ -478,6 +508,8 @@ const rows = computed(() =>
     if (stageFilter.value && r.stage !== stageFilter.value) return false
     if (pmFilter.value && r.pm_id !== pmFilter.value) return false
     if (activeOnly.value && ['验收通过', '已验收'].includes(r.stage)) return false
+    // 「只看我接手的」：后端给每行带了 i_take_it（当前负责人是不是我）。
+    if (mineOnly.value && !r.i_take_it) return false
     if (riskFilter.value === 'high' && !(r.open_high_severity > 0)) return false
     if (riskFilter.value === 'overdue' && !(r.overdue_milestones > 0)) return false
     if (riskFilter.value === 'stalled' && !isStalled(r.stay_days)) return false
@@ -524,7 +556,8 @@ const hasActiveFilters = computed(
       stageFilter.value ||
         pmFilter.value ||
         riskFilter.value !== 'all' ||
-        activeOnly.value
+        activeOnly.value ||
+        mineOnly.value
     )
 )
 
@@ -565,11 +598,19 @@ function clearFilters() {
     pm: undefined,
     risk: undefined,
     active: undefined,
+    mine: undefined,
   })
 }
 
 const activeFilterChips = computed(() => {
   const chips = []
+  if (mineOnly.value) {
+    chips.push({
+      key: 'mine',
+      label: '只看我接手的',
+      remove: () => setQuery({ mine: undefined }),
+    })
+  }
   if (stageFilter.value) {
     chips.push({
       key: 'stage',
