@@ -201,6 +201,13 @@ function anchorOf(el) {
  *
  * 关键：找不到时**不能**退回「第一个叶子节点」—— 那是页面顶部，
  * 等于把用户丢回开头，比位置不完美更糟。
+ *
+ * 还有一种「找到了但没到位」：内容还在加载，容器此刻不够高，
+ * 要滚到的位置超出了当前可滚范围，浏览器会把 scrollTop **截断**到最大值。
+ * 实测：项目页内容分两批到，第一批渲染完 scrollHeight 只有 499（可视 420，
+ * 最大只能滚到 79），但锚点要还原到 266 —— 写进去被截成 79，
+ * 页面随后长高到 859，位置却停在那儿，用户看到的是另一条内容。
+ * 所以写完要核对：**没落到想去的位置**就是还没到位，返回 false 让调用方继续等。
  */
 function restoreByAnchor(el, anchor, savedTop) {
   if (!anchor) {
@@ -223,7 +230,12 @@ function restoreByAnchor(el, anchor, savedTop) {
     byText.find((n) => siblingIndex(n, el) === anchor.index) || byText[0]
   const delta = target.getBoundingClientRect().top - box.top
   const want = el.scrollTop + delta - (anchor.offset || 0)
-  el.scrollTop = Math.max(0, want)
+  const max = el.scrollHeight - el.clientHeight
+  const clamped = Math.max(0, Math.min(want, Math.max(max, 0)))
+  el.scrollTop = clamped
+  // 想去的位置超出了当前能滚的范围 → 内容还没长够，等下一帧。
+  // 这里不返回 true：截断值不是用户要的位置，等内容到齐了再写。
+  if (Math.abs(clamped - want) > 1) return false
   return true
 }
 
@@ -289,9 +301,13 @@ router.afterEach((to, from) => {
       if (saved.anchor) {
         if (restoreByAnchor(el, saved.anchor, target)) return
         if (Date.now() > deadline) {
-          // 等够了还没出现这条内容：内容真的变了，退回像素（尽力而为）
+          // 等够了还没还原到位：内容真的变了，或者一直不够高。
+          // 最后再试一次锚点（这时内容可能刚好长齐了），
+          // 还不行就退回像素（尽力而为）。
+          if (restoreByAnchor(el, saved.anchor, target)) return
           const max = el.scrollHeight - el.clientHeight
           el.scrollTop = Math.min(target, Math.max(max, 0))
+          return
         }
         requestAnimationFrame(tryRestore)
         return
