@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import ui_testkit as M  # noqa: E402
+from ui_testkit import api  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
 API = os.environ.get("PMTOOL_API", "http://127.0.0.1:5800")

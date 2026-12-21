@@ -136,11 +136,13 @@ def main() -> int:
         print("\n[3] 勾选订阅")
         # aria-label 跟着事件中文名走（提交验收 → 有人提交了验收，
         # 验收打回 → 验收被打回），按语义锚点找，别绑死整句。
-        box = page.locator(
-            '[aria-label="订阅验收打回"], [aria-label="订阅验收被打回"],'
-            ' [aria-label="订阅提交验收"], [aria-label="订阅有人提交了验收"]'
-        )
-        ok(box.count() >= 1, "订阅勾选框有可访问名称")
+        # n-checkbox 会把 aria-label 同时挂在外层 div 和内层 input 上，
+        # 所以必须 .first，否则 strict mode 报「匹配到 2 个」。
+        def sub_box(label: str):
+            return page.locator(f'[aria-label="订阅{label}"]').first
+
+        box = sub_box("验收被打回")
+        ok(box.count() == 1, "订阅勾选框有可访问名称")
         box.click()
         page.wait_for_timeout(1200)
         ok("已订阅" in toast_text(page), f"订阅成功提示（{toast_text(page)}）")
@@ -158,15 +160,11 @@ def main() -> int:
 
         # ---------------------------------------------------------------
         print("\n[4] 取消订阅也能记录")
-        # 「提交验收」先订阅，再取消，这样验证的是「显式退订」而不是「从未订阅」
-        page.locator(
-            '[aria-label="订阅提交验收"], [aria-label="订阅有人提交了验收"]'
-        ).click()
+        # 「有人提交了验收」先订阅，再取消，这样验证的是「显式退订」而不是「从未订阅」
+        sub_box("有人提交了验收").click()
         page.wait_for_timeout(1000)
         ok("已订阅" in toast_text(page), "先订阅成功")
-        page.locator(
-            '[aria-label="订阅提交验收"], [aria-label="订阅有人提交了验收"]'
-        ).click()
+        sub_box("有人提交了验收").click()
         page.wait_for_timeout(1000)
         ok("已退订" in toast_text(page), f"取消订阅提示（{toast_text(page)}）")
         subs = api("/api/notification/subscriptions", cookie)

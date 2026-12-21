@@ -70,12 +70,12 @@ def main():
         M.ok("页面不存在" in pg.title(), f"document.title 是页面不存在（{pg.title()}）")
         M.ok(pg.locator(".n-menu-item-content--selected").count() == 0, "未知路由侧栏不高亮任何项")
 
-        # 4. 返回项目列表按钮能走回正常页面
-        # 按钮在页头的 .pm-page-actions 里（不在 <main> 内），
-        # 用按钮本身定位，别限定容器。
-        pg.locator("button:has-text('返回项目列表')").first.click()
+        # 4. 从「页面不存在」页能走回正常页面
+        # 这个按钮在 NotFound 页上（文案「回到项目列表」），
+        # 跟项目详情页的「返回项目列表」是两处，别混。
+        pg.locator("button:has-text('回到项目列表')").first.click()
         pg.wait_for_timeout(800)
-        M.ok(pg.url.endswith("/projects"), f"点「返回项目列表」回到 /projects（{pg.url}）")
+        M.ok(pg.url.endswith("/projects"), f"点「回到项目列表」回到 /projects（{pg.url}）")
         M.ok(selected(pg) == ["项目"], f"回到项目后高亮「项目」（{selected(pg)}）")
 
         # 5. 非 lead 的管理组没有纠错
