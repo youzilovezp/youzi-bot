@@ -23,19 +23,17 @@
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="rejection-time">打回时间改成</label>
+        <label class="field-label field-label--required" for="rejection-time">打回时间改成</label>
         <n-input
           :input-props="{ id: 'rejection-time' }"
           v-model:value="newTime"
-          placeholder="2026-12-19 14:30"
+          placeholder="如 2026-12-19 14:30"
         />
-        <div class="note" style="margin: 2px 0 0">
-          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。现在记的是：{{ originalText }}
-        </div>
+        <p class="field-hint">现在记的是 {{ originalText }}</p>
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="rejection-reason">为什么改（必填）</label>
+        <label class="field-label field-label--required" for="rejection-reason">为什么改</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'rejection-reason' }"
@@ -43,12 +41,14 @@
           placeholder="写清原来哪里错了、现在改成什么，如：实际是当天上午打回的"
           :autosize="{ minRows: 2, maxRows: 5 }"
         />
+        <p class="field-hint">这条会记下来，事后查得到谁改的、为什么改</p>
       </div>
 
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>
       <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
 
       <n-space style="margin-top: 12px">
+        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
           type="primary"
           :loading="submitting"
@@ -57,7 +57,6 @@
         >
           确认修改
         </n-button>
-        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
       </n-space>
     </n-card>
   </n-modal>

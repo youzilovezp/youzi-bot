@@ -20,7 +20,7 @@
     <div class="note">
       本操作会通知责任研发。
     </div>
-      <label class="field-label" for="reject-summary">打回摘要</label>
+      <label class="field-label field-label--required" for="reject-summary">打回摘要</label>
       <n-input
         :input-props="{ id: 'reject-summary' }"
         v-model:value="form.summary"
@@ -50,12 +50,14 @@
         :aria-invalid="errors[i] ? 'true' : undefined"
       >
         <legend class="sr-only">问题 {{ i + 1 }}</legend>
-        <label class="field-label" :for="`issue-title-${i}`">问题 {{ i + 1 }} 标题</label>
+        <label class="field-label field-label--required" :for="`issue-title-${i}`">
+          问题 {{ i + 1 }}
+        </label>
         <div class="issue-row">
           <n-input
             :input-props="{ id: `issue-title-${i}` }"
             v-model:value="issue.title"
-            placeholder="问题标题（必填）"
+            placeholder="一句话说清是什么问题"
             class="issue-title"
             maxlength="200"
             @update:value="clearError(i)"
@@ -91,7 +93,9 @@
           </n-button>
         </div>
         <!-- 问题详情（follow_up.detail）：复现步骤 / 补充说明，可选 -->
-        <label class="field-label" :for="`issue-detail-${i}`">问题 {{ i + 1 }} 详情</label>
+        <label class="field-label field-label--optional" :for="`issue-detail-${i}`">
+          问题 {{ i + 1 }} 的细节
+        </label>
         <n-input
           :input-props="{ id: `issue-detail-${i}` }"
           v-model:value="issue.detail"

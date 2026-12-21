@@ -39,13 +39,13 @@ def main() -> int:
         ok("新建工单" in page.locator(".n-modal").inner_text(), "弹窗标题正确")
 
         # 空标题校验
-        page.locator(".n-modal button", has_text="创建工单").first.click()
+        page.locator(".n-modal button", has_text="建好工单").first.click()
         page.wait_for_timeout(300)
         ok("标题不能为空" in page.locator(".n-modal").inner_text(), "空标题就地提示错误")
 
         page.locator("#create-fu-title").fill(title)
         page.locator("#create-fu-detail").fill("UI 新建链路验证")
-        page.locator(".n-modal button", has_text="创建工单").first.click()
+        page.locator(".n-modal button", has_text="建好工单").first.click()
         page.wait_for_timeout(1800)
 
         ok("已创建工单" in toast_text(page), f"创建成功提示（{toast_text(page)}）")

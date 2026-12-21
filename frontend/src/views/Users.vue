@@ -10,7 +10,7 @@
       <div class="pm-page-actions">
         <n-checkbox v-model:checked="showInactive" aria-label="显示已停用">显示已停用</n-checkbox>
         <n-button :loading="loading" @click="reload">刷新</n-button>
-        <n-button type="primary" @click="openCreate">建号</n-button>
+        <n-button type="primary" @click="openCreate">新建账号</n-button>
       </div>
     </header>
 
@@ -103,58 +103,69 @@
       :mask-closable="false"
       @update:show="(v) => (createOpen = v)"
     >
-      <n-card title="建号" style="width: min(480px, 92vw)">
-        <n-space vertical>
+      <n-card title="新建账号" style="width: min(520px, 92vw)">
+        <p class="note">
+          给同事开一个能登录的账号。开完把账号密码告诉他，让他用飞书登录也行。
+        </p>
+        <div class="field-row">
+          <label class="field-label field-label--required" for="new-name">姓名</label>
+          <n-input
+            :input-props="{ id: 'new-name' }"
+            v-model:value="form.name"
+            placeholder="如：李四"
+          />
+        </div>
+        <div class="field-row">
+          <label class="field-label field-label--required" for="new-username">登录账号</label>
+          <n-input
+            :input-props="{ id: 'new-username' }"
+            v-model:value="form.username"
+            placeholder="用英文字母，如 lisi"
+          />
+          <p class="field-hint">登录时用这个，不能跟别人重复</p>
+        </div>
+        <div class="field-row">
+          <label class="field-label field-label--required" for="new-password">初始密码</label>
+          <n-input
+            type="password"
+            show-password-on="click"
+            :input-props="{ id: 'new-password' }"
+            v-model:value="form.password"
+            placeholder="至少 6 位"
+          />
+          <p class="field-hint">告诉本人后建议让他改掉</p>
+        </div>
+        <div class="field-row">
+          <span class="field-label field-label--required">角色</span>
+          <n-select
+            v-model:value="form.role"
+            :options="roleOptions"
+            aria-label="新建角色"
+          />
+          <p class="field-hint">角色决定他能做什么，管理员能管所有人</p>
+        </div>
+        <div class="field-grid">
           <div>
-            <label class="field-label" for="new-name">姓名</label>
-            <n-input :input-props="{ id: 'new-name' }" v-model:value="form.name" placeholder="姓名" />
+            <label class="field-label field-label--optional" for="new-team">团队</label>
+            <n-input :input-props="{ id: 'new-team' }" v-model:value="form.team" placeholder="如：后端组" />
           </div>
           <div>
-            <label class="field-label" for="new-username">账号</label>
-            <n-input
-              :input-props="{ id: 'new-username' }"
-              v-model:value="form.username"
-              placeholder="登录账号（唯一）"
-            />
-          </div>
-          <div>
-            <label class="field-label" for="new-password">初始密码</label>
-            <n-input
-              type="password"
-              show-password-on="click"
-              :input-props="{ id: 'new-password' }"
-              v-model:value="form.password"
-              placeholder="至少 6 位"
-            />
-          </div>
-          <div>
-            <span class="field-label">角色</span>
-            <n-select
-              v-model:value="form.role"
-              :options="roleOptions"
-              aria-label="新建角色"
-            />
-          </div>
-          <div>
-            <label class="field-label" for="new-team">团队</label>
-            <n-input :input-props="{ id: 'new-team' }" v-model:value="form.team" placeholder="可选" />
-          </div>
-          <div>
-            <label class="field-label" for="new-feishu">飞书账号（可选）</label>
+            <label class="field-label field-label--optional" for="new-feishu">飞书账号</label>
             <n-input
               :input-props="{ id: 'new-feishu' }"
               v-model:value="form.feishu_open_id"
-              placeholder="填了就能用飞书登录，留空就只能用账号密码"
+              placeholder="如 ou_xxx"
             />
           </div>
-          <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
-        </n-space>
-        <n-space style="margin-top: 12px">
-          <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitCreate">
-            创建
-          </n-button>
+        </div>
+        <p class="field-hint">填了飞书账号就能用飞书登录；不填就只能用账号密码登录</p>
+        <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
+        <div class="field-actions">
           <n-button :disabled="submitting" @click="createOpen = false">取消</n-button>
-        </n-space>
+          <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitCreate">
+            开好账号
+          </n-button>
+        </div>
       </n-card>
     </n-modal>
 
@@ -164,48 +175,46 @@
       :mask-closable="false"
       @update:show="(v) => (editOpen = v)"
     >
-      <n-card title="改成员信息" style="width: min(480px, 92vw)">
-        <n-space vertical>
+      <n-card title="改成员信息" style="width: min(520px, 92vw)">
+        <div class="field-row">
+          <label class="field-label field-label--required" for="edit-name">姓名</label>
+          <n-input
+            :input-props="{ id: 'edit-name' }"
+            v-model:value="editForm.name"
+            placeholder="如：李四"
+          />
+        </div>
+        <div class="field-row">
+          <span class="field-label field-label--required">角色</span>
+          <n-select
+            v-model:value="editForm.role"
+            :options="roleOptions"
+            aria-label="修改角色"
+          />
+          <p class="field-hint">改角色等于改权限，只有管理员该动</p>
+        </div>
+        <div class="field-grid">
           <div>
-            <label class="field-label" for="edit-name">姓名</label>
-            <n-input
-              :input-props="{ id: 'edit-name' }"
-              v-model:value="editForm.name"
-              placeholder="姓名"
-            />
+            <label class="field-label field-label--optional" for="edit-team">团队</label>
+            <n-input :input-props="{ id: 'edit-team' }" v-model:value="editForm.team" placeholder="如：后端组" />
           </div>
           <div>
-            <span class="field-label">角色</span>
-            <n-select
-              v-model:value="editForm.role"
-              :options="roleOptions"
-              aria-label="修改角色"
-            />
-          </div>
-          <div>
-            <label class="field-label" for="edit-team">团队</label>
-            <n-input
-              :input-props="{ id: 'edit-team' }"
-              v-model:value="editForm.team"
-              placeholder="可选"
-            />
-          </div>
-          <div>
-            <label class="field-label" for="edit-feishu">飞书账号</label>
+            <label class="field-label field-label--optional" for="edit-feishu">飞书账号</label>
             <n-input
               :input-props="{ id: 'edit-feishu' }"
               v-model:value="editForm.feishu_open_id"
-              placeholder="留空＝不绑定，那就只能用账号密码登录"
+              placeholder="如 ou_xxx"
             />
           </div>
-          <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
-        </n-space>
-        <n-space style="margin-top: 12px">
+        </div>
+        <p class="field-hint">清空飞书账号＝不绑定，那他就只能用账号密码登录</p>
+        <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
+        <div class="field-actions">
+          <n-button :disabled="submitting" @click="editOpen = false">取消</n-button>
           <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitEdit">
             保存
           </n-button>
-          <n-button :disabled="submitting" @click="editOpen = false">取消</n-button>
-        </n-space>
+        </div>
       </n-card>
     </n-modal>
 
@@ -215,25 +224,28 @@
       :mask-closable="false"
       @update:show="(v) => (resetOpen = v)"
     >
-      <n-card title="重置密码" style="width: min(420px, 92vw)">
-        <div class="note">
+      <n-card title="重置密码" style="width: min(440px, 92vw)">
+        <p class="note">
           重置后对方的登录会话会立即失效，需要用新密码重新登录。
+        </p>
+        <div class="field-row">
+          <label class="field-label field-label--required" for="reset-password">新密码</label>
+          <n-input
+            type="password"
+            show-password-on="click"
+            :input-props="{ id: 'reset-password' }"
+            v-model:value="resetPassword"
+            placeholder="至少 6 位"
+          />
+          <p class="field-hint">把新密码告诉本人</p>
         </div>
-        <label class="field-label" for="reset-password">新密码</label>
-        <n-input
-          type="password"
-          show-password-on="click"
-          :input-props="{ id: 'reset-password' }"
-          v-model:value="resetPassword"
-          placeholder="至少 6 位"
-        />
         <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
-        <n-space style="margin-top: 12px">
-          <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitReset">
-            重置
-          </n-button>
+        <div class="field-actions">
           <n-button :disabled="submitting" @click="resetOpen = false">取消</n-button>
-        </n-space>
+          <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitReset">
+            重置密码
+          </n-button>
+        </div>
       </n-card>
     </n-modal>
   </div>
@@ -289,7 +301,7 @@ function userInitial(name) {
 const emptyText = computed(() => {
   if (loading.value) return '加载中…'
   if (loadError.value) return '加载失败，请点上方「重试」'
-  return '还没有成员。点「建号」添加第一个。'
+  return '还没有成员。点「新建账号」添加第一个。'
 })
 
 async function reload() {
@@ -341,7 +353,7 @@ async function submitCreate() {
       feishu_open_id: form.feishu_open_id.trim() || null,
     })
     createOpen.value = false
-    notify.success(`已建号：${form.name.trim()}`)
+    notify.success(`已建好账号：${form.name.trim()}`)
     reload()
   } catch (e) {
     formError.value = errorText(e)

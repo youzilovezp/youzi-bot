@@ -84,9 +84,7 @@
           v-model:value="values.resolved_at"
           placeholder="2026-12-19 14:30"
         />
-        <div class="note" style="margin: 2px 0 0">
-          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。现在记的是：{{ target?.resolved_at || '空' }}
-        </div>
+        <p class="field-hint">现在记的是 {{ target?.resolved_at || '空' }}</p>
       </div>
 
       <div v-if="picked.verified_at" class="field-row">
@@ -96,14 +94,12 @@
           v-model:value="values.verified_at"
           placeholder="2026-12-19 15:00"
         />
-        <div class="note" style="margin: 2px 0 0">
-          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。现在记的是：{{ target?.verified_at || '空' }}
-        </div>
+        <p class="field-hint">现在记的是 {{ target?.verified_at || '空' }}</p>
       </div>
 
       <!-- 理由（必填） -->
       <div class="field-row">
-        <label class="field-label" for="correct-reason">为什么改（必填）</label>
+        <label class="field-label field-label--required" for="correct-reason">为什么改</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'correct-reason' }"
@@ -111,6 +107,7 @@
           placeholder="写清原来哪里错了、现在改成什么，如：实际是昨天修好的，日期填错了"
           :autosize="{ minRows: 2, maxRows: 5 }"
         />
+        <p class="field-hint">这条会记下来，事后查得到谁改的、为什么改</p>
       </div>
 
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>

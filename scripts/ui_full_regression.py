@@ -264,7 +264,7 @@ def main() -> None:
         page.wait_for_timeout(400)
         page.locator(".n-modal input").first.fill("点击验证-新建项目")
         page.locator(".n-modal textarea").fill("验证用")
-        page.locator('.n-modal button:has-text("创建")').click()
+        page.locator('.n-modal button:has-text("建好项目")').click()
         page.wait_for_timeout(1500)
         names = [r.inner_text() for r in page.locator(".vxe-body--row").all()]
         ok(any("点击验证-新建项目" in n for n in names), "建项目后出现在列表")
@@ -273,7 +273,7 @@ def main() -> None:
         # 空名校验
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
-        page.locator('.n-modal button:has-text("创建")').click()
+        page.locator('.n-modal button:has-text("建好项目")').click()
         page.wait_for_timeout(400)
         ok(page.locator(".field-error").count() >= 1, "空项目名被拦下（内联报错）")
         page.locator('.n-modal button:has-text("取消")').click()

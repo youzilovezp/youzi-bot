@@ -141,7 +141,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[2] 建号")
         close_modals(page)
-        page.locator("button", has_text="建号").first.click()
+        page.locator("button", has_text="新建账号").first.click()
         page.wait_for_timeout(400)
         page.locator("#new-name").fill("测试新人")
         page.locator("#new-username").fill(new_username)
@@ -152,10 +152,10 @@ def main() -> int:
         page.wait_for_timeout(300)
         page.locator(".n-base-select-option", has_text="验收").first.click()
         page.wait_for_timeout(200)
-        page.locator(".n-modal button", has_text="创建").first.click()
+        page.locator(".n-modal button", has_text="开好账号").first.click()
         page.wait_for_timeout(1200)
 
-        ok("已建号" in toast_text(page), f"建号成功提示（{toast_text(page)}）")
+        ok("已建好账号" in toast_text(page), f"建号成功提示（{toast_text(page)}）")
         ok(
             page.locator("td", has_text=new_username).count() >= 1,
             "列表里能看到新账号",
@@ -301,7 +301,7 @@ def main() -> int:
         row.locator("button", has_text="重置密码").click()
         page.wait_for_timeout(400)
         page.locator("#reset-password").fill("resetpass456")
-        page.locator(".n-modal button", has_text="重置").first.click()
+        page.locator(".n-modal button", has_text="重置密码").first.click()
         page.wait_for_timeout(1200)
 
         ok("已重置" in toast_text(page), f"重置密码成功提示（{toast_text(page)}）")
@@ -326,12 +326,12 @@ def main() -> int:
         page6.wait_for_timeout(1200)
         # PM 进页面能看列表（读允许），但写操作应被后端拒
         close_modals(page6)
-        page6.locator("button", has_text="建号").first.click()
+        page6.locator("button", has_text="新建账号").first.click()
         page6.wait_for_timeout(400)
         page6.locator("#new-name").fill("PM建号")
         page6.locator("#new-username").fill("pm_made_user")
         page6.locator("#new-password").fill("pmmade123")
-        page6.locator(".n-modal button", has_text="创建").first.click()
+        page6.locator(".n-modal button", has_text="开好账号").first.click()
         # 等错误提示真的出现（后端 403 → 前端渲染 → DOM 更新，需要时间）
         page6.wait_for_selector(".field-error", timeout=8000)
         err6 = page6.locator(".field-error").first

@@ -31,7 +31,7 @@
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="undo-reason">为什么撤销（必填）</label>
+        <label class="field-label field-label--required" for="undo-reason">为什么撤销</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'undo-reason' }"
@@ -39,6 +39,7 @@
           placeholder="写清为什么撤，如：拖错了列"
           :autosize="{ minRows: 2, maxRows: 5 }"
         />
+        <p class="field-hint">这条会记下来，事后查得到谁撤的、为什么撤</p>
       </div>
 
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>

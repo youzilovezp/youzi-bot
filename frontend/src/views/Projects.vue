@@ -334,52 +334,52 @@
       :mask-closable="false"
       :close-on-esc="!createHasContent"
     >
-      <n-card title="建项目" style="width: min(560px, 92vw)">
-        <div class="note">PM 建项目时默认自己是负责人；管理员可以另选 PM。</div>
-        <n-space vertical style="margin-top: 10px">
-          <div>
-            <label class="field-label" for="new-project-name">项目名</label>
-            <n-input
-              :input-props="{ id: 'new-project-name' }"
-              v-model:value="form.name"
-              placeholder="必填，≤200 字"
-              maxlength="200"
-              @update:value="formError = ''"
-            />
-            <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
-          </div>
-          <div>
-            <label class="field-label" for="new-project-desc">项目说明（可选）</label>
-            <n-input
-              :input-props="{ id: 'new-project-desc' }"
-              v-model:value="form.description"
-              type="textarea"
-              :rows="2"
-              placeholder="一句话说明项目目标"
-            />
-          </div>
-          <div v-if="isLead">
-            <span class="field-label">指定 PM（可选）</span>
-            <n-select
-              aria-label="指定 PM"
-              v-model:value="form.pm_id"
-              :options="pmSelectOptions"
-              placeholder="不选则默认自己"
-              clearable
-            />
-          </div>
-        </n-space>
-        <n-space style="margin-top: 12px">
+      <n-card title="新建项目" style="width: min(560px, 92vw)">
+        <p class="note">
+          建完项目还要在「概览」里指派研发，研发才能提交验收。
+        </p>
+        <div class="field-row">
+          <label class="field-label field-label--required" for="new-project-name">项目名</label>
+          <n-input
+            :input-props="{ id: 'new-project-name' }"
+            v-model:value="form.name"
+            placeholder="如：官网改版"
+            maxlength="200"
+            @update:value="formError = ''"
+          />
+          <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
+        </div>
+        <div class="field-row">
+          <label class="field-label field-label--optional" for="new-project-desc">项目说明</label>
+          <n-input
+            :input-props="{ id: 'new-project-desc' }"
+            v-model:value="form.description"
+            type="textarea"
+            :rows="2"
+            placeholder="一句话说明项目目标"
+          />
+        </div>
+        <div v-if="isLead" class="field-row">
+          <span class="field-label field-label--optional">负责的 PM</span>
+          <n-select
+            aria-label="指定 PM"
+            v-model:value="form.pm_id"
+            :options="pmSelectOptions"
+            placeholder="不选就是你自己"
+            clearable
+          />
+        </div>
+        <div class="field-actions">
+          <n-button :disabled="submitting" @click="requestCloseCreate">取消</n-button>
           <n-button
             type="primary"
             :loading="submitting"
             :disabled="submitting"
             @click="submitCreate"
           >
-            创建
+            建好项目
           </n-button>
-          <n-button :disabled="submitting" @click="requestCloseCreate">取消</n-button>
-        </n-space>
+        </div>
       </n-card>
     </n-modal>
   </div>

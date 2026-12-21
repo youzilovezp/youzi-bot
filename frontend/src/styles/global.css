@@ -224,6 +224,68 @@ textarea {
   margin-bottom: var(--pm-gap-4);
 }
 
+/* 必填标记：红星。
+   以前必填信息写在标签文字里（「为什么改（必填）」），或者写在占位符里
+   （「问题标题（必填）」）—— 前者把标记混进文案，后者要聚焦输入框才看得见。
+   统一成标签前的红星：一眼扫过去就知道哪些必须填。
+   真正的说明放 .field-hint（灰字小字），不占标签行。 */
+.field-label--required::after {
+  content: '*';
+  margin-left: 3px;
+  color: var(--pm-tag-error-fg);
+  font-weight: 600;
+}
+/* 字段下方的说明（灰字）：说清这个字段要填什么，
+   不用塞进占位符（聚焦就没了）。 */
+.field-hint {
+  margin: var(--pm-gap-4) 0 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
+  color: var(--pm-ink-ghost);
+}
+/* 可选字段：标签后面跟一个轻量的「（可选）」。
+   不用颜色区分 —— 靠后缀说清楚，比靠颜色猜更直接；颜色只留给出「这个必填」。
+   11 个字段里大部分可选，全标红星会满屏红。 */
+.field-label--optional {
+  font-weight: 450;
+  color: var(--pm-ink-ghost);
+}
+.field-label--optional::after {
+  content: '（可选）';
+  margin-left: 4px;
+  font-size: var(--pm-text-micro);
+  font-weight: 400;
+  color: var(--pm-ink-ghost);
+}
+
+/* 弹窗里的表单：统一间距与分组。
+   之前每个弹窗各写一份 .field-row / .field-grid（间距还不一样），
+   现在统一到这两个类；差异大的弹窗可以再在自己的 scoped 样式里覆盖。 */
+.n-modal .field-row {
+  margin: var(--pm-gap-12) 0 0;
+}
+.n-modal .field-row:first-of-type {
+  margin-top: var(--pm-gap-14);
+}
+.n-modal .field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--pm-gap-12);
+  margin-top: var(--pm-gap-12);
+}
+@media (max-width: 560px) {
+  .n-modal .field-grid {
+    grid-template-columns: 1fr;
+  }
+}
+/* 弹窗底部动作：右对齐 + 间距统一（原来各弹窗各写一份 .n-space）。 */
+.n-modal .field-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--pm-gap-8);
+  margin-top: var(--pm-gap-16);
+}
+
 /* 行内表单条：筛选/输入 + 按钮 排一行的容器。
    5 个视图（Metrics / DocsTab / OverviewTab / ProgressTab / TestRunsTab）
    原来各抄了一份一样的 .inline-form，只有下间距不同（8/12/10）——

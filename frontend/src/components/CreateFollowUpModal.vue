@@ -8,23 +8,22 @@
     @update:show="onUpdateShow"
   >
     <n-card title="新建工单" style="width: min(560px, 94vw)">
-      <div class="note">
+      <p class="note">
         日常、线上、客户那边发现的问题在这里登记。验收判打回的问题会自动生成，不用手填。
-        不选负责人的话，这张工单默认就是你的。
-      </div>
+      </p>
 
       <div class="field-row">
-        <label class="field-label" for="create-fu-title">标题</label>
+        <label class="field-label field-label--required" for="create-fu-title">一句话说清是什么问题</label>
         <n-input
           :input-props="{ id: 'create-fu-title', maxlength: 200 }"
           v-model:value="form.title"
-          placeholder="一句话说清问题，如：列表分页文案写错"
+          placeholder="如：列表分页文案写错"
         />
       </div>
 
       <div class="field-grid">
         <div>
-          <span class="field-label">来源</span>
+          <span class="field-label field-label--required">哪发现的</span>
           <n-select
             aria-label="新建工单来源"
             v-model:value="form.source"
@@ -32,7 +31,7 @@
           />
         </div>
         <div>
-          <span class="field-label">严重度</span>
+          <span class="field-label field-label--required">有多严重</span>
           <n-select
             aria-label="新建工单严重度"
             v-model:value="form.severity"
@@ -43,7 +42,7 @@
 
       <div class="field-grid">
         <div>
-          <span class="field-label">所属项目（可选）</span>
+          <span class="field-label field-label--optional">属于哪个项目</span>
           <n-select
             aria-label="新建工单所属项目"
             v-model:value="form.project_id"
@@ -55,7 +54,7 @@
           />
         </div>
         <div>
-          <span class="field-label">负责人</span>
+          <span class="field-label field-label--optional">谁来做</span>
           <n-select
             aria-label="新建工单负责人"
             v-model:value="form.assignee_id"
@@ -69,7 +68,7 @@
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="create-fu-detail">详情（可选）</label>
+        <label class="field-label field-label--optional" for="create-fu-detail">补充细节</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'create-fu-detail' }"
@@ -81,17 +80,17 @@
 
       <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
 
-      <n-space style="margin-top: 14px">
+      <div class="field-actions">
+        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
           type="primary"
           :loading="submitting"
           :disabled="submitting"
           @click="submit"
         >
-          创建工单
+          建好工单
         </n-button>
-        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
-      </n-space>
+      </div>
     </n-card>
   </n-modal>
 </template>
