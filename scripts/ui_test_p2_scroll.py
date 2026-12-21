@@ -9,6 +9,11 @@ C2 要验的：
   1. sessionStorage 的键是 fullPath（含 query），不是 path
   2. 同一 path 换 query，页面滚动位置不被上一次访问同 path 的旧值盖掉
   3. 换 path 再回来，页面滚动位置正常还原
+
+注意：router.js 存的是 {top, anchor} —— 锚点（视口顶部那条内容）
+加像素。还原时按锚点把「同一条内容」放回视口顶，所以断言还原
+看的是**视口顶部的内容**，不是 scrollTop 数值（内容高度变了的话
+像素会差几像素，但用户看到的仍是同一批内容）。
 """
 
 import os
@@ -17,7 +22,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form  # noqa: E402
+from ui_testkit import expand_password_form, scroll_top_text  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
 TABLE_SCROLLER = ".vxe-table--body-inner-wrapper"
@@ -116,6 +121,54 @@ def read_map(pg):
     return pg.evaluate(
         """(k)=>{try{return JSON.parse(sessionStorage.getItem(k)||'{}');}catch(e){return {}}}""",
         SCROLL_KEY,
+    )
+
+
+def saved_top(entry):
+    """取某个视图存的滚动位置（像素）。
+
+    存的是 {top, anchor}：锚点还原不保证像素一致（内容高度变了，
+    锚点把「同一条内容」放回视口顶，位置可能差几像素），所以断言
+    还原要看视口顶行内容，见 saved_anchor 的用法。
+    老版本存的是裸数字，这里也认。
+    """
+    if isinstance(entry, dict):
+        return entry.get("top")
+    return entry
+
+
+def saved_anchor(entry):
+    """取某个视图存的锚点（视口顶部那条内容的标识）。"""
+    if isinstance(entry, dict):
+        return entry.get("anchor")
+    return None
+
+
+def anchor_top_delta(pg, text):
+    """锚点内容离视口顶有多近（像素）。不在视口顶部附近则返回 None。
+
+    与 router.js 的 restoreByAnchor 同一套规则：锚点还原把「同一条内容」
+    放回视口顶，所以判据是**视口顶部看到的内容**，不是 scrollTop 数值 ——
+    内容高度变了的话，像素会差几像素，但用户看到的仍是同一批内容。
+    """
+    return pg.evaluate(
+        """(t)=>{
+          const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+          if(!e) return null;
+          const box=e.getBoundingClientRect();
+          let best=null;
+          for(const n of e.querySelectorAll('*')){
+            if(n.children.length) continue;
+            if((n.textContent||'').trim().slice(0,60)!==t) continue;
+            const r=n.getBoundingClientRect();
+            if(!r.height||!r.width) continue;
+            const d=r.top-box.top;
+            if(d<-6) continue;
+            if(best===null||d<best) best=d;
+          }
+          return best;
+        }""",
+        text,
     )
 
 
@@ -369,34 +422,56 @@ def main():
         pg.wait_for_timeout(2500)
         m = read_map(pg)
         ok(
-            m.get("/projects") == 20,
+            saved_top(m.get("/projects")) == 20,
             "无 query 的视图记了自己的位置",
             f"/projects={m.get('/projects')}",
         )
         q_key = [k for k in m if k.startswith("/projects?")]
         ok(
-            len(q_key) == 1 and m[q_key[0]] == 60,
+            len(q_key) == 1 and saved_top(m[q_key[0]]) == 60,
             "带 query 的视图记了自己的位置（同一个 path，不同键）",
             f"{q_key}={m.get(q_key[0]) if q_key else None}",
         )
+        # 两个视图的锚点必须不同：锚点不一样，还原才不会串。
+        a_plain = saved_anchor(m.get("/projects"))
+        a_query = saved_anchor(m[q_key[0]]) if q_key else None
+        ok(
+            bool(a_plain) and bool(a_query) and a_plain.get("text") != a_query.get("text"),
+            "两个视图各存各的锚点",
+            f"plain={a_plain} query={a_query}",
+        )
 
-        # 3) 回 /projects（无 query）→ 必须还原 20，不是 60
+        # 3) 回 /projects（无 query）→ 必须还原它自己那条内容，不是另一个视图的
         pg.locator(".n-menu-item-content", has_text="项目").first.click()
         pg.wait_for_timeout(2500)
         back = page_scroll(pg)["scrollTop"]
+        d_plain = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
+        d_query = anchor_top_delta(pg, a_query.get("text")) if a_query else None
         ok(
-            back == 20,
-            "回无 query 的视图，还原的是它自己存的 20",
-            f"落到了 {back}（另一个视图存的是 60）",
+            d_plain is not None and d_plain <= 20,
+            "回无 query 的视图，视口顶部还是它自己存的那条内容",
+            f"落到了 {back}，自己那条内容离顶 {d_plain}px",
+        )
+        ok(
+            d_query is None or d_query > 60,
+            "没还原成另一个视图的内容",
+            f"另一个视图的内容离顶 {d_query}px",
         )
 
-        # 4) 再进带 query 的视图 → 必须还原 60，不是 20
+        # 4) 再进带 query 的视图 → 同样要还原它自己那条内容
         pick_stage("验收中")
         q_back = page_scroll(pg)["scrollTop"]
+        d_query2 = anchor_top_delta(pg, a_query.get("text")) if a_query else None
+        d_plain2 = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
         ok(
-            q_back == 60,
-            "回带 query 的视图，还原的是它自己存的 60",
-            f"落到了 {q_back}（另一个视图存的是 20）",
+            d_query2 is not None and d_query2 <= 20,
+            "回带 query 的视图，视口顶部还是它自己存的那条内容",
+            f"落到了 {q_back}，自己那条内容离顶 {d_query2}px",
+        )
+        ok(
+            d_plain2 is None or d_plain2 > 60,
+            "没还原成另一个视图的内容",
+            f"另一个视图的内容离顶 {d_plain2}px",
         )
 
         # 换 path 再回来，位置正常还原
@@ -408,14 +483,17 @@ def main():
         )
         pg.wait_for_timeout(700)
         p_mid = page_scroll(pg)["scrollTop"]
+        # 判据是视口顶部的内容，不是 scrollTop 数值（见文件头的说明）
+        p_top = scroll_top_text(pg)
         pg.locator(".n-menu-item-content", has_text="验收").first.click()
         pg.wait_for_timeout(2500)
         pg.go_back(wait_until="networkidle")
         pg.wait_for_timeout(2500)
         p_back = page_scroll(pg)["scrollTop"]
+        p_top_back = scroll_top_text(pg)
         ok(
-            p_back == p_mid,
-            "换 path 再回来后页面滚动位置还原",
+            p_top_back == p_top,
+            "换 path 再回来后，视口顶部还是离开时看到的那批内容",
             f"{p_mid}->{p_back}",
         )
 

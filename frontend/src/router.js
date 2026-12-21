@@ -140,13 +140,102 @@ function scrollContainer() {
  * 之前用 path 做键，用户在 /projects 滚到 800px，改成
  * /projects?stage=验收中（path 没变），afterEach 会把那个
  * 800px 盖到新视图上，而新视图可能只有 3 行。
+ *
+ * 存的是**锚点**（元素 + 它在视口里的偏移），不是裸像素：
+ * 只存 scrollTop 的话，内容在视口上方变高时，浏览器为保持视口内容
+ * 不动会把 scrollTop 同步抬高（实测 240 → 268，正好是上方内容增长的
+ * 28px）。这时数字变了但用户看到的仍是同一批内容 —— 位置其实是对的。
+ * 反过来，返回时按裸像素还原，一旦新视图的内容高度不同，指到的地方就
+ * 偏了（实测 scrollTop 都回到 240，视口顶行却从「阶段是自动算出来的」
+ * 变成「高优先级问题没关」）。锚点还原不受内容高度影响。
  */
 function saveScroll(key) {
   const el = scrollContainer()
   if (!el) return
   const map = readPositions()
-  map[key] = el.scrollTop
+  map[key] = { top: el.scrollTop, anchor: anchorOf(el) }
   writePositions(map)
+}
+
+/**
+ * 视口顶部那条内容的锚点：元素在滚动容器内的偏移 + 它自己的标识。
+ *
+ * 标识用「元素在容器里的序号 + 它的文字」双保险：
+ * 元素序号（它在容器里的第几个子节点）能认出同一条内容，
+ * 文字在内容重排后仍然对得上。两者都拿不到就返回 null（退回像素还原）。
+ */
+function anchorOf(el) {
+  const box = el.getBoundingClientRect()
+  let best = null
+  let bestDelta = Infinity
+  for (const node of el.querySelectorAll('*')) {
+    if (node.children.length) continue // 只看叶子节点
+    const r = node.getBoundingClientRect()
+    if (!r.height || !r.width) continue
+    const delta = r.top - box.top
+    // 视口顶部之上一点点：容器的 top 就是视口顶，取最接近的那条
+    if (delta > -4 && delta < bestDelta) {
+      bestDelta = delta
+      best = node
+    }
+  }
+  if (!best) return null
+  let index = 0
+  let cur = best
+  while (cur && cur !== el) {
+    cur = cur.previousElementSibling
+    index += 1
+  }
+  return {
+    index,
+    text: (best.textContent || '').trim().slice(0, 60),
+    offset: Math.round(bestDelta),
+  }
+}
+
+/**
+ * 按锚点还原：找到内容相同的那条元素，把它的位置放回视口顶部。
+ *
+ * 找不到锚点就返回 false，让调用方**继续等**（内容还没渲染完），
+ * 超时后才退回像素还原。
+ *
+ * 关键：找不到时**不能**退回「第一个叶子节点」—— 那是页面顶部，
+ * 等于把用户丢回开头，比位置不完美更糟。
+ */
+function restoreByAnchor(el, anchor, savedTop) {
+  if (!anchor) {
+    el.scrollTop = savedTop
+    return true
+  }
+  const box = el.getBoundingClientRect()
+  const leaves = [...el.querySelectorAll('*')].filter((n) => {
+    if (n.children.length) return false
+    const r = n.getBoundingClientRect()
+    return r.height > 0 && r.width > 0
+  })
+  if (!leaves.length) return false // 内容还没渲染出来
+  const byText = leaves.filter(
+    (n) => (n.textContent || '').trim().slice(0, 60) === anchor.text,
+  )
+  if (!byText.length) return false // 这条内容还没出现（可能数据还没到）
+  // 按序号挑最接近的那个：内容重排过的时候序号比文字更可靠
+  const target =
+    byText.find((n) => siblingIndex(n, el) === anchor.index) || byText[0]
+  const delta = target.getBoundingClientRect().top - box.top
+  const want = el.scrollTop + delta - (anchor.offset || 0)
+  el.scrollTop = Math.max(0, want)
+  return true
+}
+
+/** 元素在容器里的序号（第几个子节点），用于认出「同一条内容」。 */
+function siblingIndex(node, container) {
+  let index = 0
+  let cur = node
+  while (cur && cur !== container) {
+    cur = cur.previousElementSibling
+    index += 1
+  }
+  return index
 }
 
 // 离开前记下当前位置（to 是详情、from 是列表时，记的是列表的位置）
@@ -178,12 +267,33 @@ router.afterEach((to, from) => {
     // 键是 fullPath：/projects 与 /projects?stage=验收中 是两个视图，
     // 各自记各自的位置。同一个视图回来时还原它自己的位置；
     // 从没访问过的视图没有记录，就是 0（从顶部开始）。
-    const saved = readPositions()[to.fullPath]
-    const target = typeof saved === 'number' ? saved : 0
+    //
+    // 存的是 {top, anchor}：老版本只存裸数字，这里也认。
+    const raw = readPositions()[to.fullPath]
+    const saved =
+      typeof raw === 'number'
+        ? { top: raw, anchor: null }
+        : { top: raw?.top ?? 0, anchor: raw?.anchor ?? null }
+    const target = saved.top
     const deadline = Date.now() + 3000
     const tryRestore = () => {
-      if (target === 0) {
+      if (target === 0 && !saved.anchor) {
         el.scrollTop = 0
+        return
+      }
+      // 锚点还原优先：找到同一条内容，把它放回视口顶。
+      // 锚点找不到 = 内容还没渲染出来（数据还在路上）→ 继续等，
+      // 别急着退回像素 —— 像素还原在内容高度不同的时候会指错地方
+      // （实测 scrollTop 回到 240，视口顶行却从「阶段是自动算出来的」
+      //  变成「高优先级问题没关」）。
+      if (saved.anchor) {
+        if (restoreByAnchor(el, saved.anchor, target)) return
+        if (Date.now() > deadline) {
+          // 等够了还没出现这条内容：内容真的变了，退回像素（尽力而为）
+          const max = el.scrollHeight - el.clientHeight
+          el.scrollTop = Math.min(target, Math.max(max, 0))
+        }
+        requestAnimationFrame(tryRestore)
         return
       }
       const max = el.scrollHeight - el.clientHeight
