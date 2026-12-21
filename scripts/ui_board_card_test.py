@@ -16,6 +16,9 @@ import sys
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_testkit import wait_leave_login  # noqa: E402
+
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
 API = os.environ.get("PMTOOL_API", "http://127.0.0.1:5800")
 
@@ -60,7 +63,12 @@ def main():
         # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
         # 用文本匹配会命中两个（strict mode violation）。
         page.click("#login-password-submit")
-        page.wait_for_url(re.compile(r"/(projects|followups)"), timeout=15000)
+        wait_leave_login(page)
+        # 用 wait_for_function：等的是 SPA 路由后的地址，wait_for_url 等不到
+        # 同文档导航的事件（实测间歇性超时）。
+        page.wait_for_function(
+            "() => /\\/(projects|followups)/.test(location.pathname)", timeout=15000
+        )
 
         # 看板视图
         page.goto(f"{UI}/follow-ups?view=board", wait_until="networkidle")
@@ -515,7 +523,7 @@ def main():
             pg.fill('input[placeholder*="账号"]', "admin")
             pg.fill('input[type="password"]', "admin")
             pg.click("#login-password-submit")
-            pg.wait_for_url(lambda u: "/login" not in u, timeout=15000)
+            wait_leave_login(pg)
             pg.goto(f"{UI}/follow-ups?view=board", wait_until="networkidle")
             pg.wait_for_selector(".board .card", timeout=15000)
 

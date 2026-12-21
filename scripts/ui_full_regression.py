@@ -365,8 +365,12 @@ def main() -> None:
         # 行进详情
         page.locator(".vxe-body--row").first.locator('button:has-text("详情")').click()
         # 等真的跳进详情页（固定 sleep 在 dev server 冷启动时会不够，
-        # 表现为「点详情没跳转」的偶发失败）
-        page.wait_for_url("**/projects/*", timeout=10000)
+        # 表现为「点详情没跳转」的偶发失败）。
+        # 用 wait_for_function 而不是 wait_for_url：行内跳转是 SPA 路由，
+        # 不产生整页导航，wait_for_url 等不到那个事件（实测间歇性超时）。
+        page.wait_for_function(
+            "() => location.pathname.includes('/projects/')", timeout=10000
+        )
         page.wait_for_timeout(800)
         ok("/projects/" in page.url and "tab=" in page.url or "/projects/" in page.url, "详情按钮进到项目详情")
         ok(page.locator(".n-breadcrumb").count() == 1, "详情页有面包屑")

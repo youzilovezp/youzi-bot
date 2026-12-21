@@ -147,6 +147,27 @@ def expand_password_form(page) -> None:
             page.wait_for_timeout(400)
 
 
+def wait_leave_login(page, timeout_ms: int = 15000) -> None:
+    """等登录页跳走（URL 不再含 /login）。
+
+    为什么不用 page.wait_for_url：登录成功后是 **SPA 路由跳转**
+    （Login.vue 里 router.replace），不产生整页导航。Playwright 的
+    wait_for_url 等的是导航事件，同文档跳转不发那个事件 —— 于是它
+    只在「跳转发生在注册之前、URL 已经变了」时才立即通过；一旦
+    跳转发生在注册之后，就一直等到超时。
+
+    实测：登录接口 200、URL 已经是 /projects，wait_for_url 仍超时
+    15 秒（注册与跳转的先后决定成败，间歇性失败）。
+
+    wait_for_function 在页面上下文里轮询 location，不依赖导航事件，
+    没有这个竞态（实测 0.13s 通过）。
+    """
+    page.wait_for_function(
+        "() => !window.location.pathname.includes('/login')",
+        timeout=timeout_ms,
+    )
+
+
 def _login_in_page(page, username: str, password: str) -> None:
     """在浏览器里填账号密码表单并点「登录」，等到进业务页。
 
@@ -172,7 +193,7 @@ def _login_in_page(page, username: str, password: str) -> None:
     # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
     # 点错会走 OAuth 而不是提交表单。
     page.locator("#login-password-submit").click()
-    page.wait_for_url(lambda u: "/login" not in u, timeout=15000)
+    wait_leave_login(page)
     page.wait_for_timeout(700)
 
 
