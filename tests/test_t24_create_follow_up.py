@@ -95,6 +95,38 @@ def test_create_follow_up_source_prefixes(db):
     assert client.code.startswith("REQ ")
 
 
+def test_create_follow_up_defaults_assignee_to_creator(db):
+    """不指定负责人时，负责人是创建人自己。
+
+    为什么这条重要：权限规则是「只有这张工单的负责人能开始处理 / 提交复验」。
+    之前不指定负责人就把 assignee_id 存成空 —— 于是这张工单**谁都动不了**，
+    连创建它的人都点不动，只能改数据库。
+
+    建了就是自己的事，要转手再改负责人（跟所有任务系统一个逻辑）。
+    """
+    w = _world(db)
+    res = svc.create_follow_up(db, w["dev"], title="我自己建的问题")
+    fu = db.get(FollowUp, res.follow_up_id)
+    assert fu.assignee_id == w["dev"].id, "不指定负责人时应默认指给创建人"
+
+    # 而且这张单要真的能被创建人推进 —— 这正是之前卡住的地方
+    from pmtool.services import follow_up_start
+
+    follow_up_start.start_follow_up(db, w["dev"], fu.id)
+    db.flush()
+    assert fu.status == "处理中"
+
+
+def test_create_follow_up_explicit_assignee_wins(db):
+    """显式指定负责人时，以指定的为准（不被创建人覆盖）。"""
+    w = _world(db)
+    res = svc.create_follow_up(
+        db, w["lead"], title="指给别人", assignee_id=w["dev"].id
+    )
+    fu = db.get(FollowUp, res.follow_up_id)
+    assert fu.assignee_id == w["dev"].id
+
+
 def test_create_follow_up_rejects_bad_input(db):
     w = _world(db)
     with pytest.raises(CommandError):

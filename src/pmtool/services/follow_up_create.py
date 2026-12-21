@@ -70,7 +70,15 @@ def create_follow_up(
         if session.get(User, assignee_id) is None:
             raise CommandError("负责人不存在")
     else:
-        assignee_id = None
+        # 没指定负责人时，**默认就是创建人自己**。
+        #
+        # 之前这里是 None（不指派），结果是一张**谁都动不了**的工单：
+        # 权限规则是「只有这张工单的负责人能开始处理 / 提交复验」，
+        # 而负责人是空的，于是连创建人自己都点不动 —— 用户建完单就卡住，
+        # 只能去改数据库或者另找管理员。
+        #
+        # 建了就是自己的事，要转手再改负责人（跟所有任务系统一个逻辑）。
+        assignee_id = actor.id
 
     code = codes_svc.reserve_codes(session, source, 1)[0]
     fu = FollowUp(

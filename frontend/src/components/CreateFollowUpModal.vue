@@ -10,6 +10,7 @@
     <n-card title="新建工单" style="width: min(560px, 94vw)">
       <div class="note">
         日常、线上、客户那边发现的问题在这里登记。验收判打回的问题会自动生成，不用手填。
+        不选负责人的话，这张工单默认就是你的。
       </div>
 
       <div class="field-row">
@@ -54,7 +55,7 @@
           />
         </div>
         <div>
-          <span class="field-label">负责人（可选）</span>
+          <span class="field-label">负责人</span>
           <n-select
             aria-label="新建工单负责人"
             v-model:value="form.assignee_id"
@@ -62,7 +63,7 @@
             :loading="loadingOptions"
             filterable
             clearable
-            placeholder="暂不指派"
+            placeholder="默认就是你自己"
           />
         </div>
       </div>
