@@ -202,7 +202,8 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 ```bash
 set -a && . ./.env && set +a
 unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
-export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
+# 数据库连接串：.env 里已经带了 PMTOOL_DB_*，后端/脚本会自己读。
+# 端口跟本机 PostgreSQL 对（5433 是本机基建的映射端口，不是通用约定）。
 
 .venv/bin/python scripts/feishu_health.py              # 只读：看状态 + 列出可测的人
 .venv/bin/python scripts/feishu_health.py "同事姓名"      # 给这个人真发一条

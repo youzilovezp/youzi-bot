@@ -260,17 +260,33 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
 ### 本地跑（不用 Docker）
 
 ```bash
-# 数据库（本机 PostgreSQL 在 5433）
-createdb -h 127.0.0.1 -p 5433 pmtool_dev
-DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
-  alembic upgrade head
+# 1. Python 环境
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"        # 或 uv pip install -e ".[dev]"
 
-# 后端（默认监听 8000；换端口用 PORT=18000）
-pip install -e .                       # 或 uv pip install -e .
-python -m pmtool
+# 2. 前端依赖（需要 Node ^20.19 || >=22.12，见 frontend/.nvmrc）
+cd frontend && npm install && cd ..
 
-# 前端
-cd frontend && npm install && npm run dev                    # :5173
+# 3. 数据库：按你自己的 PostgreSQL 改端口/密码
+cp .env.example .env
+#    编辑 .env 里的 PMTOOL_DB_PORT / PMTOOL_DB_PASSWORD 等
+createdb -h 127.0.0.1 -p 5433 pmtool_dev    # 端口按你的 PG 改
+.venv/bin/python -m alembic upgrade head
+
+# 4. 起后端（默认监听 8000；换端口用 PORT=18000）
+.venv/bin/python -m pmtool
+
+# 5. 起前端
+cd frontend && npm run dev                    # :5173
+```
+
+**数据库连不上时**：连接串按 `DATABASE_URL` > `PMTOOL_DB_*` 分量 > 默认值的顺序解析，
+默认指向 `127.0.0.1:5433`（**5433 不是通用约定**，是本机基建的映射端口）。
+换端口改 `.env` 里的 `PMTOOL_DB_PORT`，或直接设 `DATABASE_URL` 覆盖整条：
+
+```bash
+export PMTOOL_DB_PORT=5432
+export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5432/pmtool_dev"
 ```
 
 前端 dev server 会把 `/api` 代理到 `http://127.0.0.1:18000`（后端不在 18000 时用
@@ -283,6 +299,7 @@ src/pmtool/
   models.py            领域模型（项目/轮次/工单/事件/审计…）
   models_ext.py        扩展模型（通知订阅、会话、保存视图）
   db.py                引擎与会话工厂
+  dsn.py               连接串解析（DATABASE_URL > PMTOOL_DB_* > 默认值）
   config.py            .env 加载（所有启动路径统一读这里）
   state_machines.py    三个状态机
   immutability.py      不可变时间戳触发器
@@ -330,6 +347,9 @@ README 上每个数字都有能跑的证据。
 # 后端单测（529 条）
 PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_test_$$" \
   .venv/bin/python -m pytest tests -q
+
+# UI 回归需要真实浏览器（playwright 装在 dev 依赖里，浏览器要单独下）
+.venv/bin/python -m playwright install chromium
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
 bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 全功能

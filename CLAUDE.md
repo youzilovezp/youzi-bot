@@ -84,13 +84,18 @@ feat(followup): 快速跟进工单可点开详情，状态机收敛到一处
 
 标准栈端口：后端 **18000**、前端 **18080**（docker compose）、开发模式前端 **5173**。
 数据库有两个：docker compose 把 PostgreSQL 映射到 **55433**，而本机原生 PostgreSQL 跑在 **5433**。
-**所有 `scripts/` 下的脚本都连 5433**，别混。
+
+**连接串的解析顺序**（`src/pmtool/dsn.py` 是唯一实现，shell 侧对应 `scripts/db_env.sh`）：
+`DATABASE_URL` > `PMTOOL_DB_HOST`/`PORT`/`USER`/`PASSWORD`/`NAME` > 默认值（5433）。
+**别在代码里再写死 `127.0.0.1:5433`** —— 5433 是本机基建的映射端口，
+别人 clone 后 PostgreSQL 可能在 5432。要改端口用环境变量或 `.env`，
+不是改源码。改默认值要同时改 `src/pmtool/dsn.py` 与 `scripts/db_env.sh`。
 
 **本机 5433 上的库分三种，用途不重叠**：
 
 | 库名 | 用途 | 谁能碰 |
 |---|---|---|
-| `pmtool_dev` | 开发库。`src/pmtool/db.py` 的 `DEFAULT_DSN` 指向它；不起 `DATABASE_URL` 的入口（起后端、跑 alembic、seed 脚本）都连它 | 只读写业务数据，**不要**跑测试 |
+| `pmtool_dev` | 开发库。`src/pmtool/dsn.py` 的默认库名指向它；不起 `DATABASE_URL` 的入口（起后端、跑 alembic、seed 脚本）都连它 | 只读写业务数据，**不要**跑测试 |
 | `pmtool_test_$$` | 测试库。每个 pytest 进程用自己的一份（`PMTOOL_TEST_DSN` 指定） | `tests/conftest.py` 会 `DROP SCHEMA` 清库重建，跑完即可删 |
 | `pmtool_verify_iso_<端口>` | 隔离验证库。`scripts/ui_verify_isolated.sh` 按端口临时建，跑完自动删 | 同上 |
 

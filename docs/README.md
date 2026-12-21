@@ -39,17 +39,22 @@
 
 ```bash
 # 后端（开发模式）
-cd src && pip install -e .. && uvicorn pmtool.api.app:app --port 18000
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/python -m uvicorn pmtool.api.app:app --app-dir src --port 18000
 
-# 前端
+# 前端（需要 Node ^20.19 || >=22.12）
 cd frontend && npm install && npm run dev   # 5173
 ```
 
 ### 数据库迁移
 
+连接串按 `DATABASE_URL` > `PMTOOL_DB_*` 分量 > 默认值的顺序解析，
+默认指向 `127.0.0.1:5433`（**5433 不是通用约定**，是本机基建的映射端口）。
+换端口改 `.env` 里的 `PMTOOL_DB_PORT`，或设 `DATABASE_URL` 覆盖整条。
+
 ```bash
-DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
-  alembic upgrade head
+.venv/bin/python -m alembic upgrade head
 ```
 
 ### 默认账号
@@ -69,7 +74,7 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 ## 验证怎么做
 
 ```bash
-# 后端单测（500 条）
+# 后端单测（529 条）
 .venv/bin/python -m pytest -q
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
