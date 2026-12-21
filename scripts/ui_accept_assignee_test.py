@@ -66,7 +66,9 @@ def main() -> int:
         ok(page.locator(".n-modal").count() > 0, "打回弹窗已打开")
 
         # 负责人下拉（v-if="assigneeOptions.length"）
-        sel = page.locator('[aria-label="负责人"]')
+        # aria-label 用两个候选：界面文案改过人话（「负责人」→「谁来做」），
+        # 绑死一句会让文案一改整段红，而功能其实没坏。
+        sel = page.locator('[aria-label="谁来做"], [aria-label="负责人"]')
         ok(sel.count() > 0, "弹窗里有负责人下拉")
         if sel.count() == 0:
             b.close()
@@ -106,7 +108,9 @@ def main() -> int:
         page.screenshot(path="/tmp/shot_accept_assignee.png")
 
         # 提交链路：负责人应随问题一起落库
-        title = page.locator('input[placeholder*="问题标题"]').first
+        # 标题输入框用 id 定位（issue-title-0 起），别绑 placeholder：
+        # placeholder 是文案，会跟着去术语化改；id 是契约。
+        title = page.locator("#issue-title-0")
         ok(title.count() > 0, "有问题标题输入框")
         if title.count():
             title.fill("负责人下拉验证问题")
