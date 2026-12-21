@@ -8,24 +8,24 @@
         <i class="pm-dot" aria-hidden="true" />
         当前阶段：{{ data.stage }}
       </span>
-      <span class="note">阶段由轮次与里程碑派生，不手工维护</span>
+      <span class="note">阶段是自动算出来的，不用手工维护</span>
     </div>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
     <div class="kpi-strip health-grid">
       <div class="kpi">
-        <span class="kpi-label">未关闭 P0/P1</span>
+        <span class="kpi-label">高优先级问题没关</span>
         <span class="stat-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
           {{ data.health.open_high_severity }}
         </span>
-        <span class="kpi-sub">高严重度问题仍未关闭</span>
+        <span class="kpi-sub">P0 / P1 还没关掉</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">逾期里程碑</span>
         <span class="stat-value health-value" :class="{ 'health-value--warn': data.health.overdue_milestones > 0 }">
           {{ data.health.overdue_milestones }}
         </span>
-        <span class="kpi-sub">计划日期已过仍未完成</span>
+        <span class="kpi-sub">过了计划日期还没完成</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">停留天数</span>
@@ -33,10 +33,10 @@
           {{ data.health.stay_days ?? '—' }}
           <span v-if="isStalled(data.health.stay_days)" class="health-stalled">停滞</span>
         </span>
-        <span class="kpi-sub">最近一次更新以来经过的天数</span>
+        <span class="kpi-sub">多久没动了</span>
       </div>
     </div>
-    <div class="note ov-stall-note">停留超过 {{ STALL_DAYS }} 天算「停滞」。</div>
+    <div class="note ov-stall-note">超过 {{ STALL_DAYS }} 天没动静就算「停滞」。</div>
 
     <h4 class="pm-sub-title">里程碑</h4>
     <div class="inline-form">
@@ -185,10 +185,10 @@
     </vxe-table>
     </div>
 
-    <h4 class="pm-sub-title">接手记录</h4>
+    <h4 class="pm-sub-title">谁在负责</h4>
     <div class="inline-form">
       <div>
-        <span class="field-label">研发</span>
+        <span class="field-label">选人</span>
         <n-select
           aria-label="研发"
           v-model:value="asgForm.dev_id"
@@ -220,10 +220,10 @@
       show-overflow="title"
       :data="data.assignments"
       :height="asgHeight"
-      empty-text="还没有指派。选一个研发点「指派」，接手后他才能提交验收。"
+      empty-text="还没有指派。选一个人点「指派」，接手后他才能提交验收。"
     >
       <vxe-column field="dev_name" title="研发" width="120" />
-      <vxe-column field="role" title="角色" width="90" />
+      <vxe-column field="role" title="担任" width="90" />
       <vxe-column
         field="assigned_at"
         title="接手时间"
@@ -247,7 +247,7 @@
             >
               结束
             </n-button>
-            <span v-else class="note" style="margin: 0">已结束</span>
+            <span v-else class="note" style="margin: 0">已交接</span>
           </div>
         </template>
       </vxe-column>

@@ -136,7 +136,7 @@ def test_non_lead_cannot_create_user(w):
         json={"name": "自造", "username": "fake_lead", "password": "xxxxxx", "role": "lead"},
     )
     assert r.status_code == 403
-    assert "仅 lead" in r.json()["detail"]
+    assert "管理员" in r.json()["detail"]
 
 
 def test_dev_cannot_create_user(w):

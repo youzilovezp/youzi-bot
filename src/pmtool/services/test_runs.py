@@ -85,7 +85,7 @@ def assert_can_record(session: Session, actor: User, round_row: TestRound, run_t
         raise TestRunError(f"测试类型非法: {run_type}（只能 {'/'.join(VALID_TYPES)}）")
     if actor.role not in TYPE_ROLES[run_type]:
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({actor.role}) 无权登记「{run_type}」测试"
+            f"只有这个项目的被指派研发能登记测试"
             f"（{run_type} 仅 {'/'.join(TYPE_ROLES[run_type])} 可登记）"
         )
     if actor.role == "dev":
@@ -93,7 +93,7 @@ def assert_can_record(session: Session, actor: User, round_row: TestRound, run_t
         asg = session.get(DevAssignment, round_row.assignment_id)
         if asg is None or asg.dev_id != actor.id:
             raise perm.PermissionDenied(
-                f"用户 {actor.name} 无权在该项目登记测试（不是该项目的被指派研发）"
+                "只有这个项目的被指派研发能登记测试"
             )
 
 

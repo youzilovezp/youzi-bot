@@ -1,9 +1,9 @@
 <template>
-  <!-- lead 纠错弹窗：改责任归属 / 严重度 / 业绩时间戳，必须填理由。
+  <!-- 管理员改记录弹窗：改谁负责 / 严重度 / 修好和验收的时间，必须填原因。
 
        对应 docs/01 §3.5「不可变与纠错」：
          - 不覆盖原值（服务端写新记录 + superseded_by）
-         - 仅 lead，且必须填理由
+         - 仅管理员，且必须填理由
        界面层只负责收集「要改什么 + 新值 + 理由」，真正的落库与留痕在服务端。 -->
   <n-modal
     :show="show"
@@ -11,47 +11,46 @@
     :close-on-esc="!hasContent"
     @update:show="onUpdateShow"
   >
-    <n-card title="纠错" style="width: min(620px, 94vw)">
+    <n-card title="改这条记录" style="width: min(620px, 94vw)">
       <div class="note">
-        纠错不覆盖原值：原记录保留，另写一条新记录并标记「已被纠错取代」，
-        同时留审计（含理由）。只有 lead 能纠错。
+        改错了的东西可以改成对的。原记录不会消失，修改原因必须填，所以能查到是谁、什么时候、为什么改的。
       </div>
 
       <div v-if="target" class="note" style="margin: 6px 0">
-        工单：<b>{{ target.title }}</b>
+        问题：<b>{{ target.title }}</b>
         <span v-if="target.project_name">（{{ target.project_name }}）</span>
       </div>
 
       <!-- 要改的字段 -->
       <fieldset class="fields">
-        <legend class="sr-only">选择要纠错的字段</legend>
+        <legend class="sr-only">选择要改的内容</legend>
         <n-checkbox
           :checked="picked.responsibility"
-          aria-label="纠错责任归属"
+          aria-label="修改问题出在谁身上"
           @update:checked="(v) => setPick('responsibility', v)"
         >
-          责任归属
+          问题出在谁身上
         </n-checkbox>
         <n-checkbox
           :checked="picked.severity"
-          aria-label="纠错严重度"
+          aria-label="修改严重度"
           @update:checked="(v) => setPick('severity', v)"
         >
           严重度
         </n-checkbox>
         <n-checkbox
           :checked="picked.resolved_at"
-          aria-label="纠错修复时间"
+          aria-label="修改修好的时间"
           @update:checked="(v) => setPick('resolved_at', v)"
         >
-          修复时间（resolved_at）
+          修好的时间
         </n-checkbox>
         <n-checkbox
           :checked="picked.verified_at"
-          aria-label="纠错验证时间"
+          aria-label="修改验收通过的时间"
           @update:checked="(v) => setPick('verified_at', v)"
         >
-          验证时间（verified_at）
+          验收通过的时间
         </n-checkbox>
       </fieldset>
 
@@ -59,57 +58,57 @@
       <div v-if="picked.responsibility" class="field-row">
         <!-- n-select 没有原生 input id，label[for] 会指向不存在的元素；
              改用 span + aria-label（可访问名由 aria-label 提供） -->
-        <span class="field-label">新的责任归属</span>
+        <span class="field-label">改成</span>
         <n-select
           v-model:value="values.responsibility"
           :options="responsibilityOptions"
-          aria-label="新的责任归属"
+          aria-label="改成谁负责"
           style="width: 220px"
         />
       </div>
 
       <div v-if="picked.severity" class="field-row">
-        <span class="field-label">新的严重度</span>
+        <span class="field-label">改成</span>
         <n-select
           v-model:value="values.severity"
           :options="severityOptions"
-          aria-label="新的严重度"
+          aria-label="改成严重度"
           style="width: 220px"
         />
       </div>
 
       <div v-if="picked.resolved_at" class="field-row">
-        <label class="field-label" for="correct-resolved-at">新的修复时间</label>
+        <label class="field-label" for="correct-resolved-at">修好的时间改成</label>
         <n-input
           :input-props="{ id: 'correct-resolved-at' }"
           v-model:value="values.resolved_at"
           placeholder="2026-12-19 14:30"
         />
         <div class="note" style="margin: 2px 0 0">
-          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。原值：{{ target?.resolved_at || '空' }}
+          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。现在记的是：{{ target?.resolved_at || '空' }}
         </div>
       </div>
 
       <div v-if="picked.verified_at" class="field-row">
-        <label class="field-label" for="correct-verified-at">新的验证时间</label>
+        <label class="field-label" for="correct-verified-at">验收通过的时间改成</label>
         <n-input
           :input-props="{ id: 'correct-verified-at' }"
           v-model:value="values.verified_at"
           placeholder="2026-12-19 15:00"
         />
         <div class="note" style="margin: 2px 0 0">
-          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。原值：{{ target?.verified_at || '空' }}
+          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。现在记的是：{{ target?.verified_at || '空' }}
         </div>
       </div>
 
       <!-- 理由（必填） -->
       <div class="field-row">
-        <label class="field-label" for="correct-reason">纠错理由（必填）</label>
+        <label class="field-label" for="correct-reason">为什么改（必填）</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'correct-reason' }"
           v-model:value="reason"
-          placeholder="写清为什么改，原口径错在哪"
+          placeholder="写清原来哪里错了、现在改成什么，如：实际是昨天修好的，日期填错了"
           :autosize="{ minRows: 2, maxRows: 5 }"
         />
       </div>
@@ -124,7 +123,7 @@
           :disabled="submitting"
           @click="submit"
         >
-          提交纠错
+          确认修改
         </n-button>
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
       </n-space>
@@ -231,12 +230,12 @@ async function submit() {
   error.value = ''
 
   if (pickedCount.value === 0) {
-    error.value = '至少选一个要纠错的字段'
+    error.value = '至少选一项要改的内容'
     return
   }
   if (!reason.value.trim()) {
-    error.value = '必须填写纠错理由'
-    liveMessage.value = '纠错理由必填'
+    error.value = '必须写清楚为什么改'
+    liveMessage.value = '修改原因必填'
     return
   }
 
@@ -259,7 +258,7 @@ async function submit() {
       corrected_fields,
       reason: reason.value.trim(),
     })
-    notify.success('纠错已记录（原值保留）')
+    notify.success('已修改，原记录保留')
     emit('update:show', false)
     emit('corrected')
   } catch (e) {

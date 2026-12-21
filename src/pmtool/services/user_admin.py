@@ -73,7 +73,7 @@ def assert_can_manage_users(actor: User) -> None:
     """
     if actor.role != "lead":
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({actor.role}) 无权管理人员（仅 lead）"
+            f"只有管理员能管理人员，你当前是{perm.role_name(actor.role)}"
         )
 
 

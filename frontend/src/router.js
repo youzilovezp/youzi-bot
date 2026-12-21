@@ -87,12 +87,12 @@ const routes = [
   {
     path: '/personal/:userId?',
     component: () => import('./views/PersonalFacts.vue'),
-    meta: { title: '个人事实清单' },
+    meta: { title: '个人记录' },
   },
   {
     path: '/corrections',
     component: () => import('./views/Corrections.vue'),
-    meta: { title: '纠错' },
+    meta: { title: '改记录' },
   },
   {
     path: '/notifications',

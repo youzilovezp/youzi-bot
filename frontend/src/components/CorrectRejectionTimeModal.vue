@@ -1,8 +1,8 @@
 <template>
-  <!-- lead 纠打回时间：改 rejections.rejected_at（业绩字段，必须填理由）。
+  <!-- 管理员改打回时间：改 rejections.rejected_at（必须填理由）。
 
        为什么单独一个弹窗：rejected_at 在 rejections 表上，不在 follow_ups 上。
-       它是「被打回轮次 / 打回问题数」所有时间窗口的口径输入，改错会连带
+       它是「被打回轮次 / 打回问题数」所有时间窗口的输入，改错会连带
        影响指标（docs/01 §3.5、docs/11）。 -->
   <n-modal
     :show="show"
@@ -10,10 +10,10 @@
     :close-on-esc="!hasContent"
     @update:show="onUpdateShow"
   >
-    <n-card title="纠打回时间" style="width: min(520px, 94vw)">
+    <n-card title="改打回时间" style="width: min(520px, 94vw)">
       <div class="note">
-        打回时间是业绩字段：所有「被打回轮次 / 打回问题数」的时间窗口都以它为准。
-        纠错会改写时间并留审计（含理由），只有 lead 能做。
+        团队的打回次数、返工率都按这个时间算，所以填错了要改。
+        原记录保留，修改原因必须填。
       </div>
 
       <div v-if="target" class="note" style="margin: 6px 0">
@@ -23,24 +23,24 @@
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="rejection-time">新的打回时间</label>
+        <label class="field-label" for="rejection-time">打回时间改成</label>
         <n-input
           :input-props="{ id: 'rejection-time' }"
           v-model:value="newTime"
           placeholder="2026-12-19 14:30"
         />
         <div class="note" style="margin: 2px 0 0">
-          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。原值：{{ originalText }}
+          格式 <code>YYYY-MM-DD HH:MM</code>（本地时间）。现在记的是：{{ originalText }}
         </div>
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="rejection-reason">纠错理由（必填）</label>
+        <label class="field-label" for="rejection-reason">为什么改（必填）</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'rejection-reason' }"
           v-model:value="reason"
-          placeholder="写清为什么改，原口径错在哪"
+          placeholder="写清原来哪里错了、现在改成什么，如：实际是当天上午打回的"
           :autosize="{ minRows: 2, maxRows: 5 }"
         />
       </div>
@@ -55,7 +55,7 @@
           :disabled="submitting"
           @click="submit"
         >
-          提交纠错
+          确认修改
         </n-button>
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
       </n-space>
@@ -138,8 +138,8 @@ async function submit() {
   if (submitting.value) return
   error.value = ''
   if (!reason.value.trim()) {
-    error.value = '必须填写纠错理由'
-    liveMessage.value = '纠错理由必填'
+    error.value = '必须写清楚为什么改'
+    liveMessage.value = '修改原因必填'
     return
   }
   const iso = parseLocalTime(newTime.value)
@@ -153,7 +153,7 @@ async function submit() {
       rejected_at: iso,
       reason: reason.value.trim(),
     })
-    notify.success('打回时间已纠错（已留审计）')
+    notify.success('打回时间已改好（原记录保留）')
     emit('update:show', false)
     emit('corrected')
   } catch (e) {

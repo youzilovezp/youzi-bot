@@ -3,7 +3,7 @@
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">验收轮次</h2>
-        <p class="pm-page-sub">研发提交验收后进入「待验收」；验收人判通过或打回，打回会生成快速跟进工单。</p>
+        <p class="pm-page-sub">研发交完一版就可以提交验收，验收人判「通过」或「打回」。</p>
       </div>
       <div class="pm-page-actions">
         <div class="segmented" role="group" aria-label="验收轮次筛选">
@@ -41,24 +41,24 @@
       <div class="kpi">
         <span class="kpi-label">全部轮次</span>
         <span class="kpi-value">{{ summary.total }}</span>
-        <span class="kpi-sub">含待验收与已结束</span>
+        <span class="kpi-sub">待验收 + 已出结论的</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">待验收</span>
         <span class="kpi-value kpi-value--accent">{{ summary.pending }}</span>
-        <span class="kpi-sub">等待判通过或打回</span>
+        <span class="kpi-sub">等验收人判结论</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">已超时</span>
         <span class="kpi-value" :class="{ 'kpi-value--danger': summary.overdue > 0 }">
           {{ summary.overdue }}
         </span>
-        <span class="kpi-sub">超过验收 SLA 仍待结论</span>
+        <span class="kpi-sub">超过约定时间还没判</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">已结束</span>
         <span class="kpi-value">{{ summary.closed }}</span>
-        <span class="kpi-sub">已通过或已打回（终态）</span>
+        <span class="kpi-sub">已通过或已打回</span>
       </div>
     </div>
 
@@ -84,7 +84,7 @@
             </router-link>
           </template>
         </vxe-column>
-        <vxe-column field="doc_version" title="依据文档版本" width="100">
+        <vxe-column field="doc_version" title="对照的需求版本" width="110">
           <template #default="{ row }">
             <span class="mono-code">{{ row.doc_version || '—' }}</span>
           </template>
@@ -113,7 +113,7 @@
                 v-if="row.is_overdue"
                 size="small"
                 type="warning"
-                title="待验收已超过验收 SLA"
+                title="待验收已超过约定时间"
               >
                 已超时
               </n-tag>
@@ -141,7 +141,7 @@
                   判通过
                 </n-button>
               </template>
-              <span v-else class="note" style="margin: 0">终态</span>
+              <span v-else class="note" style="margin: 0">已出结论</span>
             </div>
           </template>
         </vxe-column>

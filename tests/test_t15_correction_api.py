@@ -197,7 +197,7 @@ def test_non_lead_cannot_correct(w):
             json={"corrected_fields": {"responsibility": "需求"}, "reason": "试试"},
         )
         assert r.status_code == 403, f"{who} 应该被拒"
-        assert "仅 lead" in r.json()["detail"]
+        assert "管理员" in r.json()["detail"]
 
 
 def test_correction_requires_login(w):
@@ -247,7 +247,7 @@ def test_non_lead_cannot_correct_rejection_time(w):
         json={"rejected_at": "2026-12-18T08:30:00+00:00", "reason": "试试"},
     )
     assert r.status_code == 403
-    assert "仅 lead" in r.json()["detail"]
+    assert "管理员" in r.json()["detail"]
 
 
 def test_correct_rejection_time_requires_reason(w):

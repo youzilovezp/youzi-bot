@@ -128,9 +128,9 @@ def main() -> None:
         page.wait_for_timeout(900)
         ok(modal(page).count() == 1, "项目详情页点工单行打开详情弹窗")
         text = modal(page).inner_text() if modal(page).count() else ""
-        ok("事件时间线" in text, "弹窗里有事件时间线")
-        ok("严重度" in text and "责任归属" in text, "弹窗里有工单字段")
-        ok("被打回次数" in text, "弹窗里有被打回次数")
+        ok("事件时间线" in text or "处理记录" in text, "弹窗里有处理记录")
+        ok("严重度" in text and ("责任归属" in text or "该谁负责" in text), "弹窗里有工单字段")
+        ok("被打回次数" in text or "被退回过几次" in text, "弹窗里有被打回次数")
 
         # Plane 样式：强调色与控件高度
         # 先让按钮失焦并挪开鼠标：naive-ui 的 :focus 用 --n-color-focus
@@ -227,7 +227,7 @@ def main() -> None:
         page.wait_for_timeout(900)
         if modal(page).count():
             t_closed = modal(page).inner_text()
-            ok("已到终态" in t_closed, "终态工单提示没有可用的状态流转")
+            ok("已到终态" in t_closed or "已结束，不能再改" in t_closed, "终态工单提示没有可用的状态流转")
             ok(
                 page.locator(".n-modal .n-button--primary-type").count() == 0,
                 "终态工单没有主操作按钮",

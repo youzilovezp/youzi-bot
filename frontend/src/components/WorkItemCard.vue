@@ -38,7 +38,7 @@
       </span>
       <span class="wi-id">{{ shortId }}</span>
       <span class="wi-source">{{ sourceLabel }}</span>
-      <span class="wi-prio" :class="`pm-prio--${level}`" :title="`严重度 ${level}`">
+      <span class="wi-prio" :class="`pm-prio--${level}`" :title="severityHint(level)">
         {{ level }}
       </span>
     </div>
@@ -97,6 +97,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatDateCompact } from '../utils/format.js'
+import { severityHint } from '../terms.js'
 
 const props = defineProps({
   /** 工单对象（列表接口的形状） */

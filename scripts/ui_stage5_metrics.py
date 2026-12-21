@@ -211,7 +211,11 @@ def main() -> int:
             f"{m['within_n_pass_rate']['n3']['numerator']} ÷ {m['within_n_pass_rate']['n3']['denominator']}" in body,
             "界面 N=3 分子分母 = 后端",
         )
-        ok("轮次维度，不等于 1 − 一次通过率" in body, "返工率卡片写明了它是轮次维度")
+        ok(
+            "轮次维度，不等于 1 − 一次通过率" in body
+            or "按验收轮次算" in body,
+            "返工率卡片写明了它是轮次维度",
+        )
 
         # 三个核心指标还在（不能被新增指标挤掉）
         ok("接手数" in body, "原来的「接手数」还在")

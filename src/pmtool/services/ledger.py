@@ -66,7 +66,7 @@ def assert_can_maintain(session: Session, actor: User, project_id: str) -> Proje
     if role == "pm" and project.pm_id == actor.id:
         return project
     raise perm.PermissionDenied(
-        f"用户 {actor.name}({role}) 无权维护项目「{project.name}」的台账"
+        f"只有这个项目的 PM 能维护它的台账"
         "（仅该项目的 PM 或 lead）"
     )
 
@@ -93,7 +93,7 @@ def create_project(
     """建项目。只有 PM / lead 能建（矩阵 1.1「维护项目台账」）。"""
     if actor.role not in ("pm", "lead"):
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({actor.role}) 无权建项目（仅 PM / lead）"
+            "只有 PM 和管理员能建项目"
         )
 
     name = (name or "").strip()

@@ -2,8 +2,8 @@
   <div>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
-        <h2 id="page-title">个人事实清单</h2>
-        <p class="pm-page-sub">个人层只出可下钻的事实清单，不出比率、不排名（口径表铁律）。</p>
+        <h2 id="page-title">个人记录</h2>
+        <p class="pm-page-sub">这里只列这个人做过什么，不打分、不排名。</p>
       </div>
     </header>
 
@@ -38,8 +38,8 @@
           <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
         </svg>
       </div>
-      <p class="empty-state-title">选一个成员查看事实清单</p>
-      <p class="empty-state-desc">个人层只出事实清单，不出比率、不排名。</p>
+      <p class="empty-state-title">选一个人看他的记录</p>
+      <p class="empty-state-desc">只列做过什么，不打分、不排名。</p>
     </div>
 
     <template v-else-if="personal">
@@ -64,24 +64,24 @@
 
       <div class="kpi-strip">
         <div class="kpi">
-          <span class="kpi-label">期内接手</span>
+          <span class="kpi-label">接手过</span>
           <span class="kpi-value">{{ personal.counts.assignments }}</span>
-          <span class="kpi-sub">接手记录数</span>
+          <span class="kpi-sub">交接次数</span>
         </div>
         <div class="kpi">
           <span class="kpi-label">在办</span>
           <span class="kpi-value kpi-value--accent">{{ personal.counts.in_hand }}</span>
-          <span class="kpi-sub">尚未结束的接手</span>
+          <span class="kpi-sub">还没结束的</span>
         </div>
         <div class="kpi">
-          <span class="kpi-label">归属打回</span>
+          <span class="kpi-label">被打回的</span>
           <span class="kpi-value">{{ personal.counts.rejects_attributed }}</span>
-          <span class="kpi-sub">引入人=本人（研发责任）</span>
+          <span class="kpi-sub">他接手的、算在他头上的</span>
         </div>
       </div>
 
       <div class="personal-section-head">
-        <h3 class="pm-section-title">接手记录</h3>
+        <h3 class="pm-section-title">接手过哪些项目</h3>
         <span class="note">点一行或点「查看轮次」查看该项目的轮次明细</span>
       </div>
       <div class="table-panel">
@@ -133,7 +133,7 @@
 
       <!-- 点一行看原始记录：该项的轮次明细 -->
       <div v-if="picked" class="fact-detail">
-        <h4>轮次明细 · {{ picked.project_name }}</h4>
+        <h4>{{ picked.project_name }} 的验收轮次</h4>
         <div class="table-panel">
         <vxe-table
           :data="picked.rounds || []"
@@ -155,7 +155,7 @@
         </div>
       </div>
 
-      <h3 class="pm-section-title">归属打回明细（引入人口径）</h3>
+      <h3 class="pm-section-title">打回明细</h3>
       <div class="table-panel">
       <vxe-table
         :data="personal.rejected_items || []"
@@ -176,7 +176,11 @@
         </vxe-column>
         <vxe-column field="severity" title="严重度" width="90">
           <template #default="{ row }">
-            <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+            <span
+              class="prio-badge"
+              :class="`pm-prio--${row.severity || 'P3'}`"
+              :title="severityHint(row.severity)"
+            >
               {{ row.severity || '—' }}
             </span>
           </template>
@@ -212,6 +216,7 @@ import api from '../api/index.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 
 const route = useRoute()

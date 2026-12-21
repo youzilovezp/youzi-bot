@@ -98,8 +98,8 @@ def _isolate_pending(db, keep_id: str) -> None:
 # ---------------------------------------------------------------------------
 def test_title_is_chinese_not_event_key():
     """标题要是中文标签，不是 round.rejected 这种 key。"""
-    assert notification_text.render_title("round.rejected") == "验收打回"
-    assert notification_text.render_title("dev.assigned") == "指派研发"
+    assert notification_text.render_title("round.rejected") == "验收被打回"
+    assert notification_text.render_title("dev.assigned") == "指派了负责人"
     assert notification_text.render_title("blocker.added") == "新增阻塞"
 
 
@@ -175,10 +175,10 @@ def test_dispatch_sends_readable_body(db, world):
     notify.dispatch_outbox(db, n)
     db.flush()
 
-    mine = [t for _o, t, b in n.sent if "第 2 轮验收" in b]
+    mine = [t for _o, t, b in n.sent if "第 2 轮" in b]
     assert mine, f"应当发出可读正文，实际发了：{[b for _o, _t, b in n.sent]}"
-    assert mine[0] == "提交验收", f"标题应是中文标签，实际 {mine[0]}"
-    body = [b for _o, t, b in n.sent if t == "提交验收" and "第 2 轮验收" in b][0]
+    assert mine[0] == "有人提交了验收", f"标题应是中文标签，实际 {mine[0]}"
+    body = [b for _o, t, b in n.sent if t == "有人提交了验收" and "第 2 轮" in b][0]
     assert "{" not in body, f"正文不该是原始 JSON：{body}"
     assert world["project"].name in body, "正文要写项目名"
 
@@ -306,7 +306,7 @@ def test_dev_assigned_body_readable(db, world):
     notify.dispatch_outbox(db, n)
     db.flush()
 
-    mine = [(t, b) for _o, t, b in n.sent if "指派研发" == t]
+    mine = [(t, b) for _o, t, b in n.sent if "指派了负责人" == t]
     assert mine, f"应当发出指派通知，实际标题：{[t for _o, t, _b in n.sent]}"
     _title, body = mine[0]
     assert "主责" in body

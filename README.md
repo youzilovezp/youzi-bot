@@ -80,8 +80,8 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 主导航（一级）
 ├── 项目          项目列表 + 项目详情页
 ├── 验收          待我验收 / 全部轮次
-├── 快速跟进      工单列表（看板 + 表格双视图，默认看板；卡片直出主操作；搜索/筛选/排序；可按负责人/严重度/来源/优先级分泳道）
-├── 度量          团队趋势看板 + 个人事实清单（独立页 /personal/:userId）
+├── 快速跟进      工单列表（看板 + 表格双视图，默认看板；卡片直出主操作；搜索/筛选/排序；可按负责人/严重度/来源分组）
+├── 度量          团队趋势看板 + 个人记录（独立页 /personal/:userId）
 └── 设置          人员管理、通知订阅、飞书接入
 
 项目详情页（5 个 Tab）
@@ -110,8 +110,9 @@ DATABASE_URL=postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev \
 **「测试了几次」有明确双口径**：`test_run` 登记每一次测试执行（可挂到某个验收轮次，也可独立），
 `test_round` 是验收轮次（一次提交-判定的循环）。两个数不一样，这是刻意的。
 
-**纠错走链，不覆盖。** lead 改责任归属、严重度、修复/验证时间、打回时间时，**理由必填**：
+**改记录走链，不覆盖。** 管理员改「该谁负责」、严重度、修好/验收时间、打回时间时，**理由必填**：
 原记录保留并标作废，新记录通过 `superseded_by` / `supersedes_id` 形成纠错链。谁在什么时候改了什么，永远查得到。
+界面上这一页叫「改记录」—— 用户点进去前就知道能改什么。
 
 ## 度量口径
 
@@ -213,7 +214,7 @@ bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 
 python3 scripts/ui_stage1_users.py        # 31 项  人员管理
 python3 scripts/ui_stage2_testruns.py     # 22 项  测试了几次
 python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
-python3 scripts/ui_stage4_correct.py      # 29 项  lead 纠错
+python3 scripts/ui_stage4_correct.py      # 29 项  管理员改记录
 python3 scripts/ui_stage5_metrics.py      # 22 项  返工率 + N 次内通过率
 python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
@@ -268,7 +269,7 @@ src/pmtool/
   services/            业务逻辑（命令、权限、审计、指标、通知、纠错、密码…）
   api/                 HTTP 层（app + 7 个 router 文件）
 frontend/src/
-  views/               页面（项目/验收/快速跟进/度量/通知/人员/纠错/设置）
+  views/               页面（项目/验收/快速跟进/度量/通知/人员/改记录/设置）
   components/          弹窗与复用组件
   api/index.js         API 客户端（会话凭证）
 alembic/versions/      迁移

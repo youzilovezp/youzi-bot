@@ -1,20 +1,20 @@
 <template>
-  <!-- 口径说明：全站统一的帮助入口（侧栏底部的「口径说明」按钮打开）。
+  <!-- 用法说明：全站统一的帮助入口（侧栏底部的「用法说明」按钮打开）。
        原来这些句子贴在每页标题正下方（13 处），占掉首屏最显眼的位置，
        其中 4 条还引用内部文档编号。收进这里之后，说明只在用户真去找时出现。 -->
   <n-modal
     :show="show"
     :mask-closable="true"
-    aria-label="口径说明"
+    aria-label="用法说明"
     @update:show="onUpdateShow"
   >
     <n-card
       class="help-card"
-      title="口径说明"
+      title="用法说明"
       style="width: min(640px, 94vw); max-height: 78vh; overflow: auto"
     >
       <p class="note help-lead">
-        这里收的是全站口径与规则；单个控件旁的提示仍然留在控件旁边。
+        这里写的是每个页面看什么、怎么用。单个字段旁的小提示仍然留在字段旁边。
       </p>
       <section v-for="s in helpSections" :key="s.id" class="help-sec">
         <h4 class="help-sec-title">{{ s.title }}</h4>

@@ -58,7 +58,7 @@ def _lines(*parts: str) -> str:
 def _round_submitted(p: dict, ctx: dict) -> str:
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
-        f"第 {p.get('round_no', '?')} 轮验收已提交，等待验收人判结论。",
+        f"第 {p.get('round_no', '?')} 轮已经交上来了，等验收人判结论。",
     )
 
 
@@ -68,14 +68,14 @@ def _round_rejected(p: dict, ctx: dict) -> str:
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
         f"验收被打回{count_txt}。",
-        "被打回的轮次不计通过，需修复后重新提交复验。",
+        "这一轮不算通过，改好之后再交一版就行。",
     )
 
 
 def _round_passed(p: dict, ctx: dict) -> str:
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
-        f"第 {p.get('round_no', '?')} 轮验收通过。",
+        f"第 {p.get('round_no', '?')} 轮验收通过了。",
     )
 
 
@@ -83,7 +83,7 @@ def _round_sla_overdue(p: dict, ctx: dict) -> str:
     hours = p.get("sla_hours", "?")
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
-        f"第 {p.get('round_no', '?')} 轮验收已超过 {hours} 小时仍未判结论。",
+        f"第 {p.get('round_no', '?')} 轮交上来超过 {hours} 小时了，还没判结论。",
         "请验收人尽快判通过或打回。",
     )
 
@@ -113,7 +113,7 @@ def _dev_assigned(p: dict, ctx: dict) -> str:
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
         f"你被指派为「{p.get('role', '主责')}」研发。",
-        "接手记录已建立，后续轮次的归属归你。",
+        "后续的验收轮次就算在你头上了。",
     )
 
 
@@ -121,7 +121,7 @@ def _blocker_added(p: dict, ctx: dict) -> str:
     owner = _name(ctx.get("users", {}), p.get("owner_id"))
     return _lines(
         f"项目：{_project(p.get('project_id'), ctx)}",
-        f"新增阻塞项（{p.get('level', '中')}）：{p.get('title', '')}",
+        f"新增阻塞（{p.get('level', '中')}）：{p.get('title', '')}",
         f"负责人：{owner}",
     )
 
@@ -133,12 +133,30 @@ def _blocker_cleared(p: dict, ctx: dict) -> str:
     )
 
 
+def _event_label(event_type: Any) -> str:
+    """事件 key → 中文标签；查不到就退回 key（不猜）。
+
+    失败告警原来直接写「通知投递失败：follow_up.closed」，
+    收告警的人看不懂 follow_up 是什么 —— 那是内部事件代码。
+    """
+    from pmtool.services import notification_subscriptions as subs_svc
+
+    key = str(event_type or "")
+    spec = subs_svc.EVENT_TYPE_BY_KEY.get(key)
+    if spec:
+        return spec.label
+    return subs_svc.SYSTEM_EVENT_LABELS.get(key, key or "未知事件")
+
+
 def _alert_failed(p: dict, ctx: dict) -> str:
+    # 失败记录 ID 不进正文：收告警的人要在「通知 → 发送记录」里找到那条，
+    # 正文里给一串 UUID 对他没有用，反而把真正要看的「原因」挤下去。
+    # 标题已经是「通知没发出去」，正文里就不再重复这四个字。
+    label = _event_label(p.get('failed_event_type'))
     return _lines(
-        f"通知投递失败：{p.get('failed_event_type', '未知事件')}",
+        f"哪件事：{label}",
         f"原因：{p.get('reason', '未知原因')}",
-        f"失败记录：{p.get('failed_outbox_id', '')}",
-        "请到「通知 → 发送记录」查看并重试。",
+        "到「通知」页的发送记录里可以重发。",
     )
 
 

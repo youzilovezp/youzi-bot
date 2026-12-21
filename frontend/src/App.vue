@@ -58,7 +58,10 @@
                 <span class="sider-avatar" aria-hidden="true">{{ userInitial }}</span>
                 <span class="sider-user-text">
                   <span class="sider-user-name">{{ currentUser.name }}</span>
-                  <span class="sider-user-role">{{ roleLabel(currentUser.role) }}</span>
+                  <!-- 姓名与角色同名时（如管理员本人）不重复写两遍 -->
+                  <span v-if="roleLabel(currentUser.role) !== currentUser.name" class="sider-user-role">
+                    {{ roleLabel(currentUser.role) }}
+                  </span>
                 </span>
               </div>
               <div class="sider-actions">
@@ -79,7 +82,7 @@
                       <path d="M8 7.4v3.4" />
                       <path d="M8 4.8v.2" />
                     </svg>
-                    口径说明
+                    用法说明
                   </button>
                 </div>
                 <button
@@ -173,7 +176,7 @@
 /**
  * 主导航：两组。
  *   业务 —— 项目 / 验收轮次 / 快速跟进工单（日常评审链）
- *   管理 —— 度量 / 纠错(lead) / 通知 / 人员 / 设置
+ *   管理 —— 度量 / 改记录(管理员) / 通知 / 人员 / 设置
  * 两个业务入口用**实体名**（验收轮次 / 快速跟进工单），不是动作词或模糊词。
  */
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -243,7 +246,7 @@ function navIcon(name) {
 }
 
 /** 角色短名：侧栏用户名旁边的身份标记 */
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
 function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }
@@ -284,9 +287,9 @@ const menuOptions = computed(() => {
     { label: '快速跟进工单', key: '/follow-ups', icon: () => navIcon('followups') },
   ]
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
-  // 纠错是 lead 专属：非 lead 连菜单入口都不该看到
+  // 改记录是管理员专属：其他人连菜单入口都不该看到
   if (currentUser.value?.role === 'lead') {
-    manage.push({ label: '纠错', key: '/corrections', icon: () => navIcon('corrections') })
+    manage.push({ label: '改记录', key: '/corrections', icon: () => navIcon('corrections') })
   }
   manage.push(
     { label: '通知', key: '/notifications', icon: () => navIcon('notifications') },

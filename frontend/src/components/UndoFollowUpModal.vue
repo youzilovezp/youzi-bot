@@ -13,7 +13,7 @@
   >
     <n-card title="撤销上一次移动" style="width: min(520px, 94vw)">
       <div class="note">
-        把工单退回上一次移动前的状态。撤销会留审计并在时间线上留一条「撤销」事件。
+        把工单退回上一次移动前的状态。谁撤的、什么时候撤的、为什么撤，都会记下来。
       </div>
 
       <div v-if="target" class="note" style="margin: 6px 0">
@@ -31,12 +31,12 @@
       </div>
 
       <div class="field-row">
-        <label class="field-label" for="undo-reason">撤销理由（必填）</label>
+        <label class="field-label" for="undo-reason">为什么撤销（必填）</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'undo-reason' }"
           v-model:value="reason"
-          placeholder="写清为什么撤，例如：拖错了列"
+          placeholder="写清为什么撤，如：拖错了列"
           :autosize="{ minRows: 2, maxRows: 5 }"
         />
       </div>
@@ -102,8 +102,8 @@ async function submit() {
   if (submitting.value) return
   error.value = ''
   if (!reason.value.trim()) {
-    error.value = '必须填写撤销理由'
-    liveMessage.value = '撤销理由必填'
+    error.value = '必须写清楚为什么撤销'
+    liveMessage.value = '撤销原因必填'
     return
   }
   submitting.value = true

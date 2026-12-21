@@ -61,13 +61,17 @@
       <div class="fu-field">
         <dt>严重度</dt>
         <dd>
-          <span class="prio-badge" :class="`pm-prio--${item?.severity || 'P3'}`">
+          <span
+            class="prio-badge"
+            :class="`pm-prio--${item?.severity || 'P3'}`"
+            :title="severityHint(item?.severity)"
+          >
             {{ item?.severity || '—' }}
           </span>
         </dd>
       </div>
       <div class="fu-field">
-        <dt>责任归属</dt>
+        <dt>该谁负责</dt>
         <dd>{{ item?.responsibility || '—' }}</dd>
       </div>
       <div class="fu-field">
@@ -79,7 +83,7 @@
         <dd>{{ projectName || item?.project_name || item?.project_id || '—' }}</dd>
       </div>
       <div class="fu-field">
-        <dt>来源轮次</dt>
+        <dt>哪一轮验收打的</dt>
         <dd>
           <router-link
             v-if="item?.round_no && item?.project_id"
@@ -109,14 +113,14 @@
         </dd>
       </div>
       <div class="fu-field">
-        <dt>被打回次数（派生）</dt>
+        <dt>被退回过几次</dt>
         <dd class="tabular-nums">{{ item?.reopen_count ?? 0 }}</dd>
       </div>
     </dl>
 
     <!-- 事件时间线：跨纠错链，服务端已按链返回 -->
     <section class="fu-timeline" aria-labelledby="fu-timeline-title">
-      <h3 id="fu-timeline-title" class="fu-section-title">事件时间线</h3>
+      <h3 id="fu-timeline-title" class="fu-section-title">处理记录</h3>
       <p v-if="eventsLoading" class="fu-muted">加载中…</p>
       <p v-else-if="!events.length" class="fu-muted">还没有事件记录。</p>
       <ol v-else class="fu-events">
@@ -174,6 +178,7 @@ import { computed, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { severityHint } from '../terms.js'
 import { actionsFor, runTransition, terminalNote } from '../followUpState.js'
 
 const props = defineProps({

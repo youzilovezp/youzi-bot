@@ -39,17 +39,17 @@
           </div>
 
           <div v-if="isMock" class="settings-panel settings-mock">
-            <h4 class="settings-panel-title">mock 身份</h4>
+            <h4 class="settings-panel-title">切换身份（仅本地开发）</h4>
             <label class="field-label" for="mock-open-id">
-              以谁的身份登录（须已在 users 表里）
+              换成谁的身份
             </label>
             <n-input
               :input-props="{ id: 'mock-open-id' }"
               v-model:value="mockOpenId"
-              placeholder="feishu_open_id，例如 ou_me_pm"
+              placeholder="他的飞书账号，如 ou_me_pm"
             />
             <p class="settings-panel-note">
-              仅本地开发用：直接指定身份，跳过授权。正式使用请走登录页的飞书登录。
+              填一个已经开通的人，直接以他的身份进入，不走登录。正式使用请在登录页用飞书登录。
             </p>
           </div>
           <div v-else class="settings-panel settings-login-facts">
@@ -72,15 +72,15 @@
             </svg>
           </span>
           <div>
-            <h3 class="pm-card-title">纠错</h3>
-            <p class="settings-kicker">业绩口径 · 仅 lead</p>
+            <h3 class="pm-card-title">改记录</h3>
+            <p class="settings-kicker">登记错了的内容 · 仅管理员</p>
           </div>
         </div>
         <p class="settings-desc">
-          改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。
-          原值不覆盖，另写新记录并留审计。理由必填，仅 lead 可用。
+          之前登记错了的可以改成对的：谁负责、严重度、修好和验收的时间、打回时间。
+          原记录保留，修改原因必填。
         </p>
-        <n-button @click="goCorrections">打开纠错页</n-button>
+        <n-button @click="goCorrections">去改记录</n-button>
       </div>
 
       <div class="pm-card settings-card settings-link-card">
@@ -93,13 +93,13 @@
           </span>
           <div>
             <h3 class="pm-card-title">通知订阅</h3>
-            <p class="settings-kicker">人 × 事件类型</p>
+            <p class="settings-kicker">哪些事通知你</p>
           </div>
         </div>
         <p class="settings-desc">
-          按「人 × 事件类型」订阅你要收到的通知，并查看通知的发送记录与失败原因。
+          决定哪些事要通知你，并查看通知的发送记录与失败原因。
         </p>
-        <n-button @click="goNotifications">打开通知设置</n-button>
+        <n-button @click="goNotifications">去设通知</n-button>
       </div>
 
       <div v-if="isLead" class="pm-card settings-card settings-link-card">
@@ -116,10 +116,9 @@
           </div>
         </div>
         <p class="settings-desc">
-          建号、改角色、停用启用、重置密码。人员列表在独立页面，
-          只有 lead 能操作（角色是权限的根）。
+          建号、改角色、停用启用、重置密码。人员列表在独立页面，只有管理员能操作。
         </p>
-        <n-button @click="goUsers">打开人员列表</n-button>
+        <n-button @click="goUsers">去管人员</n-button>
       </div>
     </div>
   </div>
@@ -133,7 +132,7 @@ import { clearUser, currentUser, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 
 const router = useRouter()
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
 function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }

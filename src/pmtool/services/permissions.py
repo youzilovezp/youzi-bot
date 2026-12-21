@@ -27,6 +27,21 @@ class PermissionDenied(Exception):
 
 ROLES = ("dev", "pm", "qa", "lead")
 
+# 角色代码 → 界面上说给人听的说法。
+# 错误提示里直接写「仅 lead 可纠错」对不熟悉内部角色代码的人零信息量：
+# lead 在界面上叫「管理员」，pm 叫「PM」，qa 叫「验收」。
+ROLE_NAMES: dict[str, str] = {
+    "dev": "研发",
+    "pm": "PM",
+    "qa": "验收",
+    "lead": "管理员",
+}
+
+
+def role_name(role: str) -> str:
+    """角色代码 → 人话；未知角色回退到原值（不猜）。"""
+    return ROLE_NAMES.get(role, role)
+
 
 def _role(user: User) -> str:
     return user.role
@@ -98,17 +113,17 @@ def can_view_personal_facts(viewer: User, target_dev: User, pm_project_ids: set[
 
 def assert_can_submit(user: User, assignment: DevAssignment, project: Project) -> None:
     if not can_submit_acceptance(user, assignment, project):
-        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权提交该项目验收")
+        raise PermissionDenied("只有这个项目当前的负责人能提交验收")
 
 
 def assert_can_verdict(user: User) -> None:
     if not can_verdict(user):
-        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权判验收结论")
+        raise PermissionDenied("只有验收人能判通过或打回")
 
 
 def assert_can_correct_timestamps(user: User) -> None:
     if not can_correct_timestamps(user):
-        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权改时间戳")
+        raise PermissionDenied("只有管理员能改时间")
 
 
 def assert_can_specify_timestamps(user: User, *values: object) -> None:
@@ -120,13 +135,13 @@ def assert_can_specify_timestamps(user: User, *values: object) -> None:
     """
     if any(v is not None for v in values) and not can_correct_timestamps(user):
         raise PermissionDenied(
-            f"用户 {user.name}({user.role}) 无权指定业绩时间戳"
-            "（resolved_at / verified_at 仅 lead 可纠错）"
+            "只有管理员能直接填写修好和验收时间"
         )
-
 
 __all__ = [
     "PermissionDenied",
+    "ROLE_NAMES",
+    "role_name",
     "can_submit_acceptance",
     "can_verdict",
     "can_set_responsibility_first",
@@ -147,17 +162,17 @@ __all__ = [
 
 def assert_can_set_responsibility_first(user: User) -> None:
     if not can_set_responsibility_first(user):
-        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权首次填写责任归属")
+        raise PermissionDenied("只有验收人能填这个问题该谁负责")
 
 
 def assert_can_correct_responsibility(user: User) -> None:
     if not can_correct_responsibility(user):
-        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权纠正责任归属")
+        raise PermissionDenied("只有管理员能改「这个问题该谁负责」")
 
 
 def assert_can_view_team_metrics(user: User) -> None:
     if not can_view_team_metrics(user):
-        raise PermissionDenied(f"用户 {user.name}({user.role}) 无权查看团队层指标")
+        raise PermissionDenied("你看不了团队整体数据")
 
 
 def assert_can_view_personal_facts(
@@ -165,5 +180,5 @@ def assert_can_view_personal_facts(
 ) -> None:
     if not can_view_personal_facts(viewer, target_dev, pm_project_ids):
         raise PermissionDenied(
-            f"用户 {viewer.name}({viewer.role}) 无权查看 {target_dev.name} 的业绩事实清单"
+            f"你看不了 {target_dev.name} 的记录"
         )

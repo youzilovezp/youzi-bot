@@ -209,7 +209,11 @@
         <vxe-column field="source" title="来源" width="70" />
         <vxe-column field="severity" title="严重度" width="68">
           <template #default="{ row }">
-            <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+            <span
+              class="prio-badge"
+              :class="`pm-prio--${row.severity || 'P3'}`"
+              :title="severityHint(row.severity)"
+            >
               {{ row.severity || '—' }}
             </span>
           </template>
@@ -222,10 +226,10 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="responsibility" title="责任归属" width="68">
+        <vxe-column field="responsibility" title="该谁负责" width="88">
           <template #default="{ row }">{{ row.responsibility || '—' }}</template>
         </vxe-column>
-        <vxe-column field="reopen_count" title="被打回次数（派生）" width="116">
+        <vxe-column field="reopen_count" title="被退回过几次" width="116">
           <template #default="{ row }">
             <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
           </template>
@@ -259,22 +263,22 @@
     </div>
 
     <template v-else>
-      <!-- 泳道：按负责人 / 严重度 / 来源 / 优先级把看板切成若干横排。
-           泳道只是「分组看」，跨泳道不能拖 —— 跨泳道意味着改属性，
+      <!-- 分组：按负责人 / 严重度 / 来源把看板切成若干横排。
+           分组只是「在一屏里分区看」，跨区不能拖 —— 跨区意味着改属性，
            而改属性没有对应的命令（状态机只认状态流转）。 -->
       <div class="board-toolbar">
         <div class="lane-control">
-          <span class="lane-label">泳道</span>
+          <span class="lane-label">分组方式</span>
           <n-select
             class="lane-select"
-            aria-label="按泳道分组"
+            aria-label="看板分组方式"
             :value="laneField"
             :options="laneOptions"
             @update:value="(v) => (laneField = v)"
           />
         </div>
-        <span v-if="laneField" class="board-hint">泳道内拖拽改状态；跨泳道不可拖</span>
-        <span v-else class="board-hint">拖拽卡片改状态</span>
+        <span v-if="laneField" class="board-hint">同一组内可以拖动改状态；跨组不能拖</span>
+        <span v-else class="board-hint">拖动卡片改状态</span>
       </div>
 
       <div v-if="loading && !rows.length" class="empty-board">加载中…</div>
@@ -402,6 +406,7 @@ import WorkItemCard from '../components/WorkItemCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { actionsFor, nextTransitions, runTransition } from '../followUpState.js'
+import { severityHint } from '../terms.js'
 
 const route = useRoute()
 const router = useRouter()

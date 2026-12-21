@@ -4,10 +4,9 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">度量</h2>
         <p class="pm-page-sub">
-          口径版本 <b>{{ meta.caliber_version || '—' }}</b>，
-          计算时间 <span class="tabular-nums">{{ formatDateTime(meta.computed_at) }}</span>
+          数据截止 <span class="tabular-nums">{{ formatDateTime(meta.computed_at) }}</span>
           <template v-if="windowText">
-            ；统计窗口 <b class="tabular-nums">{{ windowText }}</b>
+            ；统计范围 <b class="tabular-nums">{{ windowText }}</b>
             <span v-if="!windowPinned">（未指定，取本季度）</span>
           </template>
         </p>
@@ -58,7 +57,7 @@
             </span>
             <span v-if="!Object.keys(team.assignment_count?.by_dev || {}).length" class="note metric-empty">暂无数据</span>
           </div>
-          <div class="note metric-foot">窗口内新建的接手记录</div>
+          <div class="note metric-foot">这段时间里有多少次接手交接</div>
         </n-card>
         <n-card title="一次通过率" class="metric-card">
           <div class="big stat-value metric-value">{{ formatPercent(team.first_pass_rate?.value) }}</div>
@@ -90,7 +89,7 @@
             打回 {{ team.rework_rate?.numerator ?? 0 }} ÷ 总轮次
             {{ team.rework_rate?.denominator ?? 0 }}
           </div>
-          <div class="note">轮次维度，不等于 1 − 一次通过率</div>
+          <div class="note">按验收轮次算，跟「一次通过率」不是一回事</div>
         </n-card>
       </div>
 
@@ -116,13 +115,13 @@
         <!-- docs/11 §3 其余口径：窗口各不相同，卡片上各说各的 -->
         <n-card title="在手项目数" class="metric-card">
           <div class="big stat-value metric-value">{{ team.in_hand_projects?.value ?? '—' }}</div>
-          <div class="note">期末（窗口止）仍在手的接手记录</div>
+          <div class="note">统计范围结束时还在做的项目</div>
         </n-card>
         <n-card title="被打回轮次" class="metric-card">
           <div class="big stat-value metric-value">
             {{ team.blocked_rounds_count?.value ?? '—' }}
           </div>
-          <div class="note">按 rejection.rejected_at 入窗</div>
+          <div class="note">被打回的验收轮数</div>
         </n-card>
         <n-card title="打回问题数" class="metric-card">
           <div class="big stat-value metric-value">{{ rejectIssueTotal }}</div>
@@ -136,7 +135,7 @@
             </span>
             <span v-if="!rejectIssueRows.length" class="note metric-empty">—</span>
           </div>
-          <div class="note">按 severity 分列，不含已作废行</div>
+          <div class="note">按严重度分开，不含已被改掉的</div>
         </n-card>
         <n-card title="研发被打回次数" class="metric-card">
           <div class="big stat-value metric-value">
@@ -152,7 +151,7 @@
             </span>
             <span v-if="!Object.keys(team.dev_reject_counts?.by_dev || {}).length" class="note metric-empty">无</span>
           </div>
-          <div class="note">责任=研发，归属看 origin_assignment_id</div>
+          <div class="note">算在该研发头上、且是他接手的</div>
         </n-card>
         <n-card title="修复时长" class="metric-card">
           <div class="fix-rows">
@@ -171,7 +170,7 @@
               {{ team.fix_duration?.note || '暂无已关闭的修复样本' }}
             </span>
           </div>
-          <div class="note">median / P90（天），按 severity</div>
+          <div class="note">中位数 / 90 分位（天），按严重度分开</div>
         </n-card>
         <n-card title="返工周期" class="metric-card">
           <div class="big stat-value metric-value">{{ formatDays(team.rework_cycle?.value) }}</div>
@@ -189,10 +188,10 @@
         <!-- 统计窗口：不填就是后端取的「本季度」，会随时间漂移。
              填了就是钉死一个区间，比率才可复现、可比较。 -->
         <div class="metric-controls-row">
-          <h3 class="metric-controls-title">统计窗口</h3>
+          <h3 class="metric-controls-title">统计时间范围</h3>
           <div class="inline-form metric-inline">
             <div>
-              <label class="field-label" for="metric-start">窗口起</label>
+              <label class="field-label" for="metric-start">从</label>
               <n-input
                 :input-props="{ id: 'metric-start' }"
                 v-model:value="startInput"
@@ -203,7 +202,7 @@
               />
             </div>
             <div>
-              <label class="field-label" for="metric-end">窗口止</label>
+              <label class="field-label" for="metric-end">到</label>
               <n-input
                 :input-props="{ id: 'metric-end' }"
                 v-model:value="endInput"
@@ -213,17 +212,17 @@
                 @keyup.enter="commitWindow"
               />
             </div>
-            <div class="note metric-note">填好后按回车或移开焦点生效；清掉就回到「本季度」。</div>
+            <div class="note metric-note">填好后按回车生效；清空就回到「本季度」。</div>
           </div>
         </div>
 
         <!-- 保存视图：存的是完整的可复现配置（tab + 时间窗口），
              不再只存 {tab} 那种空壳；列表可加载可删除 -->
         <div class="metric-controls-row">
-          <h3 class="metric-controls-title">保存视图</h3>
+          <h3 class="metric-controls-title">保存当前筛选</h3>
           <div class="inline-form metric-inline">
             <div>
-              <label class="field-label" for="view-name">保存视图名称</label>
+              <label class="field-label" for="view-name">名字</label>
               <n-input
                 :input-props="{ id: 'view-name' }"
                 v-model:value="viewName"
@@ -237,7 +236,7 @@
             </n-button>
           </div>
           <div class="saved-views">
-            <span class="note" style="margin: 0">已存视图：</span>
+            <span class="note" style="margin: 0">已保存：</span>
             <template v-if="savedViews.length">
               <span v-for="v in savedViews" :key="v.id" class="saved-view">
                 <n-button text size="small" @click="applyView(v)">{{ v.name }}</n-button>
@@ -247,7 +246,7 @@
                 <n-button text size="small" @click="removeView(v)">删除</n-button>
               </span>
             </template>
-            <span v-else class="note" style="margin: 0">暂无</span>
+            <span v-else class="note" style="margin: 0">还没存过</span>
           </div>
         </div>
       </div>
@@ -277,7 +276,7 @@
           查看事实清单
         </n-button>
         <p class="note personal-picker-note">
-          个人层只出事实清单：接手记录与打回明细，不出比率、不排名。
+          个人层只列事实：接手记录与打回明细，不打分、不排名。
         </p>
       </div>
 
@@ -317,19 +316,19 @@
 
         <div class="kpi-strip">
           <div class="kpi">
-            <span class="kpi-label">期内接手</span>
+            <span class="kpi-label">接手过</span>
             <span class="kpi-value">{{ personal.counts.assignments }}</span>
-            <span class="kpi-sub">接手记录数</span>
+            <span class="kpi-sub">交接次数</span>
           </div>
           <div class="kpi">
             <span class="kpi-label">在办</span>
             <span class="kpi-value kpi-value--accent">{{ personal.counts.in_hand }}</span>
-            <span class="kpi-sub">尚未结束的接手</span>
+            <span class="kpi-sub">还没结束的</span>
           </div>
           <div class="kpi">
-            <span class="kpi-label">归属打回</span>
+            <span class="kpi-label">被打回的</span>
             <span class="kpi-value">{{ personal.counts.rejects_attributed }}</span>
-            <span class="kpi-sub">引入人=本人（研发责任）</span>
+            <span class="kpi-sub">他接手的、算在他头上的</span>
           </div>
         </div>
 
@@ -367,8 +366,8 @@
             <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
           </svg>
         </div>
-        <p class="empty-state-title">选一个成员查看事实清单</p>
-        <p class="empty-state-desc">在上方选择成员后自动加载；也可点「查看事实清单」刷新。</p>
+        <p class="empty-state-title">选一个人看他的记录</p>
+        <p class="empty-state-desc">在上方选一个人就会自动加载；也可点「查看事实清单」刷新。</p>
       </div>
     </div>
   </div>

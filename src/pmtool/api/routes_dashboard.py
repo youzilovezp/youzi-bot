@@ -58,7 +58,7 @@ def api_team_metrics(
 ):
     """团队层指标。只有 pm / qa / lead 能看（权限矩阵 1.1）。"""
     if not perm.can_view_team_metrics(user):
-        raise HTTPException(status_code=403, detail="无权查看团队层指标")
+        raise HTTPException(status_code=403, detail="你看不了团队整体数据")
     s, e = _parse_window(start, end)
     return metrics_svc.team_metrics(session, s, e)
 
@@ -107,7 +107,7 @@ def api_personal_facts(
         # 数据范围：一律只回他自己管的项目，多个 PM 的项目不会串到
         scope_project_ids = all_managed
     if not perm.can_view_personal_facts(user, target, pm_project_ids):
-        raise HTTPException(status_code=403, detail="无权查看该成员的业绩事实清单")
+        raise HTTPException(status_code=403, detail="你看不了这个人的记录")
     s, e = _parse_window(start, end)
     try:
         return metrics_svc.personal_facts(

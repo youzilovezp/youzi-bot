@@ -4,7 +4,7 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">人员</h2>
         <p class="pm-page-sub">
-          只有 lead 能管理：角色是权限的根，其他人能改角色就等于能自己提权。
+          只有管理员能管这里：账号、角色、启用停用、重置密码。
         </p>
       </div>
       <div class="pm-page-actions">
@@ -44,8 +44,7 @@
         <template #default="{ row }">
           <span class="role-badge">{{ roleLabel(row.role) }}</span>
         </template>
-      </vxe-column>
-      <vxe-column field="team" title="团队" width="120">
+      </vxe-column>      <vxe-column field="team" title="团队" width="120">
         <template #default="{ row }">
           <span v-if="row.team">{{ row.team }}</span>
           <span v-else class="note" style="margin: 0">—</span>
@@ -64,7 +63,7 @@
           <span
             v-else
             class="user-state user-state--off"
-            title="未绑定飞书 open_id，不能使用飞书登录"
+            title="没绑飞书账号，只能用账号密码登录"
           >
             <i class="pm-dot" aria-hidden="true" />
             未绑定
@@ -141,11 +140,11 @@
             <n-input :input-props="{ id: 'new-team' }" v-model:value="form.team" placeholder="可选" />
           </div>
           <div>
-            <label class="field-label" for="new-feishu">飞书 open_id</label>
+            <label class="field-label" for="new-feishu">飞书账号（可选）</label>
             <n-input
               :input-props="{ id: 'new-feishu' }"
               v-model:value="form.feishu_open_id"
-              placeholder="可选，如 ou_xxx；留空则只能用账号密码登录"
+              placeholder="填了就能用飞书登录，留空就只能用账号密码"
             />
           </div>
           <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
@@ -192,11 +191,11 @@
             />
           </div>
           <div>
-            <label class="field-label" for="edit-feishu">飞书 open_id</label>
+            <label class="field-label" for="edit-feishu">飞书账号</label>
             <n-input
               :input-props="{ id: 'edit-feishu' }"
               v-model:value="editForm.feishu_open_id"
-              placeholder="留空 = 解绑（不能用飞书登录）"
+              placeholder="留空＝不绑定，那就只能用账号密码登录"
             />
           </div>
           <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
@@ -274,7 +273,7 @@ const roleOptions = [
   { label: '验收', value: 'qa' },
   { label: 'Lead', value: 'lead' },
 ]
-const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: 'Lead' }
+const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收', lead: '管理员' }
 
 function roleLabel(role) {
   return ROLE_LABELS[role] || role || '—'

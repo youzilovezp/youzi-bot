@@ -47,71 +47,71 @@ class EventTypeSpec:
 ALERT_EVENT_TYPE = "system.notify_failed"
 
 SYSTEM_EVENT_LABELS: dict[str, str] = {
-    ALERT_EVENT_TYPE: "通知投递失败",
+    ALERT_EVENT_TYPE: "通知没发出去",
 }
 
 
 EVENT_TYPES: tuple[EventTypeSpec, ...] = (
     EventTypeSpec(
         "round.submitted",
-        "提交验收",
-        "研发提交了新一轮验收，待验收人来判结论",
+        "有人提交了验收",
+        "研发交了一版，等验收人判通过还是打回",
         ("qa", "lead"),
     ),
     EventTypeSpec(
         "round.rejected",
-        "验收打回",
-        "一轮验收被判打回，问题已生成快速跟进工单",
+        "验收被打回",
+        "这一版被打回了，登记的问题变成待处理的工单",
         ("lead",),
     ),
     EventTypeSpec(
         "round.passed",
         "验收通过",
-        "一轮验收通过",
+        "这一版验收通过了",
         ("lead",),
     ),
     EventTypeSpec(
         "round.sla_overdue",
         "验收超时",
-        "一轮验收超过 SLA 仍待判结论，已自动升级",
+        "这一版交上来超过约定时间还没判，已经通知管理员",
         ("lead",),
     ),
     EventTypeSpec(
         "follow_up.resolved",
         "提交复验",
-        "研发修复完成，工单进入待确认",
+        "研发说改好了，等你确认",
         ("qa", "lead"),
     ),
     EventTypeSpec(
         "follow_up.verified",
-        "复验不通过",
-        "复验没通过，工单退回处理中",
+        "复验没通过",
+        "确认没改好，工单退回给负责人继续处理",
         ("lead",),
     ),
     EventTypeSpec(
         "follow_up.closed",
         "工单关闭",
-        "复验通过，工单已关闭",
+        "确认通过，工单已经结束",
         ("lead",),
     ),
     EventTypeSpec(
         "dev.assigned",
-        "指派研发",
-        "有人把你指派为某个项目的研发，接手记录已建立",
+        "指派了负责人",
+        "有人让你接手某个项目",
         (),
         default_hint="被指派的研发本人",
     ),
     EventTypeSpec(
         "blocker.added",
         "新增阻塞",
-        "项目出现阻塞项，需要阻塞负责人处理",
+        "项目卡住了，需要负责人处理",
         (),
         default_hint="阻塞负责人、项目 PM",
     ),
     EventTypeSpec(
         "blocker.cleared",
         "阻塞解除",
-        "阻塞项已解除",
+        "卡住的地方已经通了",
         (),
         default_hint="阻塞负责人、项目 PM",
     ),

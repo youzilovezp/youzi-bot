@@ -167,7 +167,7 @@ def undo_follow_up(
     # 权限：执行者本人，或 lead
     if actor.role != "lead" and target.actor_id != actor.id:
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({actor.role}) 无权撤销这条工单的移动"
+            "只有移动过它的人或管理员能撤销"
             "（只有执行者本人或 lead 可以撤销）"
         )
 

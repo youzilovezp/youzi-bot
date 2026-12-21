@@ -15,11 +15,11 @@
             <div class="login-aside-sub">研发过程管理</div>
           </div>
         </div>
-        <p class="login-aside-lead">把研发过程度量说清楚的小团队工具。</p>
+        <p class="login-aside-lead">把小团队的研发过程记清楚。</p>
         <ul class="login-aside-list">
-          <li>项目台账、验收轮次、快速跟进，一条链路看全</li>
-          <li>个人层只出事实清单，不出比率、不排名</li>
-          <li>业绩口径可纠错、留审计，原值不覆盖</li>
+          <li>项目、验收、快速跟进问题，一条链路看全</li>
+          <li>只看事实，不给人打分排名</li>
+          <li>登记错了能改，改了什么查得到</li>
         </ul>
         <div class="login-aside-foot">you.zi · 研发过程管理</div>
       </aside>
@@ -28,7 +28,7 @@
         <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
              之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
         <h1 id="page-title" class="login-title">登录</h1>
-        <p class="login-hint">使用飞书账号登录工作台。</p>
+        <p class="login-hint">用飞书账号登录。</p>
 
         <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
         <n-space vertical :size="12">
@@ -51,7 +51,7 @@
             {{ feishuProblem }}
           </div>
           <div v-else class="note">
-            用你的飞书账号登录。账号需由管理员预先开通。
+            用你的飞书账号登录。需要管理员先开通账号。
           </div>
 
           <div class="login-alt">
@@ -120,7 +120,7 @@
               </n-button>
 
               <div class="note">
-                默认账号 admin / admin。登录后进入你刚才打开的页面。
+                默认账号 admin / admin。登录后回到你刚才打开的页面。
               </div>
             </n-space>
           </form>

@@ -489,7 +489,7 @@ def api_escalate_overdue(session: SessionDep, user: UserDep):
     这个端点供手动补扫 / 运维排查 / 测试用。幂等：同一轮只升级一次。
     """
     if user.role != "lead":
-        raise HTTPException(status_code=403, detail="仅 lead 可手动触发验收超时升级")
+        raise HTTPException(status_code=403, detail="只有管理员能手动触发验收超时升级")
     from pmtool.services import sla as sla_svc
 
     escalated = sla_svc.escalate_overdue(session)

@@ -70,7 +70,7 @@ def correct_follow_up(
     # 1. 权限：仅 lead
     if not perm.can_correct_responsibility(actor):
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({actor.role}) 无权纠错，仅 lead 可纠错"
+            "只有管理员能改记录"
         )
 
     # 2. 必须填理由
@@ -148,7 +148,7 @@ def correct_rejection_time(
     # 1. 权限：仅 lead 纠错（矩阵 1.1：改 rejected_at 只有 lead）
     if not perm.can_correct_timestamps(actor):
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({actor.role}) 无权纠 rejected_at，仅 lead 可纠错"
+            "只有管理员能改打回时间"
         )
 
     # 2. 必须填理由

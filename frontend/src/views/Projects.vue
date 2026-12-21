@@ -2,11 +2,11 @@
   <div>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
-        <h2 id="page-title">项目台账</h2>
-        <!-- 阈值基准写在界面上（不是只写在文档里）：没有它，「停留天数」只是个数字，
+        <h2 id="page-title">项目</h2>
+        <!-- 判定基准写在界面上（不是只写在文档里）：没有它，「停留天数」只是个数字，
              用户判断不了自己的项目算不算卡住（A6-1）。 -->
         <p class="pm-page-sub">
-          停留超过 {{ STALL_DAYS }} 天算「停滞」；「任一风险」= 未关 P0/P1、逾期里程碑、停滞三者之一。
+          一屏看清每个项目卡在哪。超过 {{ STALL_DAYS }} 天没动静算「停滞」。
         </p>
       </div>
       <div class="pm-page-actions">
@@ -26,7 +26,7 @@
       >
         <span class="kpi-label">全部项目</span>
         <span class="kpi-value">{{ allRows.length }}</span>
-        <span class="kpi-sub">含已验收项目</span>
+        <span class="kpi-sub">含已验收的</span>
       </button>
       <button
         type="button"
@@ -35,11 +35,11 @@
         :aria-pressed="isKpiActive('risk')"
         @click="applyKpi('risk')"
       >
-        <span class="kpi-label">风险</span>
+        <span class="kpi-label">有风险的</span>
         <span class="kpi-value" :class="{ 'kpi-value--danger': summary.risk > 0 }">
           {{ summary.risk }}
         </span>
-        <span class="kpi-sub">未关 P0/P1 · 逾期里程碑 · 停滞</span>
+        <span class="kpi-sub">高优先级问题没关 · 里程碑逾期 · 停滞</span>
       </button>
       <button
         type="button"
@@ -48,9 +48,9 @@
         :aria-pressed="isKpiActive('active')"
         @click="applyKpi('active')"
       >
-        <span class="kpi-label">在办项目</span>
+        <span class="kpi-label">在做的</span>
         <span class="kpi-value">{{ summary.active }}</span>
-        <span class="kpi-sub">未到「验收通过 / 已验收」</span>
+        <span class="kpi-sub">还没验收通过</span>
       </button>
       <button
         type="button"
@@ -59,9 +59,9 @@
         :aria-pressed="isKpiActive('accepting')"
         @click="applyKpi('accepting')"
       >
-        <span class="kpi-label">验收中</span>
+        <span class="kpi-label">等验收</span>
         <span class="kpi-value">{{ summary.accepting }}</span>
-        <span class="kpi-sub">正在等验收结论</span>
+        <span class="kpi-sub">在等验收结论</span>
       </button>
     </div>
 
@@ -101,7 +101,7 @@
         />
       </div>
       <div class="filters-hint">
-        <span class="note">共 {{ rows.length }} 个项目符合当前筛选 · 顶部数字为全局计数</span>
+        <span class="note">共 {{ rows.length }} 个项目符合当前筛选 · 顶部数字是全部项目的数</span>
       </div>
     </div>
 
@@ -177,7 +177,7 @@
         </vxe-column>
         <vxe-column
           field="open_high_severity"
-          title="未关 P0/P1"
+          title="高优先级问题没关"
           width="108"
           sortable
           align="right"
@@ -188,9 +188,9 @@
               type="button"
               class="sort-head sort-head--right"
               :class="{ 'sort-head--active': sortBy === 'open_high_severity' }"
-              :aria-label="sortAriaLabel('未关 P0/P1', 'open_high_severity')"
+              :aria-label="sortAriaLabel('高优先级问题没关', 'open_high_severity')"
             >
-              <span>未关 P0/P1</span>
+              <span>高优先级问题没关</span>
               <svg class="sort-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <template v-if="sortBy !== 'open_high_severity'">
                   <path d="M3.4 4.6 6 2.1l2.6 2.5M8.6 7.4 6 9.9l-2.6-2.5" />
@@ -320,7 +320,7 @@
       :close-on-esc="!createHasContent"
     >
       <n-card title="建项目" style="width: min(560px, 92vw)">
-        <div class="note">PM 建项目时默认自己是负责人；lead 可另选 PM。</div>
+        <div class="note">PM 建项目时默认自己是负责人；管理员可以另选 PM。</div>
         <n-space vertical style="margin-top: 10px">
           <div>
             <label class="field-label" for="new-project-name">项目名</label>
@@ -465,10 +465,10 @@ const pmOptions = computed(() =>
 const pmSelectOptions = pmOptions
 const riskOptions = [
   { label: '全部', value: 'all' },
-  { label: '未关 P0/P1', value: 'high' },
-  { label: '逾期里程碑', value: 'overdue' },
-  { label: `停滞（停留 > ${STALL_DAYS} 天）`, value: 'stalled' },
-  { label: '任一风险', value: 'any' },
+  { label: '高优先级问题没关', value: 'high' },
+  { label: '里程碑逾期', value: 'overdue' },
+  { label: `停滞（超过 ${STALL_DAYS} 天没动静）`, value: 'stalled' },
+  { label: '以上任意一项', value: 'any' },
 ]
 
 const allRows = computed(() => data.value || [])

@@ -58,7 +58,7 @@ export function canTransition(from, to) {
  *
  * 终态（已关闭）没有下一步，但界面要说清「为什么没有」——
  * 留一个 disabled 的「改状态…」按钮会让人以为功能坏了，
- * 说一句「已到终态」才是事实。
+ * 说一句「已经结束了」才是事实。
  *
  * 为什么要短：看板卡片的动作区只剩约 150px（「撤销」按钮占掉一块），
  * 长句会换行，把卡片撑高，同一屏出现两种高度（实测 158 / 177）。
@@ -69,7 +69,7 @@ export function canTransition(from, to) {
  */
 export function terminalNote(status) {
   if (nextTransitions(status).length) return ''
-  return '已到终态'
+  return '已结束，不能再改'
 }
 
 /**

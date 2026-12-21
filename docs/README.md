@@ -80,7 +80,7 @@ bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 
 python3 scripts/ui_stage1_users.py        # 31 项  人员管理
 python3 scripts/ui_stage2_testruns.py     # 22 项  测试了几次
 python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
-python3 scripts/ui_stage4_correct.py      # 29 项  lead 纠错
+python3 scripts/ui_stage4_correct.py      # 29 项  管理员改记录
 python3 scripts/ui_stage5_metrics.py      # 22 项  返工率 + N 次内通过率
 python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
@@ -181,7 +181,7 @@ src/pmtool/
   services/            业务逻辑（命令、权限、审计、指标、通知、纠错、密码…）
   api/                 HTTP 层（app + 7 个 router 文件）
 frontend/src/
-  views/               页面（项目/验收/快速跟进/度量/通知/人员/纠错/设置）
+  views/               页面（项目/验收/快速跟进/度量/通知/人员/改记录/设置）
   components/          弹窗与复用组件
   api/index.js         API 客户端（会话凭证）
 alembic/versions/      迁移

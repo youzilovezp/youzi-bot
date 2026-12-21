@@ -9,7 +9,7 @@
   >
     <n-card title="新建工单" style="width: min(560px, 94vw)">
       <div class="note">
-        日常、线上、客户发现的问题在这里登记；验收判打回的问题会自动生成工单。
+        日常、线上、客户那边发现的问题在这里登记。验收判打回的问题会自动生成，不用手填。
       </div>
 
       <div class="field-row">

@@ -146,7 +146,7 @@ def resolve_follow_up(
     # 权限：被指派的研发 / 验收人 / lead
     role = actor.role
     if role not in ("qa", "lead") and fu.assignee_id != actor.id:
-        raise perm.PermissionDenied(f"用户 {actor.name}({role}) 无权对该工单提交复验")
+        raise perm.PermissionDenied("只有这张工单的负责人能提交复验")
 
     # 业绩字段不得由非 lead 指定：resolved_at 是修复时长的输入（矩阵 1.1）
     perm.assert_can_specify_timestamps(actor, resolved_at)

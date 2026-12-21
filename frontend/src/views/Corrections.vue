@@ -1,18 +1,19 @@
 <template>
-  <!-- lead 纠错页：集中列出「可以纠的东西」，逐条改。
+  <!-- 「改记录」页：管理员把之前登记错的内容改成对的。
 
        为什么单独一页而不是把按钮塞进各个列表：
-       纠错是 lead 的**专项动作**（改业绩口径 + 留审计），不是日常操作。
+       改记录是管理员的**专项动作**，不是日常操作。
        放在列表里会让「开始处理 / 提交复验」这些高频按钮里混着一个低频高风险
-       按钮，容易误点；独立页也天然满足「非 lead 看不到入口」。
+       按钮，容易误点；独立页也天然满足「非管理员看不到入口」。
 
-       页面只对 lead 开放（路由守卫 + 后端接口都只有 lead 能改）。 -->
+       页面只对管理员开放（路由守卫 + 后端接口都只有管理员能改）。 -->
   <div>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
-        <h2 id="page-title">纠错</h2>
+        <h2 id="page-title">改记录</h2>
         <p class="pm-page-sub">
-          改业绩口径（责任归属、严重度、修复/验证时间、打回时间）。原值不覆盖，另写新记录并留审计。
+          之前登记错了，可以在这里改成对的：谁负责、严重度、修好和验收的时间、打回时间。
+          改完原记录还在，修改原因必须填。
         </p>
       </div>
       <div v-if="isLead" class="pm-page-actions">
@@ -21,12 +22,12 @@
     </header>
 
     <div v-if="!isLead" class="retry-bar" role="alert">
-      <span>纠错是 lead 的专属操作。当前账号（{{ meName }}）不能纠错。</span>
+      <span>只有管理员能改记录。当前账号（{{ meName }}）没有这个权限。</span>
     </div>
 
     <template v-else>
       <n-tabs type="line" animated :value="activeTab" @update:value="setTab">
-        <n-tab-pane name="followups" tab="工单纠错">
+        <n-tab-pane name="followups" tab="问题记录">
           <div class="corr-pane">
             <div v-if="followUpsError" class="retry-bar" role="alert">
               <span>加载失败：{{ errorText(followUpsError) }}</span>
@@ -41,19 +42,23 @@
               :height="followUpsHeight"
               :empty-text="followUpsEmpty"
             >
-              <vxe-column field="title" title="工单" min-width="170" />
+              <vxe-column field="title" title="问题" min-width="170" />
               <vxe-column field="project_name" title="项目" min-width="140">
                 <template #default="{ row }">{{ row.project_name || '—' }}</template>
               </vxe-column>
               <vxe-column field="assignee_name" title="负责人" width="68">
                 <template #default="{ row }">{{ row.assignee_name || '—' }}</template>
               </vxe-column>
-              <vxe-column field="responsibility" title="责任归属" width="74">
+              <vxe-column field="responsibility" title="该谁负责" width="88">
                 <template #default="{ row }">{{ row.responsibility || '—' }}</template>
               </vxe-column>
               <vxe-column field="severity" title="严重度" width="62">
                 <template #default="{ row }">
-                  <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+                  <span
+              class="prio-badge"
+              :class="`pm-prio--${row.severity || 'P3'}`"
+              :title="severityHint(row.severity)"
+            >
                     {{ row.severity || '—' }}
                   </span>
                 </template>
@@ -66,24 +71,24 @@
                   </span>
                 </template>
               </vxe-column>
-              <vxe-column field="resolved_at" title="修复时间" width="148">
+              <vxe-column field="resolved_at" title="修好的时间" width="148">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.resolved_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column field="verified_at" title="验证时间" width="148">
+              <vxe-column field="verified_at" title="验收通过的时间" width="148">
                 <template #default="{ row }">
                   <span class="tabular-nums">{{ formatDateTime(row.verified_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column title="操作" width="68">
+              <vxe-column title="操作" width="88">
                 <template #default="{ row }">
                   <n-button
                     size="small"
-                    :aria-label="`纠错 ${row.title}`"
+                    :aria-label="`修改 ${row.title}`"
                     @click="openFollowUp(row)"
                   >
-                    纠错
+                    改这条
                   </n-button>
                 </template>
               </vxe-column>
@@ -92,7 +97,7 @@
           </div>
         </n-tab-pane>
 
-        <n-tab-pane name="rejections" tab="打回时间纠错">
+        <n-tab-pane name="rejections" tab="打回时间">
           <div class="corr-pane">
             <div v-if="rejectionsError" class="retry-bar" role="alert">
               <span>加载失败：{{ errorText(rejectionsError) }}</span>
@@ -107,10 +112,10 @@
               :height="rejectionsHeight"
               :empty-text="rejectionsEmpty"
             >
-              <vxe-column field="round_no" title="轮次" width="60" />
+              <vxe-column field="round_no" title="第几轮" width="72" />
               <vxe-column field="project_name" title="项目" min-width="160" />
-              <vxe-column field="summary" title="打回摘要" min-width="180" />
-              <vxe-column field="reason_category" title="原因分类" width="100">
+              <vxe-column field="summary" title="打回原因" min-width="180" />
+              <vxe-column field="reason_category" title="问题类型" width="100">
                 <template #default="{ row }">{{ row.reason_category || '—' }}</template>
               </vxe-column>
               <vxe-column field="rejected_at" title="打回时间" width="148">
@@ -118,17 +123,17 @@
                   <span class="tabular-nums">{{ formatDateTime(row.rejected_at) }}</span>
                 </template>
               </vxe-column>
-              <vxe-column field="rejected_by_name" title="判定人" width="80">
+              <vxe-column field="rejected_by_name" title="谁打回的" width="88">
                 <template #default="{ row }">{{ row.rejected_by_name || '—' }}</template>
               </vxe-column>
-              <vxe-column title="操作" width="88">
+              <vxe-column title="操作" width="96">
                 <template #default="{ row }">
                   <n-button
                     size="small"
-                    :aria-label="`纠打回时间 第 ${row.round_no} 轮`"
+                    :aria-label="`修改第 ${row.round_no} 轮的打回时间`"
                     @click="openRejection(row)"
                   >
-                    纠时间
+                    改时间
                   </n-button>
                 </template>
               </vxe-column>
@@ -160,6 +165,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { currentUser } from '../auth.js'
 import { errorText } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import CorrectFollowUpModal from '../components/CorrectFollowUpModal.vue'
 import CorrectRejectionTimeModal from '../components/CorrectRejectionTimeModal.vue'
@@ -200,7 +206,7 @@ const rejectionsHeight = computed(() => tableHeightFor(rejections.value))
 const followUpsEmpty = computed(() => {
   if (loadingFollowUps.value) return '加载中…'
   if (followUpsError.value) return '加载失败，请点上方「重试」'
-  return '没有可纠的工单。'
+  return '没有可以改的问题记录。'
 })
 
 const rejectionsEmpty = computed(() => {

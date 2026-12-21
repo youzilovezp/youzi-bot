@@ -10,7 +10,7 @@
           :input-props="{ id: 'progress-body' }"
           v-model:value="body"
           type="textarea"
-          placeholder="写一条进展（如：完成接口联调，等 QA 复验）"
+          placeholder="写一条进展，如：接口联调完成，等验收"
           :rows="2"
         />
       </div>

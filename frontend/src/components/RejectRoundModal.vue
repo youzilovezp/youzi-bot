@@ -13,7 +13,7 @@
     <header class="rej-head">
       <h2 class="rej-title">{{ title }}</h2>
       <p class="rej-sub">
-        提交后原子写入：rejection（结论）+ n 条 follow_up（问题级责任）+ 通知。
+        提交后这一轮就算打回了，下面登记的每个问题都会变成一张待处理工单。
       </p>
     </header>
 
@@ -35,7 +35,7 @@
         v-model:value="form.reason_category"
         :options="reasonCategoryOptions"
         aria-label="打回原因分类"
-        placeholder="选择或输入（如：功能缺陷）"
+        placeholder="选一个或自己写，如：功能缺陷"
         filterable
         tag
         clearable
@@ -69,7 +69,7 @@
           <n-select
             v-model:value="issue.responsibility"
             :options="responsibilityOptions"
-            aria-label="责任归属"
+            aria-label="问题出在谁身上"
             class="issue-resp"
           />
           <n-select
@@ -141,11 +141,21 @@ const emit = defineEmits(['update:show', 'submitted'])
 const title = computed(() =>
   props.round ? `判打回 · 第 ${props.round.round_no} 轮` : '判打回'
 )
-const severityOptions = ['P0', 'P1', 'P2', 'P3'].map((v) => ({ label: v, value: v }))
-const responsibilityOptions = ['研发', '需求', '环境', '第三方'].map((v) => ({
-  label: v,
-  value: v,
-}))
+// 严重度：P 级本身是内部代号，界面上必须说清每一级意味着什么，
+// 否则「P1 比 P2 严重」对不熟悉这套约定的人没有任何信息量。
+const severityOptions = [
+  { label: 'P0 · 挡着别人干活', value: 'P0' },
+  { label: 'P1 · 严重', value: 'P1' },
+  { label: 'P2 · 一般', value: 'P2' },
+  { label: 'P3 · 轻微', value: 'P3' },
+]
+// 「问题出在谁身上」：说清是问题本身的归属，不是「谁没做好」。
+const responsibilityOptions = [
+  { label: '研发（代码/实现）', value: '研发' },
+  { label: '需求（需求本身有问题）', value: '需求' },
+  { label: '环境（环境/部署导致）', value: '环境' },
+  { label: '第三方（外部依赖）', value: '第三方' },
+]
 // 打回原因分类：后端只限 64 字、无枚举（docs/11 的示例是「功能缺陷 / 环境问题」）。
 // 给几个常用项 + tag 可自由输入 —— 不会把人卡在没覆盖的选项上。
 const reasonCategoryOptions = ['功能缺陷', '环境问题', '需求问题', '体验问题'].map((v) => ({

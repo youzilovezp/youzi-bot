@@ -56,7 +56,7 @@
                   v-if="row.is_overdue"
                   size="small"
                   type="warning"
-                  title="待验收已超过验收 SLA"
+                  title="待验收已超过约定时间"
                 >
                   已超时
                 </n-tag>
@@ -93,7 +93,7 @@
                     判通过
                   </n-button>
                 </template>
-                <span v-else class="note" style="margin: 0">终态</span>
+                <span v-else class="note" style="margin: 0">已出结论</span>
               </div>
             </template>
           </vxe-column>
@@ -130,7 +130,11 @@
           <vxe-column field="title" title="标题" min-width="220" />
           <vxe-column field="severity" title="严重度" width="96">
             <template #default="{ row }">
-              <span class="prio-badge" :class="`pm-prio--${row.severity || 'P3'}`">
+              <span
+              class="prio-badge"
+              :class="`pm-prio--${row.severity || 'P3'}`"
+              :title="severityHint(row.severity)"
+            >
                 {{ row.severity || '—' }}
               </span>
             </template>
@@ -143,10 +147,10 @@
               </span>
             </template>
           </vxe-column>
-          <vxe-column field="responsibility" title="责任归属" width="100">
+          <vxe-column field="responsibility" title="该谁负责" width="88">
             <template #default="{ row }">{{ row.responsibility || '—' }}</template>
           </vxe-column>
-          <vxe-column field="reopen_count" title="被打回次数（派生）" width="132">
+          <vxe-column field="reopen_count" title="被退回过几次" width="132">
             <template #default="{ row }">
               <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
             </template>
@@ -242,6 +246,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import OverviewTab from './tabs/OverviewTab.vue'
 import DocsTab from './tabs/DocsTab.vue'

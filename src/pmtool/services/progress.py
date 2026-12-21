@@ -108,7 +108,7 @@ def transition_milestone(
     role = actor.role
     if role != "lead" and not (role == "pm" and project and project.pm_id == actor.id):
         raise perm.PermissionDenied(
-            f"用户 {actor.name}({role}) 无权改该项目的里程碑"
+            f"只有这个项目的 PM 能改它的里程碑"
         )
 
     if not milestone_can_transition(ms.status, target):

@@ -3,7 +3,7 @@
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">通知</h2>
-        <p class="pm-page-sub">按「人 × 事件类型」订阅要收到的通知，并查看发送记录与失败原因。</p>
+        <p class="pm-page-sub">决定哪些事要通知你，下面是发送记录。</p>
       </div>
     </header>
 
@@ -25,13 +25,13 @@
             </span>
           </div>
           <span class="note sub-legend">
-            半选＝按默认路由发送 · 勾选＝改为订阅 · 取消勾选＝退订
+            勾上＝这件事只通知我；半选＝按角色通知相关的人；取消勾选＝不通知我
           </span>
         </div>
       </div>
       <p class="note sub-state-legend">
-        每行右侧的标签就是这一项当前的订阅状态：<b>已订阅</b>＝只发给我，
-        <b>默认（角色）</b>＝按角色路由发，<b>已退订</b>＝不发给我。
+        每一行右边的标签就是它现在的状态：<b>已订阅</b>＝只发给我，
+        <b>默认</b>＝按角色发，<b>已退订</b>＝不发给我。
       </p>
       <div v-if="subsError" class="retry-bar" role="alert">
         <span>订阅加载失败：{{ errorText(subsError) }}</span>
@@ -56,7 +56,6 @@
             <div class="sub-text">
               <div class="sub-title">
                 <span class="sub-label">{{ e.label }}</span>
-                <span class="sub-key mono-code">{{ e.key }}</span>
                 <n-tag v-if="stateOf(e.key) === 'subscribed'" size="small" type="success">
                   已订阅
                 </n-tag>
@@ -64,7 +63,7 @@
                   已退订
                 </n-tag>
                 <n-tag v-else size="small" type="default" :bordered="false">
-                  默认（{{ defaultRoleText(e) }}）
+                  默认{{ defaultRoleText(e) ? `（${defaultRoleText(e)}）` : '' }}
                 </n-tag>
               </div>
               <div class="note sub-desc">{{ e.description }}</div>
