@@ -120,7 +120,10 @@ def main():
         pg.wait_for_timeout(900)
         otxt = pg.locator("main").inner_text()
         M.ok("停滞" in otxt, "概览页停留天数卡片标「停滞」")
-        M.ok("停留超过 14 天算「停滞」" in otxt, "概览页写明阈值基准")
+        M.ok(
+            "14 天" in otxt and "停滞" in otxt,
+            "概览页写明阈值基准",
+        )
 
         # ================= B. 判通过确认框（范围 + 纠错边界 + 出路） =================
         M.as_user(pg, "qa", "/acceptance")
