@@ -146,7 +146,7 @@
           <vxe-column field="responsibility" title="责任归属" width="100">
             <template #default="{ row }">{{ row.responsibility || '—' }}</template>
           </vxe-column>
-          <vxe-column field="reopen_count" title="被打回次数" width="112">
+          <vxe-column field="reopen_count" title="被打回次数（派生）" width="132">
             <template #default="{ row }">
               <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
             </template>

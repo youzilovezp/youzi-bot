@@ -169,7 +169,11 @@
         <n-space vertical>
           <div>
             <label class="field-label" for="edit-name">姓名</label>
-            <n-input :input-props="{ id: 'edit-name' }" v-model:value="editForm.name" />
+            <n-input
+              :input-props="{ id: 'edit-name' }"
+              v-model:value="editForm.name"
+              placeholder="姓名"
+            />
           </div>
           <div>
             <span class="field-label">角色</span>
@@ -181,7 +185,11 @@
           </div>
           <div>
             <label class="field-label" for="edit-team">团队</label>
-            <n-input :input-props="{ id: 'edit-team' }" v-model:value="editForm.team" />
+            <n-input
+              :input-props="{ id: 'edit-team' }"
+              v-model:value="editForm.team"
+              placeholder="可选"
+            />
           </div>
           <div>
             <label class="field-label" for="edit-feishu">飞书 open_id</label>

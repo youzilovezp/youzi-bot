@@ -29,6 +29,10 @@
           </span>
         </div>
       </div>
+      <p class="note sub-state-legend">
+        每行右侧的标签就是这一项当前的订阅状态：<b>已订阅</b>＝只发给我，
+        <b>默认（角色）</b>＝按角色路由发，<b>已退订</b>＝不发给我。
+      </p>
       <div v-if="subsError" class="retry-bar" role="alert">
         <span>订阅加载失败：{{ errorText(subsError) }}</span>
         <n-button size="small" @click="loadSubs">重试</n-button>
@@ -123,7 +127,12 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="attempts" title="尝试" width="52" align="center" />
+        <vxe-column field="attempts" title="失败轮次" width="84" align="center">
+          <template #default="{ row }">
+            <span v-if="row.attempts" class="tabular-nums">{{ row.attempts }}</span>
+            <span v-else class="note" style="margin: 0">—</span>
+          </template>
+        </vxe-column>
         <vxe-column field="created_at" title="时间" width="156">
           <template #default="{ row }">
             <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
@@ -450,6 +459,14 @@ onMounted(reload)
 .sub-foot {
   margin: var(--pm-gap-12) 0 0;
 }
+.sub-state-legend {
+  margin: 0 0 var(--pm-gap-12);
+  line-height: 1.6;
+}
+.sub-state-legend b {
+  font-weight: 600;
+  color: var(--pm-ink-soft);
+}
 /* 订阅区不再用一个白卡片去装 8 张白卡片（框里套框）：
  * 标题直接落在画布上，每个订阅项自己就是一张卡。 */
 .sub-card {
@@ -506,6 +523,10 @@ onMounted(reload)
   max-width: 100%;
   color: var(--pm-danger);
 }
+/* 半选（= 按默认路由发送）必须一眼看得见：
+ * naive-ui 的半选横杠用的是 --n-check-mark-color，默认 #FFF ——
+ * 白色横杠画在浅灰底上几乎不可见，「默认」看起来跟「没勾」一样。
+ * 这里把半选横杠染成墨色，并给底色一点对比。 */
 .sub-row :deep(.n-checkbox--indeterminate .n-checkbox-box) {
   background-color: var(--pm-layer);
 }
@@ -513,7 +534,10 @@ onMounted(reload)
   border-color: var(--pm-line-strong);
 }
 .sub-row :deep(.n-checkbox--indeterminate .n-checkbox-icon) {
-  color: var(--pm-ink-faint);
+  color: var(--pm-ink);
+}
+.sub-row :deep(.n-checkbox--indeterminate .n-checkbox-icon .line-icon) {
+  fill: var(--pm-ink);
 }
 .body-text {
   white-space: pre-line;

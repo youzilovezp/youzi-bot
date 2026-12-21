@@ -225,7 +225,7 @@
         <vxe-column field="responsibility" title="责任归属" width="68">
           <template #default="{ row }">{{ row.responsibility || '—' }}</template>
         </vxe-column>
-        <vxe-column field="reopen_count" title="被打回次数" width="76">
+        <vxe-column field="reopen_count" title="被打回次数（派生）" width="116">
           <template #default="{ row }">
             <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
           </template>
@@ -662,15 +662,17 @@ const { tableRef: followUpsTableView } = useTableScroll(rows, 'follow-ups-table'
  * 泳道（自定义分组）：看板按指定维度切成若干横排。
  *
  * 列永远是状态（状态机不认别的列），泳道只是「在一屏里按某维度分区看」。
- * 写进 URL（?lane=assignee|severity|source|priority）—— 刷新/后退保持同一视图。
+ * 写进 URL（?lane=assignee|severity|source）—— 刷新/后退保持同一视图。
  * 跨泳道不能拖：跨泳道等于改属性，而改属性没有对应命令。
+ *
+ * 为什么没有「按优先级」：priority 是 severity 的副本（新建工单、验收打回
+ * 都写同一个值），再加一个维度只会给用户一个「换个名字的按严重度」。
  */
 const LANE_FIELDS = [
   { key: '', label: '不分组' },
   { key: 'assignee', label: '按负责人' },
   { key: 'severity', label: '按严重度' },
   { key: 'source', label: '按来源' },
-  { key: 'priority', label: '按优先级' },
 ]
 const laneOptions = LANE_FIELDS.map((f) => ({ label: f.label, value: f.key }))
 const laneField = computed({
@@ -704,7 +706,7 @@ const lanes = computed(() => {
   }
   const entries = [...seen.entries()]
   const orderOf = (k) => {
-    if (field === 'severity' || field === 'priority') {
+    if (field === 'severity') {
       const i = SEV_ORDER.indexOf(k)
       return i === -1 ? 100 : i
     }

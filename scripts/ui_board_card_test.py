@@ -363,9 +363,11 @@ def main():
         page.locator(".card .card-title").first.click()
         page.wait_for_selector(".fu-modal", timeout=8000)
         ok(True, "点卡片标题打开工单详情弹窗")
-        # 弹窗里有来源/优先级字段
+        # 弹窗里有来源/严重度字段
+        # 优先级是 severity 的副本，界面只在两者真的不同时才单独列出
+        # （见 FollowUpModal.priorityDiffers），所以这里断言严重度。
         ok(page.locator(".fu-modal").get_by_text("来源").count() >= 1, "弹窗有来源字段")
-        ok(page.locator(".fu-modal").get_by_text("优先级").count() >= 1, "弹窗有优先级字段")
+        ok(page.locator(".fu-modal").get_by_text("严重度").count() >= 1, "弹窗有严重度字段")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 

@@ -96,12 +96,20 @@
         <dt>创建时间</dt>
         <dd class="tabular-nums">{{ formatDateTime(item?.created_at) || '—' }}</dd>
       </div>
-      <div class="fu-field">
-        <dt>优先级</dt>
-        <dd>{{ item?.priority || item?.severity || '—' }}</dd>
+      <!-- 优先级只在真的与严重度不同时才出现：
+           priority 是 severity 的副本（新建工单、验收打回都写同一个值），
+           两个字段并排显示会让用户以为数据打架。历史数据里真有过 P1/P2
+           不一致的情况（旧种子行），那时才值得单独指出来。 -->
+      <div v-if="priorityDiffers" class="fu-field">
+        <dt>优先级（与严重度不同）</dt>
+        <dd>
+          <span class="prio-badge" :class="`pm-prio--${item?.priority || 'P3'}`">
+            {{ item?.priority || '—' }}
+          </span>
+        </dd>
       </div>
       <div class="fu-field">
-        <dt>被打回次数</dt>
+        <dt>被打回次数（派生）</dt>
         <dd class="tabular-nums">{{ item?.reopen_count ?? 0 }}</dd>
       </div>
     </dl>
@@ -191,6 +199,17 @@ const shortId = computed(() => {
   if (code) return code
   const id = String(props.item?.id || '')
   return id ? id.slice(0, 8) : '—'
+})
+
+/**
+ * 优先级与严重度不一致时才单独列出优先级。
+ * priority 平时是 severity 的副本（新建工单、验收打回都写同一个值），
+ * 两列并排会让人以为数据打架；真不一致时那才是需要被看见的事实。
+ */
+const priorityDiffers = computed(() => {
+  const sev = String(props.item?.severity || '').trim()
+  const pri = String(props.item?.priority || '').trim()
+  return Boolean(sev && pri && sev !== pri)
 })
 
 /** 事件类型 → 人话。服务端写的是「状态转移」「复验不通过」「纠错」。 */

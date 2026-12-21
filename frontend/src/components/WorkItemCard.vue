@@ -125,7 +125,8 @@ const shortId = computed(() => {
  * 看板卡片与表格「严重度」列必须读同一个字段（severity）。
  * 之前卡片取 priority、表格取 severity：同一张工单（seed 里 TSK 001
  * severity=P1 / priority=P2）在看板显示 P2、表格显示 P1，同一个徽章位置
- * 两个数，用户以为数据错了。priority 仍保留给「按优先级」泳道与排序。
+ * 两个数，用户以为数据错了。现在两处都读 severity；priority 只在
+ * 工单详情里、且真的与 severity 不同时才单独列出。
  */
 const level = computed(() => {
   const v = String(props.item.severity || props.item.priority || '').trim()
