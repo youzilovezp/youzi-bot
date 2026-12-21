@@ -42,6 +42,29 @@ SEED = os.environ.get(
 )
 
 
+def pick_option(page, *keywords: str):
+    """在 naive-ui 下拉里点一个选项，按**语义关键词**匹配，不按精确文案。
+
+    为什么不能按精确文案：界面文案会被去术语化重写（术语 → 白话），
+    脚本一旦硬编码「未关 P0/P1」，文案改成「高优先级问题没关」就整段红，
+    而功能其实没坏。这里给每个选项一组可接受的关键词，任一命中即可。
+
+    关键词要挑**语义锚点**（如 "P0" / "里程碑"），不要挑整句文案。
+    """
+    for kw in keywords:
+        loc = page.locator(f'.n-base-select-option:has-text("{kw}")').last
+        if loc.count() > 0:
+            loc.click()
+            return kw
+    raise AssertionError(f"下拉里找不到含任一关键词 {keywords} 的选项")
+
+
+def label_has(page, selector: str, *keywords: str) -> bool:
+    """读一个元素（或已展开下拉里的一组选项）里是否出现任一关键词。"""
+    text = page.locator(selector).inner_text()
+    return any(kw in text for kw in keywords)
+
+
 def main() -> None:
     seed = json.load(open(SEED))
     # 身份一律用**账号名**（不是 user id）：X-User-Id 旁路已删除，
