@@ -45,7 +45,7 @@
     <div v-if="tab === 'team'">
       <div class="metric-group-title"><span>核心指标</span><i aria-hidden="true" /></div>
       <div class="team-grid">
-        <n-card title="接手数" class="metric-card">
+        <n-card title="接手次数" class="metric-card">
           <div class="big stat-value metric-value">{{ team.assignment_count?.value ?? '—' }}</div>
           <div class="metric-chips">
             <span
@@ -57,73 +57,78 @@
             </span>
             <span v-if="!Object.keys(team.assignment_count?.by_dev || {}).length" class="note metric-empty">暂无数据</span>
           </div>
-          <div class="note metric-foot">这段时间里有多少次接手交接</div>
+          <div class="note metric-foot">这段时间项目换了多少次手。越多说明交接频繁</div>
         </n-card>
-        <n-card title="一次通过率" class="metric-card">
+        <n-card title="一次就验收通过" class="metric-card">
           <div class="big stat-value metric-value">{{ formatPercent(team.first_pass_rate?.value) }}</div>
           <div class="note tabular-nums">
-            {{ team.first_pass_rate?.numerator ?? 0 }} ÷ {{ team.first_pass_rate?.denominator ?? 0 }}
+            {{ team.first_pass_rate?.numerator ?? 0 }} 个项目第一版就过，
+            共 {{ team.first_pass_rate?.denominator ?? 0 }} 个
           </div>
           <!-- 后端写好的说明：分母为 0 时「—」和「0.0%」长得不一样，
                不显示这句话用户只能靠猜 -->
           <div v-if="team.first_pass_rate?.note" class="note">
             {{ team.first_pass_rate.note }}
           </div>
+          <div class="note metric-foot">越高越好：大部分项目第一版就过，说明需求讲清楚了</div>
         </n-card>
-        <n-card title="平均验收轮次" class="metric-card">
+        <n-card title="平均验收几轮" class="metric-card">
           <div class="big stat-value metric-value">
             {{ formatNumber(team.avg_acceptance_rounds?.value) }}
           </div>
           <div class="note tabular-nums">
-            样本数 {{ team.avg_acceptance_rounds?.sample_size ?? 0 }}
+            算了 {{ team.avg_acceptance_rounds?.sample_size ?? 0 }} 个已通过的项目
           </div>
           <div v-if="team.avg_acceptance_rounds?.note" class="note">
             {{ team.avg_acceptance_rounds.note }}
           </div>
+          <div class="note metric-foot">越少越好：一轮就过说明验收顺畅</div>
         </n-card>
         <!-- 返工率：轮次维度（打回轮次 ÷ 验收总轮次），
              不是 1 − 一次通过率，一个项目被打回 2 次在这两个口径里算法不同 -->
         <n-card title="返工率" class="metric-card">
           <div class="big stat-value metric-value">{{ formatPercent(team.rework_rate?.value) }}</div>
           <div class="note tabular-nums">
-            打回 {{ team.rework_rate?.numerator ?? 0 }} ÷ 总轮次
-            {{ team.rework_rate?.denominator ?? 0 }}
+            {{ team.rework_rate?.numerator ?? 0 }} 轮被打回，
+            共验收了 {{ team.rework_rate?.denominator ?? 0 }} 轮
           </div>
-          <div class="note">按验收轮次算，跟「一次通过率」不是一回事</div>
+          <div class="note metric-foot">越低越好：越低说明一次验收就过的比例高</div>
+          <div class="note">跟「一次就验收通过」不是一回事：那个按项目算，这个按轮次算</div>
         </n-card>
       </div>
 
       <div class="metric-group-title"><span>过程指标</span><i aria-hidden="true" /></div>
       <div class="team-grid team-grid--tight">
         <!-- N 次内通过率：项目队列，分母是期内已通过项目数 -->
-        <n-card title="N 次内通过率" class="metric-card">
+        <n-card title="几次内验收通过" class="metric-card">
           <div class="big stat-value metric-value">
             {{ formatPercent(team.within_n_pass_rate?.n2?.value) }}
           </div>
           <div class="metric-chips">
             <span class="metric-chip tabular-nums">
-              2 次内 {{ team.within_n_pass_rate?.n2?.numerator ?? 0 }} ÷
-              {{ team.within_n_pass_rate?.n2?.denominator ?? 0 }}
+              2 轮内 {{ team.within_n_pass_rate?.n2?.numerator ?? 0 }} 个，
+              共 {{ team.within_n_pass_rate?.n2?.denominator ?? 0 }} 个
             </span>
             <span class="metric-chip tabular-nums">
-              3 次内 {{ formatPercent(team.within_n_pass_rate?.n3?.value) }}
-              （{{ team.within_n_pass_rate?.n3?.numerator ?? 0 }} ÷
-              {{ team.within_n_pass_rate?.n3?.denominator ?? 0 }}）
+              3 轮内 {{ formatPercent(team.within_n_pass_rate?.n3?.value) }}
+              （{{ team.within_n_pass_rate?.n3?.numerator ?? 0 }} 个，共
+              {{ team.within_n_pass_rate?.n3?.denominator ?? 0 }} 个）
             </span>
           </div>
+          <div class="note metric-foot">已有 {{ team.within_n_pass_rate?.n2?.denominator ?? 0 }} 个项目验收通过，其中多少个没超过两三轮</div>
         </n-card>
         <!-- docs/11 §3 其余口径：窗口各不相同，卡片上各说各的 -->
-        <n-card title="在手项目数" class="metric-card">
+        <n-card title="还在做的项目" class="metric-card">
           <div class="big stat-value metric-value">{{ team.in_hand_projects?.value ?? '—' }}</div>
-          <div class="note">统计范围结束时还在做的项目</div>
+          <div class="note metric-foot">统计范围结束时还没验收完的项目</div>
         </n-card>
-        <n-card title="被打回轮次" class="metric-card">
+        <n-card title="被打回的轮次" class="metric-card">
           <div class="big stat-value metric-value">
             {{ team.blocked_rounds_count?.value ?? '—' }}
           </div>
-          <div class="note">被打回的验收轮数</div>
+          <div class="note metric-foot">有多少轮验收没过。越少说明质量越稳</div>
         </n-card>
-        <n-card title="打回问题数" class="metric-card">
+        <n-card title="打回的问题数" class="metric-card">
           <div class="big stat-value metric-value">{{ rejectIssueTotal }}</div>
           <div class="metric-chips">
             <span
@@ -135,9 +140,9 @@
             </span>
             <span v-if="!rejectIssueRows.length" class="note metric-empty">—</span>
           </div>
-          <div class="note">按严重度分开，不含已被改掉的</div>
+          <div class="note metric-foot">打回时登记了多少个问题（不含后来被改掉的）</div>
         </n-card>
-        <n-card title="研发被打回次数" class="metric-card">
+        <n-card title="研发被退回次数" class="metric-card">
           <div class="big stat-value metric-value">
             {{ team.dev_reject_counts?.value ?? '—' }}
           </div>
@@ -151,7 +156,7 @@
             </span>
             <span v-if="!Object.keys(team.dev_reject_counts?.by_dev || {}).length" class="note metric-empty">无</span>
           </div>
-          <div class="note">算在该研发头上、且是他接手的</div>
+          <div class="note metric-foot">算在该研发头上、而且是他接手的那些</div>
         </n-card>
         <n-card title="修复时长" class="metric-card">
           <div class="fix-rows">
@@ -170,16 +175,19 @@
               {{ team.fix_duration?.note || '暂无已关闭的修复样本' }}
             </span>
           </div>
-          <div class="note">中位数 / 90 分位（天），按严重度分开</div>
+          <div class="note metric-foot">
+            中位数 / 90 分位（天），按严重度分开。越短说明修得越快
+          </div>
         </n-card>
-        <n-card title="返工周期" class="metric-card">
+        <n-card title="返工要等多久" class="metric-card">
           <div class="big stat-value metric-value">{{ formatDays(team.rework_cycle?.value) }}</div>
           <div class="note tabular-nums">
-            样本 {{ team.rework_cycle?.sample_size ?? 0 }} 次打回
+            看了 {{ team.rework_cycle?.sample_size ?? 0 }} 次打回
           </div>
           <div v-if="team.rework_cycle?.note" class="note">
             {{ team.rework_cycle.note }}
           </div>
+          <div class="note metric-foot">被打回后到重新提交，中间隔了多久</div>
         </n-card>
       </div>
 

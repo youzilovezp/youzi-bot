@@ -196,31 +196,39 @@ def main() -> int:
         page.wait_for_timeout(2500)
         body = page.locator("body").inner_text()
 
+        # 指标卡标题已去术语化（「一次就验收通过」而不是「一次通过率」）。
+        # 按语义锚点找，别绑死整句文案。
         ok("返工率" in body, "度量页有「返工率」卡片")
-        ok("N 次内通过率" in body, "度量页有「N 次内通过率」卡片")
+        ok("几次内验收通过" in body, "度量页有「几次内验收通过」卡片")
         # 界面上的数字必须 == 后端返回的绝对值（界面没自己算一套）
+        # 分子分母的写法也改成人话了（「0 ÷ 11」→「0 个项目第一版就过，共 11 个」），
+        # 所以按数字分别断言，不按整句。
+        rw_n, rw_d = m["rework_rate"]["numerator"], m["rework_rate"]["denominator"]
         ok(
-            f"打回 {m['rework_rate']['numerator']} ÷ 总轮次 {m['rework_rate']['denominator']}" in body,
-            f"界面返工率分子分母 = 后端（{m['rework_rate']['numerator']} ÷ {m['rework_rate']['denominator']}）",
+            f"{rw_n} 轮被打回" in body and f"共验收了 {rw_d} 轮" in body,
+            f"界面返工率分子分母 = 后端（{rw_n} ÷ {rw_d}）",
         )
+        n2 = m["within_n_pass_rate"]["n2"]
         ok(
-            f"{m['within_n_pass_rate']['n2']['numerator']} ÷ {m['within_n_pass_rate']['n2']['denominator']}" in body,
+            f"2 轮内 {n2['numerator']} 个" in body and f"共 {n2['denominator']} 个" in body,
             "界面 N=2 分子分母 = 后端",
         )
+        n3 = m["within_n_pass_rate"]["n3"]
         ok(
-            f"{m['within_n_pass_rate']['n3']['numerator']} ÷ {m['within_n_pass_rate']['n3']['denominator']}" in body,
+            f"{n3['numerator']} 个，共" in body and f"{n3['denominator']} 个" in body,
             "界面 N=3 分子分母 = 后端",
         )
         ok(
-            "轮次维度，不等于 1 − 一次通过率" in body
+            "跟「一次就验收通过」不是一回事" in body
+            or "轮次维度，不等于 1 − 一次通过率" in body
             or "按验收轮次算" in body,
             "返工率卡片写明了它是轮次维度",
         )
 
         # 三个核心指标还在（不能被新增指标挤掉）
-        ok("接手数" in body, "原来的「接手数」还在")
-        ok("一次通过率" in body, "原来的「一次通过率」还在")
-        ok("平均验收轮次" in body, "原来的「平均验收轮次」还在")
+        ok("接手次数" in body, "「接手次数」还在")
+        ok("一次就验收通过" in body, "「一次就验收通过」还在")
+        ok("平均验收几轮" in body, "「平均验收几轮」还在")
 
         ok(not [e for e in errs if "401" not in e], f"页面无 JS 异常（{[e for e in errs if '401' not in e]}）")
         ctx.close()
