@@ -140,6 +140,14 @@ def main() -> int:
             fid2,
         )
         ok(lane2 == "P0", f"卡片仍在原泳道（{lane2}）")
+        # 拒绝时必须说清楚为什么：否则卡片「弹回去」，用户只当是系统抽风。
+        toast_txt = " ".join(
+            page.locator(".n-message, .n-notification").all_inner_texts()
+        )
+        ok(
+            "不能" in toast_txt and ("拖动" in toast_txt or "拖" in toast_txt),
+            f"跨泳道被拒时给出提示（实际 {toast_txt!r}）",
+        )
 
         print("\n### 5. 刷新保持 / 切回不分组")
         page.reload()
