@@ -254,6 +254,59 @@ def reset_db(timeout_s: int = 40) -> None:
 
 
 # ---------------------------------------------------------------------------
+# 界面文案别名：断言不要绑死某一句文案
+# ---------------------------------------------------------------------------
+# 界面文案会被去术语化重写（术语 → 白话），例如：
+#   「纠错」      → 「改记录」
+#   「未关 P0/P1」 → 「高优先级问题没关」
+#   「逾期里程碑」 → 「里程碑逾期」
+#   「个人事实清单」→ 「个人记录」
+# 脚本一旦硬编码整句文案，文案一改就整段红，而功能其实没坏。
+#
+# 下面按**概念**给别名：断言时任一别名命中即可。
+# 关键词要挑语义锚点（P0 / 里程碑 / 接手），不要挑整句文案。
+WORDING_ALIASES: dict[str, tuple[str, ...]] = {
+    "纠错": ("纠错", "改记录"),
+    "未关高优先级": ("未关 P0/P1", "高优先级问题没关", "高优先级"),
+    "逾期里程碑": ("逾期里程碑", "里程碑逾期", "逾期"),
+    "停滞": ("停滞", "没动静", "停留"),
+    "个人事实清单": ("个人事实清单", "个人记录"),
+    "归属打回明细": ("归属打回明细", "归属打回"),
+    "接手记录": ("接手记录",),
+    "口径说明": ("口径说明", "说明"),
+    "全部": ("全部",),
+}
+
+
+def has_wording(text: str, concept: str) -> bool:
+    """文本里是否出现该概念的任何一种说法。"""
+    aliases = WORDING_ALIASES.get(concept, (concept,))
+    return any(a in text for a in aliases)
+
+
+def label_has(page, selector: str, concept: str) -> bool:
+    """读元素文本，判断是否含该概念（按别名，不绑死文案）。"""
+    try:
+        text = page.locator(selector).inner_text()
+    except Exception:
+        return False
+    return has_wording(text, concept)
+
+
+def click_option(page, concept: str, last: bool = True) -> str:
+    """在下拉里点某个概念对应的选项，返回命中的别名。
+
+    找不到就抛 AssertionError —— 明确失败比静默点错选项好。
+    """
+    for alias in WORDING_ALIASES.get(concept, (concept,)):
+        loc = page.locator(f'.n-base-select-option:has-text("{alias}")')
+        if loc.count() > 0:
+            (loc.last if last else loc.first).click()
+            return alias
+    raise AssertionError(f"下拉里找不到「{concept}」的任何一种说法")
+
+
+# ---------------------------------------------------------------------------
 # 滚动位置还原
 # ---------------------------------------------------------------------------
 SCROLL_CONTAINER = "[data-scroll-container] .n-layout-scroll-container"
