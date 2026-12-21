@@ -8,7 +8,7 @@
 用法：
     set -a && . ./.env && set +a
     .venv/bin/python scripts/feishu_health.py              # 自检配置 + 列出可测的人
-    .venv/bin/python scripts/feishu_health.py 孙华袖        # 给这个人真发一条
+    .venv/bin/python scripts/feishu_health.py "同事姓名"     # 给这个人真发一条
     .venv/bin/python scripts/feishu_health.py ou_xxxxxxx    # 或直接给 open_id 发
 
 注意：带参数会**真发消息**（有外部副作用），不带参数只做只读探测。

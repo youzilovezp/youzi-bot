@@ -162,17 +162,17 @@ curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 |---|---|---|
 | 换取 tenant_access_token | — | **可用** |
 | 应用已授权的 API 权限 | `im:message:send_as_bot` | **已授权**（grant_status=1） |
-| 机器人这个应用能力 | 「添加应用能力」+ 发布版本 | **已生效**（`bot/v3/info` 返回 code=0，机器人名 `you.zi`，open_id `ou_27e10ec52141fd9984f494cab86e5880`） |
+| 机器人这个应用能力 | 「添加应用能力」+ 发布版本 | **已生效**（`bot/v3/info` 返回 code=0，机器人名 `you.zi`（open_id 见飞书后台，不写在文档里）） |
 | 查通讯录拿 open_id | `contact:contact.base:readonly` / `contact:user.id:readonly` | **未批** → 拿不到成员 open_id |
 
 **群消息不做**：产品决策是「飞书只做通知给指定的同事」= **只发私聊**，
 不发群消息、不做群内 @ 人。所以 `im:chat:readonly` 权限不需要申请。
 
-**现在唯一的缺口是「孙华袖的 open_id」**，不是能力问题。拿 open_id 的三条路：
+**现在唯一的缺口是「目标同事的 open_id」**，不是能力问题。拿 open_id 的三条路：
 
 | 途径 | 代价 | 说明 |
 |---|---|---|
-| 飞书客户端复制 | 0 | 打开孙华袖的资料卡 → 「更多」→「复制 open_id」 |
+| 飞书客户端复制 | 0 | 打开对方资料卡 → 「更多」→「复制 open_id」 |
 | 飞书 OAuth 登录一次 | 0 | 登录走 `user_info`（**无权限要求**），回调里就带 open_id；`app.py:127` |
 | 申请 `contact:user.id:readonly` | 一次提审 | 只给「按手机号/邮箱换 open_id」，比全量通讯录权限轻；接口 `contact/v3/users/batch_get_id` |
 
@@ -205,7 +205,7 @@ unset ALL_PROXY all_proxy   # 本机代理会让 httpx 走 SOCKS 而报错
 export DATABASE_URL="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_dev"
 
 .venv/bin/python scripts/feishu_health.py              # 只读：看状态 + 列出可测的人
-.venv/bin/python scripts/feishu_health.py 孙华袖         # 给这个人真发一条
+.venv/bin/python scripts/feishu_health.py "同事姓名"      # 给这个人真发一条
 .venv/bin/python scripts/feishu_health.py ou_xxxxxxx    # 或直接给 open_id 发
 ```
 
