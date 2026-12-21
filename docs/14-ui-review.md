@@ -581,6 +581,64 @@ OAuth 端到端签发会话）。
 | 4 | D07 | 审查脚本误报项目自带的 `feedback.js` 的 `confirm()` | 脚本改为只禁止浏览器原生弹窗 |
 | 5 | D05 | 审查脚本误报动态 `:for` / `:input-props` | 脚本改为解析动态绑定后再判定 |
 | 6 | D09 | 拖拽中按 Esc **不回滚**，拖拽照常落库 | 改看 `dragend` 的 `dropEffect`（见下节） |
+| 7 | 回归 | 回归脚本用 `wait_for_url` 等 SPA 路由跳转，**约 2/3 概率超时** | 改用 `wait_for_function` 轮询 `location`（见下节） |
+
+## 本轮修掉的问题：回归脚本等 SPA 路由跳转，间歇性超时
+
+### 现象
+
+整套 UI 回归偶发失败在登录这一步：`wait_for_url` 卡满 15 秒后超时。
+但同一时刻的接口日志是干净的 —— `POST /api/auth/login 200`、
+`GET /api/auth/me 200`、`GET /api/projects 200` 都正常，页面也已经跳到了
+`/projects`。**接口成功、地址已变，等待却不返回。**
+
+「返回后滚动位置还原（240 → 269）」那条断言的间歇失败**尚未定位到确证根因**：
+它与上面这条是**不同**的问题（滚动还原的数值偏差，不是等待超时），
+两者碰巧都表现为「同一条断言间歇失败」，容易混为一谈。
+这里只记录已查清的这一条。
+
+### 根因
+
+登录成功后是 **SPA 路由跳转**（`Login.vue` 里 `router.replace`），
+不产生整页导航。Playwright 的 `wait_for_url` 等的是**导航事件**，
+同文档跳转（`pushState` / `replaceState`）不发那个事件 ——
+它只在「跳转发生在注册之前、地址已经变了」时才立即通过；
+一旦跳转发生在注册之后，就一直等到超时。
+
+**成败取决于注册与跳转的先后**，所以是间歇性的。
+
+实测（同一场景连登 12 次）：
+
+| 等待方式 | 成功 |
+|---|---|
+| `page.wait_for_url(lambda u: "/login" not in u)` | **4/12** |
+| `page.wait_for_function("() => !location.pathname.includes('/login')")` | **12/12** |
+
+### 修法
+
+在 `scripts/ui_testkit.py` 加共享 helper `wait_leave_login()`，
+用 `wait_for_function` 在页面上下文里轮询 `location` ——
+不依赖导航事件，没有这个竞态。
+
+全仓 5 处 `wait_for_url` 全部换掉：
+
+| 位置 | 等的是什么 |
+|---|---|
+| `ui_testkit.py` 的 `_login_in_page` | 离开登录页 |
+| `ui_regression.py` 的 `login_page` | 离开登录页 |
+| `ui_board_card_test.py` 两处 | 离开登录页 / 到项目或工单页 |
+| `ui_full_regression.py` | 行内点「详情」后进到项目详情 |
+
+### 验证
+
+- `ui_regression.py` 连跑 6 轮：34/34 全过，「返回后滚动位置还原」6 次都是 `240 → 240`
+  （修前同样连跑 5 轮，挂 2 次，数值是 `240 → 269`）
+- `ui_board_card_test.py` 65/65、`ui_full_regression.py` 127/127
+- 提交树（干净 clone）：pytest 522 passed
+
+> 这类缺陷不会自己暴露 —— 它的表现是「偶发失败」，很容易被归到
+> 「机器忙、偶发抖动」上。判据是：**接口日志干净、地址已经变了，等待却不返回**，
+> 说明等的条件跟实际发生的事对不上，而不是慢。
 
 ## 本轮修掉的问题：Esc 取消拖拽没有真的回滚
 
