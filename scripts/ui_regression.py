@@ -173,9 +173,13 @@ def main() -> None:
         posts.clear()
         page.evaluate(
             """() => {
-                const btn = [...document.querySelectorAll('.n-modal button')]
-                    .find(b => b.textContent.includes('创建'))
-                btn.click(); btn.click(); btn.click()
+                // 弹窗提交按钮的文案随设计变过（「创建」→「建好项目」），
+                // 这里按「主按钮」找，别绑死整句。
+                const btns = [...document.querySelectorAll('.n-modal button')];
+                const btn = btns.find(b => b.textContent.includes('建好项目'))
+                         || btns.find(b => b.textContent.includes('创建'));
+                if (!btn) return;
+                btn.click(); btn.click(); btn.click();
             }"""
         )
         page.wait_for_timeout(1500)

@@ -174,7 +174,9 @@ def main():
         pg.wait_for_timeout(400)
         pg.locator('.n-base-select-option:has-text("功能缺陷")').first.click()
         pg.wait_for_timeout(300)
-        pg.locator('.n-modal button:has-text("提交打回")').click()
+        pg.locator(
+            '.n-modal button:has-text("打回并生成工单"), .n-modal button:has-text("提交打回")'
+        ).click()
         pg.wait_for_timeout(1800)
         M.ok(pg.locator(".n-modal").count() == 0, "提交打回后弹窗关闭")
 
