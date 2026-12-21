@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import os
 import sys
+from urllib.parse import quote
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -117,43 +118,85 @@ def main() -> int:
 
         # ------------------------------------------------------------------
         print("\n[3] 只剩一列有卡时，卡片排成网格（首屏能看更多）")
-        list_cols = pg.evaluate(
+        # 规则是「**只有一列**有卡时」才排成网格（wideBoard）：
+        # 多列有卡时每列都不宽，排多列反而更难读。
+        # 所以断言要跟着规则走，不能钉死「≥2 列」——
+        # 多列有卡时单列才是对的。
+        grid_info = pg.evaluate(
             """() => {
-                const l = document.querySelector('.col:not(.col--empty) .list');
-                if (!l) return null;
-                return getComputedStyle(l).gridTemplateColumns.split(' ').length;
+                const board = document.querySelector('.board');
+                const cols = [...document.querySelectorAll('.col')];
+                const nonEmpty = cols.filter(c => !c.classList.contains('col--empty'));
+                const l = nonEmpty[0]?.querySelector('.list');
+                return {
+                    wide: board?.classList.contains('board--wide') ?? false,
+                    nonEmpty: nonEmpty.length,
+                    cols: l ? getComputedStyle(l).gridTemplateColumns.split(' ').length : null,
+                };
             }"""
         )
-        M.ok(
-            list_cols is None or list_cols >= 2,
-            f"宽列里的卡片排成多列（{list_cols} 列）",
-        )
+        if grid_info["nonEmpty"] == 1:
+            M.ok(
+                grid_info["cols"] is None or grid_info["cols"] >= 2,
+                f"只剩一列有卡时卡片排成多列（{grid_info['cols']} 列）",
+            )
+        else:
+            M.ok(
+                grid_info["cols"] is None or grid_info["cols"] == 1,
+                f"多列有卡时每列单列排（{grid_info['cols']} 列，非空列 {grid_info['nonEmpty']}）",
+            )
 
         # ------------------------------------------------------------------
         print("\n[3b] 窄屏（1024）：有卡的那列要独占一行，不能被空窄条抢走宽度")
+        # 要测的是「**只剩一列有卡**」时那列能不能独占整行，
+        # 所以先用状态筛选把看板收到只剩一列（?status=处理中）。
         pg.set_viewport_size({"width": 1024, "height": 900})
-        pg.reload()
-        pg.wait_for_timeout(1600)
+        pg.goto(f"{UI}/follow-ups?view=board&status={quote('处理中')}")
+        pg.wait_for_timeout(1800)
         narrow = pg.evaluate(
             """() => {
                 const col = document.querySelector('.col:not(.col--empty)');
                 const board = document.querySelector('.board');
                 if (!col) return null;
                 const list = col.querySelector('.list');
+                const nonEmpty = [...document.querySelectorAll('.col')]
+                    .filter(c => !c.classList.contains('col--empty'));
                 return {
                     colW: Math.round(col.getBoundingClientRect().width),
                     listCols: getComputedStyle(list).gridTemplateColumns.split(' ').length,
+                    nonEmpty: nonEmpty.length,
+                    wide: board?.classList.contains('board--wide') ?? false,
                     boardOverflow: board.scrollWidth > board.clientWidth + 1,
                 };
             }"""
         )
         M.ok(narrow is not None, "窄屏下能取到有卡的列")
         if narrow:
-            M.ok(
-                narrow["colW"] >= 600,
-                f"窄屏下有卡的列够宽（{narrow['colW']}px）",
-            )
-            M.ok(narrow["listCols"] >= 2, f"窄屏下卡片仍排成多列（{narrow['listCols']} 列）")
+            # 列宽下限跟着排版规则走：
+            # - 只有一列有卡时（board--wide），它独占一行，宽度应接近整行；
+            # - 多列有卡时每列分一半，这是正常的，不该拿单列的宽度标准去卡。
+            if narrow["nonEmpty"] == 1:
+                M.ok(
+                    narrow["colW"] >= 600,
+                    f"窄屏下只剩一列有卡时它独占一行（{narrow['colW']}px）",
+                )
+            else:
+                M.ok(
+                    narrow["colW"] >= 300,
+                    f"窄屏下多列有卡时每列分到一半宽（{narrow['colW']}px，非空列 {narrow['nonEmpty']}）",
+                )
+            # 卡片排几列跟着 wideBoard 规则走（只有一列有卡才排多列），
+            # 别在这里钉死列数。
+            if narrow["nonEmpty"] == 1:
+                M.ok(
+                    narrow["listCols"] >= 2,
+                    f"窄屏下只剩一列有卡时卡片排成多列（{narrow['listCols']} 列）",
+                )
+            else:
+                M.ok(
+                    narrow["listCols"] == 1,
+                    f"窄屏下多列有卡时单列排（{narrow['listCols']} 列，非空列 {narrow['nonEmpty']}）",
+                )
             M.ok(not narrow["boardOverflow"], "窄屏下看板没有横向溢出")
         pg.set_viewport_size({"width": 1440, "height": 900})
         pg.reload()
