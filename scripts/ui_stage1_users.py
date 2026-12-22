@@ -317,29 +317,48 @@ def main() -> int:
         ctx5.close()
 
         # ---------------------------------------------------------------
-        print("\n[8] 非 lead 看不到管理能力（后端 403）")
+        print("\n[8] 非 lead 看不到管理能力（菜单入口与页面都挡住）")
         ctx6 = browser.new_context(viewport={"width": 1280, "height": 800})
         page6 = ctx6.new_page()
         login(page6, accounts["pm"]["username"], accounts["pm"]["password"])
         pm_cookie = session_cookie(page6)
+        # 菜单里不该有「人员」入口
+        page6.goto(f"{UI}/projects")
+        page6.wait_for_timeout(1200)
+        menu_items = [t.strip() for t in page6.locator(".n-menu-item-content").all_inner_texts()]
+        ok("人员" not in menu_items, f"PM 侧栏没有「人员」入口（{menu_items}）")
+        # 直接敲地址进页面，也只看到权限提示，看不到「新建账号」
         page6.goto(f"{UI}/users")
         page6.wait_for_timeout(1200)
-        # PM 进页面能看列表（读允许），但写操作应被后端拒
-        close_modals(page6)
-        page6.locator("button", has_text="新建账号").first.click()
-        page6.wait_for_timeout(400)
-        page6.locator("#new-name").fill("PM建号")
-        page6.locator("#new-username").fill("pm_made_user")
-        page6.locator("#new-password").fill("pmmade123")
-        page6.locator(".n-modal button", has_text="开好账号").first.click()
-        # 等错误提示真的出现（后端 403 → 前端渲染 → DOM 更新，需要时间）
-        page6.wait_for_selector(".field-error", timeout=8000)
-        err6 = page6.locator(".field-error").first
+        body6 = page6.locator("body").inner_text()
         ok(
-            err6.count() >= 1
-            and ("仅 lead" in err6.inner_text() or "只有管理员" in err6.inner_text()),
-            f"PM 建号被拒并提示（{err6.inner_text() if err6.count() else '无提示'}）",
+            "只有管理员" in body6 or "没有这个权限" in body6,
+            "PM 进人员页被告知没有权限",
         )
+        ok(
+            page6.locator("button", has_text="新建账号").count() == 0,
+            "PM 在人员页看不到「新建账号」按钮",
+        )
+        # 后端写接口仍然拒（绕过界面直接调也要被拒）。
+        # session_cookie 返回的已经是完整的 Cookie 头，不能再加
+        # pmtool_session= 前缀，否则变成 pmtool_session=pmtool_session=...，
+        # 后端认不出会话，测到的是 401 而不是这里要验的 403。
+        try:
+            api(
+                "/api/admin/users",
+                pm_cookie,
+                "POST",
+                {
+                    "name": "PM建号",
+                    "username": "pm_made_user",
+                    "password": "pmmade123",
+                    "role": "qa",
+                },
+            )
+            ok(False, "PM 建号后端应该 403，实际放行了")
+        except urllib.error.HTTPError as e:
+            ok(e.code == 403, f"PM 直接调建号接口被拒（实际 {e.code}）")
+        # 没落库
         rows = api("/api/admin/users?include_inactive=true", pm_cookie)
         ok(
             all(r["username"] != "pm_made_user" for r in rows),

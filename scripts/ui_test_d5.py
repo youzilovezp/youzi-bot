@@ -78,7 +78,7 @@ def main():
         M.ok(pg.url.endswith("/projects"), f"点「回到项目列表」回到 /projects（{pg.url}）")
         M.ok(selected(pg) == ["项目"], f"回到项目后高亮「项目」（{selected(pg)}）")
 
-        # 5. 非 lead 的管理组没有纠错
+        # 5. 非 lead 的管理组没有改记录、也没有人员管理（都是管理员专属）
         M.as_user(pg, "dev", "/projects")
         dev_groups = menu_groups(pg)
         dev_mng = next((g for g in dev_groups if g["title"] == "管理"), {"items": []})
@@ -86,7 +86,12 @@ def main():
             "纠错" not in dev_mng["items"] and "改记录" not in dev_mng["items"],
             f"非 lead 管理组没有改记录（{dev_mng['items']}）",
         )
-        M.ok(len(dev_mng["items"]) == 4, f"非 lead 管理组 4 项（{dev_mng['items']}）")
+        M.ok("人员" not in dev_mng["items"], f"非 lead 管理组没有人员（{dev_mng['items']}）")
+        # 非 lead 只剩：度量 / 通知 / 设置
+        M.ok(
+            dev_mng["items"] == ["度量", "通知", "设置"],
+            f"非 lead 管理组 3 项（{dev_mng['items']}）",
+        )
 
         # 401 是登录前时序，不算运行时错误
         real = [e for e in errs if "401" not in e and "403" not in e]
