@@ -281,12 +281,17 @@ const themeOverrides = planeThemeOverrides()
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))
 
+// 研发看不到「验收轮次」：那里的活是判结论（qa / PM 的），研发要看的东西
+// 全部在「看板 → 我负责的」里。侧栏对研发少一项，入门路径就短一截。
+const myRole = computed(() => currentUser.value?.role || '')
 const menuOptions = computed(() => {
   const business = [
     { label: '看板', key: '/board', icon: () => navIcon('board') },
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
-    { label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') },
   ]
+  if (myRole.value && myRole.value !== 'dev') {
+    business.push({ label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') })
+  }
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
   // 改记录和人员管理都是管理员专属：其他人连菜单入口都不该看到。
   // 角色是权限的根 —— PM 能建号指定 role='lead' 就等于自己提权。

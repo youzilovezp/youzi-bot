@@ -1,5 +1,18 @@
 <template>
   <div>
+    <!--
+      验收轮次是验收人 / PM 的工作台（判通过、判打回、看已超时）。
+      研发的活全部在「看板 → 我负责的」里，这一页对他只是干扰。
+      后端本来就不允许研发判结论，所以这里根本没必要拉数据。
+    -->
+    <div v-if="!canReview" class="retry-bar" role="alert">
+      <span>
+        这里是验收人和 PM 判「通过 / 打回」的地方。当前账号（{{ meName }}）是研发，
+        你的待办在「看板」里（点「我负责的」）。
+      </span>
+    </div>
+
+    <template v-else>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">验收轮次</h2>
@@ -155,6 +168,7 @@
       :assignee-options="assigneeOptions"
       @submitted="reload"
     />
+    </template>
   </div>
 </template>
 
@@ -170,9 +184,17 @@ import { SPIN_DELAY_MS } from '../utils/spin.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import { passConfirmText } from '../roundVerdict.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
+import { currentUser } from '../auth.js'
 
 const route = useRoute()
 const router = useRouter()
+
+// 研发判不了结论（后端也不会答应），菜单里不露、直接敲 URL 也只看到一段说明。
+const canReview = computed(() => {
+  const role = currentUser.value?.role
+  return Boolean(role) && role !== 'dev'
+})
+const meName = computed(() => currentUser.value?.name || '未知')
 
 /** 筛选写进 URL query：刷新 / 后退 / 分享链接都能回到同一个态 */
 const filter = computed({
@@ -278,6 +300,7 @@ watch(error, (e) => {
 })
 
 onMounted(() => {
+  if (!canReview.value) return
   run()
   loadAssignees()
 })
