@@ -229,6 +229,9 @@ def supersede_follow_up(
         created_at=corrected_fields.get("created_at", original.created_at),
         resolved_at=corrected_fields.get("resolved_at", original.resolved_at),
         verified_at=corrected_fields.get("verified_at", original.verified_at),
+        # 截止日期也必须继承：它不在可纠字段里，漏拷一次纠错就把排期丢了，
+        # 度量页的「未来 1 天内到期 / 已逾期」跟着变（用户只改了责任归属）。
+        due_at=corrected_fields.get("due_at", original.due_at),
         # 反向指针：新行指回被取代的旧行（追溯链）。
         # 没有它就从新行找不到历史事件（审计员发现的 bug）。
         supersedes_id=original.id,

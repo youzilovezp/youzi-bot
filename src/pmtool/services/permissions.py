@@ -97,15 +97,20 @@ def can_set_responsibility_first(user: User) -> bool:
 
 
 def can_correct_responsibility(user: User) -> bool:
-    """已经是填过的值，再改就要 lead 纠错。"""
-    return _role(user) == "lead"
+    """已经是填过的值，再改就要管理员纠错。
+
+    管理员有两种来源：role='lead' 或 users.is_admin（任何角色都能被设为管理员，
+    见 is_admin）。前端工单弹窗的「改这条记录」就按 is_admin 显隐，
+    这里不能只看 role='lead'，否则被设为管理员的研发看得到按钮却会被 403 拒。
+    """
+    return is_admin(user)
 
 
 # ---------------------------------------------------------------------------
-# 改 rejected_at / verified_at：只有 lead，且必须走纠错留痕
+# 改 rejected_at / verified_at：只有管理员，且必须走纠错留痕
 # ---------------------------------------------------------------------------
 def can_correct_timestamps(user: User) -> bool:
-    return _role(user) == "lead"
+    return is_admin(user)
 
 
 # ---------------------------------------------------------------------------

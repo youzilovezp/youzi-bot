@@ -72,10 +72,12 @@ def _payload(u: admin_svc.UserResult) -> dict:
 def api_admin_list_users(session: SessionDep, user: UserDep, include_inactive: bool = False):
     """人员列表。
 
-    - lead：可带 include_inactive=true 看停用的人
-    - 其他人：只能看启用的（给下拉框用）
+    - 管理员（lead 或 is_admin）：可带 include_inactive=true 看停用的人
+    - 其他人：只能看启用的（给下拉框用）—— 非管理员带 include_inactive 也不生效，
+      不能靠改 query 参数看停用账号（人员管理是管理员专属）
     """
-    rows = admin_svc.list_users(session, include_inactive=include_inactive)
+    can_see_inactive = bool(include_inactive) and perm.is_admin(user)
+    rows = admin_svc.list_users(session, include_inactive=can_see_inactive)
     return [_payload(u) for u in rows]
 
 

@@ -388,8 +388,8 @@ def api_follow_ups(
         rej = rej_map.get(f.rejection_id) if f.rejection_id else None
         rnd = round_map.get(rej.test_round_id) if rej else None
         # can_undo 不用再查一遍：tgt 已经在手里，
-        # 权限判定就是「是上次操作者本人，或 lead」
-        can_undo = bool(tgt) and (user.role == "lead" or tgt.actor_id == user.id)
+        # 权限判定就是「是上次操作者本人，或管理员（lead / is_admin）」
+        can_undo = bool(tgt) and (perm.is_admin(user) or tgt.actor_id == user.id)
         out.append(
             {
                 "id": f.id,

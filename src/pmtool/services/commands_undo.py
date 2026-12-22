@@ -26,8 +26,9 @@
 但撤销的目标状态必须来自真实的历史轨迹，不能凭空指定，
 这保证了撤销只会回到「曾经到过的状态」。
 
-**权限：执行者本人 + lead。** 不能撤销别人的验收动作；但 lead 有最终裁量权
-（lead 撤别人的也要填理由）。
+**权限：执行者本人 + 管理员。** 不能撤销别人的验收动作；但管理员有最终裁量权
+（管理员 = role='lead' 或 users.is_admin，与人员 / 空间管理同一道判据；
+管理员撤别人的也要填理由）。
 """
 
 from __future__ import annotations
@@ -136,7 +137,7 @@ def can_undo(session: Session, actor: User, follow_up_id: str) -> bool:
     target = undo_target(session, follow_up_id)
     if target is None:
         return False
-    return actor.role == "lead" or target.actor_id == actor.id
+    return perm.is_admin(actor) or target.actor_id == actor.id
 
 
 def undo_follow_up(
@@ -164,8 +165,8 @@ def undo_follow_up(
     if target is None:
         raise CommandError("这条工单没有可撤销的状态变更")
 
-    # 权限：执行者本人，或 lead
-    if actor.role != "lead" and target.actor_id != actor.id:
+    # 权限：执行者本人，或管理员（role='lead' 或 users.is_admin）
+    if not perm.is_admin(actor) and target.actor_id != actor.id:
         raise perm.PermissionDenied("只有移动过它的人或管理员能撤销")
 
     # 目标状态必须来自真实轨迹（undo_target 已保证），且不能等于当前状态
