@@ -112,6 +112,8 @@ def project_summary(
         # 所属空间与看板状态（板栗看板概览设置里的两项）
         "space_id": project.space_id,
         "space_name": space.name if space else None,
+        # 项目与看板一对一：board_id 是这块项目的唯一看板
+        "board_id": project.board.id if project.board else None,
         "board_status": project.board_status or "暂无状态",
         "stage": progress_svc.derive_project_stage(session, project.id),
         "open_high_severity": open_high,

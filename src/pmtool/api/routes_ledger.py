@@ -209,6 +209,9 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
         return u.name if u else None
 
     board = space_svc.board_info(session, user, proj)
+    from pmtool.services import boards as board_svc
+
+    board_row = board_svc.board_for_project(session, proj)
     return {
         "project": {
             "id": proj.id,
@@ -220,6 +223,8 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
             "end_date": proj.end_date.isoformat() if proj.end_date else None,
             # 看板概览的「创建于」行：列表接口不返回它，概览自己带上
             "created_at": proj.created_at.isoformat() if proj.created_at else None,
+            # 项目与看板一对一：这块项目只有这一块看板
+            "board_id": board_row.id,
             # 看板归属空间与状态（板栗看板概览的两栏设置项）
             "space_id": board.space_id,
             "space_name": board.space_name,

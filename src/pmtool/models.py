@@ -154,6 +154,36 @@ class Project(Base):
     milestones: Mapped[list["Milestone"]] = relationship(back_populates="project")
     assignments: Mapped[list["DevAssignment"]] = relationship(back_populates="project")
     rounds: Mapped[list["TestRound"]] = relationship(back_populates="project")
+    # 项目与看板一对一：每个项目有一块看板（boards.project_id 唯一）
+    board: Mapped["Board | None"] = relationship(
+        back_populates="project", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+# ---------------------------------------------------------------------------
+# board（项目 1:1 看板）
+# ---------------------------------------------------------------------------
+class Board(Base):
+    """看板：一个项目一块（project_id 唯一约束保证一对一）。
+
+    看板本身不存额外字段 —— 名字、状态、负责人都在项目上（projects.name /
+    board_status / pm_id）。这张表只把「一个项目只有一块看板」变成数据库约束，
+    也给看板页一个稳定的 id（历史数据由迁移回填）。
+    """
+
+    __tablename__ = "boards"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    project: Mapped["Project"] = relationship(back_populates="board")
+
+    __table_args__ = (UniqueConstraint("project_id", name="uq_boards_project"),)
 
 
 # ---------------------------------------------------------------------------
@@ -362,6 +392,49 @@ class Rejection(Base):
     __table_args__ = (
         # 一轮一条打回结论（01-solution-v2 3.3）
         UniqueConstraint("test_round_id", name="uq_rejection_round"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# defect（缺陷管理：需求（requirement_docs）1:N 缺陷）
+# ---------------------------------------------------------------------------
+class Defect(Base):
+    """缺陷：只保留核心字段。
+
+    层级：空间 1:N 项目 1:N 需求（requirement_docs）1:N 缺陷。
+    缺陷只记所属需求，项目与空间从需求反查，不冗余落库（改归属只改一处）。
+    """
+
+    __tablename__ = "defects"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    requirement_id: Mapped[str] = mapped_column(
+        ForeignKey("requirement_docs.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text)
+    severity: Mapped[str] = mapped_column(
+        String(8), nullable=False, default="P2", server_default=text("'P2'")
+    )
+    # 待处理 -> 处理中 -> 已关闭
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="待处理", server_default=text("'待处理'")
+    )
+    assignee_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "severity IN ('P0','P1','P2','P3')", name="ck_defect_severity"
+        ),
+        CheckConstraint(
+            "status IN ('待处理','处理中','已关闭')", name="ck_defect_status"
+        ),
+        Index("ix_defects_requirement", "requirement_id"),
+        Index("ix_defects_assignee", "assignee_id"),
     )
 
 
@@ -625,3 +698,13 @@ def _assign_follow_up_codes(session, flush_context, instances) -> None:
 
 
 __all__ = [name for name in dir() if not name.startswith("_")]
+
+
+# ---------------------------------------------------------------------------
+# project 1:1 board：新建项目时自动配一块看板（唯一约束兜底，不会出现第二块）
+# ---------------------------------------------------------------------------
+@event.listens_for(Session, "before_flush")
+def _ensure_project_board(session, flush_context, instances) -> None:
+    for obj in list(session.new):
+        if isinstance(obj, Project) and obj.board is None:
+            obj.board = Board()
