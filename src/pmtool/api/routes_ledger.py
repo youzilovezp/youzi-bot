@@ -214,6 +214,8 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
             "pm_name": _uname(proj.pm_id),
             "start_date": proj.start_date.isoformat() if proj.start_date else None,
             "end_date": proj.end_date.isoformat() if proj.end_date else None,
+            # 看板概览的「创建于」行：列表接口不返回它，概览自己带上
+            "created_at": proj.created_at.isoformat() if proj.created_at else None,
         },
         # 阶段永远派生（docs/01 3.1），不落库、不能手工改
         "stage": progress_svc.derive_project_stage(session, project_id),

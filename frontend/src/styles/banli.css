@@ -1,0 +1,883 @@
+/* 看板（板栗看板式）视图的视觉层。
+ *
+ * 只在 .bl-* 类上生效，不覆盖 plane.css 的既有 token：
+ * 现有页面（项目 / 验收轮次 / 工单 …）仍然按 Plane 那套克制配色走，
+ * 新看板页是「一块浅灰画布 + 白列 + 琥珀强调」，靠色块分层不靠边框。
+ *
+ * 颜色全部落在这里（.vue 里只写 var(--bl-*)）：scripts/ui_design_audit.py
+ * 的 D04 会拒绝 .vue 内的色值字面量。
+ */
+
+:root {
+  --bl-accent: #f7ba1e;
+  --bl-accent-strong: #dc9f0c;
+  --bl-accent-soft: #fff8e6;
+
+  --bl-canvas: #f5f6fa;
+  --bl-surface: #ffffff;
+  --bl-col-bg: #f2f3f5;
+  --bl-line: #e5e6eb;
+  --bl-line-soft: #f0f1f4;
+
+  --bl-ink: #1d2129;
+  --bl-ink-soft: #4e5969;
+  --bl-ink-ghost: #86909c;
+
+  --bl-danger: #f53f3f;
+  --bl-danger-soft: #ffece8;
+  --bl-ok: #009a29;
+  --bl-ok-soft: #e8ffea;
+  --bl-info: #165dff;
+  --bl-info-soft: #e8f3ff;
+  --bl-warn: #d25f00;
+  --bl-warn-soft: #fff3e8;
+
+  --bl-shadow-card: 0 1px 2px rgba(29, 33, 41, 0.06), 0 2px 8px rgba(29, 33, 41, 0.04);
+  --bl-shadow-pop: 0 4px 16px rgba(29, 33, 41, 0.12);
+}
+
+/* ------------------------------------------------------------------ 页面壳 */
+
+.bl-page {
+  min-height: 100%;
+  background: var(--bl-canvas);
+  color: var(--bl-ink-soft);
+  font-size: 0.875rem;
+}
+
+.bl-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--bl-surface);
+  border-bottom: 1px solid var(--bl-line);
+  padding: 0 1.5rem;
+}
+
+.bl-head-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 3rem;
+}
+
+.bl-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  color: var(--bl-ink);
+}
+
+.bl-head-spacer {
+  flex: 1;
+}
+
+.bl-scope {
+  width: 14rem;
+}
+
+.bl-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.5rem;
+}
+
+.bl-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bl-tab {
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 0.375rem 0.75rem 0.375rem 0.875rem;
+  border-radius: 0.375rem;
+  font-size: 0.875rem;
+  color: var(--bl-ink-soft);
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.bl-tab:hover {
+  background: var(--bl-col-bg);
+  color: var(--bl-ink);
+}
+
+.bl-tab:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+  outline-offset: 1px;
+}
+
+.bl-tab--active {
+  background: var(--bl-surface);
+  color: var(--bl-ink);
+  font-weight: 600;
+}
+
+/* 选中页签左侧的琥珀竖条：板栗看板靠这条竖条认「当前视图」 */
+.bl-tab--active::before {
+  content: '';
+  position: absolute;
+  left: 0.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--bl-accent);
+}
+
+.bl-body {
+  padding: 1rem 1.5rem 2rem;
+}
+
+.bl-crumb {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.8125rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-crumb a {
+  color: var(--bl-ink-soft);
+  text-decoration: none;
+}
+
+.bl-crumb a:hover {
+  color: var(--bl-ink);
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ 工具条 */
+
+.bl-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.75rem;
+}
+
+.bl-tools-spacer {
+  flex: 1;
+}
+
+.bl-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border: 1px solid var(--bl-line);
+  border-radius: 0.375rem;
+  background: var(--bl-surface);
+  color: var(--bl-ink-soft);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.bl-tool-btn:hover {
+  color: var(--bl-ink);
+  border-color: var(--bl-line);
+  background: var(--bl-col-bg);
+}
+
+.bl-tool-btn:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+  outline-offset: 1px;
+}
+
+.bl-tool-btn--on {
+  background: var(--bl-accent-soft);
+  border-color: var(--bl-accent);
+  color: var(--bl-ink);
+}
+
+.bl-count {
+  font-size: 0.8125rem;
+  color: var(--bl-ink-ghost);
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-search {
+  width: 14rem;
+}
+
+.bl-filter {
+  width: 8rem;
+}
+
+.bl-sort {
+  width: 10rem;
+}
+
+/* ------------------------------------------------------------------ 看板 */
+
+.bl-board {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.bl-col {
+  flex: 0 0 17.5rem;
+  width: 17.5rem;
+  background: var(--bl-col-bg);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bl-col-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.125rem;
+}
+
+.bl-col-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 0.25rem;
+  background: var(--bl-accent);
+  color: var(--bl-ink);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-col-name {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--bl-ink);
+}
+
+.bl-col-count {
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--bl-surface);
+  color: var(--bl-ink-ghost);
+  font-size: 0.75rem;
+  line-height: 1.375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-col-more {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--bl-ink-ghost);
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 0.125rem 0.25rem;
+  border-radius: 0.25rem;
+}
+
+.bl-col-more:hover {
+  background: var(--bl-surface);
+  color: var(--bl-ink);
+}
+
+.bl-col-more:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+}
+
+.bl-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 3rem;
+  border-radius: 0.5rem;
+}
+
+.bl-cards--empty::after {
+  content: '把卡片拖到这里';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 3rem;
+  border: 1px dashed var(--bl-line);
+  border-radius: 0.5rem;
+  color: var(--bl-ink-ghost);
+  font-size: 0.75rem;
+}
+
+.bl-col-foot {
+  padding-top: 0.125rem;
+}
+
+.bl-add {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--bl-ink-ghost);
+  font-size: 0.8125rem;
+  text-align: left;
+  padding: 0.375rem 0.375rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.bl-add:hover {
+  background: var(--bl-surface);
+  color: var(--bl-ink);
+}
+
+.bl-add:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+}
+
+/* ------------------------------------------------------------------ 卡片 */
+
+.bl-card {
+  position: relative;
+  background: var(--bl-surface);
+  border-radius: 0.625rem;
+  padding: 0.75rem;
+  box-shadow: var(--bl-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bl-card--pending {
+  opacity: 0.65;
+}
+
+.bl-card--ghost {
+  opacity: 0.4;
+}
+
+.bl-card--chosen {
+  box-shadow: var(--bl-shadow-pop);
+}
+
+.bl-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-card-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.bl-card-title {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--bl-ink);
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.bl-card-title:hover {
+  color: var(--bl-accent-strong);
+}
+
+.bl-card-title:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+.bl-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1875rem;
+}
+
+.bl-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 999px;
+  background: var(--bl-accent-soft);
+  color: var(--bl-ink);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.bl-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.bl-tag--p0 {
+  background: var(--bl-danger-soft);
+  color: var(--bl-danger);
+  font-weight: 600;
+}
+
+.bl-tag--p1 {
+  background: var(--bl-warn-soft);
+  color: var(--bl-warn);
+  font-weight: 600;
+}
+
+.bl-tag--p2 {
+  background: var(--bl-info-soft);
+  color: var(--bl-info);
+}
+
+.bl-tag--p3 {
+  background: var(--bl-col-bg);
+  color: var(--bl-ink-soft);
+}
+
+.bl-tag--project {
+  background: var(--bl-col-bg);
+  color: var(--bl-ink-soft);
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bl-tag--danger {
+  background: var(--bl-danger-soft);
+  color: var(--bl-danger);
+}
+
+.bl-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--bl-line-soft);
+  padding-top: 0.5rem;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.bl-card:hover .bl-card-actions,
+.bl-card:focus-within .bl-card-actions {
+  opacity: 1;
+}
+
+.bl-card-act {
+  border: 1px solid var(--bl-line);
+  background: var(--bl-surface);
+  color: var(--bl-ink-soft);
+  border-radius: 0.375rem;
+  font-size: 0.75rem;
+  padding: 0.1875rem 0.5rem;
+  cursor: pointer;
+}
+
+.bl-card-act:hover {
+  background: var(--bl-accent-soft);
+  border-color: var(--bl-accent);
+  color: var(--bl-ink);
+}
+
+.bl-card-act:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+  outline-offset: 1px;
+}
+
+.bl-card-note {
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-card-error {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--bl-danger);
+}
+
+/* ------------------------------------------------------------------ 表格 */
+
+.bl-table-wrap {
+  background: var(--bl-surface);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+}
+
+.bl-table-scroll {
+  overflow-x: auto;
+}
+
+.bl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.bl-table th,
+.bl-table td {
+  text-align: left;
+  padding: 0.5rem 0.75rem;
+  vertical-align: middle;
+}
+
+.bl-table th {
+  font-weight: 500;
+  color: var(--bl-ink-ghost);
+  border-bottom: 1px solid var(--bl-line);
+  white-space: nowrap;
+}
+
+.bl-table--compact th,
+.bl-table--compact td {
+  padding: 0.25rem 0.5rem;
+}
+
+.bl-row {
+  cursor: pointer;
+}
+
+.bl-row:hover td {
+  background: var(--bl-canvas);
+}
+
+.bl-row:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+  outline-offset: -2px;
+}
+
+.bl-td--task {
+  min-width: 16rem;
+}
+
+.bl-td--ghost {
+  color: var(--bl-ink-ghost);
+}
+
+.bl-task-title {
+  color: var(--bl-ink);
+  font-weight: 500;
+}
+
+.bl-task-code {
+  color: var(--bl-ink-ghost);
+  font-variant-numeric: tabular-nums;
+  margin-right: 0.375rem;
+}
+
+.bl-group-row td {
+  background: var(--bl-canvas);
+  border-top: 1px solid var(--bl-line);
+}
+
+.bl-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--bl-ink);
+}
+
+.bl-group-btn:focus-visible {
+  outline: 2px solid var(--bl-accent-strong);
+  outline-offset: 2px;
+}
+
+.bl-group-chev {
+  display: inline-block;
+  width: 0.75rem;
+  color: var(--bl-ink-ghost);
+  transition: transform 0.12s ease;
+}
+
+.bl-group-chev--closed {
+  transform: rotate(-90deg);
+}
+
+.bl-group-count {
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background: var(--bl-surface);
+  color: var(--bl-ink-ghost);
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-group-add {
+  margin-left: 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--bl-ink-ghost);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.bl-group-add:hover {
+  color: var(--bl-ink);
+}
+
+/* 字段设置浮层 */
+.bl-pop-anchor {
+  position: relative;
+}
+
+.bl-pop {
+  position: absolute;
+  right: 0;
+  top: 2.25rem;
+  z-index: 6;
+  width: 14rem;
+  background: var(--bl-surface);
+  border: 1px solid var(--bl-line);
+  border-radius: 0.5rem;
+  box-shadow: var(--bl-shadow-pop);
+  padding: 0.5rem;
+}
+
+.bl-pop-title {
+  margin: 0 0 0.375rem;
+  padding: 0 0.25rem;
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+}
+
+.bl-pop-row:hover {
+  background: var(--bl-canvas);
+}
+
+.bl-pop-row-label {
+  flex: 1;
+  color: var(--bl-ink-soft);
+}
+
+.bl-pop-move {
+  border: 0;
+  background: transparent;
+  color: var(--bl-ink-ghost);
+  cursor: pointer;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  padding: 0 0.25rem;
+}
+
+.bl-pop-move:hover:not(:disabled) {
+  background: var(--bl-col-bg);
+  color: var(--bl-ink);
+}
+
+.bl-pop-move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ------------------------------------------------------------------ 概览 */
+
+.bl-overview {
+  background: var(--bl-surface);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  max-width: 72rem;
+}
+
+.bl-ov-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--bl-line);
+  margin-bottom: 1.25rem;
+}
+
+.bl-ov-name {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--bl-ink);
+}
+
+.bl-ov-sub {
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.25rem 2.5rem;
+}
+
+.bl-ov-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.bl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.bl-label {
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-value {
+  font-size: 0.875rem;
+  color: var(--bl-ink);
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.bl-value--empty {
+  color: var(--bl-ink-ghost);
+}
+
+.bl-progress {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.bl-progress-track {
+  flex: 1;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--bl-col-bg);
+  overflow: hidden;
+}
+
+.bl-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--bl-accent);
+}
+
+.bl-progress-num {
+  font-size: 0.8125rem;
+  color: var(--bl-ink);
+  font-variant-numeric: tabular-nums;
+  min-width: 2.5rem;
+  text-align: right;
+}
+
+.bl-hint {
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+}
+
+.bl-stat {
+  background: var(--bl-canvas);
+  border-radius: 0.5rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.bl-stat-label {
+  font-size: 0.75rem;
+  color: var(--bl-ink-ghost);
+}
+
+.bl-stat-value {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--bl-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-stat-value--danger {
+  color: var(--bl-danger);
+}
+
+.bl-dist {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bl-dist-row {
+  display: grid;
+  grid-template-columns: 4rem 1fr 2.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.bl-dist-bar {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--bl-col-bg);
+  overflow: hidden;
+}
+
+.bl-dist-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--bl-accent);
+}
+
+/* ------------------------------------------------------------------ 状态 */
+
+.bl-state {
+  padding: 1.5rem 0;
+}
+
+.bl-error {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--bl-danger-soft);
+  color: var(--bl-danger);
+  font-size: 0.8125rem;
+}

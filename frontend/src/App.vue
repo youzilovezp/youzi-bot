@@ -194,6 +194,7 @@ const router = useRouter()
 
 /** 侧栏导航的线性图标（16px，currentColor 描边，不引入图标库） */
 const NAV_PATHS = {
+  board: ['M2.5 3.2h11v9.6h-11z', 'M6.2 3.2v9.6', 'M9.8 3.2v9.6'],
   projects: [
     'M2.8 4.6A1.8 1.8 0 0 1 4.6 2.8h2.1l1.3 1.6h3.4a1.8 1.8 0 0 1 1.8 1.8v4.2a1.8 1.8 0 0 1-1.8 1.8H4.6a1.8 1.8 0 0 1-1.8-1.8z',
   ],
@@ -282,6 +283,7 @@ const isPublic = computed(() => Boolean(route.meta?.public))
 
 const menuOptions = computed(() => {
   const business = [
+    { label: '看板', key: '/board', icon: () => navIcon('board') },
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
     { label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') },
     { label: '快速跟进工单', key: '/follow-ups', icon: () => navIcon('followups') },
@@ -307,6 +309,7 @@ const menuOptions = computed(() => {
 
 const activeKey = computed(() => {
   const p = route.path
+  if (p.startsWith('/board')) return '/board'
   if (p.startsWith('/projects')) return '/projects'
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/follow-ups')) return '/follow-ups'

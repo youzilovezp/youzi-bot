@@ -64,6 +64,11 @@ const routes = [
   },
   { path: '/', redirect: '/projects' },
   {
+    path: '/board',
+    component: () => import('./views/Board.vue'),
+    meta: { title: '看板' },
+  },
+  {
     path: '/projects',
     component: () => import('./views/Projects.vue'),
     meta: { title: '项目' },

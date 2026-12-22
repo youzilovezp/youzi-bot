@@ -9,6 +9,8 @@ import './styles/vxe-table.css'
 import '@fontsource-variable/inter/wght.css'
 import './styles/global.css'
 import './styles/plane.css'
+// 看板（板栗看板式）视图的视觉层：只在 .bl-* 类上生效，不碰 plane 的 token
+import './styles/banli.css'
 import App from './App.vue'
 import router from './router.js'
 import { setUnauthorizedHandler } from './api/index.js'

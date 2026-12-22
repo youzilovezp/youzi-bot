@@ -1,0 +1,124 @@
+<template>
+  <!-- 看板卡片：白底圆角，标题 + 一行事实（负责人 / 日期 / 来源）。
+       状态由所在列承载，卡上不再重复状态名。
+       动作区只在 hover / 键盘聚焦时出现：它也是拖拽之外的可达路径
+       （WCAG 2.5.7 —— 拖拽不能是唯一入口）。 -->
+  <article
+    class="bl-card"
+    :class="{ 'bl-card--pending': pending }"
+    :data-fid="item.id"
+    :data-status="item.status"
+    :aria-busy="pending ? 'true' : undefined"
+    role="group"
+    :aria-label="cardLabel"
+  >
+    <div class="bl-card-head">
+      <span class="bl-card-code">{{ shortCode }}</span>
+      <span v-if="item.severity" class="bl-tag" :class="severityClass" :title="severityHint(item.severity)">
+        {{ item.severity }}
+      </span>
+      <span v-if="reopenCount > 0" class="bl-tag bl-tag--danger" :title="REOPEN_COUNT_HELP">
+        重开 {{ reopenCount }} 次
+      </span>
+    </div>
+
+    <button type="button" class="bl-card-title" @click="emit('open', item)">
+      {{ item.title }}
+    </button>
+
+    <div class="bl-card-meta">
+      <span v-if="item.assignee_name" class="bl-card-chip">
+        <i class="bl-face" aria-hidden="true">{{ avatarInitial(item.assignee_name) }}</i>
+        {{ item.assignee_name }}
+      </span>
+      <span v-else class="bl-card-chip">未指派</span>
+
+      <span v-if="item.created_at" class="bl-card-chip">
+        <svg
+          viewBox="0 0 16 16"
+          width="13"
+          height="13"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          aria-hidden="true"
+        >
+          <rect x="2.5" y="3" width="11" height="10.5" rx="2" />
+          <path d="M5 1.9v2.2M11 1.9v2.2M2.5 6.5h11" />
+        </svg>
+        {{ formatDateCompact(item.created_at) }}
+      </span>
+
+      <span v-if="item.source" class="bl-card-chip">{{ item.source }}</span>
+
+      <span
+        v-if="showProject && item.project_name"
+        class="bl-tag bl-tag--project"
+        :title="item.project_name"
+      >
+        {{ item.project_name }}
+      </span>
+    </div>
+
+    <p v-if="error" class="bl-card-error" role="alert">{{ error }}</p>
+
+    <div class="bl-card-actions" @click.stop>
+      <button
+        v-for="a in actions"
+        :key="a.key"
+        type="button"
+        class="bl-card-act"
+        :disabled="pending"
+        @click="emit('advance', item, a.target)"
+      >
+        {{ a.label }}
+      </button>
+      <span v-if="!actions.length" class="bl-card-note">{{ terminalNote(item.status) }}</span>
+    </div>
+  </article>
+</template>
+
+<script setup>
+import { computed } from 'vue'
+import { formatDateCompact } from '../../utils/format.js'
+import { severityHint, REOPEN_COUNT_HELP } from '../../terms.js'
+import { actionsFor, terminalNote } from '../../followUpState.js'
+
+const props = defineProps({
+  /** 工单对象（/api/follow-ups 的形状） */
+  item: { type: Object, required: true },
+  /** 命令在途：降低对比度并禁用动作按钮 */
+  pending: { type: Boolean, default: false },
+  /** 命令失败时贴在卡上的错误文案 */
+  error: { type: String, default: '' },
+  /** 跨项目看板里要露出所属项目；单项目看板里它是冗余的 */
+  showProject: { type: Boolean, default: false },
+})
+const emit = defineEmits(['open', 'advance'])
+
+const shortCode = computed(() => {
+  const code = String(props.item.code || '').trim()
+  if (code) return code
+  return String(props.item.id || '').replace(/-/g, '').slice(0, 8)
+})
+
+const severityClass = computed(() => {
+  const lv = String(props.item.severity || '').toLowerCase()
+  return ['p0', 'p1', 'p2', 'p3'].includes(lv) ? `bl-tag--${lv}` : 'bl-tag--p3'
+})
+
+const reopenCount = computed(() => Number(props.item.reopen_count || 0))
+
+/** 键盘可达的推进动作（与表格 / 弹窗共用一份状态机） */
+const actions = computed(() => actionsFor(props.item).primary)
+
+const cardLabel = computed(() => {
+  const parts = [shortCode.value, props.item.title, props.item.status]
+  return parts.filter(Boolean).join(' · ')
+})
+
+function avatarInitial(name) {
+  return String(name || '').trim().charAt(0) || '·'
+}
+</script>
