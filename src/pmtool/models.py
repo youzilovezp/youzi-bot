@@ -25,6 +25,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -110,6 +111,12 @@ class RequirementDoc(Base):
     url: Mapped[str] = mapped_column(String(500), nullable=False)
     version: Mapped[str | None] = mapped_column(String(64))
     owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    # 上传的需求文档文件（贴链接的文档这四列为 NULL）。
+    # 字节直接存库（上限 5MB）：不依赖宿主机的挂载目录，容器/测试库行为一致。
+    file_name: Mapped[str | None] = mapped_column(String(255))
+    file_content_type: Mapped[str | None] = mapped_column(String(128))
+    file_size: Mapped[int | None] = mapped_column(Integer)
+    file_content: Mapped[bytes | None] = mapped_column(LargeBinary)
     # 由系统在录入/变更版本时写入，不靠手填
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

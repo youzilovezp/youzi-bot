@@ -32,7 +32,8 @@ async function request(path, options = {}) {
       // 带上 Cookie（后端登录时种的 pmtool_session）
       credentials: 'include',
       headers: {
-        'Content-Type': 'application/json',
+        // FormData 由浏览器自己设 multipart 边界，不能覆盖成 JSON
+        ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...authHeaders,
         ...(rest.headers || {}),
       },
@@ -92,6 +93,11 @@ function post(path, body) {
 
 function del(path) {
   return writeOnce(`DELETE ${path}`, () => request(path, { method: 'DELETE' }))
+}
+
+/** 表单上传（multipart）：不走 JSON 头，让浏览器自己带 boundary。 */
+function postForm(path, formData) {
+  return request(path, { method: 'POST', body: formData, headers: {} })
 }
 
 /**
@@ -171,6 +177,7 @@ export const api = {
   projectOverview: (id, opts = {}) => request(`/projects/${id}/overview`, opts),
   projectDocs: (id, opts = {}) => request(`/projects/${id}/docs`, opts),
   addDoc: (id, body) => post(`/projects/${id}/docs`, body),
+  uploadDoc: (id, formData) => postForm(`/projects/${id}/docs/upload`, formData),
   docVersions: (projectId, docId, opts = {}) =>
     request(`/projects/${projectId}/docs/${docId}/versions`, opts),
   addDocVersion: (projectId, docId, body) =>

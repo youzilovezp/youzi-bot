@@ -15,9 +15,11 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from urllib.parse import quote
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -352,6 +354,9 @@ def api_project_docs(project_id: str, session: SessionDep, user: UserDep):
             "version": d.version,
             "owner_id": d.owner_id,
             "owner_name": _uname(d.owner_id),
+            # 上传的文档：file_name 非空（这时 url 指向下载端点）
+            "file_name": d.file_name,
+            "file_size": d.file_size,
             "updated_at": d.updated_at.isoformat() if d.updated_at else None,
         }
         for d in rows
@@ -380,6 +385,64 @@ def api_add_doc(
     except ledger_svc.LedgerError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": doc.id, "title": doc.title, "version": doc.version}
+
+
+@router.post("/projects/{project_id}/docs/upload", status_code=201)
+async def api_upload_doc(
+    project_id: str,
+    session: SessionDep,
+    user: UserDep,
+    title: str = Form(...),
+    version: str | None = Form(None),
+    file: UploadFile = File(...),
+):
+    """上传一份需求文档文件（另一种是贴链接，走 POST /projects/{id}/docs）。"""
+    content = await file.read()
+    try:
+        doc = ledger_svc.add_requirement_doc_file(
+            session,
+            user,
+            project_id,
+            title,
+            file.filename or "",
+            file.content_type,
+            content,
+            version=(version or None),
+        )
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except ledger_svc.LedgerNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ledger_svc.LedgerError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "id": doc.id,
+        "title": doc.title,
+        "version": doc.version,
+        "file_name": doc.file_name,
+        "file_size": doc.file_size,
+        "url": doc.url,
+    }
+
+
+@router.get("/projects/{project_id}/docs/{doc_id}/file")
+def api_doc_file(project_id: str, doc_id: str, session: SessionDep, user: UserDep):
+    """下载上传的需求文档文件（贴链接的文档没有这个端点，会 404）。"""
+    doc = session.get(RequirementDoc, doc_id)
+    if not doc or doc.project_id != project_id or doc.file_content is None:
+        raise HTTPException(status_code=404, detail="这份文档没有上传文件")
+    # 文件名可能带中文/空格：走 RFC 5987 的 filename*，同时保留 ASCII 兜底
+    quoted = quote(doc.file_name or "doc")
+    headers = {
+        "Content-Disposition": (
+            f"attachment; filename=\"file\"; filename*=UTF-8''{quoted}"
+        )
+    }
+    return Response(
+        content=doc.file_content,
+        media_type=doc.file_content_type or "application/octet-stream",
+        headers=headers,
+    )
 
 
 # ---------------------------------------------------------------------------

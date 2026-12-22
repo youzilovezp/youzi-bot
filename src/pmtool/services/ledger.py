@@ -37,6 +37,8 @@ from pmtool.services.commands_base import enqueue_notice
 
 # 需求文档正文快照的字数上限（纯文本，防把整本需求书塞进来）
 MAX_DOC_CONTENT_LEN = 20000
+# 上传的需求文档文件大小上限（字节存进 bytea，不是对象存储）
+MAX_DOC_FILE_BYTES = 5 * 1024 * 1024
 
 
 class LedgerError(Exception):
@@ -342,6 +344,81 @@ def add_requirement_doc(
     return doc
 
 
+def add_requirement_doc_file(
+    session: Session,
+    actor: User,
+    project_id: str,
+    title: str,
+    file_name: str,
+    content_type: str | None,
+    content: bytes,
+    version: str | None = None,
+    owner_id: str | None = None,
+) -> RequirementDoc:
+    """登记一份上传上来的需求文档（另一种是贴链接，走 add_requirement_doc）。
+
+    文件字节存进 `requirement_docs.file_content`，`url` 指向下载端点，
+    这样列表、版本快照、打开入口对两种登记方式长得一样。
+    """
+    assert_can_maintain(session, actor, project_id)
+
+    title = (title or "").strip()
+    file_name = (file_name or "").strip()
+    if not title:
+        raise LedgerError("文档标题不能为空")
+    if len(title) > 200:
+        raise LedgerError(f"文档标题过长（{len(title)} 字，上限 200）")
+    if not file_name:
+        raise LedgerError("请选择一个文件")
+    if len(file_name) > 255:
+        raise LedgerError("文件名过长（上限 255）")
+    if not content:
+        raise LedgerError("文件是空的")
+    if len(content) > MAX_DOC_FILE_BYTES:
+        raise LedgerError(
+            f"文件过大（{len(content) // 1024} KB），上限 {MAX_DOC_FILE_BYTES // 1024 // 1024} MB"
+        )
+    if version and len(version) > 64:
+        raise LedgerError(f"文档版本过长（{len(version)} 字，上限 64）")
+
+    doc = RequirementDoc(
+        project_id=project_id,
+        title=title,
+        url="",
+        version=version,
+        owner_id=owner_id,
+        file_name=file_name,
+        file_content_type=(content_type or None),
+        file_size=len(content),
+        file_content=content,
+    )
+    session.add(doc)
+    session.flush()
+    # 下载地址要带 doc.id，所以建完行才填
+    doc.url = f"/api/projects/{project_id}/docs/{doc.id}/file"
+    session.add(
+        RequirementDocVersion(
+            doc_id=doc.id,
+            version=doc.version,
+            title=doc.title,
+            url=doc.url,
+            created_by=actor.id,
+        )
+    )
+    audit_svc.record_changes(
+        session,
+        "requirement_doc",
+        doc.id,
+        {
+            "title": (None, doc.title),
+            "file": (None, f"{file_name}（{doc.file_size} 字节）"),
+            "version": (None, doc.version),
+        },
+        actor.id,
+    )
+    return doc
+
+
 def add_progress_entry(
     session: Session, actor: User, project_id: str, body: str
 ) -> ProgressEntry:
@@ -449,6 +526,7 @@ __all__ = [
     "end_assignment",
     "add_milestone",
     "add_requirement_doc",
+    "add_requirement_doc_file",
     "add_progress_entry",
     "add_blocker",
     "clear_blocker",
