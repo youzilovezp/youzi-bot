@@ -164,7 +164,7 @@ function targetPath() {
   sessionStorage.removeItem(TARGET_KEY)
   if (typeof r === 'string' && r.startsWith('/')) return r
   if (saved && saved.startsWith('/')) return saved
-  return '/projects'
+  return '/board'
 }
 
 /** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程）。 */
@@ -175,7 +175,7 @@ async function startFeishu() {
   try {
     // 记下原地址：授权回来后要回这里，而不是默认首页
     const target = targetPath()
-    if (target !== '/projects') sessionStorage.setItem(TARGET_KEY, target)
+    if (target !== '/board') sessionStorage.setItem(TARGET_KEY, target)
     const { authorize_url } = await api.loginUrl()
     window.location.href = authorize_url
   } catch (e) {

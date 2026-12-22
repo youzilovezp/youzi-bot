@@ -62,7 +62,7 @@ const routes = [
     component: () => import('./views/Login.vue'),
     meta: { title: '登录', public: true },
   },
-  { path: '/', redirect: '/projects' },
+  { path: '/', redirect: '/board' },
   {
     path: '/board',
     component: () => import('./views/Board.vue'),

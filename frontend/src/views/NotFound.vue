@@ -31,7 +31,7 @@ const router = useRouter()
 const path = computed(() => route.fullPath)
 
 function goHome() {
-  router.push('/projects')
+  router.push('/board')
 }
 </script>
 

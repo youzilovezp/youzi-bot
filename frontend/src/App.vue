@@ -285,9 +285,10 @@ const isPublic = computed(() => Boolean(route.meta?.public))
 // 全部在「看板 → 我负责的」里。侧栏对研发少一项，入门路径就短一截。
 const myRole = computed(() => currentUser.value?.role || '')
 const menuOptions = computed(() => {
+  // 业务组只留「看板」一个干活入口：看板页里用范围下拉选项目。
+  // 「项目」原来单列一项，点和看板里的项目范围是同一件事（用户反馈：重复）。
   const business = [
     { label: '看板', key: '/board', icon: () => navIcon('board') },
-    { label: '项目', key: '/projects', icon: () => navIcon('projects') },
   ]
   if (myRole.value && myRole.value !== 'dev') {
     business.push({ label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') })
@@ -314,7 +315,8 @@ const menuOptions = computed(() => {
 const activeKey = computed(() => {
   const p = route.path
   if (p.startsWith('/board')) return '/board'
-  if (p.startsWith('/projects')) return '/projects'
+  // 项目详情页（概览 / 需求文档 / 验收轮次）归到看板下面，侧栏只有那一个入口
+  if (p.startsWith('/projects')) return '/board'
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/metrics')) return '/metrics'
   if (p.startsWith('/corrections')) return '/corrections'

@@ -102,14 +102,6 @@
             <span class="mono-code">{{ row.doc_version || '—' }}</span>
           </template>
         </vxe-column>
-        <vxe-column title="测试次数" width="140">
-          <template #default="{ row }">
-            <span class="tabular-nums">{{ row.test_counts?.total ?? 0 }} 次</span>
-            <span v-if="countsText(row)" class="note counts-sub">
-              {{ countsText(row) }}
-            </span>
-          </template>
-        </vxe-column>
         <vxe-column field="submitted_at" title="提交时间" min-width="150">
           <template #default="{ row }">
             <span class="tabular-nums">{{ formatDateTime(row.submitted_at) }}</span>
@@ -257,11 +249,6 @@ async function loadAssignees() {
   }
 }
 
-function countsText(row) {
-  const by = row.test_counts?.by_type || {}
-  return Object.entries(by).map(([t, n]) => `${t} ${n}`).join(' / ')
-}
-
 function openReject(row) {
   currentRound.value = row
   rejectModal.value = true
@@ -328,10 +315,5 @@ onMounted(() => {
   outline: 2px solid var(--pm-accent);
   outline-offset: 2px;
   border-radius: 3px;
-}
-.counts-sub {
-  display: block;
-  margin: 2px 0 0;
-  line-height: 1.25;
 }
 </style>

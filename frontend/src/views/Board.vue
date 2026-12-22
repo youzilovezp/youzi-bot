@@ -35,6 +35,13 @@
           <router-link to="/projects">项目</router-link>
           <span aria-hidden="true">/</span>
           <span>{{ scopeLabel }}</span>
+          <!-- 单个项目时给一条去「项目资料」的路：需求文档与验收轮次在那里 -->
+          <template v-if="scopeId !== 'all'">
+            <span aria-hidden="true">/</span>
+            <router-link :to="`/projects/${scopeId}?tab=docs`">需求文档</router-link>
+            <span aria-hidden="true">/</span>
+            <router-link :to="`/projects/${scopeId}?tab=rounds`">验收轮次</router-link>
+          </template>
         </p>
       </div>
 
