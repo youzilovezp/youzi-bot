@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
-"""阶段 4 验证：lead 纠错界面。
+"""阶段 4 验证：lead 纠错界面（工单详情弹窗里的「改这条记录」）。
 
-对应 stage4-correct 的契约：
-    lead 能在界面改责任归属与时间戳，必须填原因；非 lead 看不到入口；浏览器实测
+对应 stage4-correct 的契约：lead 能在界面改责任归属与时间戳，必须填原因；
+非 lead 看不到入口；浏览器实测。
+
+2026-12-24 起「改记录」不再有独立页（侧栏入口也删了）：纠错动作长在
+看板 → 工单详情弹窗的「改这条记录 / 改打回时间」两个按钮上，仅管理员可见。
 
 要点：
-- 只有 lead 能看到「纠错」入口（非 lead 连按钮都不该有）
+- 只有管理员能看到「改这条记录 / 改打回时间」（非管理员连按钮都不该有）
 - 理由必须填（不填不能提交）
 - 纠错不覆盖原值：原记录保留，新记录 supersedes 原记录
-- 纠打回时间改 rejections.rejected_at
+- 改打回时间写 rejections.rejected_at
 """
 
 from __future__ import annotations
 
 import json
-import re
 import os
+import re
+import subprocess
 import sys
-import urllib.error
 import urllib.request
 
 from ui_testkit import expand_password_form, reset_db as reset_db_shared  # noqa: E402
@@ -87,6 +90,14 @@ def reset_db() -> None:
     reset_db_shared()
 
 
+def open_card(page, code: str) -> None:
+    """在「全部项目 + 表格视图」里按下编号打开那张工单的详情弹窗。"""
+    page.goto(f"{UI}/board?view=table&project=all")
+    page.wait_for_selector(".bl-row", timeout=15000)
+    page.locator(".bl-row", has_text=code).first.click()
+    page.wait_for_timeout(1200)
+
+
 def main() -> int:
     reset_db()
     seed_file = seed_path()
@@ -98,101 +109,94 @@ def main() -> int:
         browser = p.chromium.launch(headless=True)
 
         # ---------------------------------------------------------------
-        print("\n[1] lead 登录，快速跟进页有「纠错」入口")
+        print("\n[1] lead 登录，工单详情弹窗里有「改这条记录」")
         ctx = browser.new_context(viewport={"width": 1440, "height": 950})
         page = ctx.new_page()
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
 
         login(page, accounts["lead"]["username"], accounts["lead"]["password"])
-        page.goto(f"{UI}/corrections")
-        page.wait_for_timeout(1800)
-        cookie = session_cookie(page)
         ok("/login" not in page.url, "lead 登录成功")
-        ok("/corrections" in page.url, "能打开 /corrections")
+        cookie = session_cookie(page)
 
-        corr_btns = page.locator("button", has_text=re.compile("纠错|改记录|改这条"))
-        ok(corr_btns.count() >= 1, f"有「纠错」按钮（{corr_btns.count()} 个）")
-        ok(
-            page.locator(".n-menu-item-content", has_text=re.compile("纠错|改记录|改这条")).count() >= 1,
-            "主导航有「纠错」入口（lead 可见）",
-        )
+        fus_before = api("/api/follow-ups", cookie)
+        target = next((f for f in fus_before if f["title"].startswith("登录态")), None)
+        ok(target is not None, "种子里有「登录态…」那张工单")
+        if target is None:
+            return 1
 
-        # ---------------------------------------------------------------
-        print("\n[2] 非 lead 看不到纠错入口")
-        ctx2 = browser.new_context(viewport={"width": 1440, "height": 950})
-        page2 = ctx2.new_page()
-        login(page2, accounts["dev"]["username"], accounts["dev"]["password"])
-        page2.goto(f"{UI}/corrections")
-        page2.wait_for_timeout(1800)
         ok(
-            page2.locator("button", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
-            "研发在纠错页看不到「纠错」按钮",
+            page.locator(".n-menu-item-content", has_text="改记录").count() == 0,
+            "侧栏没有「改记录」入口了",
+        )
+        open_card(page, target["code"])
+        ok(page.locator(".n-modal").count() >= 1, "工单详情弹窗打开")
+        ok(
+            page.locator("button", has_text="改这条记录").count() >= 1,
+            "lead 看得到「改这条记录」",
         )
         ok(
-            page2.locator(".n-menu-item-content", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
-            "研发的主导航没有「纠错」入口",
+            page.locator("button", has_text="改打回时间").count() >= 1,
+            "打回生成的工单上还有「改打回时间」（lead）",
         )
-        ctx3 = browser.new_context(viewport={"width": 1440, "height": 950})
-        page3 = ctx3.new_page()
-        login(page3, accounts["qa"]["username"], accounts["qa"]["password"])
-        page3.goto(f"{UI}/corrections")
-        page3.wait_for_timeout(1800)
-        ok(
-            page3.locator("button", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
-            "验收人在纠错页看不到「纠错」按钮",
-        )
-        ok(
-            page3.locator(".n-menu-item-content", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
-            "验收人的主导航没有「纠错」入口",
-        )
-        ctx2.close()
-        ctx3.close()
 
         # ---------------------------------------------------------------
-        print("\n[3] 打开纠错弹窗")
-        page.locator("button", has_text=re.compile("纠错|改记录|改这条")).first.click()
+        print("\n[2] 非管理员看不到这两个入口")
+        for who in ("dev", "qa"):
+            ctx2 = browser.new_context(viewport={"width": 1440, "height": 950})
+            page2 = ctx2.new_page()
+            login(page2, accounts[who]["username"], accounts[who]["password"])
+            ok(
+                page2.locator(".n-menu-item-content", has_text="改记录").count() == 0,
+                f"{who} 的侧栏没有「改记录」入口",
+            )
+            open_card(page2, target["code"])
+            ok(
+                page2.locator("button", has_text="改这条记录").count() == 0,
+                f"{who} 在工单弹窗里看不到「改这条记录」",
+            )
+            ok(
+                page2.locator("button", has_text="改打回时间").count() == 0,
+                f"{who} 在工单弹窗里看不到「改打回时间」",
+            )
+            ctx2.close()
+
+        # ---------------------------------------------------------------
+        print("\n[3] 打开改记录弹窗")
+        page.locator("button", has_text="改这条记录").first.click()
         page.wait_for_timeout(700)
-        ok(page.locator(".n-modal").count() >= 1, "纠错弹窗打开")
+        corr = page.locator(".n-card", has_text="改这条记录")
+        ok(corr.count() >= 1, "改记录弹窗打开")
         ok(
-            page.locator(".n-modal").inner_text().find("理由") >= 0
-            or page.locator(".n-modal").inner_text().find("为什么改") >= 0,
+            "为什么改" in (corr.first.inner_text() if corr.count() else ""),
             "弹窗里有必填的修改原因字段",
         )
 
-        # 记录纠错前的状态
-        fus_before = api("/api/follow-ups", cookie)
-        target = fus_before[0]
-
         # ---------------------------------------------------------------
         print("\n[4] 不填理由不能提交")
-        page.locator('[aria-label="纠错责任归属"], [aria-label="修改问题出在谁身上"]').click()
+        corr.locator("[aria-label='修改问题出在谁身上']").click()
         page.wait_for_timeout(300)
-        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
+        corr.locator("[aria-label='改成谁负责']").click()
+        page.wait_for_timeout(400)
+        page.locator(".n-base-select-option:visible", has_text="需求").first.click()
+        page.wait_for_timeout(300)
+        corr.locator("button", has_text="确认修改").click()
         page.wait_for_timeout(600)
-        err = page.locator(".n-modal .field-error")
-        ok(err.count() >= 1, "给出「要填理由」的提示")
+        err = corr.locator(".field-error")
+        ok(err.count() >= 1, "不填理由被拦住")
         ok(
-            ("理由" in (err.first.inner_text() if err.count() else "")
-             or "为什么改" in (err.first.inner_text() if err.count() else "")),
+            "为什么改" in (err.first.inner_text() if err.count() else ""),
             f"提示内容对（{err.first.inner_text() if err.count() else '无'}）",
         )
 
         # ---------------------------------------------------------------
-        print("\n[5] 选字段 + 填理由 + 提交")
-        # 责任归属改成「需求」
-        page.locator(
-            ".n-modal [aria-label='新的责任归属'], .n-modal [aria-label='改成谁负责']"
-        ).click()
-        page.wait_for_timeout(400)
-        page.locator(".n-base-select-option:visible", has_text="需求").first.click()
-        page.wait_for_timeout(300)
-        page.locator("#correct-reason").fill("责任归属填错了，实际是需求方的问题")
-        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
+        print("\n[5] 填理由 + 提交")
+        corr.locator("#correct-reason").fill("责任归属填错了，实际是需求方的问题")
+        corr.locator("button", has_text="确认修改").click()
         page.wait_for_timeout(1800)
 
         ok(
-            ("纠错已记录" in toast_text(page) or "已修改" in toast_text(page)),
+            ("已修改" in toast_text(page) or "纠错已记录" in toast_text(page)),
             f"纠错成功提示（{toast_text(page)}）",
         )
 
@@ -207,8 +211,6 @@ def main() -> int:
 
         # ---------------------------------------------------------------
         print("\n[6] 纠错写新记录，不覆盖原值")
-        import subprocess
-
         chk = subprocess.run(
             [
                 sys.executable,
@@ -246,77 +248,55 @@ def main() -> int:
         )
 
         # ---------------------------------------------------------------
-        print("\n[7] 纠错页的打回时间 Tab + 纠时间")
-        page.goto(f"{UI}/corrections")
-        page.wait_for_timeout(1800)
-        # 切到「打回时间纠错」Tab
-        page.locator(".n-tabs-tab", has_text=re.compile("打回时间纠错|打回时间")).click()
-        page.wait_for_timeout(1200)
-        ok(
-            page.locator("button", has_text=re.compile("纠时间|改时间")).count() >= 1,
-            "有「纠时间」按钮",
-        )
+        print("\n[7] 改打回时间（工单弹窗里的「改打回时间」）")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
+        page.goto(f"{UI}/board?view=table&project=all")
+        page.wait_for_selector(".bl-row", timeout=15000)
+        # 挑一张「验收打回生成」的工单（有 rejection_id）打开
+        rej_fu = api("/api/follow-ups", cookie)
+        rej_target = next((f for f in rej_fu if f.get("rejection_id")), None)
+        ok(rej_target is not None, "列表里有打回生成的工单")
+        if rej_target is not None:
+            page.locator(".bl-row", has_text=rej_target["code"]).first.click()
+            page.wait_for_timeout(1200)
+            page.locator("button", has_text="改打回时间").first.click()
+            page.wait_for_timeout(700)
+            rej_modal = page.locator(".n-card", has_text="改打回时间")
+            ok(rej_modal.count() >= 1, "改打回时间弹窗打开")
 
-        before_rej = api("/api/rejections", cookie)
-        ok(len(before_rej) >= 1, f"打回记录有 {len(before_rej)} 条")
-        rej_before = before_rej[0]["rejected_at"]
+            before_rej = api("/api/rejections", cookie)
+            ok(len(before_rej) >= 1, f"打回记录有 {len(before_rej)} 条")
+            rej_before = before_rej[0]["rejected_at"]
 
-        page.locator("button", has_text=re.compile("纠时间|改时间")).first.click()
-        page.wait_for_timeout(700)
-        ok(page.locator(".n-modal").count() >= 1, "纠打回时间弹窗打开")
+            # 不填理由
+            rej_modal.locator("button", has_text="确认修改").click()
+            page.wait_for_timeout(600)
+            ok(rej_modal.locator(".field-error").count() >= 1, "不填理由被拦")
 
-        # 不填理由
-        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
-        page.wait_for_timeout(600)
-        ok(
-            page.locator(".n-modal .field-error").count() >= 1,
-            "不填理由被拦",
-        )
+            # 填理由并改时间
+            rej_modal.locator("#rejection-time").fill("2026-12-18 09:15")
+            rej_modal.locator("#rejection-reason").fill("打回时间录错了")
+            rej_modal.locator("button", has_text="确认修改").click()
+            page.wait_for_timeout(1800)
+            ok(
+                ("打回时间已改好" in toast_text(page)
+                 or "打回时间已纠错" in toast_text(page)),
+                f"改打回时间成功（{toast_text(page)}）",
+            )
 
-        # 填理由并改时间
-        page.locator("#rejection-time").fill("2026-12-18 09:15")
-        page.locator("#rejection-reason").fill("打回时间录错了")
-        page.locator(".n-modal button", has_text=re.compile("提交纠错|确认修改")).click()
-        page.wait_for_timeout(1800)
-        ok(
-            ("打回时间已纠错" in toast_text(page) or "已改好" in toast_text(page)),
-            f"纠时间成功（{toast_text(page)}）",
-        )
-
-        after_rej = api("/api/rejections", cookie)
-        changed = next(
-            (r for r in after_rej if r["id"] == before_rej[0]["id"]), None
-        )
-        ok(changed is not None, "还能查到这条打回记录")
-        ok(
-            changed and changed["rejected_at"] != rej_before,
-            f"打回时间已变（{rej_before} → {changed and changed['rejected_at']}）",
-        )
-
-        # ---------------------------------------------------------------
-        print("\n[8] 非 lead 在纠错页看不到任何纠错按钮")
-        ctx4 = browser.new_context(viewport={"width": 1440, "height": 950})
-        page4 = ctx4.new_page()
-        login(page4, accounts["qa"]["username"], accounts["qa"]["password"])
-        page4.goto(f"{UI}/corrections")
-        page4.wait_for_timeout(1800)
-        ok(
-            page4.locator("button", has_text=re.compile("纠错|改记录|改这条")).count() == 0,
-            "验收人看不到「纠错」按钮",
-        )
-        ok(
-            page4.locator("button", has_text=re.compile("纠时间|改时间")).count() == 0,
-            "验收人看不到「纠时间」按钮",
-        )
-        ok(
-            ("lead" in page4.locator("main").inner_text()
-             or "管理员" in page4.locator("main").inner_text()),
-            "并明确提示非 lead 不能纠错",
-        )
-        ctx4.close()
+            after_rej = api("/api/rejections", cookie)
+            changed = next(
+                (r for r in after_rej if r["id"] == before_rej[0]["id"]), None
+            )
+            ok(changed is not None, "还能查到这条打回记录")
+            ok(
+                changed and changed["rejected_at"] != rej_before,
+                f"打回时间已变（{rej_before} → {changed and changed['rejected_at']}）",
+            )
 
         # ---------------------------------------------------------------
-        print("\n[9] 无 JS 报错")
+        print("\n[8] 无 JS 报错")
         ok(not errors, f"页面无 JS 异常（{errors[:3]}）")
 
         browser.close()

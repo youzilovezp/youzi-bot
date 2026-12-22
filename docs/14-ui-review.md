@@ -2542,3 +2542,42 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - 跟着改的旧脚本：`ui_test_d6.py`（风险下拉 → KPI「有风险的」+ `?risk=stalled`）、
   `ui_test_p2_scroll.py`（点阶段下拉 → 页内 `router.push`）、
   `ui_full_regression.py`（风险下拉 + 读回断言 → 名称模糊查询 + `?q=` 读回）。
+
+---
+
+## 2026-12-24 菜单与筛选瘦身（用户按截图红框逐条指定）
+
+| 反馈 | 落点 |
+|---|---|
+| shot1：侧栏「改记录」红框 | 侧栏删掉「改记录」，同时删掉「验收轮次」；`Corrections.vue` 删除，`/corrections` 重定向 `/board`（老书签不死链） |
+| shot2：设置页三张入口卡片 | 删掉「改记录 / 通知订阅 / 人员管理」三张卡片与按钮，设置页只剩账号与登录状态 |
+| 通知页是个人账号的通知记录 | `Notifications.vue` 标题改「我的通知记录」，去掉「通知谁」列；`GET /api/notification/outbox?mine=1` 只返回收件人包含本人的记录 |
+| `/users` 只有管理员可见可维护 | 核对现状已符合：侧栏入口按 `is_admin || role === 'lead'` 显隐，写接口服务层 `assert_can_manage_users` 再判；`GET /api/admin/users` 保留给负责人下拉框 |
+| shot4：侧栏「验收轮次」 | 从侧栏删掉（业务组只剩看板 / 项目）；验收轮次在项目详情「验收轮次」Tab 与 `/acceptance` 原地址里 |
+| shot5 / shot6：看板顶部「项目 / 全部项目」范围选择器挪到过滤条件处 | 删 `.bl-scope` 下拉、顶部「刷新」按钮与 `.bl-crumb` 面包屑；筛选条只留【空间】【项目】【负责人】+ 关键词；新增 `GET /api/spaces/mine`（普通成员可调，返回我所属的空间与看板） |
+
+### 口径与取舍
+
+- **「我所属的空间」的认定**：不只看 `space_members` —— 老数据里项目 PM / 研发 / QA 常常没被拉进
+  `space_members` 表（表内只有空间创建者），只看那张表会让张敏的空间下拉是空的。取并集：
+  显式空间成员 ∪ 项目 PM ∪ 项目研发 ∪ 验收/打回人 ∪ 有效工单负责人。`GET /api/spaces`（空间管理页）仍然仅管理员 403。
+- **默认值不写进 URL**：默认空间 / 默认项目由当前账号所属第一个空间、该空间第一个项目就地推出，
+  用户手动选择后才写 query；带 `?project=<id>` 的老链接若没带 `space`，空间自动归到包含该项目的空间。
+- **改记录没有丢能力，只挪了位置**：把原本没接进页面的 `CorrectFollowUpModal.vue`（改责任归属 / 严重度 /
+  修好与验收时间）和 `CorrectRejectionTimeModal.vue`（改打回时间）接进 `FollowUpModal.vue` 底部，
+  仅 `canCorrect`（管理员）渲染；原记录不覆盖（supersedes 链）与理由必填都在服务端保证。
+- **shot3（度量页截图）未改动**：图上没有红笔框选或其它颜色的标注（唯一的彩色是「待确认」的黄色圆点），
+  若原意是要去掉某个元素（比如「统计」Tab 或右上「近 7 日 / 刷新」），需再指认。
+
+### 验证
+
+- 后端：`pytest tests -q` → **548 passed, 1 skipped**（新增 `tests/test_t30_board_filters.py` 6 例：
+  `/spaces/mine` 普通成员可调且只列我所在的、空间管理接口仍 403、PM 不在成员表但负责项目也算、
+  `outbox?mine=1` 只列收件人是本人的、不带 `mine` 仍返回全部）。
+- 前端：`node ./node_modules/vite/bin/vite.js build` 通过。
+- 真浏览器（chrome-devtools MCP，隔离栈外的本机 18000 + 5173 开发栈，`pmtool_dev` 库）实测：
+  - 张敏（PM）登录：侧栏「看板 / 项目 / 度量 / 通知 / 设置」；看板筛选条「默认空间 / 全功能主项目 87857b / 负责人空」、
+    3 张卡片；无面包屑、无 `.bl-scope`。`/notifications` 显示「我的通知记录」与「还没有指派给你的通知」；
+    `/settings` 无三张入口卡片；`/users` 提示无权限；`/corrections` 跳回 `/board`。
+  - 管理员（admin）登录：侧栏多「人员 / 空间管理」；打开工单弹窗底部有「改这条记录 / 改打回时间」；
+    `/users` 正常列出账号与角色。

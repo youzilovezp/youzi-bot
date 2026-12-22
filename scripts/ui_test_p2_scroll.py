@@ -120,10 +120,13 @@ def near_saved_offset(delta, anchor, tol: int = 12) -> bool:
 
 
 def goto_projects(pg):
-    """经 看板 → 面包屑「项目」进项目列表（页内导航，不整页刷新）。"""
+    """经 看板 → 侧栏「项目」进项目列表（页内导航，不整页刷新）。
+
+    看板面包屑 2026-12-24 已随顶部范围栏一起删掉，改走侧栏。
+    """
     pg.locator(".n-menu-item-content", has_text="看板").first.click()
     pg.wait_for_timeout(1500)
-    pg.locator('.bl-crumb a:has-text("项目")').first.click()
+    pg.locator(".n-menu-item-content", has_text="项目").first.click()
     pg.wait_for_timeout(1500)
 
 

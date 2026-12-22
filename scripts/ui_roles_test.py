@@ -11,7 +11,7 @@
     dev   李四  研发，只提交自己的验收、开始处理自己接手的工单
     dev2  王五  研发，没被指派，验证「没份的人真的不行」
     qa    王芳  验收，判通过 / 判打回、填责任归属与严重度
-    lead  李总  管理员，改记录、纠错、管人、撤销
+    lead  李总  管理员，改记录（在工单弹窗里）、管人、撤销
     admin admin  迁移自动建的默认管理员
 
 判据分两类，两类都要：
@@ -186,20 +186,19 @@ def main() -> int:
             page.goto(f"{UI}/projects")
             page.wait_for_timeout(1400)
             menu = menu_labels(page)
+            # 「改记录」没有独立页了（2026-12-24）：谁都不该在侧栏看到它
+            ok("改记录" not in menu, f"{who} 侧栏没有「改记录」入口（已并进工单弹窗）")
             if who == "lead":
-                ok("改记录" in menu, "lead 看得到「改记录」入口")
                 ok("人员" in menu, "lead 看得到「人员」入口")
             else:
-                ok("改记录" not in menu, f"{who} 看不到「改记录」入口（管理员专属）")
                 ok("人员" not in menu, f"{who} 看不到「人员」入口（管理员专属）")
-            # 「改记录」不在菜单里，直接敲地址也要挡住
+            # 老链接 /corrections 回看板，不再是一页
             if who != "lead":
                 page.goto(f"{UI}/corrections")
                 page.wait_for_timeout(1500)
-                body = body_text(page)
                 ok(
-                    "无权" in body or "403" in body or "只有管理员" in body,
-                    f"{who} 直接访问 /corrections 被挡住",
+                    "/board" in page.url,
+                    f"{who} 打开老链接 /corrections 被送回看板（{page.url}）",
                 )
                 page.goto(f"{UI}/users")
                 page.wait_for_timeout(1500)
@@ -335,20 +334,21 @@ def main() -> int:
         # 9. 界面上：每个角色看到的东西不一样
         # ================================================================
         print("\n=== 9. 界面按角色显隐 ===")
-        # 「改记录」页：只有 lead 能用（入口在侧栏，页面上有「改这条」按钮）
+        # 改记录（纠错）长在工单详情弹窗里：只有管理员看得到那个按钮
         for who in ("qa", "lead"):
             login(page, accounts[who]["username"], accounts[who]["password"])
-            page.goto(f"{UI}/corrections")
-            page.wait_for_timeout(2500)
-            body = body_text(page)
+            page.goto(f"{UI}/board?view=table")
+            page.wait_for_selector(".bl-row", timeout=15000)
+            page.locator(".bl-row").first.click()
+            page.wait_for_timeout(1200)
+            modal = page.locator(".n-modal")
+            ok(modal.count() >= 1, f"{who} 能打开工单详情弹窗")
             if who == "lead":
-                ok(visible(page, "button:has-text('改这条')"),
-                   "lead 在改记录页看得到「改这条」按钮")
+                ok(visible(page, "button:has-text('改这条记录')"),
+                   "lead 在工单弹窗里看得到「改这条记录」")
             else:
-                ok("没有这个权限" in body,
-                   f"{who} 打开改记录页被告知没有权限")
-                ok(not visible(page, "button:has-text('改这条')"),
-                   f"{who} 在改记录页看不到「改这条」按钮")
+                ok(not visible(page, "button:has-text('改这条记录')"),
+                   f"{who} 在工单弹窗里看不到「改这条记录」")
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
 
@@ -375,7 +375,7 @@ def main() -> int:
         # ================================================================
         print("\n=== 12. 每个角色走一遍所有页面 ===")
         PAGES = ["/projects", "/acceptance", "/board", "/metrics",
-                 "/corrections", "/notifications", "/users", "/settings"]
+                 "/notifications", "/users", "/settings"]
         for who in ("pm", "dev", "qa", "lead"):
             login(page, accounts[who]["username"], accounts[who]["password"])
             for path in PAGES:
