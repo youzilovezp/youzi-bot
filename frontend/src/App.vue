@@ -159,7 +159,10 @@
               data-main
               tabindex="-1"
               class="main-content"
-              :class="{ 'main-content--public': isPublic }"
+              :class="{
+                'main-content--public': isPublic,
+                'main-content--board': route.path === '/board',
+              }"
               aria-labelledby="page-title"
             >
               <router-view />
@@ -700,6 +703,15 @@ watch(
 /* 登录页：主容器不留内边距，登录页自己控制留白 */
 .main-content--public {
   padding: 0;
+}
+/* 看板工作台：自己管贴边吸顶头与内容内边距，外层不再留一圈灰框与最大宽 1480 限制 */
+.main-content--board {
+  max-width: none;
+  padding: 0;
+}
+/* 看板页不在根节点加位移动画：transform 会让内部 position:sticky 相对动画层定位而失效 */
+.main-content--board {
+  animation: none !important;
 }
 
 /* 说明文字：caption 档（12px），颜色 --pm-ink-ghost（实测 rgb(101,106,109)） */

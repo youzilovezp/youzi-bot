@@ -15,14 +15,18 @@
       <div class="bl-tabs-row">
         <nav class="bl-tabs" role="tablist" aria-label="看板视图">
           <button
-            v-for="t in TABS"
+            v-for="(t, i) in TABS"
             :key="t.key"
+            :id="`board-tab-${t.key}`"
+            :ref="(el) => setTabRef(el, i)"
             type="button"
             role="tab"
             class="bl-tab"
             :class="{ 'bl-tab--active': view === t.key }"
             :aria-selected="view === t.key"
+            :tabindex="view === t.key ? 0 : -1"
             @click="setView(t.key)"
+            @keydown="onTabKeydown($event, i)"
           >
             {{ t.label }}
           </button>
@@ -225,6 +229,23 @@ function setView(key) {
   router.replace({ query: { ...route.query, view: key } })
 }
 
+// 页签键盘导航（WAI-ARIA tabs pattern：左右方向键切换、Home/End 跳首尾）
+const tabRefs = []
+function setTabRef(el, i) {
+  if (el) tabRefs[i] = el
+}
+function onTabKeydown(e, i) {
+  const keys = { ArrowRight: 1, ArrowLeft: -1 }
+  let target = null
+  if (e.key in keys) target = (i + keys[e.key] + TABS.length) % TABS.length
+  else if (e.key === 'Home') target = 0
+  else if (e.key === 'End') target = TABS.length - 1
+  if (target === null) return
+  e.preventDefault()
+  setView(TABS[target].key)
+  tabRefs[target]?.focus()
+}
+
 // ---- 数据：同一看板范围的工单 + 我所在的空间 + 项目列表 + 单项目概览 ----
 
 // 空间 / 项目的选项只取「我所属的空间」：普通成员不是管理员，拿不到空间管理页的数据
@@ -257,8 +278,13 @@ const users = computed(() => userList.data.value || [])
 // 空间与项目不是「筛选到全部里再去掉」，它们是范围本身（scopeId / spaceId）。 ----
 const FILTER_KEYS = ['q', 'assignee']
 
-const filters = reactive(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])))
-for (const k of FILTER_KEYS) filters[k] = String(route.query[k] || '')
+// q 是 input：空值用 ''；assignee 是 n-select：空值必须用 null，
+// 传 '' 会被 naive-ui 当成「已选中空字符串」而藏起 placeholder（看起来像个空白框）。
+const filters = reactive({ q: '', assignee: null })
+for (const k of FILTER_KEYS) {
+  const v = route.query[k]
+  filters[k] = v != null && v !== '' ? String(v) : k === 'assignee' ? null : ''
+}
 
 watch(filters, () => {
   const next = { ...route.query }
@@ -270,7 +296,8 @@ watch(
   (rq) => {
     for (const k of FILTER_KEYS) {
       const v = String(rq[k] || '')
-      if (v !== filters[k]) filters[k] = v
+      const nextVal = v || (k === 'assignee' ? null : '')
+      if (nextVal !== filters[k]) filters[k] = nextVal
     }
   },
 )
@@ -320,7 +347,8 @@ function toggleMine() {
 }
 
 function clearFilters() {
-  for (const k of FILTER_KEYS) filters[k] = ''
+  filters.q = ''
+  filters.assignee = null
   router.replace({ query: { ...route.query, mine: undefined } })
 }
 
@@ -370,23 +398,32 @@ function reload() {
 
 // ---- 看板概览上的两处可写设置：负责人关联、状态四档 ----
 // 权限不在前端判：按钮显不显示看 permissions，真点下去后端还会再判一次（403）。
+const overviewSaving = reactive({ owner: false, status: false })
 async function setOwner(pmId) {
+  if (overviewSaving.owner) return
+  overviewSaving.owner = true
   try {
     await api.setBoardOwner(scopeId.value, pmId)
     notify.success('已关联负责人')
     await reload()
   } catch (e) {
     notify.error(e)
+  } finally {
+    overviewSaving.owner = false
   }
 }
 
 async function setBoardStatus(status) {
+  if (overviewSaving.status) return
+  overviewSaving.status = true
   try {
     await api.setBoardStatus(scopeId.value, status)
     notify.success(`看板状态 → ${status}`)
     await reload()
   } catch (e) {
     notify.error(e)
+  } finally {
+    overviewSaving.status = false
   }
 }
 
