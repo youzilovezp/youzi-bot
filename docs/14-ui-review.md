@@ -2313,6 +2313,10 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 
 ### 二·补：「缺陷管理」独立页已删（2026-12-22）
 
+> 2026-12-24：按用户要求重新加回「缺陷管理」，但**这次是独立数据**（新表 `defects`，
+> 挂在需求 `requirement_docs` 下），不是老版本那种读 `/api/follow-ups` 的同一批工单。
+> 见文末「缺陷管理与四层级关系」一节。
+
 同一工作树里另一路未提交的改动加过一个 `/defects` 独立页（表格：编号 / 标题 /
 项目 / 所属需求 / 该谁负责 / 负责人 / 截止日期），侧栏业务组因此变成 4 项。
 用户看到之后拍板：**缺陷管理和看板是同一回事，彻底删除** —— 那一页读的就是
@@ -2862,3 +2866,57 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - 评审里其余条目（表格多选与批量、表头排序、字段设置持久化、导出含折叠分组、
   行 `tr` 的动作语义、`BanliStats.vue` 死文件、默认页签落在第二位等）未动。
 - 加载态只在有旧数据时压暗，没有骨架；`只看一列` 的提示条出现/消失仍会让看板上下跳约 40px。
+
+---
+
+## 2026-12-24 缺陷管理与四层级关系
+
+### 一、数据层级（按用户指定的关系）
+
+| 关系 | 落点 |
+|---|---|
+| 空间 1:N 项目 | 已有 `projects.space_id` |
+| 项目 1:N 需求 | 已有 `requirement_docs.project_id`（需求沿用项目登记的需求文档） |
+| 需求 1:N 缺陷 | 新表 `defects.requirement_id` → `requirement_docs.id`（`ON DELETE CASCADE`） |
+| 项目 1:1 看板 | 新表 `boards.project_id` 唯一约束（`uq_boards_project`）；新建项目自动配一块，迁移回填老项目 |
+
+缺陷只保留核心字段（设计不过度）：所属需求 / 标题 / 详情 / 严重度（P0–P3）/ 状态（待处理 / 处理中 / 已关闭）/
+负责人 / 创建人 / 创建时间。项目与空间不冗余落在缺陷上，从需求反查，避免改归属后对不上。
+
+### 二、后端
+
+- 迁移 `f1a2b3c4d5e6_add_defects_and_boards.py`：建 `boards` / `defects`，索引、检查约束、外键；
+  给已有项目回填看板（在临时库上验证过：先升到上一版、插老项目、再升到 head → `boards` 有 1 行）。
+- `models.py`：`Board` / `Defect`；`Project.board` 一对一关系；`before_flush` 钩子为新建项目自动配看板
+  （唯一约束兜底，不可能出现第二块）。
+- `services/defects.py`：列表（按空间 / 项目 / 需求 / 状态 / 严重度过滤，join 需求与项目）、
+  登记（校验需求存在、标题/详情长度、严重度、负责人）、更新（未传字段不动、`assignee_id: null` 清空、
+  改动写 `audit_log`）。登录成员都可登记/更新。
+- `services/boards.py` + 路由：`GET /api/projects/{id}/board`；项目概览与项目列表带 `board_id`。
+- 路由 `routes_defects.py`：`GET /api/defects`、`POST /api/defects`、`POST /api/defects/{id}/update`。
+
+### 三、前端
+
+- 侧栏业务组新增「缺陷管理」（`/defects`，图标 `defects`）；`Defects.vue` 列表按
+  空间 / 项目 / 需求（随项目联动加载该项目的需求文档）/ 状态筛选，筛选写 URL query；
+  表格列：缺陷 / 空间 / 项目 / 需求 / 严重度 / 状态 / 负责人 / 创建时间 / 操作（编辑）。
+- `DefectModal.vue` 登记/编辑：先选项目再选需求（无需求文档时给去登记的链接），
+  必填校验走内联 `.field-error`；编辑时可改需求、标题、详情、严重度、状态、负责人。
+- 项目详情「打开看板」改为 `/board?project=<id>`，打开的是这个项目自己的看板；
+  看板对不在当前空间选项里的项目补上名称回退，避免下拉显示 UUID。
+
+### 四、验证
+
+- `pytest tests -q`（隔离测试库）：**565 passed / 1 skipped**（新增 `tests/test_t33_defects.py` 4 例：
+  项目→需求→缺陷三层 1:N、登记校验、更新字段+过滤+审计、项目 1:1 看板唯一约束与 `board_id`）。
+- `frontend && npm run build` 通过。
+- 真浏览器（Playwright，隔离栈 + 独立库）：
+  - 新增 `scripts/ui_defects_test.py`：**46 项全过**（入口/列表、层级筛选与空态、登记缺陷、需求 1:N 缺陷、
+    编辑状态/严重度/负责人并落库、项目 1:1 看板与「打开看板」带 project、无 JS 异常）。
+  - 全量回归 `scripts/ui_full_regression.py`：**118 项全过**（修复 3 处既有脚本漂移：
+    登录回原页前置路径、概览折叠区先展开、文档空标题内联提示文案、判通过确认文案、验收筛选按钮选择器、拖拽落点取列中心）。
+  - 其它回归：`ui_requirement_regression.py` 66/66（R4 断言改为「主导航有缺陷管理」，
+    并修掉表格分组时按状态列找行的旧断言）、`ui_board_kanban_test.py` 57/57（新建卡片后先关自动打开的详情弹窗）、
+    `ui_stage5_metrics.py` 29/29（成员名取种子真实姓名、点卡片标题开弹窗）、
+    `ui_roles_test.py`（通知页标题改为「我的通知记录」）、`ui_copy_audit.py` 含 `/defects` 逐页截图与术语扫描全过。
+  - 新增「缺陷管理」页已加进 `ui_copy_audit.py` 的逐页检查清单。
