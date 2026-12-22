@@ -2798,3 +2798,67 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - 回归脚本统一在登录处写 `pmtool_onboarding_seen=1`（`ui_testkit.suppress_onboarding`，
   以及各脚本自建上下文的 login 入口），避免引导盖住被测页面影响既有回归。
 - 未做：引导不跳页（只在当前页高亮已有元素）；开关状态按浏览器存，不跟账号跨设备同步。
+
+## 2026-12-22 看板页 critique 整改（打回留痕 / 范围语义 / 术语 / 单列布局）
+
+来源：`impeccable critique frontend/src/views/Board.vue`（双 agent 评审，25/40，0 P0 / 4 P1；
+快照在 `.impeccable/critique/`）。本轮把 4 条 P1 与 1 条 P2 修完。
+
+### 一、打回（不通过）要写原因、要二次确认
+
+- **后端**：`verify_follow_up` 增加 `reason`，`passed=False` 时必填（`CommandError` → 400，
+  校验放在权限与状态校验之后，403/409 的用例不被入参拦成 400）；原因写进
+  「复验不通过」事件 payload，时间线 `FollowUpModal.eventView` 直接渲染「原因：…」。
+- **前端**：新增 `RejectFollowUpModal.vue`（工单 + 状态回流 + 「重开次数 +1」+ 原因必填；
+  照抄 Undo 弹窗的 Esc 保护与 `aria-live`）。看板卡片的「不通过」走 danger 语气且不直接执行，
+  改为发 `reject` 事件开弹窗；详情弹窗的「不通过」走同一份弹窗。`runTransition` 加 `reason` 入参。
+- **顺手**：`FollowUpModal` 的 `:title="false"` 去掉（naive-ui 的 `title` 是 `String | Function`，
+  传布尔每次进 /board 都刷一条 Vue warn）。
+
+### 二、范围语义：空间 / 项目 / 工单对得上
+
+- **后端**：`GET /api/follow-ups` 增加 `space_id` 过滤（该空间下项目的工单）。
+- **前端**：项目下拉第一项在选中空间时叫「本空间全部项目」（否则「全部项目」），
+  选它时请求带 `space_id`；跨项目概览的项目清单也收在空间里（健康度仍从 `/api/projects` 取，
+  `spaces/mine` 里的项目只有 id/name）；`watch` 把 `spaceId` 也带上，空空间换空间时也会重拉。
+
+### 三、术语：概览展示的是「项目」
+
+- `BanliOverview`：看板名称 → **项目名称**、看板动态 → **项目动态**、
+  「可关联看板负责人」→「可关联项目负责人」、`aria-label` 同步、「这个看板还没有改动记录」→「这个项目还没有改动记录」。
+- `BanliTable`：表头「任务」→**工单**、「任务列固定」→「工单列固定」、空态「这个看板范围内还没有任务」→「当前范围内还没有工单」；
+  排序下拉 `aria-label` 改成「排序方式」（选完「严重度优先」后原名就不对了）。
+
+### 四、终态列不再能「凭空建出已关闭」
+
+- 看板「已关闭」列的「＋ 添加卡片」隐藏；表格里「已关闭」分组的「＋ 添加卡片」也隐藏。
+- `Board.openCreate` 再挡一道（白名单 待处理 / 处理中 / 待确认）；
+  `onCreated` 的逐级推进路径去掉「已关闭」（以前会补走 处理中→待确认→已关闭 + 一次复验通过，
+  `verified_at` 被写上，把「测试了几次 / 修复时长 / 返工周期」弄脏）。
+
+### 五、布局两处
+
+- 「只看这一列」：`.bl-board--single` 让这一列铺满整行（以前 grid 还是 4 列，右边 3/4 空白）。
+- 换空间/项目时有在途请求：`.bl-body--stale` 把旧数据压暗（以前只在 `!rows.length` 才显示加载态，
+  旧项目卡片原样留着，页头却已是新项目）。
+- `banli.css` 的 `--bl-st-off` 改成 `var(--pm-danger-strong)`（该文件自己的注释写着不抄第二份色值）。
+
+### 六、验证
+
+- 后端：`pytest tests -q` 561 passed / 1 skipped（新增 `test_verify_failed_requires_reason`、
+  `test_verify_pass_needs_no_reason`、事件 payload 断言、`test_follow_ups_space_id_stays_inside_the_space`）。
+- 前端：`npm run build` 通过。
+- 真浏览器（隔离栈 + Playwright）：用卡片的「提交复验 → 不通过」跑通弹窗（空原因报
+  「请填写打回原因」→ 填原因 → 工单回到「处理中」+「重开 1 次」→ 详情时间线出现
+  「复验不通过，退回「处理中」/ 原因：…」）；详情弹窗的「不通过」也走同一份弹窗；
+  概览标签为 项目名称 / 项目动态；只看一列宽度 748px 铺满；「本空间全部项目」请求带
+  `space_id` 且排除了空间外的工单；进 /board 不再出现 `title` prop 的 Vue warn。
+- 脚本同步：`ui_board_kanban_test.py` 改成断言「项目名称」并新增终态列无添加入口、
+  单列铺满三项；`ui_requirement_regression.py` / `e2e_selftest.py` / `ui_workflow_e2e_test.py`
+  的 `passed:false` 调用补上 `reason`。
+
+### 这一轮留下的缺口
+
+- 评审里其余条目（表格多选与批量、表头排序、字段设置持久化、导出含折叠分组、
+  行 `tr` 的动作语义、`BanliStats.vue` 死文件、默认页签落在第二位等）未动。
+- 加载态只在有旧数据时压暗，没有骨架；`只看一列` 的提示条出现/消失仍会让看板上下跳约 40px。
