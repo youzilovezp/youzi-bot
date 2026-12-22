@@ -195,6 +195,24 @@ tests/                 pytest
 docs/                  本目录
 ```
 
+## 2026-12-22 人员管理入口与登录回归的竞态
+
+- **人员管理仅 lead 可见可用**：`frontend/src/App.vue` 对非 lead 隐藏侧栏「人员」入口；
+  `frontend/src/views/Users.vue` 对直接敲地址进来的非 lead 只显示权限提示，
+  不再渲染建号表单，也不拉人员列表。后端写接口仍然独立校验 lead，
+  PM 绕过界面直连建号仍是 403。菜单顺序保持「度量 / 改记录 / 通知 / 人员 / 设置」不变。
+- **登录回归的偶发失败不是产品功能坏了**：`ui_testkit._login_in_page` 里
+  `page.request.post(logout)` 与 `Login.vue` 的 `resolveAuth(true)` 存在竞态，
+  logout 后到时会拿到旧会话并被路由弹走，登录表单根本不渲染。
+  现在显式清 cookie、清 localStorage/sessionStorage，并等 `#login-username` 出现后再填表。
+- **人员回归跟着新权限行为改**：`ui_stage1_users.py` 不再让 PM 点开已经不存在的
+  「新建账号」按钮；改为断言 PM 侧栏无入口、人员页无按钮，再直连建号接口确认 403。
+  同时修掉 Cookie 头重复写 `pmtool_session=` 的测试 bug（会把 403 测成 401）。
+
+证据：`ui_roles_test.py` 连跑两轮均 130/0；`ui_test_d5.py` 19/0；
+`ui_stage1_users.py` 34/0；全量 `ui_full_regression.py` 127/0；
+`ui_login_flow_test.py` 通过；`frontend && npm run build` 通过。
+
 ## 原始调研材料
 
 `/tmp/pm-research/`：`result-a.md`（32 个开源产品实测）、
