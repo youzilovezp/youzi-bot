@@ -175,6 +175,7 @@ def main() -> None:
         "accounts": {
             "pm": {"username": "zhangmin", "password": "pm123456"},
             "dev": {"username": "lisi", "password": "dev123456"},
+            "dev2": {"username": "wangwu", "password": "dev123456"},
             "qa": {"username": "wangfang", "password": "qa123456"},
             "lead": {"username": "lizong", "password": "lead123456"},
             "admin": {"username": "admin", "password": "admin"},
@@ -182,6 +183,7 @@ def main() -> None:
         "project": proj.id,
         "project2": proj2.id,
         "assignment": asg.id,
+        "assignment2": asg2.id,
         "round_pending": r_pending.round_id,
         "round_rejected": r_rejected.round_id,
         "followups": {
