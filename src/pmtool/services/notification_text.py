@@ -148,4 +148,49 @@ def render_body(event_type: str, payload: Any, context: dict | None = None) -> s
         return f"事件：{event_type}\n原始数据：{json.dumps(data, ensure_ascii=False)[:300]}"
 
 
-__all__ = ["render_title", "render_body"]
+# 「发出的」视角：同一条通知，发件人看到的是「我把它指派给了谁」
+# ---------------------------------------------------------------------------
+def _dev_assigned_for_actor(p: dict, ctx: dict) -> str:
+    dev = _name(ctx.get("users", {}), p.get("dev_id"))
+    return _lines(
+        f"项目：{_project(p.get('project_id'), ctx)}",
+        f"你把「{p.get('role', '主责')}」研发指派给了 {dev}。",
+    )
+
+
+def _follow_up_assigned_for_actor(p: dict, ctx: dict) -> str:
+    title = ctx.get("follow_up_title") or "快速跟进工单"
+    code = p.get("code")
+    code_txt = f"（{code}）" if code else ""
+    who = _name(ctx.get("users", {}), p.get("assignee_id"))
+    lines = [f"你把工单「{title}」{code_txt}指派给了 {who}。"]
+    if p.get("project_id") or ctx.get("project_name"):
+        lines.insert(0, f"项目：{_project(p.get('project_id'), ctx)}")
+    if p.get("severity"):
+        lines.append(f"严重度：{p.get('severity')}")
+    return _lines(*lines)
+
+
+_ACTOR_RENDERERS = {
+    "dev.assigned": _dev_assigned_for_actor,
+    "follow_up.assigned": _follow_up_assigned_for_actor,
+}
+
+
+def render_body_for_actor(event_type: str, payload: Any, context: dict | None = None) -> str:
+    """「发出的」视角的正文：收件人收到的是「指派给你」，发件人看到的是「指派给了谁」。
+
+    没有专属发件视角的事件（比如系统告警）退回收件人同一份正文 —— 宁可一样，不编。
+    """
+    data = _load(payload)
+    ctx = context or {}
+    renderer = _ACTOR_RENDERERS.get(event_type)
+    if renderer is None:
+        return render_body(event_type, payload, context)
+    try:
+        return renderer(data, ctx)
+    except Exception:
+        return render_body(event_type, payload, context)
+
+
+__all__ = ["render_title", "render_body", "render_body_for_actor"]

@@ -122,6 +122,9 @@ def enqueue_follow_up_assigned(session: Session, fu: FollowUp, actor_id: str | N
             "project_id": fu.project_id,
             "assignee_id": fu.assignee_id,
             "severity": fu.severity,
+            # 发件人：通知页是每个人自己的记录（收到的 + 发出的），
+            # 没这个字段就分不出哪条是我指派的
+            "actor_id": actor_id,
         },
         ensure_ascii=False,
     )
@@ -157,6 +160,13 @@ def _render_context(
         owner = session.get(User, owner_id)
         if owner:
             ctx["users"][owner.id] = owner.name
+
+    # 被指派的研发（「发出的」视角正文要写「指派给了 xxx」）
+    dev_id = payload.get("dev_id")
+    if dev_id:
+        dev = session.get(User, dev_id)
+        if dev:
+            ctx["users"][dev.id] = dev.name
 
     # 工单标题（follow_up.* 的文案要写「工单「xxx」」）
     fu_id = payload.get("follow_up_id")

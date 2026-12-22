@@ -216,6 +216,8 @@ def assign_dev(
                 "project_id": asg.project_id,
                 "dev_id": asg.dev_id,
                 "role": asg.role,
+                # 发件人：通知页按「我收到的 / 我发出的」收拢，没它分不出是我指派的
+                "actor_id": actor.id,
             },
             ensure_ascii=False,
         ),

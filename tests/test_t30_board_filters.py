@@ -4,8 +4,8 @@
 - 看板顶部的「全部项目」范围下拉挪进筛选条，过滤只支持【空间】【项目】【负责人】；
   空间/项目的选项来自「我所属的空间」，所以普通成员也得能拿到这份列表
   （GET /api/spaces/mine），而空间管理页仍然是管理员专属。
-- /notifications 是**个人账号的通知记录**：只列收件人是我自己的那些，
-  别人收到的指派通知不混进来（GET /api/notification/outbox?mine=1）。
+- /notifications 是**每个人自己的通知记录**：收到的（收件人是我）+ 发出的（actor 是我），
+  不相干的人的流水不混进来（GET /api/notification/outbox?mine=1）。
 """
 
 from __future__ import annotations
@@ -204,3 +204,51 @@ def test_outbox_without_mine_stays_available_for_admin(client):
     c, w = client
     rows = c.get("/api/notification/outbox", headers=_h(w["admin"])).json()
     assert len(rows) == 2
+
+
+def test_outbox_mine_includes_both_received_and_sent(client):
+    """通知页是每个人自己的记录：收到的 + 发出的。
+
+    admin 把 dev 指派进项目 → 这一条 dev.assigned：
+      - dev 的 mine=1 里是「收到的」，对方是发件人（管理员），正文写「你被指派…」；
+      - admin 的 mine=1 里是「发出的」，对方是收件人（李四），正文写「你把…指派给了 李四」；
+      - 与两人都无关的 other 看不到；direction 参数能把两边分开筛。
+    """
+    c, w = client
+    r = c.post(
+        f"/api/projects/{w['p2'].id}/assignments",
+        headers=_h(w["admin"]),
+        json={"dev_id": w["dev"].id, "role": "主责"},
+    )
+    assert r.status_code == 201, r.text
+
+    dev_rows = [
+        x for x in c.get("/api/notification/outbox?mine=1", headers=_h(w["dev"])).json()
+        if x["event_type"] == "dev.assigned"
+    ]
+    assert len(dev_rows) == 1
+    assert dev_rows[0]["direction"] == "收到的"
+    assert dev_rows[0]["actor_name"] == "管理员"
+    assert "你被指派" in dev_rows[0]["body"]
+
+    admin_rows = [
+        x for x in c.get("/api/notification/outbox?mine=1", headers=_h(w["admin"])).json()
+        if x["event_type"] == "dev.assigned"
+    ]
+    assert len(admin_rows) == 1, "发件人也要在自己的通知记录里看到这条"
+    assert admin_rows[0]["direction"] == "发出的"
+    assert "李四" in admin_rows[0]["recipient_names"]
+    assert "指派给了 李四" in admin_rows[0]["body"]
+
+    other_rows = c.get("/api/notification/outbox?mine=1", headers=_h(w["other"])).json()
+    assert all(x["event_type"] != "dev.assigned" for x in other_rows)
+
+    # 方向筛选：admin 只看发出的能拿到这条，dev 只看发出的拿不到
+    admin_out = c.get(
+        "/api/notification/outbox?mine=1&direction=发出的", headers=_h(w["admin"])
+    ).json()
+    assert any(x["event_type"] == "dev.assigned" for x in admin_out)
+    dev_out = c.get(
+        "/api/notification/outbox?mine=1&direction=发出的", headers=_h(w["dev"])
+    ).json()
+    assert all(x["event_type"] != "dev.assigned" for x in dev_out)
