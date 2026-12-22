@@ -1,0 +1,943 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T20:15:32+08:00",
+  "title": "Design System: you.zi",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Cool Canvas",
+        "canonical": "#f4f5f7",
+        "purpose": "整页地面：侧栏之外所有空隙",
+        "tonalRamp": [
+          "oklch(15% 0.001 265)",
+          "oklch(26% 0.002 265)",
+          "oklch(38% 0.002 265)",
+          "oklch(49% 0.003 265)",
+          "oklch(61% 0.003 265)",
+          "oklch(72% 0.002 265)",
+          "oklch(84% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "purpose": "卡片、面板、弹窗、输入框、侧栏的底",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Faint Surface",
+        "canonical": "#f9fafb",
+        "purpose": "表行 hover 底、空状态图标底",
+        "tonalRamp": [
+          "oklch(15% 0.000 248)",
+          "oklch(26% 0.001 248)",
+          "oklch(38% 0.001 248)",
+          "oklch(49% 0.002 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.000 248)"
+        ]
+      },
+      "layer": {
+        "role": "neutral",
+        "displayName": "Mist Layer",
+        "canonical": "#f1f2f4",
+        "purpose": "看板列底、分段控件底、行内代码底、头像底",
+        "tonalRamp": [
+          "oklch(15% 0.001 265)",
+          "oklch(26% 0.002 265)",
+          "oklch(38% 0.002 265)",
+          "oklch(49% 0.003 265)",
+          "oklch(61% 0.003 265)",
+          "oklch(72% 0.002 265)",
+          "oklch(84% 0.002 265)",
+          "oklch(95% 0.001 265)"
+        ]
+      },
+      "line-soft": {
+        "role": "neutral",
+        "displayName": "Hairline Soft",
+        "canonical": "#f0f1f4",
+        "purpose": "看板列边界、弹窗头底分隔",
+        "tonalRamp": [
+          "oklch(15% 0.001 271)",
+          "oklch(26% 0.002 271)",
+          "oklch(38% 0.004 271)",
+          "oklch(49% 0.004 271)",
+          "oklch(61% 0.004 271)",
+          "oklch(72% 0.004 271)",
+          "oklch(84% 0.002 271)",
+          "oklch(95% 0.001 271)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e8eaed",
+        "purpose": "卡片、面板、表格行边框",
+        "tonalRamp": [
+          "oklch(15% 0.001 258)",
+          "oklch(26% 0.003 258)",
+          "oklch(38% 0.004 258)",
+          "oklch(49% 0.005 258)",
+          "oklch(61% 0.005 258)",
+          "oklch(72% 0.004 258)",
+          "oklch(84% 0.003 258)",
+          "oklch(95% 0.001 258)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#d5d7d9",
+        "purpose": "控件描边、可拖拽提示",
+        "tonalRamp": [
+          "oklch(15% 0.001 248)",
+          "oklch(26% 0.002 248)",
+          "oklch(38% 0.003 248)",
+          "oklch(49% 0.003 248)",
+          "oklch(61% 0.003 248)",
+          "oklch(72% 0.003 248)",
+          "oklch(84% 0.002 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Carbon Ink",
+        "canonical": "#16181d",
+        "purpose": "标题、正文主色、选中态文字",
+        "tonalRamp": [
+          "oklch(15% 0.002 268)",
+          "oklch(26% 0.006 268)",
+          "oklch(38% 0.009 268)",
+          "oklch(49% 0.010 268)",
+          "oklch(61% 0.010 268)",
+          "oklch(72% 0.009 268)",
+          "oklch(84% 0.006 268)",
+          "oklch(95% 0.002 268)"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "#313435",
+        "purpose": "次要文字、侧栏未选中项、控件默认文字",
+        "tonalRamp": [
+          "oklch(15% 0.001 220)",
+          "oklch(26% 0.003 220)",
+          "oklch(38% 0.004 220)",
+          "oklch(49% 0.004 220)",
+          "oklch(61% 0.004 220)",
+          "oklch(72% 0.004 220)",
+          "oklch(84% 0.003 220)",
+          "oklch(95% 0.001 220)"
+        ]
+      },
+      "ink-faint": {
+        "role": "neutral",
+        "displayName": "Ash Ink",
+        "canonical": "#525659",
+        "purpose": "三级文字、页签未选中、表头",
+        "tonalRamp": [
+          "oklch(15% 0.001 240)",
+          "oklch(26% 0.004 240)",
+          "oklch(38% 0.006 240)",
+          "oklch(49% 0.007 240)",
+          "oklch(61% 0.007 240)",
+          "oklch(72% 0.006 240)",
+          "oklch(84% 0.004 240)",
+          "oklch(95% 0.001 240)"
+        ]
+      },
+      "ink-ghost": {
+        "role": "neutral",
+        "displayName": "Stone Ink",
+        "canonical": "#656a6d",
+        "purpose": "元信息、时间戳、计数、占位符、空状态说明",
+        "tonalRamp": [
+          "oklch(15% 0.002 234)",
+          "oklch(26% 0.005 234)",
+          "oklch(38% 0.007 234)",
+          "oklch(49% 0.008 234)",
+          "oklch(61% 0.008 234)",
+          "oklch(72% 0.007 234)",
+          "oklch(84% 0.005 234)",
+          "oklch(95% 0.002 234)"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Nocturne Blue",
+        "canonical": "#006b9e",
+        "purpose": "主操作实心底、选中下划线、焦点环、强调数字",
+        "tonalRamp": [
+          "oklch(15% 0.024 240)",
+          "oklch(26% 0.068 240)",
+          "oklch(38% 0.098 240)",
+          "oklch(49% 0.113 240)",
+          "oklch(61% 0.113 240)",
+          "oklch(72% 0.098 240)",
+          "oklch(84% 0.068 240)",
+          "oklch(95% 0.024 240)"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Nocturne Deep",
+        "canonical": "#005a86",
+        "purpose": "主按钮 hover / pressed",
+        "tonalRamp": [
+          "oklch(15% 0.021 240)",
+          "oklch(26% 0.061 240)",
+          "oklch(38% 0.087 240)",
+          "oklch(49% 0.100 240)",
+          "oklch(61% 0.100 240)",
+          "oklch(72% 0.087 240)",
+          "oklch(84% 0.061 240)",
+          "oklch(95% 0.021 240)"
+        ]
+      },
+      "accent-subtle": {
+        "role": "primary",
+        "displayName": "Nocturne Mist",
+        "canonical": "#ebf6fc",
+        "purpose": "说明条底色、下拉选中项底色、头像底",
+        "tonalRamp": [
+          "oklch(15% 0.003 231)",
+          "oklch(26% 0.008 231)",
+          "oklch(38% 0.012 231)",
+          "oklch(49% 0.014 231)",
+          "oklch(61% 0.014 231)",
+          "oklch(72% 0.012 231)",
+          "oklch(84% 0.008 231)",
+          "oklch(95% 0.003 231)"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Nocturne Veil",
+        "canonical": "#cfe8f4",
+        "purpose": "说明条边框、工具按钮已开启态底色",
+        "tonalRamp": [
+          "oklch(15% 0.007 228)",
+          "oklch(26% 0.019 228)",
+          "oklch(38% 0.027 228)",
+          "oklch(49% 0.031 228)",
+          "oklch(61% 0.031 228)",
+          "oklch(72% 0.027 228)",
+          "oklch(84% 0.019 228)",
+          "oklch(95% 0.007 228)"
+        ]
+      },
+      "state-idle": {
+        "role": "tertiary",
+        "displayName": "Idle Grey",
+        "canonical": "#8b8b8b",
+        "purpose": "待处理圆点 / 严重度 P3 圆点",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "state-active": {
+        "role": "tertiary",
+        "displayName": "Active Indigo",
+        "canonical": "#4f5fd6",
+        "purpose": "处理中圆点 / P2 圆点",
+        "tonalRamp": [
+          "oklch(15% 0.038 273)",
+          "oklch(26% 0.109 273)",
+          "oklch(38% 0.155 273)",
+          "oklch(49% 0.179 273)",
+          "oklch(61% 0.179 273)",
+          "oklch(72% 0.155 273)",
+          "oklch(84% 0.109 273)",
+          "oklch(95% 0.038 273)"
+        ]
+      },
+      "state-pending": {
+        "role": "tertiary",
+        "displayName": "Pending Amber",
+        "canonical": "#b26b00",
+        "purpose": "待确认圆点 / P1 圆点",
+        "tonalRamp": [
+          "oklch(15% 0.028 66)",
+          "oklch(26% 0.079 66)",
+          "oklch(38% 0.113 66)",
+          "oklch(49% 0.130 66)",
+          "oklch(61% 0.130 66)",
+          "oklch(72% 0.113 66)",
+          "oklch(84% 0.079 66)",
+          "oklch(95% 0.028 66)"
+        ]
+      },
+      "state-done": {
+        "role": "tertiary",
+        "displayName": "Done Green",
+        "canonical": "#3c8c4e",
+        "purpose": "已关闭圆点",
+        "tonalRamp": [
+          "oklch(15% 0.026 149)",
+          "oklch(26% 0.073 149)",
+          "oklch(38% 0.105 149)",
+          "oklch(49% 0.121 149)",
+          "oklch(61% 0.121 149)",
+          "oklch(72% 0.105 149)",
+          "oklch(84% 0.073 149)",
+          "oklch(95% 0.026 149)"
+        ]
+      },
+      "state-danger": {
+        "role": "tertiary",
+        "displayName": "Alert Red",
+        "canonical": "#de3131",
+        "purpose": "P0 圆点",
+        "tonalRamp": [
+          "oklch(15% 0.044 26)",
+          "oklch(26% 0.125 26)",
+          "oklch(38% 0.178 26)",
+          "oklch(49% 0.205 26)",
+          "oklch(61% 0.205 26)",
+          "oklch(72% 0.178 26)",
+          "oklch(84% 0.125 26)",
+          "oklch(95% 0.044 26)"
+        ]
+      },
+      "status-idle-fg": {
+        "role": "tertiary",
+        "displayName": "Idle Pill Text",
+        "canonical": "#475467",
+        "purpose": "待处理药丸文字",
+        "tonalRamp": [
+          "oklch(15% 0.007 258)",
+          "oklch(26% 0.021 258)",
+          "oklch(38% 0.030 258)",
+          "oklch(49% 0.035 258)",
+          "oklch(61% 0.035 258)",
+          "oklch(72% 0.030 258)",
+          "oklch(84% 0.021 258)",
+          "oklch(95% 0.007 258)"
+        ]
+      },
+      "status-idle-bg": {
+        "role": "tertiary",
+        "displayName": "Idle Pill Fill",
+        "canonical": "#f0f2f5",
+        "purpose": "待处理药丸底色",
+        "tonalRamp": [
+          "oklch(15% 0.007 258)",
+          "oklch(26% 0.021 258)",
+          "oklch(38% 0.030 258)",
+          "oklch(49% 0.035 258)",
+          "oklch(61% 0.035 258)",
+          "oklch(72% 0.030 258)",
+          "oklch(84% 0.021 258)",
+          "oklch(95% 0.007 258)"
+        ]
+      },
+      "status-active-fg": {
+        "role": "tertiary",
+        "displayName": "Active Pill Text",
+        "canonical": "#3f4bbb",
+        "purpose": "处理中药丸文字",
+        "tonalRamp": [
+          "oklch(15% 0.037 273)",
+          "oklch(26% 0.104 273)",
+          "oklch(38% 0.149 273)",
+          "oklch(49% 0.172 273)",
+          "oklch(61% 0.172 273)",
+          "oklch(72% 0.149 273)",
+          "oklch(84% 0.104 273)",
+          "oklch(95% 0.037 273)"
+        ]
+      },
+      "status-active-bg": {
+        "role": "tertiary",
+        "displayName": "Active Pill Fill",
+        "canonical": "#eef0fd",
+        "purpose": "处理中药丸底色",
+        "tonalRamp": [
+          "oklch(15% 0.037 273)",
+          "oklch(26% 0.104 273)",
+          "oklch(38% 0.149 273)",
+          "oklch(49% 0.172 273)",
+          "oklch(61% 0.172 273)",
+          "oklch(72% 0.149 273)",
+          "oklch(84% 0.104 273)",
+          "oklch(95% 0.037 273)"
+        ]
+      },
+      "status-pending-fg": {
+        "role": "tertiary",
+        "displayName": "Pending Pill Text",
+        "canonical": "#975b00",
+        "purpose": "待确认药丸文字",
+        "tonalRamp": [
+          "oklch(15% 0.025 67)",
+          "oklch(26% 0.070 67)",
+          "oklch(38% 0.100 67)",
+          "oklch(49% 0.115 67)",
+          "oklch(61% 0.115 67)",
+          "oklch(72% 0.100 67)",
+          "oklch(84% 0.070 67)",
+          "oklch(95% 0.025 67)"
+        ]
+      },
+      "status-pending-bg": {
+        "role": "tertiary",
+        "displayName": "Pending Pill Fill",
+        "canonical": "#fbf1e1",
+        "purpose": "待确认药丸底色",
+        "tonalRamp": [
+          "oklch(15% 0.025 67)",
+          "oklch(26% 0.070 67)",
+          "oklch(38% 0.100 67)",
+          "oklch(49% 0.115 67)",
+          "oklch(61% 0.115 67)",
+          "oklch(72% 0.100 67)",
+          "oklch(84% 0.070 67)",
+          "oklch(95% 0.025 67)"
+        ]
+      },
+      "status-done-fg": {
+        "role": "tertiary",
+        "displayName": "Done Pill Text",
+        "canonical": "#2f7a3f",
+        "purpose": "已关闭药丸文字",
+        "tonalRamp": [
+          "oklch(15% 0.025 148)",
+          "oklch(26% 0.070 148)",
+          "oklch(38% 0.100 148)",
+          "oklch(49% 0.116 148)",
+          "oklch(61% 0.116 148)",
+          "oklch(72% 0.100 148)",
+          "oklch(84% 0.070 148)",
+          "oklch(95% 0.025 148)"
+        ]
+      },
+      "status-done-bg": {
+        "role": "tertiary",
+        "displayName": "Done Pill Fill",
+        "canonical": "#e9f4ec",
+        "purpose": "已关闭药丸底色",
+        "tonalRamp": [
+          "oklch(15% 0.025 148)",
+          "oklch(26% 0.070 148)",
+          "oklch(38% 0.100 148)",
+          "oklch(49% 0.116 148)",
+          "oklch(61% 0.116 148)",
+          "oklch(72% 0.100 148)",
+          "oklch(84% 0.070 148)",
+          "oklch(95% 0.025 148)"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Error Red",
+        "canonical": "#d03050",
+        "purpose": "错误语义：错误边框、focus 光晕",
+        "tonalRamp": [
+          "oklch(15% 0.041 15)",
+          "oklch(26% 0.116 15)",
+          "oklch(38% 0.166 15)",
+          "oklch(49% 0.192 15)",
+          "oklch(61% 0.192 15)",
+          "oklch(72% 0.166 15)",
+          "oklch(84% 0.116 15)",
+          "oklch(95% 0.041 15)"
+        ]
+      },
+      "danger-strong": {
+        "role": "tertiary",
+        "displayName": "Error Ink",
+        "canonical": "#b42318",
+        "purpose": "字段错误提示文字、错误数字",
+        "tonalRamp": [
+          "oklch(15% 0.038 30)",
+          "oklch(26% 0.109 30)",
+          "oklch(38% 0.156 30)",
+          "oklch(49% 0.179 30)",
+          "oklch(61% 0.179 30)",
+          "oklch(72% 0.156 30)",
+          "oklch(84% 0.109 30)",
+          "oklch(95% 0.038 30)"
+        ]
+      },
+      "danger-soft": {
+        "role": "tertiary",
+        "displayName": "Error Wash",
+        "canonical": "#fef3f2",
+        "purpose": "错误提示条底色",
+        "tonalRamp": [
+          "oklch(15% 0.003 24)",
+          "oklch(26% 0.007 24)",
+          "oklch(38% 0.010 24)",
+          "oklch(49% 0.012 24)",
+          "oklch(61% 0.012 24)",
+          "oklch(72% 0.010 24)",
+          "oklch(84% 0.007 24)",
+          "oklch(95% 0.003 24)"
+        ]
+      },
+      "warning": {
+        "role": "tertiary",
+        "displayName": "Warning Amber",
+        "canonical": "#975b00",
+        "purpose": "警告语义文字",
+        "tonalRamp": [
+          "oklch(15% 0.025 67)",
+          "oklch(26% 0.070 67)",
+          "oklch(38% 0.100 67)",
+          "oklch(49% 0.115 67)",
+          "oklch(61% 0.115 67)",
+          "oklch(72% 0.100 67)",
+          "oklch(84% 0.070 67)",
+          "oklch(95% 0.025 67)"
+        ]
+      },
+      "success": {
+        "role": "tertiary",
+        "displayName": "Success Green",
+        "canonical": "#2f7a3f",
+        "purpose": "成功语义文字",
+        "tonalRamp": [
+          "oklch(15% 0.025 148)",
+          "oklch(26% 0.070 148)",
+          "oklch(38% 0.100 148)",
+          "oklch(49% 0.116 148)",
+          "oklch(61% 0.116 148)",
+          "oklch(72% 0.100 148)",
+          "oklch(84% 0.070 148)",
+          "oklch(95% 0.025 148)"
+        ]
+      },
+      "tag-warning-fg": {
+        "role": "tertiary",
+        "displayName": "Warning Tag Text",
+        "canonical": "#975b00",
+        "purpose": "P1 / 警告标签文字",
+        "tonalRamp": [
+          "oklch(15% 0.025 67)",
+          "oklch(26% 0.070 67)",
+          "oklch(38% 0.100 67)",
+          "oklch(49% 0.115 67)",
+          "oklch(61% 0.115 67)",
+          "oklch(72% 0.100 67)",
+          "oklch(84% 0.070 67)",
+          "oklch(95% 0.025 67)"
+        ]
+      },
+      "tag-warning-bg": {
+        "role": "tertiary",
+        "displayName": "Warning Tag Fill",
+        "canonical": "rgba(178, 107, 0, 0.15)",
+        "purpose": "P1 / 警告标签底色",
+        "tonalRamp": [
+          "oklch(15% 0.025 67)",
+          "oklch(26% 0.070 67)",
+          "oklch(38% 0.100 67)",
+          "oklch(49% 0.115 67)",
+          "oklch(61% 0.115 67)",
+          "oklch(72% 0.100 67)",
+          "oklch(84% 0.070 67)",
+          "oklch(95% 0.025 67)"
+        ]
+      },
+      "tag-error-fg": {
+        "role": "tertiary",
+        "displayName": "Error Tag Text",
+        "canonical": "#b91c3c",
+        "purpose": "P0 / 错误标签文字",
+        "tonalRamp": [
+          "oklch(15% 0.040 17)",
+          "oklch(26% 0.112 17)",
+          "oklch(38% 0.161 17)",
+          "oklch(49% 0.185 17)",
+          "oklch(61% 0.185 17)",
+          "oklch(72% 0.161 17)",
+          "oklch(84% 0.112 17)",
+          "oklch(95% 0.040 17)"
+        ]
+      },
+      "tag-error-bg": {
+        "role": "tertiary",
+        "displayName": "Error Tag Fill",
+        "canonical": "rgba(208, 48, 80, 0.12)",
+        "purpose": "P0 / 错误标签底色",
+        "tonalRamp": [
+          "oklch(15% 0.040 17)",
+          "oklch(26% 0.112 17)",
+          "oklch(38% 0.161 17)",
+          "oklch(49% 0.185 17)",
+          "oklch(61% 0.185 17)",
+          "oklch(72% 0.161 17)",
+          "oklch(84% 0.112 17)",
+          "oklch(95% 0.040 17)"
+        ]
+      },
+      "tag-success-fg": {
+        "role": "tertiary",
+        "displayName": "Success Tag Text",
+        "canonical": "#347a44",
+        "purpose": "成功标签文字",
+        "tonalRamp": [
+          "oklch(15% 0.023 149)",
+          "oklch(26% 0.066 149)",
+          "oklch(38% 0.094 149)",
+          "oklch(49% 0.108 149)",
+          "oklch(61% 0.108 149)",
+          "oklch(72% 0.094 149)",
+          "oklch(84% 0.066 149)",
+          "oklch(95% 0.023 149)"
+        ]
+      },
+      "tag-success-bg": {
+        "role": "tertiary",
+        "displayName": "Success Tag Fill",
+        "canonical": "rgba(60, 140, 78, 0.12)",
+        "purpose": "成功标签底色",
+        "tonalRamp": [
+          "oklch(15% 0.023 149)",
+          "oklch(26% 0.066 149)",
+          "oklch(38% 0.094 149)",
+          "oklch(49% 0.108 149)",
+          "oklch(61% 0.108 149)",
+          "oklch(72% 0.094 149)",
+          "oklch(84% 0.066 149)",
+          "oklch(95% 0.023 149)"
+        ]
+      },
+      "tag-info-fg": {
+        "role": "tertiary",
+        "displayName": "Info Tag Text",
+        "canonical": "#006b9e",
+        "purpose": "P2 / 信息标签文字",
+        "tonalRamp": [
+          "oklch(15% 0.024 240)",
+          "oklch(26% 0.068 240)",
+          "oklch(38% 0.098 240)",
+          "oklch(49% 0.113 240)",
+          "oklch(61% 0.113 240)",
+          "oklch(72% 0.098 240)",
+          "oklch(84% 0.068 240)",
+          "oklch(95% 0.024 240)"
+        ]
+      },
+      "tag-info-bg": {
+        "role": "tertiary",
+        "displayName": "Info Tag Fill",
+        "canonical": "rgba(0, 107, 158, 0.12)",
+        "purpose": "P2 / 信息标签底色",
+        "tonalRamp": [
+          "oklch(15% 0.024 240)",
+          "oklch(26% 0.068 240)",
+          "oklch(38% 0.098 240)",
+          "oklch(49% 0.113 240)",
+          "oklch(61% 0.113 240)",
+          "oklch(72% 0.098 240)",
+          "oklch(84% 0.068 240)",
+          "oklch(95% 0.024 240)"
+        ]
+      },
+      "tag-default-fg": {
+        "role": "tertiary",
+        "displayName": "Default Tag Text",
+        "canonical": "#313435",
+        "purpose": "P3 / 中性标签文字",
+        "tonalRamp": [
+          "oklch(15% 0.001 220)",
+          "oklch(26% 0.003 220)",
+          "oklch(38% 0.004 220)",
+          "oklch(49% 0.004 220)",
+          "oklch(61% 0.004 220)",
+          "oklch(72% 0.004 220)",
+          "oklch(84% 0.003 220)",
+          "oklch(95% 0.001 220)"
+        ]
+      },
+      "tag-default-bg": {
+        "role": "tertiary",
+        "displayName": "Default Tag Fill",
+        "canonical": "rgba(60, 63, 64, 0.08)",
+        "purpose": "P3 / 中性标签底色",
+        "tonalRamp": [
+          "oklch(15% 0.001 220)",
+          "oklch(26% 0.003 220)",
+          "oklch(38% 0.004 220)",
+          "oklch(49% 0.004 220)",
+          "oklch(61% 0.004 220)",
+          "oklch(72% 0.004 220)",
+          "oklch(84% 0.003 220)",
+          "oklch(95% 0.001 220)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "每页页头一句标题，20px/600，与右侧操作区同处一行。"
+      },
+      "kpi-value": {
+        "displayName": "KPI Value",
+        "purpose": "页面顶部数字概览条里的数，24px/600 等宽数字。"
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Tab 内小节、弹窗标题、卡片标题，15px/600。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "表格正文、弹窗正文、看板卡片正文，14px/450。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "侧栏导航、按钮、输入框、看板列头、页签，13px/500。"
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "说明、时间戳、药丸文字、字段标签、空状态说明，12px/400。"
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "头像首字母、编号徽标、分组标题，11px/600。"
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "编号、会话 Cookie 名、字段名等行内代码。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel",
+        "value": "0px 1px 2px -1px rgb(41 47 61 / 0.06), 0px 1px 3px 0px rgb(41 47 61 / 0.05)",
+        "purpose": "面板、白卡、看板卡片的静态阴影——薄到几乎看不见。"
+      },
+      {
+        "name": "card",
+        "value": "0px 1px 6px -1px rgb(41 47 61 / 0.03), 0px 1px 4px 0px rgb(41 47 61 / 0.04)",
+        "purpose": "白卡静态阴影（更浅的一档）。"
+      },
+      {
+        "name": "card-hover",
+        "value": "0px 2px 4px -1px rgb(41 47 61 / 0.04), 0px 4px 6px -1px rgb(41 47 61 / 0.05)",
+        "purpose": "看板卡片与可点卡片 hover 时。"
+      },
+      {
+        "name": "popover",
+        "value": "0px 10px 10px -10px rgb(41 47 61 / 0.04), 0px 30px 60px -12px rgb(41 47 61 / 0.1)",
+        "purpose": "弹窗、下拉、被拖起的卡片。"
+      },
+      {
+        "name": "segment",
+        "value": "0px 1px 2px rgb(41 47 61 / 0.1)",
+        "purpose": "分段控件里被选中的那一格。"
+      },
+      {
+        "name": "focus",
+        "value": "0 0 0 3px rgb(0 107 158 / 0.16)",
+        "purpose": "输入框与选择器的聚焦光晕。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-standard",
+        "value": "cubic-bezier(0.23, 1, 0.32, 1)",
+        "purpose": "默认缓动：强 ease-out，用于颜色/透明度/边框过渡。"
+      },
+      {
+        "name": "dur-fast",
+        "value": "150ms",
+        "purpose": "默认时长：hover、focus、背景与描边变色。"
+      },
+      {
+        "name": "dur-slow",
+        "value": "200ms",
+        "purpose": "稍重的过渡（展开、位移）。"
+      },
+      {
+        "name": "press",
+        "value": "scale(0.98) 120ms",
+        "purpose": "按钮按下的唯一「位移」——缩放，不移动元素。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "560px"
+      },
+      {
+        "name": "md",
+        "value": "640px"
+      },
+      {
+        "name": "lg",
+        "value": "760px"
+      },
+      {
+        "name": "xl",
+        "value": "1180px"
+      },
+      {
+        "name": "sidebar",
+        "value": "240px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "全屏唯一的实心色块：主操作。28px 高、6px 圆角。",
+      "html": "<button class=\"ds-btn-primary\">新建工单</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:1.75rem; min-width:3rem; padding:0 0.75rem; border:1px solid var(--pm-accent,#006b9e); border-radius:6px; background:var(--pm-accent,#006b9e); color:var(--pm-ground,#fff); font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.8125rem; font-weight:500; line-height:1; cursor:pointer; transition:background-color 150ms cubic-bezier(0.23,1,0.32,1), transform 120ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-primary:hover { background:var(--pm-accent-hover,#005a86); border-color:var(--pm-accent-hover,#005a86); } .ds-btn-primary:active { transform:scale(0.98); } .ds-btn-primary:focus-visible { outline:2px solid var(--pm-accent,#006b9e); outline-offset:2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "白底发丝线描边，不填灰；hover 只换底。",
+      "html": "<button class=\"ds-btn-secondary\">提交验收</button>",
+      "css": ".ds-btn-secondary { display:inline-flex; align-items:center; justify-content:center; height:1.75rem; min-width:3rem; padding:0 0.75rem; border:1px solid var(--pm-line-strong,#d5d7d9); border-radius:6px; background:var(--pm-ground,#fff); color:var(--pm-ink,#16181d); font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.8125rem; font-weight:500; line-height:1; cursor:pointer; transition:background-color 150ms cubic-bezier(0.23,1,0.32,1), transform 120ms cubic-bezier(0.23,1,0.32,1); } .ds-btn-secondary:hover { background:var(--pm-layer,#f1f2f4); } .ds-btn-secondary:active { transform:scale(0.98); } .ds-btn-secondary:focus-visible { outline:2px solid var(--pm-accent,#006b9e); outline-offset:2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "28px 高、6px 圆角；聚焦时边框换强调色并出 3px 光晕。",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">负责人</span><input class=\"ds-input\" placeholder=\"搜索姓名\" /></label>",
+      "css": ".ds-field { display:flex; flex-direction:column; gap:4px; } .ds-field-label { font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; font-weight:500; color:var(--pm-ink-faint,#525659); } .ds-input { height:1.75rem; padding:0 0.5rem; border:1px solid var(--pm-line-strong,#d5d7d9); border-radius:6px; background:var(--pm-ground,#fff); color:var(--pm-ink,#16181d); font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.8125rem; outline:none; transition:border-color 150ms cubic-bezier(0.23,1,0.32,1), box-shadow 150ms cubic-bezier(0.23,1,0.32,1); } .ds-input::placeholder { color:var(--pm-ink-ghost,#656a6d); } .ds-input:focus { border-color:var(--pm-accent,#006b9e); box-shadow:0 0 0 3px rgb(0 107 158 / 0.16); }"
+    },
+    {
+      "name": "Nav Item",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "侧栏导航项：选中是中性浅底 + 主墨色，不是蓝底蓝条。",
+      "html": "<nav class=\"ds-nav\"><button class=\"ds-nav-item\">项目</button><button class=\"ds-nav-item is-active\">快速跟进</button></nav>",
+      "css": ".ds-nav { display:flex; flex-direction:column; gap:1px; width:180px; padding:8px; background:var(--pm-sidebar,#fff); border-right:1px solid var(--pm-line,#e8eaed); } .ds-nav-item { display:flex; align-items:center; height:32px; padding:0 8px; border:0; border-radius:6px; background:transparent; color:var(--pm-ink-soft,#313435); font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.8125rem; font-weight:500; text-align:left; cursor:pointer; transition:background-color 150ms cubic-bezier(0.23,1,0.32,1), color 150ms cubic-bezier(0.23,1,0.32,1); } .ds-nav-item:hover { background:var(--pm-nav-hover-bg,#f6f7f9); color:var(--pm-ink,#16181d); } .ds-nav-item.is-active { background:var(--pm-nav-active-bg,#eef0f3); color:var(--pm-ink,#16181d); } .ds-nav-item:focus-visible { outline:2px solid var(--pm-accent,#006b9e); outline-offset:-2px; }"
+    },
+    {
+      "name": "Status Pill",
+      "kind": "chip",
+      "refersTo": "status-pill-done",
+      "description": "状态药丸：22px 高、999px 圆角、浅底深字，旁边永远有状态名。",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill ds-pill--idle\"><i class=\"ds-dot\"></i>待处理</span><span class=\"ds-pill ds-pill--active\"><i class=\"ds-dot\"></i>处理中</span><span class=\"ds-pill ds-pill--pending\"><i class=\"ds-dot\"></i>待确认</span><span class=\"ds-pill ds-pill--done\"><i class=\"ds-dot\"></i>已关闭</span></div>",
+      "css": ".ds-pills { display:flex; gap:6px; flex-wrap:wrap; } .ds-pill { display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 9px; border-radius:999px; font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; font-weight:500; line-height:1; white-space:nowrap; } .ds-dot { width:6px; height:6px; border-radius:50%; background:currentColor; } .ds-pill--idle { color:var(--pm-status-idle-fg,#475467); background:var(--pm-status-idle-bg,#f0f2f5); } .ds-pill--active { color:var(--pm-status-active-fg,#3f4bbb); background:var(--pm-status-active-bg,#eef0fd); } .ds-pill--pending { color:var(--pm-status-pending-fg,#975b00); background:var(--pm-status-pending-bg,#fbf1e1); } .ds-pill--done { color:var(--pm-status-done-fg,#2f7a3f); background:var(--pm-status-done-bg,#e9f4ec); }"
+    },
+    {
+      "name": "Priority Tag",
+      "kind": "chip",
+      "description": "优先级药丸：22px 高、浅底 + 深字 + 1px 同色系边框；P0 红 / P1 橙 / P2 蓝 / P3 灰。",
+      "html": "<div class=\"ds-tags\"><span class=\"ds-tag ds-tag--p0\">P0</span><span class=\"ds-tag ds-tag--p1\">P1</span><span class=\"ds-tag ds-tag--p2\">P2</span><span class=\"ds-tag ds-tag--p3\">P3</span></div>",
+      "css": ".ds-tags { display:flex; gap:6px; } .ds-tag { display:inline-flex; align-items:center; height:22px; padding:0 8px; border:1px solid transparent; border-radius:999px; font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.6875rem; font-weight:600; line-height:1; } .ds-tag--p0 { color:var(--pm-tag-error-fg,#b91c3c); background:var(--pm-tag-error-bg,rgba(208,48,80,0.12)); border-color:var(--pm-tag-error-border,rgba(208,48,80,0.3)); } .ds-tag--p1 { color:var(--pm-tag-warning-fg,#975b00); background:var(--pm-tag-warning-bg,rgba(178,107,0,0.15)); border-color:var(--pm-tag-warning-border,rgba(178,107,0,0.35)); } .ds-tag--p2 { color:var(--pm-tag-info-fg,#006b9e); background:var(--pm-tag-info-bg,rgba(0,107,158,0.12)); border-color:var(--pm-tag-info-border,rgba(0,107,158,0.3)); } .ds-tag--p3 { color:var(--pm-tag-default-fg,#313435); background:var(--pm-tag-default-bg,rgba(60,63,64,0.08)); border-color:var(--pm-tag-default-border,rgba(60,63,64,0.2)); }"
+    },
+    {
+      "name": "KPI Card",
+      "kind": "card",
+      "refersTo": "kpi",
+      "description": "数字概览条：白纸 + 发丝线，12px 灰标签、24px 等宽数字、12px 副说明。",
+      "html": "<div class=\"ds-kpi\"><span class=\"ds-kpi-label\">验收打回</span><span class=\"ds-kpi-value\">7</span><span class=\"ds-kpi-sub\">近 30 天</span></div>",
+      "css": ".ds-kpi { display:flex; flex-direction:column; gap:2px; width:180px; padding:0.75rem 0.875rem; background:var(--pm-ground,#fff); border:1px solid var(--pm-line,#e8eaed); border-radius:10px; } .ds-kpi-label { font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; font-weight:500; line-height:1.4; color:var(--pm-ink-ghost,#656a6d); } .ds-kpi-value { font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:1.5rem; font-weight:600; line-height:1.25; letter-spacing:-0.02em; font-variant-numeric:tabular-nums; color:var(--pm-ink,#16181d); } .ds-kpi-sub { font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; line-height:1.4; color:var(--pm-ink-ghost,#656a6d); }"
+    },
+    {
+      "name": "Board Card",
+      "kind": "custom",
+      "refersTo": "board-card",
+      "description": "看板卡片：白纸 + 10px 圆角 + 12px 内边距；动作按钮常驻可见，不 hover 才浮出。",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-head\"><span class=\"ds-card-code\">FU-1042</span><span class=\"ds-tag ds-tag--p1\">P1</span></div><button class=\"ds-card-title\">导出报表偶发缺最后一列</button><div class=\"ds-card-meta\"><span>张三</span><span>2 天前</span></div><div class=\"ds-card-actions\"><button class=\"ds-card-act\">开始处理</button></div></article>",
+      "css": ".ds-card { display:flex; flex-direction:column; gap:8px; width:260px; padding:0.75rem; background:var(--pm-ground,#fff); border:1px solid var(--pm-line,#e8eaed); border-radius:10px; box-shadow:0px 1px 2px -1px rgb(41 47 61 / 0.06), 0px 1px 3px 0px rgb(41 47 61 / 0.05); transition:border-color 150ms cubic-bezier(0.23,1,0.32,1), box-shadow 150ms cubic-bezier(0.23,1,0.32,1); } .ds-card:hover { border-color:var(--pm-line-strong,#d5d7d9); box-shadow:0px 2px 4px -1px rgb(41 47 61 / 0.04), 0px 4px 6px -1px rgb(41 47 61 / 0.05); } .ds-card-head { display:flex; align-items:center; gap:6px; font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; color:var(--pm-ink-ghost,#656a6d); } .ds-card-code { font-family:var(--pm-font-mono,ui-monospace,Menlo,monospace); font-variant-numeric:tabular-nums; } .ds-card-title { border:0; background:transparent; padding:0; text-align:left; font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.875rem; font-weight:600; line-height:1.45; color:var(--pm-ink,#16181d); cursor:pointer; } .ds-card-title:hover { color:var(--pm-accent,#006b9e); } .ds-card-title:focus-visible { outline:2px solid var(--pm-accent,#006b9e); outline-offset:2px; border-radius:6px; } .ds-card-meta { display:flex; gap:10px; font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; color:var(--pm-ink-ghost,#656a6d); } .ds-card-actions { display:flex; gap:6px; margin-top:4px; } .ds-card-act { height:1.625rem; padding:0 0.5rem; border:1px solid var(--pm-line,#e8eaed); border-radius:6px; background:var(--pm-ground,#fff); color:var(--pm-ink-soft,#313435); font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.75rem; font-weight:500; cursor:pointer; transition:background-color 150ms cubic-bezier(0.23,1,0.32,1), border-color 150ms cubic-bezier(0.23,1,0.32,1), color 150ms cubic-bezier(0.23,1,0.32,1); } .ds-card-act:hover { background:var(--pm-accent-subtle,#ebf6fc); border-color:var(--pm-accent,#006b9e); color:var(--pm-accent,#006b9e); } .ds-card-act:focus-visible { outline:2px solid var(--pm-accent,#006b9e); outline-offset:1px; }"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segment-active",
+      "description": "视图/维度切换：Mist Layer 底槽，选中格白纸 + 硬边浅阴影。",
+      "html": "<div class=\"ds-seg\" role=\"tablist\"><button class=\"ds-seg-btn is-active\" role=\"tab\">看板</button><button class=\"ds-seg-btn\" role=\"tab\">表格</button></div>",
+      "css": ".ds-seg { display:inline-flex; align-items:center; gap:1px; padding:1px; background:var(--pm-layer,#f1f2f4); border:1px solid var(--pm-line,#e8eaed); border-radius:8px; } .ds-seg-btn { display:inline-flex; align-items:center; height:24px; padding:0 9px; border:0; border-radius:5px; background:transparent; color:var(--pm-ink-faint,#525659); font-family:var(--pm-font,'Inter','PingFang SC',sans-serif); font-size:0.8125rem; font-weight:500; line-height:1; cursor:pointer; transition:background-color 150ms cubic-bezier(0.23,1,0.32,1), color 150ms cubic-bezier(0.23,1,0.32,1), box-shadow 150ms cubic-bezier(0.23,1,0.32,1); } .ds-seg-btn:hover { color:var(--pm-ink,#16181d); } .ds-seg-btn.is-active { background:var(--pm-ground,#fff); color:var(--pm-ink,#16181d); box-shadow:0px 1px 2px rgb(41 47 61 / 0.1); } .ds-seg-btn:focus-visible { outline:2px solid var(--pm-accent,#006b9e); outline-offset:1px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "安静的台账",
+    "overview": "这是一个记账的地方，不是仪表盘。白纸落在冷灰桌面上，发丝线把层次分开，阴影薄到几乎看不见——所有视觉预算都留给文字本身：谁的、什么时候、第几轮、被打回几次。界面不替人下结论，长得也不该替人下结论。\n\n颜色只有两处出声。一个是唯一的冷蓝强调色，给主操作、选中项和焦点环；另一个是状态色，只由 6px 小圆点和 22px 高的浅底药丸承载，从不铺成大色块。剩下的全是灰：四级墨色写正文，三级线色分层次，四层地面承担全部的空间关系。\n\n密度按桌面工具来：控件 28px 高，正文 14px，表格行高 40px，看板四列等宽铺满可视区。字号、间距、控件高度全部走 rem，用户把浏览器字号调大时整页跟着长，不会把字裁掉。中文优先，数字一律等宽（tabular-nums），刷新时不会左右跳。",
+    "keyCharacteristics": [
+      "四层地面：冷灰画布之上是白纸，白纸之上是浅面与层；层次靠 1px 发丝线，不靠阴影",
+      "唯一强调色（冷蓝），一屏露面不超过三处",
+      "状态只由小圆点、浅底药丸、1px 边框承载，不铺大面",
+      "控件 28px、正文 14px、表格行高 40px；全部 rem，随用户字号缩放",
+      "等宽数字、等宽编号、四级墨色文字；从不使用纯黑",
+      "圆角克制：控件 6px、面板与弹窗 8px、卡片与看板分区 10px",
+      "动效 150–200ms 的强 ease-out，只改颜色/透明度与 ≤2px 位移"
+    ],
+    "rules": [
+      {
+        "name": "The One Voice Rule（单声部）",
+        "body": "一屏之内强调色露面不超过三处：一个主操作、一个选中态、一个焦点环。第二处蓝色出现时，先问它是不是真的在主操作。",
+        "section": "colors"
+      },
+      {
+        "name": "The No Color Field Rule（不铺色块）",
+        "body": "状态色永远不铺满容器。它只出现在 6px 圆点、22px 药丸、1px 边框与图标底色里。整列变红是禁止的，红色只用来数数。",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Greys Rule（不并两套灰）",
+        "body": "墨色只有四级、线色只有三级。需要新的一档灰时，先确认现有四档是不是没被用对——同屏出现两套相近的灰就是 bug。",
+        "section": "colors"
+      },
+      {
+        "name": "The Rem Rule（rem 写到底）",
+        "body": "字号、间距、控件高度都写 rem。只有两样东西写 px：44px 命中区、24px 关闭按钮——它们是物理尺寸，不随字号缩放。",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule（数字等宽）",
+        "body": "任何会变的数字加 tabular-nums：KPI、计数、编号、时间、列里的数。",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-By-Default Rule（默认不抬）",
+        "body": "静态内容不靠阴影分层。阴影只在 hover、浮层、聚焦三种状态下出现；除此之外加阴影，说明层次没用线分清楚。",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do 用 `--pm-*` 的 CSS 变量取色、取圆角、取间距；`plane.css` 是唯一 token 出处，新值先定义成 token 再用。",
+      "Do 让状态同时有颜色和文字：圆点/药丸旁边永远有状态名，颜色不单独传意。",
+      "Do 把数字设为等宽（tabular-nums）。",
+      "Do 让所有可点元素在键盘焦点下看得见（2px 强调色 outline，offset 2px）。",
+      "Do 用 `.pm-page-head` 的页头结构收住每页的第一屏：标题 + 一句说明 + 右侧操作 + 底部发丝线。",
+      "Do 命中区靠伪元素撑大，视觉尺寸不动。"
+    ],
+    "donts": [
+      "Don't 铺大色块：整列、整卡、整行不铺状态色或强调色。",
+      "Don't 在 `.vue` 里写色值——静态检查（`scripts/ui_design_audit.py` D04）会拒绝。",
+      "Don't 造第二套灰、第二套圆角、第二套阴影；同一视觉单元在全站只用一档间距。",
+      "Don't 用 26px 大标题 + 一大块留白做页面头（那是旧后台模板的 hero）。",
+      "Don't 让动作只在 hover 时出现（触屏点不到，鼠标用户也多点一次心智）。",
+      "Don't 把字号、间距、控件高度写死 px（除了 44px 命中区与 24px 关闭按钮这两个物理尺寸）。",
+      "Don't 给静态内容加阴影来分层。",
+      "Don't 用纯黑，用 Carbon Ink。"
+    ]
+  }
+}
