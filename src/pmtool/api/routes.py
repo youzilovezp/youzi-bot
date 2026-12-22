@@ -120,6 +120,8 @@ class VerifyFollowUpIn(BaseModel):
     passed: bool
     resolved_at: datetime | None = None
     verified_at: datetime | None = None
+    # 打回（passed=False）时必填：写进「复验不通过」事件 payload，时间线读它
+    reason: str | None = None
 
 
 class SetDueIn(BaseModel):
@@ -266,6 +268,7 @@ def api_verify_follow_up(
         res = cmd.verify_follow_up(
             session, user, follow_up_id,
             passed=body.passed, resolved_at=body.resolved_at, verified_at=body.verified_at,
+            reason=body.reason,
         )
     except cmd.NotFound as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -337,6 +340,7 @@ def api_follow_ups(
     session: SessionDep,
     user: UserDep,
     project_id: str | None = None,
+    space_id: str | None = None,
     status: str | None = None,
 ):
     q = session.query(FollowUp)
@@ -345,6 +349,14 @@ def api_follow_ups(
     q = q.filter(FollowUp.superseded_by.is_(None))
     if project_id:
         q = q.filter(FollowUp.project_id == project_id)
+    if space_id:
+        # 空间范围 = 归在这个空间下的项目的工单。看板页的「本空间全部项目」
+        # 以前直接拉全部工单，页头写「空间 A」、数据却是全库（范围语义对不上）。
+        q = q.filter(
+            FollowUp.project_id.in_(
+                select(Project.id).where(Project.space_id == space_id)
+            )
+        )
     if status:
         q = q.filter(FollowUp.status == status)
     rows = q.order_by(FollowUp.created_at).all()

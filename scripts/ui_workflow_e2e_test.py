@@ -242,7 +242,8 @@ def main():
     # ---------- 8. 复验不通过 → 退回处理中 ----------
     print("\n[8] 验收人复验不通过（应退回处理中）")
     status, verified = api(
-        "POST", f"/api/commands/verify-follow-up/{follow_up_id}", {"passed": False}, expect=200
+        "POST", f"/api/commands/verify-follow-up/{follow_up_id}",
+        {"passed": False, "reason": "复验没过"}, expect=200
     )
     check(
         "复验不通过触发重开",

@@ -324,9 +324,10 @@ curl -s -X POST http://localhost:18000/api/commands/resolve-follow-up/<follow_up
 ### 4.5 复验不通过 / 通过（验收人）
 
 ```bash
-# 不通过（记「复验不通过」事件 → reopen_count 派生 +1）
+# 不通过（记「复验不通过」事件 → reopen_count 派生 +1）；原因必填，写进事件 payload
 curl -s -X POST http://localhost:18000/api/commands/verify-follow-up/<follow_up_id> \
-  -H "Content-Type: application/json" -H "Authorization: Bearer $QA_TOKEN" -d '{"passed": false}'
+  -H "Content-Type: application/json" -H "Authorization: Bearer $QA_TOKEN" \
+  -d '{"passed": false, "reason": "导出报表还是会缺最后一列"}'
 
 # 通过（已关闭）
 curl -s -X POST http://localhost:18000/api/commands/verify-follow-up/<follow_up_id> \
@@ -369,7 +370,7 @@ curl -s "http://localhost:18000/api/metrics/personal/<研发id>" -H "Authorizati
 | 待确认（仅从「处理中」） | `POST /api/commands/resolve-follow-up/{id}` |
 | 已关闭（仅从「待确认」） | `POST /api/commands/verify-follow-up/{id}`（`passed: true`）|
 | 处理中（仅从「待处理」） | `POST /api/commands/start-follow-up/{id}` |
-| 处理中（仅从「待确认」） | `POST /api/commands/verify-follow-up/{id}`（`passed: false`）|
+| 处理中（仅从「待确认」） | `POST /api/commands/verify-follow-up/{id}`（`passed: false` + 必填 `reason`）|
 | 待处理 | 无对应命令（状态机不支持回退），提示后回滚 |
 
 > 修正（2026-12-18）：以前「处理中」一律映射到 `verify-follow-up(passed:false)`，

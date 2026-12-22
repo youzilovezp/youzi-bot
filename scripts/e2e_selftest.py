@@ -158,7 +158,10 @@ def main() -> None:
     # ---- 5. 复验不通过一次（reopen_count +1）----
     st, _ = call("POST", f"/api/commands/resolve-follow-up/{fu1}", "dev", {})
     ask(st == 200, f"研发提交复验 -> {st}")
-    st, v1 = call("POST", f"/api/commands/verify-follow-up/{fu1}", "qa", {"passed": False})
+    st, v1 = call(
+        "POST", f"/api/commands/verify-follow-up/{fu1}", "qa",
+        {"passed": False, "reason": "复验没过"},
+    )
     ask(st == 200 and v1.get("reopened") is True, f"复验不通过 -> {st} reopened={v1.get('reopened')}")
 
     # ---- 6. 修复后复验通过 ----

@@ -32,6 +32,7 @@ from pmtool.models import (  # noqa: E402
 from pmtool.services import audit as audit_svc  # noqa: E402
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import permissions as perm  # noqa: E402
+from pmtool.services.commands_base import CommandError  # noqa: E402
 from pmtool.services.permissions import PermissionDenied  # noqa: E402
 from pmtool.state_machines import IllegalTransition  # noqa: E402
 
@@ -265,13 +266,41 @@ def test_verify_passed_closes_follow_up(db, world):
 
 def test_verify_failed_reopens_and_records_event(db, world):
     _, fu = _make_pending_followup(db, world)
-    res = cmd.verify_follow_up(db, world["qa"], fu.id, passed=False)
+    res = cmd.verify_follow_up(
+        db, world["qa"], fu.id, passed=False, reason="导出还是缺最后一列"
+    )
     db.flush()
     assert res.status == "处理中"
     assert res.reopened is True
     assert db.get(FollowUp, fu.id).status == "处理中"
     # reopen_count 由事件派生
     assert audit_svc.reopen_count(db, fu.id) == 1
+    # 打回原因落进「复验不通过」事件：产品要回答「这一轮为什么被打回」
+    evs = db.execute(
+        select(FollowUpEvent).where(FollowUpEvent.follow_up_id == fu.id)
+    ).scalars().all()
+    rejected = [e for e in evs if e.type == "复验不通过"]
+    assert len(rejected) == 1
+    assert "导出还是缺最后一列" in (rejected[0].payload or "")
+
+
+def test_verify_failed_requires_reason(db, world):
+    """打回必须写原因：不写就拦在命令层，状态一点都不动。"""
+    _, fu = _make_pending_followup(db, world)
+    with pytest.raises(CommandError, match="原因"):
+        cmd.verify_follow_up(db, world["qa"], fu.id, passed=False)
+    with pytest.raises(CommandError, match="原因"):
+        cmd.verify_follow_up(db, world["qa"], fu.id, passed=False, reason="   ")
+    db.flush()
+    assert db.get(FollowUp, fu.id).status == "待确认", "被拒的打回不能留下半个状态转移"
+    assert audit_svc.reopen_count(db, fu.id) == 0
+
+
+def test_verify_pass_needs_no_reason(db, world):
+    """通过不需要原因：只有打回要留痕。"""
+    _, fu = _make_pending_followup(db, world)
+    res = cmd.verify_follow_up(db, world["qa"], fu.id, passed=True)
+    assert res.status == "已关闭"
 
 
 def test_verify_denied_for_dev(db, world):
@@ -318,7 +347,9 @@ def test_full_flow_traceable(db, world):
     db.flush()
 
     # ④ 复验不通过 → 打回处理中
-    v1 = cmd.verify_follow_up(db, world["qa"], dev_issue.id, passed=False)
+    v1 = cmd.verify_follow_up(
+        db, world["qa"], dev_issue.id, passed=False, reason="复验没过"
+    )
     db.flush()
     assert v1.reopened is True
 

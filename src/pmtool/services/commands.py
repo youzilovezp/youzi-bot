@@ -198,8 +198,14 @@ def verify_follow_up(
     passed: bool,
     resolved_at: datetime | None = None,
     verified_at: datetime | None = None,
+    reason: str | None = None,
 ) -> VerifyResult:
-    """复验：通过 → 已关闭；不通过 → 回退到「处理中」并记「复验不通过」事件。"""
+    """复验：通过 → 已关闭；不通过 → 回退到「处理中」并记「复验不通过」事件。
+
+    不通过（打回）必须写原因：产品要回答的第一个问题是「这一轮为什么被打回」，
+    次数由事件派生得出，原因不落库就永远查不到。原因写进「复验不通过」事件的
+    payload，时间线直接读它（FollowUpModal 的 eventView）。
+    """
     fu = session.get(FollowUp, follow_up_id)
     if fu is None:
         raise NotFound(f"工单不存在: {follow_up_id}")
@@ -213,6 +219,11 @@ def verify_follow_up(
 
     if fu.status != "待确认":
         raise IllegalTransition(f"工单状态为「{fu.status}」，只有「待确认」才能复验")
+
+    # 权限与状态校验之后再校验入参：403 / 409 的用例不该先被入参校验拦成 400
+    reason_text = (reason or "").strip()
+    if not passed and not reason_text:
+        raise CommandError("打回（复验不通过）必须填写原因")
 
     target = "已关闭" if passed else "处理中"
     if not follow_up_can_transition(fu.status, target):
@@ -244,7 +255,10 @@ def verify_follow_up(
             fu.id,
             "复验不通过",
             actor_id=actor.id,
-            payload=json.dumps({"from": "待确认", "to": "处理中"}, ensure_ascii=False),
+            payload=json.dumps(
+                {"from": "待确认", "to": "处理中", "reason": reason_text},
+                ensure_ascii=False,
+            ),
         )
 
     # 4. 审计：状态转移 + 业绩字段（resolved_at / verified_at 是业绩字段）

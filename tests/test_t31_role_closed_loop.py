@@ -169,7 +169,7 @@ def test_main_loop_closed_across_roles(world):
     r = c.post(
         f"/api/commands/verify-follow-up/{fid}",
         headers=_h(w, "qa"),
-        json={"passed": False},
+        json={"passed": False, "reason": "复验没过"},
     )
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "处理中" and r.json()["reopened"] is True

@@ -322,6 +322,6 @@ def test_commit_visible_before_response_sent(app_and_world):
     ver = client.post(
         f"/api/commands/verify-follow-up/{fid}",
         headers=auth_headers(w["qa"]),
-        json={"passed": False},
+        json={"passed": False, "reason": "复验没过"},
     )
     assert ver.status_code == 200, ver.json()

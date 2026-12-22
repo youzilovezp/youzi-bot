@@ -27,6 +27,7 @@ os.environ["FEISHU_MOCK"] = "1"
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import (  # noqa: E402
+    FollowUp,
     NotificationOutbox,
     Project,
     Space,
@@ -178,6 +179,36 @@ def test_my_spaces_includes_pm_who_owns_project_but_not_space_member(engine, cli
     assert r.status_code == 200
     rows = r.json()
     assert [x["id"] for x in rows] == [w["theirs"].id], "PM 负责了项目，就该看到这个空间"
+
+
+# ---------------------------------------------------------------------------
+# GET /api/follow-ups?space_id=：看板「本空间全部项目」的范围语义
+# ---------------------------------------------------------------------------
+def test_follow_ups_space_id_stays_inside_the_space(client, engine):
+    """页头写「空间 A / 本空间全部项目」，数据就必须只在空间 A 里。
+
+    以前这里请求带的是空参数（等于全部工单），空间筛选形同虚设。
+    """
+    c, w = client
+    factory = make_session_factory(engine)
+    with factory() as s:
+        s.add_all(
+            [
+                FollowUp(title=_u("空间一的工单"), project_id=w["p1"].id),
+                FollowUp(title=_u("空间二的工单"), project_id=w["p3"].id),
+            ]
+        )
+        s.commit()
+
+    rows = c.get(f"/api/follow-ups?space_id={w['mine'].id}", headers=_h(w["dev"])).json()
+    titles = [r["title"] for r in rows]
+    assert len(titles) == 1 and titles[0].startswith("空间一的工单"), titles
+
+    everything = c.get("/api/follow-ups", headers=_h(w["dev"])).json()
+    assert len(everything) == 2, "不带 space_id 时仍然是全部（老行为不变）"
+
+    none = c.get("/api/follow-ups?space_id=nope", headers=_h(w["dev"])).json()
+    assert none == [], "空间下没有项目时返回空列表，不是回落成全部"
 
 
 # ---------------------------------------------------------------------------

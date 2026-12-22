@@ -183,7 +183,10 @@ def main() -> int:
         "R3", "初始 reopen_count = 0",
     )
     api(f"/api/commands/resolve-follow-up/{fu1}", "dev", "POST", {})
-    api(f"/api/commands/verify-follow-up/{fu1}", "qa", "POST", {"passed": False})
+    api(
+        f"/api/commands/verify-follow-up/{fu1}", "qa", "POST",
+        {"passed": False, "reason": "复验没过"},
+    )
     fus = api(f"/api/follow-ups?project_id={proj}", "qa")
     got = next((f.get("reopen_count") for f in fus if f["id"] == fu1), None)
     check(got == 1, "R3", f"复验不通过一次 → 打回次数 = 1（实际 {got}）")
