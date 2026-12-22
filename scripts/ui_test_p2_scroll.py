@@ -218,33 +218,26 @@ def main():
             return False
 
         def pick_stage(text):
-            """选阶段。
+            """把筛选条件写进 URL（页内导航，不刷新）。
 
-            下拉是 teleport 到 body 的弹层，选项不在滚动容器里，
-            所以选项用 Playwright 的真实点击不会碰到滚动容器。
-
-            但打开下拉的那一下点的是页面顶部的 select —— Playwright
-            会把它滚进视口，页面滚动就没了。所以顺序是：
-            先打开下拉（此时滚动会被工具动，不 care），
-            再设滚动位置，最后点选项（选项在弹层里，不影响页面滚动）。
+            筛选条现在只有 项目名称 / 负责人 / 空间 三项，阶段不再是下拉；
+            这个用例要的是「同一 path、不同 query 的滚动位置分开存」，
+            所以用页内导航改 query 即可（下拉点击本身还会把页面滚走）。
             """
-            pg.locator("[aria-label='按阶段筛选'] .n-base-selection").first.click()
-            pg.wait_for_timeout(800)
-            opt = pg.locator(f".n-base-select-option:has-text('{text}')").first
-            if not opt.count():
-                return False
-            # 选之前把页面滚动设回去（打开下拉时可能被工具动过）
-            set_page_scroll(pending_scroll[0])
-            pg.wait_for_timeout(300)
-            opt.click()
+            pg.evaluate(
+                """(v)=>{const app=document.querySelector('#app').__vue_app__;
+                   app.config.globalProperties.$router.push(
+                     '/projects?stage='+encodeURIComponent(v));}""",
+                text,
+            )
             pg.wait_for_timeout(2500)
-            return True
+            return "stage=" in pg.url
 
         # 1) 在 /projects（无 query）滚到 20，然后改筛选 → beforeEach
         #    会把 20 存到 '/projects' 这个键上
         set_page_scroll(20)
         picked = pick_stage("验收中")
-        ok(picked, "阶段筛选可选中「验收中」")
+        ok(picked, "筛选条件可写进 URL（stage=验收中）")
         ok("stage=" in pg.url, "筛选写进了 URL", pg.url)
 
         # 2) 现在在 /projects?stage=验收中，滚到 60，然后离开 → 存到该 query 的键上

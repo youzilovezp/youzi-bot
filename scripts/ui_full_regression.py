@@ -284,19 +284,21 @@ def main() -> None:
         page.locator('.n-modal button:has-text("取消")').click()
         page.wait_for_timeout(400)
 
-        # 筛选：风险
-        # 选项文案会被去术语化重写，按语义关键词点，不按整句文案。
-        page.locator('[aria-label="风险筛选"]').click()
-        page.wait_for_timeout(400)
-        pick_option(page, "P0", "高优先级")
-        page.wait_for_timeout(600)
+        # 筛选条只有三项：项目名称（模糊）/ 负责人 / 空间（下拉）。
+        for lbl in ("按项目名称筛选（模糊）", "按负责人筛选", "按空间筛选"):
+            ok(page.locator(f'[aria-label="{lbl}"]').count() >= 1, f"筛选条有「{lbl}」")
+        ok(
+            page.locator('[aria-label="按阶段筛选"]').count() == 0
+            and page.locator('[aria-label="风险筛选"]').count() == 0,
+            "阶段与风险不再是筛选条下拉（快捷口径在顶部 KPI 卡）",
+        )
+        page.locator('[aria-label="按项目名称筛选（模糊）"] input').fill("点击验证")
+        page.wait_for_timeout(700)
         filtered = page.locator(".vxe-body--row").count()
-        ok(filtered >= 1, f"按高优先级问题筛选有结果（{filtered} 行）")
-        ok("risk=high" in page.url, "筛选写进 URL")
-        page.locator('[aria-label="风险筛选"]').click()
-        page.wait_for_timeout(300)
-        page.locator('.n-base-select-option:has-text("全部")').last.click()
-        page.wait_for_timeout(500)
+        ok(filtered >= 1, f"项目名称模糊查询有结果（{filtered} 行）")
+        ok("q=" in page.url, "筛选写进 URL")
+        page.locator('[aria-label="按项目名称筛选（模糊）"] input').fill("")
+        page.wait_for_timeout(600)
 
         # 筛选读回：URL 是唯一真相，界面跟着 URL 走。
         #
@@ -311,30 +313,31 @@ def main() -> None:
         page.evaluate(
             """()=>{
               const app=document.querySelector('#app').__vue_app__;
-              app.config.globalProperties.$router.push('/projects?risk=high');
+              app.config.globalProperties.$router.push('/projects?q=点击验证');
             }"""
         )
         page.wait_for_timeout(1500)
-        sel_label = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
+        got = page.locator('[aria-label="按项目名称筛选（模糊）"] input').input_value()
+        ok(got == "点击验证", f"页内导航后筛选框跟着 URL（实测 {got!r}）")
         ok(
-            label_has(page, '[aria-label="风险筛选"] .n-base-selection-label', "P0", "高优先级"),
-            f"页内导航后筛选框跟着 URL（实测 {sel_label!r}）",
+            page.locator(".vxe-body--row").count() >= 1,
+            "模糊查询筛出的行还在",
         )
 
         # 同一个组件实例内换筛选：这时旧实现会漏（filters 不再重读）
         page.evaluate(
             """()=>{
               const app=document.querySelector('#app').__vue_app__;
-              app.config.globalProperties.$router.push('/projects?risk=overdue');
+              app.config.globalProperties.$router.push('/projects?q=点击验证-新建项目');
             }"""
         )
         page.wait_for_timeout(1500)
-        sel_label2 = page.locator('[aria-label="风险筛选"] .n-base-selection-label').inner_text()
+        got2 = page.locator('[aria-label="按项目名称筛选（模糊）"] input').input_value()
         ok(
-            label_has(page, '[aria-label="风险筛选"] .n-base-selection-label', "里程碑", "逾期"),
-            f"页内换筛选后筛选框跟着 URL 变（实测 {sel_label2!r}）",
+            got2 == "点击验证-新建项目",
+            f"页内换筛选后筛选框跟着 URL 变（实测 {got2!r}）",
         )
-        ok("risk=overdue" in page.url, "URL 与筛选框一致")
+        ok(page.locator(".vxe-body--row").count() == 1, "模糊查询换词后收到 1 行")
 
         # 表格内容也要跟着变：两次筛选的行数应当不同
         page.evaluate(

@@ -83,36 +83,26 @@ def main():
             f"停留天数旁标「停滞」（{stalled_rows.first.inner_text()[:50] if stalled_rows.count() else ''}）",
         )
 
-        # 风险筛选：有「停滞」档，且选项里写明阈值
-        pg.locator('[aria-label="风险筛选"]').click()
-        pg.wait_for_timeout(400)
-        opt = pg.locator('.n-base-select-option:has-text("停滞")')
-        M.ok(opt.count() >= 1, "风险筛选有「停滞」选项")
+        # 风险口径不再是筛选条下拉（筛选条只有 项目名称 / 负责人 / 空间）：
+        # 快捷入口是顶部 KPI 卡「有风险的」，它写 risk=any；risk=stalled 仍走 URL。
         M.ok(
-            opt.count() >= 1 and "14 天" in opt.first.inner_text(),
-            f"选项里写明阈值（{opt.first.inner_text() if opt.count() else ''}）",
+            pg.locator('[aria-label="风险筛选"]').count() == 0,
+            "筛选条没有风险下拉（只留 项目名称 / 负责人 / 空间）",
         )
-        opt.first.click()
+        pg.goto(f"{UI}/projects?risk=stalled", wait_until="networkidle")
         pg.wait_for_timeout(700)
         M.ok(
             pg.locator(".vxe-body--row").count() == 1,
-            f"按「停滞」筛出 1 行（{pg.locator('.vxe-body--row').count()}）",
+            f"risk=stalled 筛出 1 行（{pg.locator('.vxe-body--row').count()}）",
         )
-        M.ok("risk=stalled" in pg.url, f"筛选写进 URL（{pg.url}）")
 
         # 「任一风险」补齐滞留天数（原来只覆盖 P0/P1 与逾期里程碑）
-        pg.locator('[aria-label="风险筛选"]').click()
-        pg.wait_for_timeout(300)
-        pg.locator('.n-base-select-option:has-text("全部")').last.click()
-        pg.wait_for_timeout(500)
-        pg.locator('[aria-label="风险筛选"]').click()
-        pg.wait_for_timeout(300)
-        pg.locator(
-            ".n-base-select-option",
-            has_text=re.compile("任一风险|以上任意一项"),
-        ).first.click()
+        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        pg.wait_for_timeout(600)
+        pg.locator(".kpi--button", has_text="有风险的").click()
         pg.wait_for_timeout(700)
         body_txt = pg.locator("main").inner_text()
+        M.ok("risk=any" in pg.url, f"KPI「有风险的」写 risk=any（{pg.url}）")
         M.ok("停滞" in body_txt, "「任一风险」现在覆盖停滞项目")
 
         # 概览页停留天数卡片同样标「停滞」+ 写明基准

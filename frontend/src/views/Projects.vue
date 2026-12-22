@@ -80,38 +80,40 @@
       </button>
     </div>
 
-    <!-- 筛选条：阶段 / PM / 风险（与 KPI 同一套命名；选项与 URL 双向同步） -->
+    <!-- 筛选条：项目名称（模糊）/ 负责人 / 空间（下拉）。
+         阶段与风险不再做成下拉：顶部 KPI 卡是它们的快捷入口（等验收 → stage=验收中，
+         有风险的 → risk=any），条件仍然写 URL、仍然有 chip 可撤。 -->
     <div class="filters pm-toolbar filter-card">
       <div>
-        <span class="field-label">阶段</span>
-        <n-select
-          aria-label="按阶段筛选"
-          v-model:value="stageFilter"
-          :options="stageOptions"
+        <span class="field-label">项目名称</span>
+        <n-input
+          aria-label="按项目名称筛选（模糊）"
+          v-model:value="nameFilter"
           clearable
-          placeholder="全部"
-          style="width: 150px"
+          placeholder="输入名称片段"
+          style="width: 190px"
         />
       </div>
       <div>
-        <span class="field-label">PM</span>
+        <span class="field-label">负责人</span>
         <n-select
-          aria-label="按 PM 筛选"
+          aria-label="按负责人筛选"
           v-model:value="pmFilter"
           :options="pmOptions"
           clearable
+          filterable
           placeholder="全部"
           style="width: 150px"
         />
       </div>
       <div>
-        <span class="field-label">风险</span>
+        <span class="field-label">空间</span>
         <n-select
-          aria-label="风险筛选"
-          v-model:value="riskFilter"
-          :options="riskOptions"
+          aria-label="按空间筛选"
+          v-model:value="spaceFilter"
+          :options="spaceOptions"
           clearable
-          placeholder="全部"
+          placeholder="全部空间"
           style="width: 190px"
         />
       </div>
@@ -427,6 +429,16 @@ function setQuery(patch) {
 }
 
 /** 筛选项各自一个 computed：模板的 v-model:value 要的是可写的单值。 */
+/** 项目名称：模糊匹配（输入片段，不分大小写）。 */
+const nameFilter = computed({
+  get: () => route.query.q || null,
+  set: (v) => setQuery({ q: v || undefined }),
+})
+/** 空间：按空间名字筛（选项从项目行里取，非管理员不查 /api/spaces）。 */
+const spaceFilter = computed({
+  get: () => route.query.space || null,
+  set: (v) => setQuery({ space: v || undefined }),
+})
 const stageFilter = computed({
   get: () => route.query.stage || null,
   set: (v) => setQuery({ stage: v || undefined }),
@@ -485,14 +497,26 @@ const canCreate = computed(
   () => me.value && (me.value.role === 'pm' || me.value.role === 'lead')
 )
 
-const stageOptions = ['研发中', '验收中', '返工中', '验收通过', '已验收'].map((v) => ({
-  label: v,
-  value: v,
-}))
-const pmOptions = computed(() =>
+/**
+ * 负责人选项：pmList 只对 lead 拉（建项目用），普通成员靠项目行上的
+ * pm_id / pm_name 凑 —— 筛选是所有人用的，不能只有管理员点得开。
+ */
+const pmOptions = computed(() => {
+  const seen = new Map()
+  for (const u of pmList.value) seen.set(u.id, u.name)
+  for (const r of allRows.value) if (r.pm_id) seen.set(r.pm_id, r.pm_name || r.pm_id)
+  return [...seen].map(([value, label]) => ({ label, value }))
+})
+/** 建项目时的负责人下拉：只能选 PM 角色（pmList 就是 api.users('pm')）。 */
+const pmSelectOptions = computed(() =>
   pmList.value.map((u) => ({ label: u.name, value: u.id }))
 )
-const pmSelectOptions = pmOptions
+/** 空间下拉：现有项目用到的空间名（去掉空值）。 */
+const spaceOptions = computed(() => {
+  const names = new Set()
+  for (const r of allRows.value) if (r.space_name) names.add(r.space_name)
+  return [...names].sort().map((n) => ({ label: n, value: n }))
+})
 const riskOptions = [
   { label: '全部', value: 'all' },
   { label: '高优先级问题没关', value: 'high' },
@@ -505,6 +529,9 @@ const allRows = computed(() => data.value || [])
 
 const rows = computed(() =>
   allRows.value.filter((r) => {
+    const q = (nameFilter.value || '').trim().toLowerCase()
+    if (q && !(r.name || '').toLowerCase().includes(q)) return false
+    if (spaceFilter.value && r.space_name !== spaceFilter.value) return false
     if (stageFilter.value && r.stage !== stageFilter.value) return false
     if (pmFilter.value && r.pm_id !== pmFilter.value) return false
     if (activeOnly.value && ['验收通过', '已验收'].includes(r.stage)) return false
@@ -553,7 +580,9 @@ const emptyDesc = computed(() => {
 const hasActiveFilters = computed(
   () =>
     Boolean(
-      stageFilter.value ||
+      nameFilter.value ||
+        spaceFilter.value ||
+        stageFilter.value ||
         pmFilter.value ||
         riskFilter.value !== 'all' ||
         activeOnly.value ||
@@ -594,6 +623,8 @@ function applyKpi(kind) {
 
 function clearFilters() {
   setQuery({
+    q: undefined,
+    space: undefined,
     stage: undefined,
     pm: undefined,
     risk: undefined,
@@ -604,6 +635,20 @@ function clearFilters() {
 
 const activeFilterChips = computed(() => {
   const chips = []
+  if (nameFilter.value) {
+    chips.push({
+      key: 'q',
+      label: `项目名称含「${nameFilter.value}」`,
+      remove: () => setQuery({ q: undefined }),
+    })
+  }
+  if (spaceFilter.value) {
+    chips.push({
+      key: 'space',
+      label: `空间：${spaceFilter.value}`,
+      remove: () => setQuery({ space: undefined }),
+    })
+  }
   if (mineOnly.value) {
     chips.push({
       key: 'mine',

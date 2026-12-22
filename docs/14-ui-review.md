@@ -2529,3 +2529,16 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 缺口：
 - 板栗参考图只能从截图 OCR 推断（页面直连被代理 403）；红线划掉的具体条目按「主题色 + 目标板块」处理。
 - Playwright 在本机 sandbox 里起不来 Chromium，UI 脚本没跑；真浏览器核对待 `AGENT_SANDBOX=0`。
+
+### 六、项目列表筛选条收窄到三项
+
+- 筛选条只留 **项目名称（模糊，`?q=`）/ 负责人（`?pm=`，下拉可搜）/ 空间（`?space=`，下拉）**；
+  原来的「阶段」「风险」两个下拉撤掉 —— 它们的快捷口径本来就在顶部 KPI 卡上
+  （等验收 → `stage=验收中`，有风险的 → `risk=any`，在做的 → `active=1`），
+  条件仍写 URL、仍出 chip 可撤，`?risk=stalled` 也仍然认。
+- 负责人选项改成「pmList ∪ 项目行上的 pm_id/pm_name」：pmList 只对 lead 拉，
+  普通成员原本在下拉里看不到任何人。空间选项从项目行的 `space_name` 取（去重），
+  普通成员不碰 `/api/spaces`（那接口仅管理员）。
+- 跟着改的旧脚本：`ui_test_d6.py`（风险下拉 → KPI「有风险的」+ `?risk=stalled`）、
+  `ui_test_p2_scroll.py`（点阶段下拉 → 页内 `router.push`）、
+  `ui_full_regression.py`（风险下拉 + 读回断言 → 名称模糊查询 + `?q=` 读回）。
