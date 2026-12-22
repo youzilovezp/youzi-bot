@@ -32,6 +32,7 @@
 | lead 纠错 | 已实现 | 改责任归属、严重度、修复/验证时间、打回时间。**理由必填、不覆盖原值**：原记录保留并标作废，新记录通过 `superseded_by` / `supersedes_id` 形成纠错链 |
 | 看板移动可逆 | 已实现 | **拖错了能退回去**：`POST /api/commands/undo-follow-up/{id}` 退回上一次移动前的状态。理由必填、留审计 + 时间线「撤销」事件；执行者本人或 lead 可撤。目标状态只来自真实轨迹（从审计找），不能凭空指定。详见 `14-ui-review.md` |
 | 审计与事件 | 已实现 | `audit_log`（字段级前后值）+ `follow_up_event`（工单时间线）+ 不可变时间戳触发器 |
+| 看板工作台（三视图） | 已实现 | `/board`：概览 / 看板 / 表格 三个页签，视图与项目范围落 URL query。三视图读同一批 `/api/follow-ups`，状态流转复用 `followUpState.js` 一张转移表；拖拽与卡片 hover 动作区（键盘可达）走同一条命令接口。配色是独立一套 `--bl-*` token（`styles/banli.css`），不影响既有页面。参考图上被红笔划掉的部分（主题色、AI 写作、侧栏三个入口、收件箱「审批消息」）没做，`scripts/ui_board_kanban_test.py` 有断言盯着 |
 | 保存视图 | 已实现 | 团队层与个人层视图的命名快照（配置可复现，不只是标签） |
 | 鉴权收口 | 已实现 | **只有服务端签发的会话凭证算数**（Bearer 或 Cookie）。曾经存在的 `X-User-Id` 旁路已彻底删除，并有测试锁死（`tests/test_t17_no_x_user_id_bypass.py`） |
 
@@ -88,6 +89,7 @@ python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
 python3 scripts/ui_stage4_correct.py      # 29 项  管理员改记录
 python3 scripts/ui_stage5_metrics.py      # 22 项  返工率 + N 次内通过率
 python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销）
+python3 scripts/ui_board_kanban_test.py   # 看板工作台（概览 / 看板 / 表格 三视图）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
 ```
 

@@ -2146,3 +2146,32 @@ verify → token 管理 → 序列化 → 解析的真实路径）。
 - 后端建号权限不变：PM 绕过界面直接 POST `/api/admin/users` 仍返回 403。
 - 验证：`ui_roles_test.py` 130/0（连跑两轮）、`ui_stage1_users.py` 34/0、
   `ui_test_d5.py` 19/0、全量 UI 回归 127/0。
+
+## 2026-12-22 板栗看板式看板工作台（概览 / 看板 / 表格 三视图）
+
+新增一页 `/board`（侧栏「业务」组第一项），把快速跟进工单按「板栗看板」的组织方式重排：
+概览 / 看板 / 表格三个页签，视图与项目范围都写进 URL query（`?view=board|table|overview&project=<id>`），
+可分享、可后退、刷新保持。
+
+- **没有新数据表**。三视图读同一批 `GET /api/follow-ups`，状态流转复用
+  `followUpState.js` 的 `TRANSITIONS` / `canTransition` / `actionsFor` / `runTransition`，
+  所以「看板上拖得动」与「接口答不答应」永远是同一张转移表说了算。
+- **拖拽是主路径，卡片 hover 动作区是可达路径**：`.bl-card-actions` 默认 `opacity: 0`，
+  hover / `focus-within` 出现，键盘 Tab 到就能按（WCAG 2.5.7 不把功能只放拖拽上）。
+- **配色另起一套 token**（`frontend/src/styles/banli.css` 的 `--bl-*`）：
+  页面底 `#F5F6FA`、列底 `#F2F3F5`、卡片纯白 + 两层极浅阴影、主强调黄 `#F7BA1E`。
+  只在 `.bl-*` 类里生效，不动 `plane.css` 既有 token，`D04`（`.vue` 内不写色值字面量）照旧成立。
+- **参考图上红笔划掉的都没做**（架构里最容易「顺手补上」的地方）：
+  「主题色」12 色板、卡片详情右上角那排操作图标、AI 写作入口、
+  侧栏「模板中心 / 仪表盘 / 看板集」、收件箱「审批消息」页签。
+  回归脚本里有断言盯着它们不出现。
+- **只有三个页签**（参考图红框圈住的就是这三个）：甘特图 / 日历 / 统计 / 工作量 没做。
+- **概览口径照抄项目列表那一套**（现算不落库）：任务完成率 = 已关闭 ÷ 全部工单；
+  健康度用 `project_summary` 的未关 P0-P1 / 逾期里程碑 / 停留天数。
+  跨项目范围没有「当前阶段」「起止时间」这两个单项目字段，**是隐藏而不是显示成「—」**。
+
+验证（隔离栈）：`bash scripts/ui_verify_isolated.sh ui_board_kanban_test.py`。
+本机 `AGENT_SANDBOX=1` 时 Chromium 起不来（`bootstrap_check_in … Permission denied (1100)`，
+seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真实浏览器逐段跑通的
+（拖拽落库、同卡不重复、新建卡片、动作按钮推进、表格分组/字段设置/紧凑/搜索/排序、
+概览跨项目与单项目、点开详情），脚本断言与手工跑过的路径一一对应。
