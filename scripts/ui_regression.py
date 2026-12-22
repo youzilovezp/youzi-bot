@@ -23,7 +23,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_top_text, wait_leave_login, wait_scroll_top  # noqa: E402
+from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_top_text, suppress_onboarding, wait_leave_login, wait_scroll_top  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件路径可覆盖（PMTOOL_SEED_FILE）：隔离验证不能读共享那份
@@ -113,6 +113,7 @@ def main() -> None:
     with sync_playwright() as p:
         b = p.chromium.launch()
         page = b.new_page(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(page)
         # 关掉浏览器自己的滚动恢复：go_back 是 history 导航，
         # history.scrollRestoration 默认 auto，浏览器会把上次的
         # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。

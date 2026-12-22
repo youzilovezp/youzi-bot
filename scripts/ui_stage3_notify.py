@@ -29,6 +29,7 @@ from ui_testkit import (  # noqa: E402
     ok,
     passed,
     seed_path,
+    suppress_onboarding,
     set_accounts,
 )
 
@@ -152,6 +153,7 @@ def main() -> int:
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(ctx)
         page = ctx.new_page()
         errs: list[str] = []
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)

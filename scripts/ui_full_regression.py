@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from ui_full_sections import Ctx, check_metrics, check_settings  # noqa: E402
 from ui_testkit import (  # noqa: E402
     API, UI, api, as_user as _as_user, failed, ok, passed,
-    set_accounts, switch_to as _switch_to, toast_text as _toast_text,
+    set_accounts, suppress_onboarding, switch_to as _switch_to, toast_text as _toast_text,
 )
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -78,6 +78,7 @@ def main() -> None:
     with sync_playwright() as p:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(ctx)
         page = ctx.new_page()
         # 关掉浏览器自己的滚动恢复：go_back 是 history 导航，
         # history.scrollRestoration 默认 auto，浏览器会把上次的
@@ -96,6 +97,7 @@ def main() -> None:
         # 全新上下文（无 cookie、无 localStorage）：访问业务页必须被送去登录页，
         # 登录页不带侧边导航、不是错误条，账号密码登录后回到原页。
         anon = ctx.browser.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(anon)
         anon_page = anon.new_page()
         anon_page.goto(f"{UI}/projects")
         anon_page.wait_for_timeout(1500)
@@ -174,6 +176,7 @@ def main() -> None:
 
         # 默认账号 admin/admin 必须能登录（用户明确要求）
         admin_ctx = ctx.browser.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(admin_ctx)
         admin_page = admin_ctx.new_page()
         admin_page.goto(f"{UI}/login")
         admin_page.wait_for_timeout(1200)

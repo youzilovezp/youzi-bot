@@ -30,6 +30,7 @@ from ui_testkit import (  # noqa: E402
     passed,
     seed_path,
     set_accounts,
+    suppress_onboarding,
 )
 
 
@@ -104,6 +105,7 @@ def main() -> int:
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(ctx)
         page = ctx.new_page()
         errs: list[str] = []
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
@@ -161,6 +163,7 @@ def main() -> int:
 
         # 研发登录：度量页也能直接打开
         ctx2 = b.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(ctx2)
         page2 = ctx2.new_page()
         errs2: list[str] = []
         page2.on("pageerror", lambda e: errs2.append(f"pageerror: {e}"))

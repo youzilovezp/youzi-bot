@@ -21,7 +21,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, reset_db as reset_db_shared, seed_path  # noqa: E402
+from ui_testkit import expand_password_form, reset_db as reset_db_shared, seed_path, suppress_onboarding  # noqa: E402
 
 from playwright.sync_api import sync_playwright  # noqa: E402
 
@@ -61,6 +61,7 @@ def session_cookie(page) -> str:
 
 
 def login(page, username: str, password: str) -> None:
+    suppress_onboarding(page)
     page.goto(f"{UI}/login")
     expand_password_form(page)
     page.locator("#login-username").fill(username)

@@ -21,7 +21,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
-from ui_testkit import expand_password_form, UI, ok, failed, passed  # noqa: E402
+from ui_testkit import expand_password_form, UI, ok, failed, passed, suppress_onboarding  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件可覆盖（隔离验证跑在自己的库上，id 与共享库不同）
@@ -84,6 +84,7 @@ def main() -> None:
     with sync_playwright() as p:
         b = p.chromium.launch()
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(ctx)
         page = ctx.new_page()
         cerr: list[str] = []
         # 登录页自己会打一条 401（未登录探测），只统计登录之后的错误

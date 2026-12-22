@@ -35,7 +35,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, API, UI, api, seed_path, set_accounts  # noqa: E402
+from ui_testkit import expand_password_form, API, UI, api, seed_path, set_accounts, suppress_onboarding  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(ROOT, "frontend", "src")
@@ -279,6 +279,7 @@ def main() -> int:
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(ctx)
         page = ctx.new_page()
         errors: list[str] = []
         page.on("console", lambda m: errors.append(m.text[:140]) if m.type == "error" else None)

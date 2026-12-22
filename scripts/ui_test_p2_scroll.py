@@ -20,7 +20,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, scroll_top_text  # noqa: E402
+from ui_testkit import expand_password_form, scroll_top_text, suppress_onboarding  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
 FAILS = []
@@ -134,6 +134,7 @@ def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch()
         pg = br.new_page(viewport={"width": 1440, "height": 900})
+        suppress_onboarding(pg)
         # 关掉浏览器自己的滚动恢复：pg.goto / pg.go_back 是 history 导航，
         # history.scrollRestoration 默认 auto，浏览器会把上次的
         # 位置恢复回来 —— 那是浏览器的行为，不是路由代码的。

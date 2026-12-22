@@ -23,7 +23,7 @@ import subprocess
 import sys
 import urllib.request
 
-from ui_testkit import expand_password_form, reset_db as reset_db_shared  # noqa: E402
+from ui_testkit import expand_password_form, reset_db as reset_db_shared, suppress_onboarding  # noqa: E402
 
 from playwright.sync_api import sync_playwright
 
@@ -72,6 +72,7 @@ def session_cookie(page) -> str:
 
 
 def login(page, username: str, password: str) -> None:
+    suppress_onboarding(page)
     page.goto(f"{UI}/login")
     expand_password_form(page)
     page.locator("#login-username").fill(username)

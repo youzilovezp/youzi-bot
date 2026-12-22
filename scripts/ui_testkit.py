@@ -190,6 +190,9 @@ def _login_in_page(page, username: str, password: str) -> None:
     顺带清 cookie：会话凭证是 httponly Cookie，localStorage.clear() 清不掉它。
     """
     page.request.post(f"{API}/api/auth/logout", timeout=5000)
+    # 回归脚本测的是页面本身，不需要新手引导插一脚：
+    # 写「已看过」标记，登录后就不会自动弹出（脚本自己测引导时别调这里）。
+    suppress_onboarding(page)
     # 登出后 cookie 可能还在（httponly 清不掉），显式删一次
     try:
         page.context.clear_cookies()
@@ -289,6 +292,25 @@ def reset_db(timeout_s: int = 40) -> None:
             if time.monotonic() >= deadline:
                 raise RuntimeError(f"后端 {API} 起不来")
             time.sleep(1)
+
+
+# ---------------------------------------------------------------------------
+# 新手引导：回归脚本默认不弹
+# ---------------------------------------------------------------------------
+ONBOARDING_SEEN_JS = (
+    "try { localStorage.setItem('pmtool_onboarding_seen', '1'); } catch (e) {}"
+)
+
+
+def suppress_onboarding(target) -> None:
+    """让新手引导别在回归里自动弹出（page 或 browser context 都行）。
+
+    新手引导在第一次登录后会自动出现；它会盖住页面并拦点击，
+    不关掉的话每个 UI 脚本都会在登录后被它挡住。这里用 init script
+    在每个页面里写「已看过」标记 —— 脚本中途 localStorage.clear()
+    之后，下一次导航也会再写上，不会漏。
+    """
+    target.add_init_script(ONBOARDING_SEEN_JS)
 
 
 # ---------------------------------------------------------------------------
