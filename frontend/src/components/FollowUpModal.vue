@@ -59,7 +59,7 @@
         </dd>
       </div>
       <div class="fu-field">
-        <dt>该谁负责</dt>
+        <dt>责任归属</dt>
         <dd>{{ item?.responsibility || '—' }}</dd>
       </div>
       <div class="fu-field">
@@ -141,28 +141,26 @@
       </div>
     </dl>
 
-    <!-- 事件时间线：跨纠错链，服务端已按链返回 -->
+    <!-- 处理记录：跨纠错链，服务端已按链返回 -->
     <section class="fu-timeline" aria-labelledby="fu-timeline-title">
       <h3 id="fu-timeline-title" class="fu-section-title">处理记录</h3>
       <p v-if="eventsLoading" class="fu-muted">加载中…</p>
-      <p v-else-if="!events.length" class="fu-muted">还没有事件记录。</p>
+      <p v-else-if="!events.length" class="fu-muted">暂无处理记录</p>
       <ol v-else class="fu-events">
-        <li v-for="ev in events" :key="ev.id" class="fu-event">
+        <li v-for="ev in displayEvents" :key="ev.id" class="fu-event">
           <span
             class="fu-event-dot"
             :class="{
               'fu-event-dot--danger': ev.type === '复验不通过',
-              'fu-event-dot--pending': ev.type === '纠错',
+              'fu-event-dot--pending': ev.type === '纠错' || ev.type === '撤销',
             }"
             aria-hidden="true"
           />
           <span class="fu-event-main">
             <span class="fu-event-line">
-              <span class="fu-event-type">{{ eventLabel(ev.type) }}</span>
-              <span v-if="transitionText(ev)" class="fu-event-move">
-                {{ transitionText(ev) }}
-              </span>
+              <span class="fu-event-text">{{ ev.view.title }}</span>
             </span>
+            <p v-if="ev.view.detail" class="fu-event-detail">{{ ev.view.detail }}</p>
             <span class="fu-event-meta">
               <span v-if="ev.actor_name">{{ ev.actor_name }}</span>
               <span class="tabular-nums">{{ formatDateTime(ev.at) }}</span>
@@ -181,18 +179,16 @@
         </span>
       </div>
       <n-space>
-        <!-- 改记录（纠错）：2026-12-24 删掉独立「改记录」页之后，
-             它就是 admin / lead 在这里把填错的字段改成对的。
-             原记录不覆盖（服务端写 supersedes 链），理由必填。 -->
+        <!-- 修改记录（纠错）：原记录不覆盖（服务端写 supersedes 链），修改原因必填。 -->
         <n-button v-if="canCorrect" :disabled="busy" @click="openCorrect">
-          改这条记录
+          修改记录
         </n-button>
         <n-button
           v-if="canCorrect && rejectionTarget"
           :disabled="busy"
           @click="openCorrectRejection"
         >
-          改打回时间
+          修改打回时间
         </n-button>
         <n-button
           v-for="a in actions"
@@ -350,20 +346,6 @@ const priorityDiffers = computed(() => {
   return Boolean(sev && pri && sev !== pri)
 })
 
-/**
- * 事件类型 → 人话。服务端写的是「状态转移」「复验不通过」「纠错」。
- *
- * 「纠错」是内部叫法，界面上统一叫「改记录」—— 全站的改记录入口都叫这个名字，
- * 用户在工单时间线里看到同一个词，才知道点进去能改什么。
- * 服务端的值不变（枚举里是「纠错」），只改显示。
- */
-function eventLabel(type) {
-  if (type === '复验不通过') return '复验不通过'
-  if (type === '纠错') return '改记录'
-  if (type === '状态转移') return '状态转移'
-  return type
-}
-
 /** 解析事件 payload（JSON 文本），拿不到就返回 null。 */
 function eventPayload(ev) {
   if (!ev?.payload) return null
@@ -376,32 +358,85 @@ function eventPayload(ev) {
   }
 }
 
-/**
- * 状态转移的人类可读说明。
- * 旧数据没有 payload（只写着「状态转移」四个字），返回空串不硬编。
- */
-function fieldLabel(key) {
-  return {
-    responsibility: '责任归属',
-    severity: '严重度',
-    resolved_at: '修复时间',
-    verified_at: '验收通过时间',
-    origin_assignment_id: '来源接手',
-  }[key] || key
+const EVENT_FIELD_LABELS = {
+  responsibility: '责任归属',
+  severity: '严重度',
+  resolved_at: '修复时间',
+  verified_at: '验收通过时间',
+  origin_assignment_id: '来源接手',
 }
 
-function transitionText(ev) {
-  const p = eventPayload(ev)
-  if (!p) return ''
-  if (ev.type === '纠错') {
-    const fields = Object.keys(p.corrected_fields || {}).map(fieldLabel).join('、')
-    return [fields ? `改了${fields}` : '', p.reason ? `原因：${p.reason}` : ''].filter(Boolean).join(' · ')
+/** 修改记录里每个字段的新值展示成人话 */
+function eventFieldValue(key, value) {
+  if (key === 'origin_assignment_id') return '已更新'
+  if (key === 'resolved_at' || key === 'verified_at') {
+    return value ? formatDateTime(value) : '未填写'
   }
-  if (p.from && p.to) return `${p.from} → ${p.to}`
-  if (p.to) return `→ ${p.to}`
-  if (p.reason) return String(p.reason)
-  return ''
+  return `「${value ?? '—'}」`
 }
+
+/**
+ * 一条事件 → 一句看得懂的话。
+ * 服务端的 type 是内部叫法（状态转移 / 纠错等），这里翻成用户读得懂的动作，
+ * 并把 payload 里的字段变化、原因展开；拿不到细节时退回类型名，不编造。
+ */
+function eventView(ev) {
+  const p = eventPayload(ev) || {}
+  const type = ev?.type || ''
+
+  if (type === '状态转移') {
+    if (!p.from && p.to) {
+      return {
+        title: '新建工单',
+        detail: p.to !== '待处理' ? `初始状态：${p.to}` : '',
+      }
+    }
+    if (p.from && p.to) {
+      return { title: `状态从「${p.from}」改为「${p.to}」`, detail: '' }
+    }
+    return { title: '状态变更', detail: '' }
+  }
+
+  if (type === '复验不通过') {
+    const to = p.to ? `，退回「${p.to}」` : ''
+    return {
+      title: `复验不通过${to}`,
+      detail: p.reason ? `原因：${p.reason}` : '',
+    }
+  }
+
+  if (type === '撤销') {
+    const move = p.from && p.to ? `：从「${p.from}」退回「${p.to}」` : ''
+    const who = p.undone_actor ? `撤销了 ${p.undone_actor} 的操作` : ''
+    const why = p.reason ? `原因：${p.reason}` : ''
+    return {
+      title: `撤销${move}`,
+      detail: [who, why].filter(Boolean).join('；'),
+    }
+  }
+
+  if (type === '纠错') {
+    const fields = p.corrected_fields && typeof p.corrected_fields === 'object'
+      ? Object.entries(p.corrected_fields).map(
+          ([key, value]) =>
+            `${EVENT_FIELD_LABELS[key] || key}改为${eventFieldValue(key, value)}`
+        )
+      : []
+    return {
+      title: fields.length ? `修改记录：${fields.join('，')}` : '修改记录',
+      detail: p.reason ? `原因：${p.reason}` : '',
+    }
+  }
+
+  return {
+    title: type || '事件',
+    detail: typeof p.reason === 'string' ? `原因：${p.reason}` : '',
+  }
+}
+
+const displayEvents = computed(() =>
+  events.value.map((ev) => ({ ...ev, view: eventView(ev) }))
+)
 
 async function load() {
   if (!props.item?.id) {
@@ -634,19 +669,15 @@ function onUpdateShow(v) {
   min-width: 0;
 }
 
-.fu-event-type {
+.fu-event-text {
   font-weight: 500;
   color: var(--pm-ink);
-  flex: none;
+  word-break: break-word;
 }
 
-.fu-event-move {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--pm-radius);
-  background: var(--pm-layer);
+.fu-event-detail {
+  margin: 0;
   font-size: var(--pm-text-caption);
-  font-weight: 450;
   line-height: 1.5;
   color: var(--pm-ink-soft);
   word-break: break-word;

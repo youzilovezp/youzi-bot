@@ -41,12 +41,17 @@
           <div v-for="(f, i) in fields" :key="f.key" class="bl-pop-row">
             <label class="bl-pop-check">
               <n-checkbox
-                :checked="f.on"
-                :disabled="f.locked"
+                :checked="group === 'status' && f.key === 'status' ? true : f.on"
+                :disabled="f.locked || (group === 'status' && f.key === 'status')"
                 :aria-label="`显示「${f.label}」列`"
                 @update:checked="(v) => setFieldOn(f, v)"
               />
-              <span class="bl-pop-row-label">{{ f.label }}</span>
+              <span class="bl-pop-row-label">
+                {{ f.label }}
+                <span v-if="group === 'status' && f.key === 'status'" class="bl-pop-row-note">
+                  分组已显示
+                </span>
+              </span>
             </label>
             <button
               type="button"
@@ -142,7 +147,10 @@
                     {{ item.created_at ? formatDateCompact(item.created_at) : '—' }}
                   </template>
                   <template v-else-if="f.key === 'status'">
-                    <span class="bl-card-chip">{{ item.status }}</span>
+                    <span class="pm-status-pill bl-status-cell" :class="`pm-status-pill--${item.status}`">
+                      <span class="pm-dot" :class="`pm-dot--${item.status}`" aria-hidden="true" />
+                      {{ item.status }}
+                    </span>
                   </template>
                   <template v-else-if="f.key === 'reopen'">
                     {{ item.reopen_count || 0 }}
@@ -159,6 +167,7 @@
                 </td>
                 <td class="bl-td-act" @click.stop>
                   <UndoButton :item="item" quaternary @undo="emit('undo', item)" />
+                  <span v-if="!item.can_undo" class="bl-td-act-empty" aria-hidden="true">—</span>
                 </td>
               </tr>
             </template>
@@ -232,10 +241,16 @@ watch(
   { immediate: true },
 )
 
-const visibleFields = computed(() => fields.filter((f) => f.on))
+const visibleFields = computed(() =>
+  fields.filter(
+    (f) => f.on && !(group.value === 'status' && f.key === 'status'),
+  ),
+)
 
 function setFieldOn(f, v) {
   if (f.locked) return
+  // 按状态分组时状态已由分组头展示，不能再单独开关这一列
+  if (f.key === 'status' && group.value === 'status') return
   f.on = v
 }
 

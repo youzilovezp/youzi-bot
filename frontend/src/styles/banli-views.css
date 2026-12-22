@@ -67,7 +67,14 @@
   cursor: pointer;
 }
 .bl-group-add:hover { color: var(--bl-ink); }
-.bl-th-act, .bl-td-act { width: 5.5rem; text-align: right; white-space: nowrap; }
+.bl-table .bl-th-act, .bl-table .bl-td-act { width: 4.5rem; text-align: right; white-space: nowrap; }
+.bl-td-act-empty { color: var(--bl-ink-ghost); font-size: var(--pm-text-caption); }
+.bl-status-cell { font-size: var(--pm-text-caption); }
+.bl-pop-row-note {
+  margin-left: var(--pm-gap-4, 4px);
+  font-size: var(--pm-text-caption);
+  color: var(--bl-ink-ghost);
+}
 /* 字段设置浮层 */
 .bl-pop-anchor { position: relative; }
 .bl-pop {
