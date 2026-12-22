@@ -252,6 +252,8 @@ async function submit() {
     await api.login(username.value.trim(), password.value)
     // 凭证由服务端种成 httponly Cookie；本地不存 token
     // （存进 localStorage 就等于绕过了 httponly 的保护，XSS 时可被读走）
+    // 旧版本可能在 localStorage 里留有同名 token，顺手清掉。
+    localStorage.removeItem('pmtool_session')
     const user = await resolveAuth(true)
     setUser(user)
     notify.success(`已登录：${user?.name || username.value}`)

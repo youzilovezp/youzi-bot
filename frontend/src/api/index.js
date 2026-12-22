@@ -1,9 +1,14 @@
 /**
  * 极简 API 客户端。
  *
- * 登录态只有一种：服务端签发的会话凭证。
- * - `Authorization: Bearer <token>`（localStorage 里的 pmtool_session）
- * - Cookie `pmtool_session`（后端登录时种，credentials: 'include' 自动带上）
+ * 登录态只有一种：服务端签发的会话凭证 —— 后端登录时种下的 httponly
+ * Cookie `pmtool_session`（credentials: 'include' 自动带上）。
+ *
+ * 曾经这里还会读 localStorage 里同名的 token 拼成 `Authorization: Bearer`。
+ * 但登录流程已经不往 localStorage 写它了（存 localStorage 等于绕过 httponly
+ * 的保护）；而残留的旧值在会话失效/重建库后会让每个请求都带上过期的
+ * Authorization 头 → 后端优先认这个头返回 401，**登录成功也会被踢回登录页**。
+ * 所以不再读它。
  *
  * 没有别的旁路。曾经这里在无 token 时会发 `X-User-Id` 头，那个头是客户端
  * 自报的身份，任何人改一下就能变成别人。
@@ -16,13 +21,7 @@ export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn
 }
 
-function currentToken() {
-  return localStorage.getItem('pmtool_session') || ''
-}
-
 async function request(path, options = {}) {
-  const token = currentToken()
-  const authHeaders = token ? { Authorization: `Bearer ${token}` } : {}
   const { signal, ...rest } = options
   let res
   try {
@@ -34,7 +33,6 @@ async function request(path, options = {}) {
       headers: {
         // FormData 由浏览器自己设 multipart 边界，不能覆盖成 JSON
         ...(rest.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-        ...authHeaders,
         ...(rest.headers || {}),
       },
     })
