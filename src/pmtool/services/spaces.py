@@ -23,10 +23,13 @@ from sqlalchemy.orm import Session
 
 from pmtool.models import (
     AuditLog,
+    DevAssignment,
     FollowUp,
     Project,
+    Rejection,
     Space,
     SpaceMember,
+    TestRound,
     User,
 )
 from pmtool.services import audit as audit_svc
@@ -184,6 +187,109 @@ def list_spaces(session: Session, actor: User) -> list[dict]:
     _assert_admin(actor)
     rows = session.execute(select(Space).order_by(Space.created_at, Space.name)).scalars().all()
     return [space_payload(session, sp, actor) for sp in rows]
+
+
+def my_spaces(session: Session, actor: User) -> list[dict]:
+    """当前账号所属的空间（含里面的看板），给看板页的「空间」筛选当选项。
+
+    与 list_spaces 的区别就是**不看管理员**：这里只回答「我在哪些空间里」，
+    不暴露别人的成员名单与权限位，所以普通成员也能用。
+    空间管理页仍然是管理员专属。
+
+    「所属」怎么算（2026-12-24）：数据里有两种成员事实 ——
+    空间管理页拉进空间的成员（space_members），以及业务上参与了这个空间的
+    项目的人（项目 PM、项目研发、打过回/验过收的 QA、在手工单负责人）。
+    老数据里大量项目是后建的，`space_members` 里只有空间创建者，
+    只看这张表会让 PM 张敏看到一个「空空间列表」。所以取并集：
+        显式空间成员 ∪ 项目 PM ∪ 项目研发 ∪ 验收/打回人 ∪ 有效工单负责人
+    """
+    # 第一步：算出「我参与的项目 id」
+    proj_ids: set[str] = set()
+    proj_ids.update(
+        session.execute(
+            select(Project.id).where(Project.pm_id == actor.id, Project.space_id.is_not(None))
+        ).scalars()
+    )
+    for model, col in (
+        (DevAssignment, DevAssignment.dev_id),
+        (TestRound, TestRound.tester_id),
+    ):
+        stmt = (
+            select(Project.id)
+            .join(model, model.project_id == Project.id)
+            .where(col == actor.id, Project.space_id.is_not(None))
+        )
+        proj_ids.update(session.execute(stmt).scalars())
+
+    # 打回记录挂在 test_rounds 上，多跳一次
+    stmt = (
+        select(Project.id)
+        .join(TestRound, TestRound.project_id == Project.id)
+        .join(Rejection, Rejection.test_round_id == TestRound.id)
+        .where(Rejection.rejected_by == actor.id, Project.space_id.is_not(None))
+    )
+    proj_ids.update(session.execute(stmt).scalars())
+
+    stmt = (
+        select(Project.id)
+        .join(FollowUp, FollowUp.project_id == Project.id)
+        .where(
+            FollowUp.assignee_id == actor.id,
+            FollowUp.superseded_by.is_(None),
+            Project.space_id.is_not(None),
+        )
+    )
+    proj_ids.update(session.execute(stmt).scalars())
+
+    space_ids: set[str] = {
+        r
+        for r in session.execute(
+            select(SpaceMember.space_id).where(SpaceMember.user_id == actor.id)
+        ).scalars()
+        if r
+    }
+    if proj_ids:
+        space_ids.update(
+            r
+            for r in session.execute(
+                select(Project.space_id).where(
+                    Project.id.in_(proj_ids), Project.space_id.is_not(None)
+                )
+            ).scalars()
+            if r
+        )
+
+    if not space_ids:
+        return []
+
+    rows = (
+        session.execute(
+            select(Space)
+            .where(Space.id.in_(space_ids))
+            .order_by(Space.created_at, Space.name)
+        )
+        .scalars()
+        .all()
+    )
+    out = []
+    for sp in rows:
+        projects = (
+            session.execute(
+                select(Project)
+                .where(Project.space_id == sp.id)
+                .order_by(Project.created_at, Project.name)
+            )
+            .scalars()
+            .all()
+        )
+        out.append(
+            {
+                "id": sp.id,
+                "name": sp.name,
+                "projects": [{"id": p.id, "name": p.name} for p in projects],
+            }
+        )
+    return out
 
 
 def create_space(session: Session, actor: User, name: str) -> dict:

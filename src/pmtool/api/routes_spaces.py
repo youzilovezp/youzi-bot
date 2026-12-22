@@ -68,6 +68,16 @@ def api_list_spaces(session: SessionDep, user: UserDep):
         _raise(e)
 
 
+@router.get("/spaces/mine")
+def api_my_spaces(session: SessionDep, user: UserDep):
+    """我自己所属的空间（含里面的看板）：看板页「空间」筛选的选项来源。
+
+    不走管理员门禁 —— 它只回答「我在哪些空间里」，不列别人的成员与权限位。
+    空间管理页（GET /api/spaces）仍然是管理员专属。
+    """
+    return space_svc.my_spaces(session, user)
+
+
 @router.post("/spaces", status_code=201)
 def api_create_space(body: SpaceIn, session: SessionDep, user: UserDep):
     try:

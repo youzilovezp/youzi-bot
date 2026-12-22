@@ -4,7 +4,10 @@
 工单负责人）。之前那张「人 × 事件类型 × 三态」的订阅矩阵（12 个事件）连同
 订阅表一起砍掉 —— 没人维护，界面又重。
 
-    GET  /api/notification/outbox              发送记录（含失败原因）
+界面上这张表是「个人账号的通知记录」（2026-12-24）：默认只列**收件人是我**
+的那些（`mine=1` 为显式形，前端总是带它），而不是给全员看一份别人的发送流水。
+
+    GET  /api/notification/outbox?mine=1   我的通知记录（含失败原因）
     POST /api/notification/outbox/{id}/retry   重试一条失败的通知
 """
 
@@ -36,15 +39,23 @@ def api_outbox(
     user: UserDep,
     status: str | None = None,
     event_type: str | None = None,
+    mine: bool = False,
     limit: int = Query(default=50, ge=1, le=200),
 ):
-    """通知发送记录：每条通知的状态、尝试次数、失败原因。"""
+    """通知记录：每条通知的状态、尝试次数、失败原因。
+
+    `mine=True` 只要收件人是我自己的那些 —— 通知列表页就是按这个口径用的，
+    别人收到的指派通知不该出现在我的「通知记录」里。
+    """
     q = session.query(NotificationOutbox)
     if status:
         q = q.filter(NotificationOutbox.status == status)
     if event_type:
         q = q.filter(NotificationOutbox.event_type == event_type)
-    rows = q.order_by(NotificationOutbox.created_at.desc()).limit(limit).all()
+    # mine 过滤发生在内存里（收件人由 payload 推出来，SQL 里没有这一列），
+    # 所以先多取一些再截断，否则 limit 之后可能一条都不剩。
+    fetch = limit if not mine else min(limit * 4, 800)
+    rows = q.order_by(NotificationOutbox.created_at.desc()).limit(fetch).all()
     out = []
     for o in rows:
         # 列表里的正文要带项目名 / 工单标题：发送时 notify.dispatch_outbox 传了
@@ -61,8 +72,12 @@ def api_outbox(
         try:
             people = notify.resolve_recipients(session, o.event_type, payload)
             recipient_names = [u.name for u in people]
+            recipient_ids = [u.id for u in people]
         except Exception:  # 渲染失败不能把整个列表拖垮
             recipient_names = []
+            recipient_ids = []
+        if mine and user.id not in recipient_ids:
+            continue
         out.append(
             {
                 "id": o.id,
@@ -81,7 +96,7 @@ def api_outbox(
                 "payload": o.payload,
             }
         )
-    return out
+    return out[:limit]
 
 
 @router.post("/outbox/{outbox_id}/retry")
