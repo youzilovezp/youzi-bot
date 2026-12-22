@@ -37,6 +37,64 @@
           <span>{{ scopeLabel }}</span>
         </p>
       </div>
+
+      <div class="bl-filters" role="search" aria-label="看板筛选">
+        <button
+          v-if="myWork"
+          type="button"
+          class="bl-tool-btn bl-mine"
+          :class="{ 'bl-tool-btn--on': myScope === 'mine' }"
+          :aria-pressed="myScope === 'mine'"
+          :title="myWork.note"
+          @click="toggleMine"
+        >
+          {{ myWork.label }}
+          <span class="tabular-nums">{{ myWork.count }}</span>
+        </button>
+        <n-input
+          v-model:value="filters.q"
+          size="small"
+          clearable
+          class="bl-search"
+          placeholder="搜索编号 / 标题"
+          aria-label="搜索卡片"
+        />
+        <n-select
+          v-model:value="filters.assignee"
+          size="small"
+          clearable
+          class="bl-filter"
+          placeholder="负责人"
+          aria-label="按负责人筛选"
+          :options="assigneeOptions"
+        />
+        <n-select
+          v-model:value="filters.severity"
+          size="small"
+          clearable
+          class="bl-filter"
+          placeholder="严重度"
+          aria-label="按严重度筛选"
+          :options="SEVERITY_OPTIONS"
+        />
+        <n-select
+          v-model:value="filters.source"
+          size="small"
+          clearable
+          class="bl-filter"
+          placeholder="来源"
+          aria-label="按来源筛选"
+          :options="sourceOptions"
+        />
+        <span class="bl-count">
+          <template v-if="hasFilter">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</template>
+          <template v-else>共 {{ rawRows.length }} 张</template>
+        </span>
+        <span class="bl-tools-spacer"></span>
+        <button v-if="hasFilter" type="button" class="bl-tool-btn bl-tool-btn--on" @click="clearFilters">
+          清空筛选
+        </button>
+      </div>
     </header>
 
     <div class="bl-body">
@@ -58,6 +116,7 @@
         @open="openDetail"
         @add="openCreate"
         @advance="advance"
+        @undo="openUndo"
       />
 
       <BanliTable
@@ -66,6 +125,7 @@
         :show-project="scopeId === 'all'"
         @open="openDetail"
         @add="openCreate"
+        @undo="openUndo"
       />
     </div>
 
@@ -80,21 +140,25 @@
       :default-project-id="createProjectId"
       @created="onCreated"
     />
+    <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
+import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { FOLLOW_UP_STATUSES, canTransition, runTransition } from '../followUpState.js'
 import BanliOverview from '../components/banli/BanliOverview.vue'
 import BanliBoard from '../components/banli/BanliBoard.vue'
 import BanliTable from '../components/banli/BanliTable.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import CreateFollowUpModal from '../components/CreateFollowUpModal.vue'
+import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
+import { currentUser } from '../auth.js'
 
 const TABS = [
   { key: 'overview', label: '概览' },
@@ -133,9 +197,111 @@ const ovList = useAsyncList((signal) =>
   scopeId.value === 'all' ? Promise.resolve(null) : api.projectOverview(scopeId.value, { signal }),
 )
 
-const rows = computed(() => rowsList.data.value || [])
+const rawRows = computed(() => rowsList.data.value || [])
 const projects = computed(() => projectsList.data.value || [])
 const overview = computed(() => ovList.data.value)
+
+// ---- 筛选（关键词 / 负责人 / 严重度 / 来源）：两个视图共用，状态落在 URL query 上。
+// 看板与表格不再是两套筛选，刷一下、发个链接，看到的是同一批卡片。 ----
+const FILTER_KEYS = ['q', 'assignee', 'severity', 'source']
+const SEVERITY_OPTIONS = ['P0', 'P1', 'P2', 'P3'].map((v) => ({ label: v, value: v }))
+
+const filters = reactive(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])))
+for (const k of FILTER_KEYS) filters[k] = String(route.query[k] || '')
+
+watch(filters, () => {
+  const next = { ...route.query }
+  for (const k of FILTER_KEYS) next[k] = filters[k] || undefined
+  router.replace({ query: next })
+})
+watch(
+  () => route.query,
+  (rq) => {
+    for (const k of FILTER_KEYS) {
+      const v = String(rq[k] || '')
+      if (v !== filters[k]) filters[k] = v
+    }
+  },
+)
+
+const hasFilter = computed(
+  () => FILTER_KEYS.some((k) => filters[k]) || myScope.value === 'mine',
+)
+
+// ---- 「我的工作」：打开看板第一眼要看到的那几张 ----
+// 为什么不能只靠「负责人」下拉：那是四个筛选里的一个，用户得先知道
+// 自己叫什么、再开下拉、再选自己。各角色要看的不是同一批：
+//   研发 = 自己负责且未做完；验收人 = 等自己确认的；PM/管理员 = 没人认领的。
+// 用一个 ?mine=1 夹具表达，不新增接口，刷新 / 分享 / 后退都还在。
+const myScope = computed(() => (route.query.mine === '1' ? 'mine' : ''))
+
+const myScopeSpec = computed(() => {
+  const role = currentUser.value?.role
+  const id = currentUser.value?.user_id || currentUser.value?.id
+  if (!role || !id) return null
+  if (role === 'dev') {
+    return { label: '我负责的', status: ['待处理', '处理中'], assigneeId: id, note: '你负责、还没做完的' }
+  }
+  if (role === 'qa') {
+    return { label: '等我确认', status: ['待确认'], assigneeId: null, note: '研发说改好了，等你确认的' }
+  }
+  return { label: '没人认领', status: ['待处理'], assigneeId: '__none__', note: '还没人接手的' }
+})
+
+/** 命中数不受当前筛选影响：数字随筛选跳，用户就不信它了 */
+const myWork = computed(() => {
+  const spec = myScopeSpec.value
+  if (!spec) return null
+  const hit = rawRows.value.filter((r) => {
+    if (!spec.status.includes(r.status)) return false
+    if (spec.assigneeId === '__none__') return !r.assignee_id
+    if (spec.assigneeId) return r.assignee_id === spec.assigneeId
+    return true
+  })
+  // 一个都没有就不露这个入口（恒为 0 的按钮是摆设）；
+  // 但已经打开时不能隐藏，否则用户关不掉它。
+  if (!hit.length && !myScope.value) return null
+  return { count: hit.length, note: spec.note, label: spec.label }
+})
+
+function toggleMine() {
+  router.replace({ query: { ...route.query, mine: myScope.value ? undefined : '1' } })
+}
+
+function clearFilters() {
+  for (const k of FILTER_KEYS) filters[k] = ''
+  router.replace({ query: { ...route.query, mine: undefined } })
+}
+
+function uniqueOptions(key) {
+  const seen = new Set()
+  for (const r of rawRows.value) {
+    const v = String(r[key] || '').trim()
+    if (v) seen.add(v)
+  }
+  return [...seen].sort((a, b) => a.localeCompare(b, 'zh')).map((v) => ({ label: v, value: v }))
+}
+
+const assigneeOptions = computed(() => uniqueOptions('assignee_name'))
+const sourceOptions = computed(() => uniqueOptions('source'))
+
+const rows = computed(() => {
+  const kw = filters.q.trim().toLowerCase()
+  const spec = myScope.value === 'mine' ? myScopeSpec.value : null
+  return rawRows.value.filter((r) => {
+    if (spec) {
+      if (!spec.status.includes(r.status)) return false
+      if (spec.assigneeId === '__none__') {
+        if (r.assignee_id) return false
+      } else if (spec.assigneeId && r.assignee_id !== spec.assigneeId) return false
+    }
+    if (kw && !`${r.code || ''} ${r.title || ''}`.toLowerCase().includes(kw)) return false
+    if (filters.assignee && r.assignee_name !== filters.assignee) return false
+    if (filters.severity && r.severity !== filters.severity) return false
+    if (filters.source && r.source !== filters.source) return false
+    return true
+  })
+})
 
 const loading = computed(() => rowsList.loading.value || projectsList.loading.value)
 const error = computed(
@@ -165,11 +331,11 @@ const scopeLabel = computed(() => {
 
 const stats = computed(() => {
   const byStatus = Object.fromEntries(FOLLOW_UP_STATUSES.map((s) => [s, 0]))
-  for (const r of rows.value) {
+  for (const r of rawRows.value) {
     if (byStatus[r.status] != null) byStatus[r.status] += 1
   }
   return {
-    total: rows.value.length,
+    total: rawRows.value.length,
     closed: byStatus['已关闭'] || 0,
     byStatus,
   }
@@ -246,6 +412,9 @@ async function onCreated(res) {
     notify.info(`新卡片先落在「待处理」：「待处理」不能一步到「${target}」`)
   }
 }
+
+// ---- 撤销上一次移动（拖错列 / 点错按钮都退得回来） ----
+const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => reload())
 
 // ---- 状态推进（拖拽与卡片按钮共用一条命令路径） ----
 

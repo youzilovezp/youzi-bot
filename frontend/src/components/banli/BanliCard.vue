@@ -4,7 +4,7 @@
        动作区只在 hover / 键盘聚焦时出现：它也是拖拽之外的可达路径
        （WCAG 2.5.7 —— 拖拽不能是唯一入口）。 -->
   <article
-    class="bl-card"
+    class="card bl-card"
     :class="{ 'bl-card--pending': pending }"
     :data-fid="item.id"
     :data-status="item.status"
@@ -74,6 +74,7 @@
       >
         {{ a.label }}
       </button>
+      <UndoButton :item="item" quaternary :disabled="pending" @undo="emit('undo', item)" />
       <span v-if="!actions.length" class="bl-card-note">{{ terminalNote(item.status) }}</span>
     </div>
   </article>
@@ -84,6 +85,7 @@ import { computed } from 'vue'
 import { formatDateCompact } from '../../utils/format.js'
 import { severityHint, REOPEN_COUNT_HELP } from '../../terms.js'
 import { actionsFor, terminalNote } from '../../followUpState.js'
+import UndoButton from '../UndoButton.vue'
 
 const props = defineProps({
   /** 工单对象（/api/follow-ups 的形状） */
@@ -95,7 +97,7 @@ const props = defineProps({
   /** 跨项目看板里要露出所属项目；单项目看板里它是冗余的 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'advance'])
+const emit = defineEmits(['open', 'advance', 'undo'])
 
 const shortCode = computed(() => {
   const code = String(props.item.code || '').trim()

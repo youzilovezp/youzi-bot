@@ -1,14 +1,6 @@
 <template>
   <div class="bl-table-wrap">
     <div class="bl-tools">
-      <n-input
-        v-model:value="q"
-        size="small"
-        clearable
-        class="bl-search"
-        placeholder="搜索编号 / 标题"
-        aria-label="搜索任务"
-      />
       <n-select
         v-model:value="sort"
         size="small"
@@ -86,12 +78,13 @@
         <thead>
           <tr>
             <th v-for="f in visibleFields" :key="f.key" scope="col">{{ f.label }}</th>
+            <th class="bl-th-act" scope="col">操作</th>
           </tr>
         </thead>
         <tbody>
           <template v-for="g in groups" :key="g.key">
             <tr v-if="g.header" class="bl-group-row">
-              <td :colspan="visibleFields.length">
+              <td :colspan="visibleFields.length + 1">
                 <button
                   type="button"
                   class="bl-group-btn"
@@ -162,6 +155,9 @@
                     <span :title="String(item[f.key] ?? '')">{{ item[f.key] || '—' }}</span>
                   </template>
                 </td>
+                <td class="bl-td-act" @click.stop>
+                  <UndoButton :item="item" quaternary @undo="emit('undo', item)" />
+                </td>
               </tr>
             </template>
           </template>
@@ -181,6 +177,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import EmptyState from '../EmptyState.vue'
+import UndoButton from '../UndoButton.vue'
 import { formatDateCompact } from '../../utils/format.js'
 import { notify } from '../../feedback.js'
 import { FOLLOW_UP_STATUSES } from '../../followUpState.js'
@@ -191,7 +188,7 @@ const props = defineProps({
   /** 跨项目看板：默认把「项目」列打开 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'add'])
+const emit = defineEmits(['open', 'add', 'undo'])
 
 const SORT_OPTIONS = [
   { label: '默认排序', value: 'default' },
@@ -206,7 +203,6 @@ const GROUP_OPTIONS = [
 ]
 const SEVERITY_RANK = { P0: 0, P1: 1, P2: 2, P3: 3 }
 
-const q = ref('')
 const sort = ref('default')
 const group = ref('status')
 const compact = ref(false)
@@ -251,11 +247,7 @@ function moveField(i, delta) {
 }
 
 const visibleRows = computed(() => {
-  const kw = q.value.trim().toLowerCase()
-  const list = props.rows.filter((r) => {
-    if (!kw) return true
-    return `${r.code || ''} ${r.title || ''}`.toLowerCase().includes(kw)
-  })
+  const list = props.rows
   const sorted = [...list]
   if (sort.value === 'severity') {
     sorted.sort(

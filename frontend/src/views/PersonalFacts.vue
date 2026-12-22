@@ -197,7 +197,7 @@
           <template #default="{ row }">
             <router-link
               class="row-link"
-              :to="{ path: '/follow-ups', query: { view: 'table', q: row.title } }"
+              :to="{ path: '/board', query: { view: 'table', q: row.title } }"
             >
               查看工单
             </router-link>

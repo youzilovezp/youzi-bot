@@ -1,24 +1,7 @@
 <template>
   <div class="bl-board-wrap">
     <div class="bl-tools">
-      <n-input
-        v-model:value="q"
-        size="small"
-        clearable
-        class="bl-search"
-        placeholder="搜索编号 / 标题"
-        aria-label="搜索卡片"
-      />
-      <n-select
-        v-model:value="severity"
-        size="small"
-        clearable
-        class="bl-filter"
-        placeholder="严重度"
-        aria-label="按严重度筛选"
-        :options="SEVERITY_OPTIONS"
-      />
-      <span class="bl-count">共 {{ visibleRows.length }} 张卡片</span>
+      <span class="bl-count">共 {{ rows.length }} 张卡片</span>
       <span class="bl-tools-spacer"></span>
       <button
         v-if="onlyCol"
@@ -73,6 +56,7 @@
             :show-project="showProject"
             @open="emit('open', $event)"
             @advance="(it, target) => emit('advance', it, target)"
+            @undo="emit('undo', $event)"
           />
         </VueDraggable>
 
@@ -103,13 +87,10 @@ const props = defineProps({
   /** 跨项目看板：卡片上要露出所属项目 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'add', 'advance'])
+const emit = defineEmits(['open', 'add', 'advance', 'undo'])
 
 const STATUSES = FOLLOW_UP_STATUSES
-const SEVERITY_OPTIONS = ['P0', 'P1', 'P2', 'P3'].map((v) => ({ label: v, value: v }))
 
-const q = ref('')
-const severity = ref(null)
 /** 「只看这一列」：列头 ⋯ 打开的聚焦态 */
 const onlyCol = ref(null)
 /** 列表重建版本：拖拽后 SortableJS 搬过真实 DOM 节点，vdom 不知情，
@@ -118,24 +99,13 @@ const epoch = ref(0)
 
 const board = reactive(Object.fromEntries(STATUSES.map((s) => [s, []])))
 
-function matches(row) {
-  const kw = q.value.trim().toLowerCase()
-  if (kw) {
-    const hay = `${row.code || ''} ${row.title || ''}`.toLowerCase()
-    if (!hay.includes(kw)) return false
-  }
-  if (severity.value && row.severity !== severity.value) return false
-  return true
-}
-
-const visibleRows = computed(() => props.rows.filter(matches))
-
+// 筛选（关键词 / 负责人 / 严重度 / 来源）在看板页的统一筛选条里做完了，
+// 这里只管把传进来的 rows 分到各列。
 function syncBoard() {
-  for (const s of STATUSES) board[s] = visibleRows.value.filter((r) => r.status === s)
+  for (const s of STATUSES) board[s] = props.rows.filter((r) => r.status === s)
 }
 
 watch(() => props.rows, syncBoard, { immediate: true })
-watch([q, severity], syncBoard)
 
 const shownColumns = computed(() =>
   onlyCol.value ? STATUSES.filter((s) => s === onlyCol.value) : STATUSES,

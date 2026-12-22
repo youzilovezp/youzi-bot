@@ -164,6 +164,23 @@
   margin-bottom: 0.75rem;
 }
 
+/* 看板页头部的统一筛选条：关键词 / 负责人 / 严重度 / 来源，看板与表格共用 */
+.bl-filters {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+
+/* 表格末列「操作」：收起撤销按钮，不参与字段设置与导出 */
+.bl-th-act,
+.bl-td-act {
+  width: 5.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
 .bl-tools-spacer {
   flex: 1;
 }

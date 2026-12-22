@@ -286,7 +286,6 @@ const menuOptions = computed(() => {
     { label: '看板', key: '/board', icon: () => navIcon('board') },
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
     { label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') },
-    { label: '快速跟进工单', key: '/follow-ups', icon: () => navIcon('followups') },
   ]
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
   // 改记录和人员管理都是管理员专属：其他人连菜单入口都不该看到。
@@ -312,7 +311,6 @@ const activeKey = computed(() => {
   if (p.startsWith('/board')) return '/board'
   if (p.startsWith('/projects')) return '/projects'
   if (p.startsWith('/acceptance')) return '/acceptance'
-  if (p.startsWith('/follow-ups')) return '/follow-ups'
   if (p.startsWith('/metrics')) return '/metrics'
   if (p.startsWith('/corrections')) return '/corrections'
   if (p.startsWith('/notifications')) return '/notifications'

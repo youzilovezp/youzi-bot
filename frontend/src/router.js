@@ -83,10 +83,11 @@ const routes = [
     component: () => import('./views/Acceptance.vue'),
     meta: { title: '验收轮次' },
   },
+  // 工单页已并进「看板」工作台：老链接与书签（含 ?view=table&q=…）继续可用，
+  // query 原样带过去，不丢筛选与视图。
   {
     path: '/follow-ups',
-    component: () => import('./views/FollowUps.vue'),
-    meta: { title: '快速跟进工单' },
+    redirect: (to) => ({ path: '/board', query: to.query }),
   },
   { path: '/metrics', component: () => import('./views/Metrics.vue'), meta: { title: '度量' } },
   {
