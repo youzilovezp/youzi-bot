@@ -9,14 +9,18 @@
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
+    preset="card"
+    :bordered="false"
+    title="撤销上一次移动"
+    class="pm-modal"
+    :style="{ width: 'min(520px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <n-card title="撤销上一次移动" style="width: min(520px, 94vw)">
       <div class="note">
         把工单退回上一次移动前的状态。谁撤的、什么时候撤的、为什么撤，都会记下来。
       </div>
 
-      <div v-if="target" class="note" style="margin: 6px 0">
+      <div v-if="target" class="note note--tight">
         <strong>{{ target.title }}</strong>
       </div>
 
@@ -26,7 +30,7 @@
         <n-tag size="small" type="warning">{{ target.status }}</n-tag>
       </div>
 
-      <div v-if="target?.undo_actor_name" class="note" style="margin: 2px 0 0">
+      <div v-if="target?.undo_actor_name" class="note note--tight">
         上一次移动由 <strong>{{ target.undo_actor_name }}</strong> 执行
       </div>
 
@@ -44,7 +48,7 @@
 
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>
       <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
-
+    <template #footer>
       <div class="field-actions">
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
@@ -56,7 +60,7 @@
           确认撤销
         </n-button>
       </div>
-    </n-card>
+    </template>
   </n-modal>
 </template>
 
@@ -133,6 +137,8 @@ async function submit() {
 }
 .arrow {
   color: var(--pm-ink-ghost);
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-sm);
 }
+.note--tight { margin: var(--pm-gap-6) 0 0; }
 </style>
+

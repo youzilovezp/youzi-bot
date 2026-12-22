@@ -5,9 +5,9 @@
       研发的活全部在「看板 → 我负责的」里，这一页对他只是干扰。
       后端本来就不允许研发判结论，所以这里根本没必要拉数据。
     -->
-    <div v-if="!canReview" class="retry-bar" role="alert">
+    <div v-if="!canReview" class="notice-banner" role="status">
       <span>
-        这里是验收人和 PM 判「通过 / 打回」的地方。当前账号（{{ meName }}）是研发，
+        这里由验收人判「通过 / 打回」。当前账号（{{ meName }}）是研发，
         你的待办在「看板」里（点「我负责的」）。
       </span>
     </div>
@@ -44,9 +44,9 @@
     </header>
 
     <!-- 接口失败：保留上一次数据 + 可重试入口（原来是 console.error 吞掉，列表变空） -->
-    <div v-if="error" class="retry-bar" role="alert">
+    <div v-if="error" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
-      <span v-if="stale" class="note" style="margin: 0">（当前显示的是上一次的数据）</span>
+      <span v-if="stale" class="note note--inline">（当前显示的是上一次的数据）</span>
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
@@ -85,6 +85,14 @@
         :empty-text="emptyText"
         @cell-click="onCellClick"
       >
+        <template #empty>
+          <EmptyState
+            :title="loading ? '正在加载…' : error ? '加载失败' : filter === 'pending' ? '没有待验收的轮次' : '还没有验收轮次'"
+            :description="emptyText"
+            :action-label="filter === 'pending' && !loading && !error ? '查看全部轮次' : ''"
+            @action="setFilter('all')"
+          />
+        </template>
         <vxe-column field="round_no" title="轮次" width="64" />
         <vxe-column field="project_name" title="项目" min-width="160">
           <template #default="{ row }">
@@ -125,10 +133,10 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="188">
+        <vxe-column title="操作" width="188" class-name="action-col">
           <template #default="{ row }">
             <div class="action-cell">
-              <template v-if="row.result === '待验收'">
+              <template v-if="row.result === '待验收' && canVerdict">
                 <n-button
                   size="small"
                   :disabled="busyId === row.id"
@@ -146,7 +154,7 @@
                   判通过
                 </n-button>
               </template>
-              <span v-else class="note" style="margin: 0">已出结论</span>
+              <span v-else class="note note--inline">{{ row.result === '待验收' ? '等验收人判' : '已出结论' }}</span>
             </div>
           </template>
         </vxe-column>
@@ -176,16 +184,16 @@ import { SPIN_DELAY_MS } from '../utils/spin.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import { passConfirmText } from '../roundVerdict.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
+import EmptyState from '../components/EmptyState.vue'
 import { currentUser } from '../auth.js'
 
 const route = useRoute()
 const router = useRouter()
 
 // 研发判不了结论（后端也不会答应），菜单里不露、直接敲 URL 也只看到一段说明。
-const canReview = computed(() => {
-  const role = currentUser.value?.role
-  return Boolean(role) && role !== 'dev'
-})
+const canReview = computed(() => Boolean(currentUser.value?.role))
+// 判通过 / 判打回后端只允许 qa 与 lead（assert_can_verdict）：PM 看得到轮次表，但不该看到点了必 403 的按钮。
+const canVerdict = computed(() => ['qa', 'lead'].includes(currentUser.value?.role))
 const meName = computed(() => currentUser.value?.name || '未知')
 
 /** 筛选写进 URL query：刷新 / 后退 / 分享链接都能回到同一个态 */
@@ -298,8 +306,9 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--pm-gap-6);
 }
+.note--inline { margin: 0; }
 .table-panel :deep(.vxe-body--row) {
   cursor: pointer;
 }

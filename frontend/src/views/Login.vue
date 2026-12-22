@@ -28,7 +28,7 @@
         <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
              之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
         <h1 id="page-title" class="login-title">登录</h1>
-        <p class="login-hint">用飞书账号登录。</p>
+        <p class="login-hint">{{ feishuReady ? '用飞书账号登录。' : '用账号密码登录。' }}</p>
 
         <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
         <n-space vertical :size="12">
@@ -47,7 +47,7 @@
             用飞书登录
           </n-button>
 
-          <div v-if="feishuProblem" class="login-error" role="alert">
+          <div v-if="feishuProblem" class="notice-banner login-notice" role="status">
             {{ feishuProblem }}
           </div>
           <div v-else class="note">
@@ -73,9 +73,9 @@
             class="login-form"
             @submit.prevent="submit"
           >
-            <n-space vertical :size="12">
-              <div>
-                <label class="field-label" for="login-username">账号</label>
+            <div class="login-fields">
+              <div class="field-row">
+                <label class="field-label field-label--required" for="login-username">账号</label>
                 <n-input
                   :input-props="{
                     id: 'login-username',
@@ -85,14 +85,18 @@
                     autocorrect: 'off',
                     spellcheck: 'false',
                     enterkeyhint: 'next',
+                    'aria-required': 'true',
+                    'aria-invalid': fieldError === 'username' ? 'true' : undefined,
                   }"
+                  :status="fieldError === 'username' ? 'error' : undefined"
                   v-model:value="username"
-                  placeholder="账号，例如 admin"
+                  placeholder="输入你的登录账号"
+                  @update:value="fieldError = ''"
                 />
               </div>
 
-              <div>
-                <label class="field-label" for="login-password">密码</label>
+              <div class="field-row">
+                <label class="field-label field-label--required" for="login-password">密码</label>
                 <n-input
                   type="password"
                   show-password-on="click"
@@ -101,9 +105,13 @@
                     name: 'password',
                     autocomplete: 'current-password',
                     enterkeyhint: 'go',
+                    'aria-required': 'true',
+                    'aria-invalid': fieldError === 'password' ? 'true' : undefined,
                   }"
+                  :status="fieldError === 'password' ? 'error' : undefined"
                   v-model:value="password"
-                  placeholder="密码"
+                  placeholder="输入密码"
+                  @update:value="fieldError = ''"
                 />
               </div>
 
@@ -119,10 +127,8 @@
                 登录
               </n-button>
 
-              <div class="note">
-                默认账号 admin / admin。登录后回到你刚才打开的页面。
-              </div>
-            </n-space>
+              <div class="note login-back-note">登录后回到你刚才打开的页面。</div>
+            </div>
           </form>
         </n-space>
       </section>
@@ -142,6 +148,8 @@ const router = useRouter()
 const username = ref('')
 const password = ref('')
 const error = ref('')
+/** 哪个字段空着：'username' | 'password' | '' */
+const fieldError = ref('')
 const loggingIn = ref(false)
 const feishuLoading = ref(false)
 const showPassword = ref(false)
@@ -232,11 +240,11 @@ async function submit() {
   if (loggingIn.value) return
   error.value = ''
   if (!username.value.trim()) {
-    error.value = '请输入账号'
+    fieldError.value = 'username'
     return
   }
   if (!password.value) {
-    error.value = '请输入密码'
+    fieldError.value = 'password'
     return
   }
   loggingIn.value = true
@@ -323,7 +331,7 @@ async function submit() {
 }
 .login-aside-name {
   font-size: 1.375rem;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.01em;
 }
@@ -364,7 +372,7 @@ async function submit() {
 }
 /* 登录页标题：有正确的语义层级与可读的对比度 */
 .login-title {
-  font-size: var(--pm-text-page-lg);
+  font-size: 1.375rem;
   font-weight: 600;
   color: var(--pm-ink);
   margin-bottom: var(--pm-gap-6);
@@ -383,21 +391,42 @@ async function submit() {
 .login-submit {
   width: 100%;
 }
+.login-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-14);
+}
+.login-fields .field-row {
+  margin: 0;
+}
+.login-back-note {
+  margin: 0;
+}
+.login-notice {
+  margin: 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.55;
+}
 /* 备用路径的展开开关：像一个链接，不像一个主按钮。 */
 .login-alt {
   border-top: 1px solid var(--pm-line);
   padding-top: var(--pm-gap-8);
 }
 .login-alt-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
   background: none;
   border: 0;
-  padding: 0;
+  padding: 0 var(--pm-gap-4);
+  margin-left: calc(-1 * var(--pm-gap-4));
   font: inherit;
   font-size: var(--pm-text-caption);
   color: var(--pm-accent);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
+  border-radius: var(--pm-radius);
 }
 .login-alt-toggle:hover {
   color: var(--pm-accent-hover);

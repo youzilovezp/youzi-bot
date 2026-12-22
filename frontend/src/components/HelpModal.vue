@@ -5,14 +5,13 @@
   <n-modal
     :show="show"
     :mask-closable="true"
-    aria-label="用法说明"
+    preset="card"
+    :bordered="false"
+    title="用法说明"
+    class="help-card pm-modal"
+    :style="{ width: 'min(640px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <n-card
-      class="help-card"
-      title="用法说明"
-      style="width: min(640px, 94vw); max-height: 78vh; overflow: auto"
-    >
       <p class="note help-lead">
         这里写的是每个页面看什么、怎么用。单个字段旁的小提示仍然留在字段旁边。
       </p>
@@ -26,10 +25,11 @@
           <li v-for="(line, i) in s.detail.split('\n')" :key="i">{{ line }}</li>
         </ul>
       </section>
+    <template #footer>
       <div class="help-foot">
         <n-button size="small" @click="close">关闭</n-button>
       </div>
-    </n-card>
+    </template>
   </n-modal>
 </template>
 

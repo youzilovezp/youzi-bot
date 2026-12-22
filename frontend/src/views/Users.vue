@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="!isAdmin" class="retry-bar" role="alert">
+    <div v-if="!isAdmin" class="notice-banner" role="status">
       <span>只有管理员能管理人员。当前账号（{{ meName }}）没有这个权限。</span>
     </div>
 
@@ -19,7 +19,7 @@
       </div>
     </header>
 
-    <div v-if="loadError" class="retry-bar" role="alert">
+    <div v-if="loadError" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(loadError) }}</span>
       <n-button size="small" @click="reload">重试</n-button>
     </div>
@@ -32,7 +32,13 @@
       :height="tableHeight"
       :empty-text="emptyText"
     >
-      <vxe-column field="name" title="姓名" min-width="150">
+      <template #empty>
+        <EmptyState
+          :title="loading ? '正在加载人员…' : loadError ? '加载失败' : '还没有成员'"
+          :description="loading ? '' : loadError ? '点上方「重试」重新加载。' : '点右上角「新建账号」添加第一个。'"
+        />
+      </template>
+      <vxe-column field="name" title="姓名" min-width="132">
         <template #default="{ row }">
           <span class="cell-person">
             <span class="cell-avatar" aria-hidden="true">{{ userInitial(row.name) }}</span>
@@ -40,32 +46,34 @@
           </span>
         </template>
       </vxe-column>
-      <vxe-column field="username" title="账号" min-width="140">
+      <vxe-column field="username" title="账号" min-width="118">
         <template #default="{ row }">
           <span class="mono-code">{{ row.username }}</span>
         </template>
       </vxe-column>
-      <vxe-column field="role" title="角色" width="100">
+      <vxe-column field="role" title="角色" width="92">
         <template #default="{ row }">
           <span class="role-badge">{{ roleLabel(row.role) }}</span>
         </template>
-      </vxe-column>      <!-- 管理员是独立标记：任何角色成员都可以被设为管理员（role 仍是他的流程角色） -->
-      <vxe-column field="is_admin" title="管理员" width="100">
+      </vxe-column>
+
+      <!-- 管理员是独立标记：任何角色成员都可以被设为管理员（role 仍是他的流程角色） -->
+      <vxe-column field="is_admin" title="管理员" width="88">
         <template #default="{ row }">
           <span v-if="isAdminRow(row)" class="user-state user-state--on">
             <i class="pm-dot" aria-hidden="true" />
             是
           </span>
-          <span v-else class="note" style="margin: 0">—</span>
+          <span v-else class="note note--inline">—</span>
         </template>
       </vxe-column>
-      <vxe-column field="team" title="团队" width="120">
+      <vxe-column field="team" title="团队" width="104">
         <template #default="{ row }">
           <span v-if="row.team">{{ row.team }}</span>
-          <span v-else class="note" style="margin: 0">—</span>
+          <span v-else class="note note--inline">—</span>
         </template>
       </vxe-column>
-      <vxe-column field="feishu_open_id" title="飞书" width="110">
+      <vxe-column field="feishu_open_id" title="飞书" width="104">
         <template #default="{ row }">
           <span
             v-if="row.feishu_open_id"
@@ -85,7 +93,7 @@
           </span>
         </template>
       </vxe-column>
-      <vxe-column field="active" title="状态" width="96">
+      <vxe-column field="active" title="状态" width="86">
         <template #default="{ row }">
           <span class="user-state" :class="row.active ? 'user-state--on' : 'user-state--off'">
             <i class="pm-dot" aria-hidden="true" />
@@ -93,7 +101,7 @@
           </span>
         </template>
       </vxe-column>
-      <vxe-column title="操作" width="340" fixed="right">
+      <vxe-column title="操作" width="326">
         <template #default="{ row }">
           <div class="action-cell">
             <n-button size="small" quaternary @click="openEdit(row)">改信息</n-button>
@@ -136,16 +144,20 @@
     <n-modal
       :show="createOpen"
       :mask-closable="false"
+      preset="card"
+      :bordered="false"
+      title="新建账号"
+      class="pm-modal"
+      :style="{ width: 'min(520px, 92vw)' }"
       @update:show="(v) => (createOpen = v)"
     >
-      <n-card title="新建账号" style="width: min(520px, 92vw)">
         <p class="note">
           给同事开一个能登录的账号。开完把账号密码告诉他，让他用飞书登录也行。
         </p>
         <div class="field-row">
           <label class="field-label field-label--required" for="new-name">姓名</label>
           <n-input
-            :input-props="{ id: 'new-name' }"
+            :input-props="{ id: 'new-name', 'aria-required': 'true' }"
             v-model:value="form.name"
             placeholder="如：李四"
           />
@@ -153,7 +165,7 @@
         <div class="field-row">
           <label class="field-label field-label--required" for="new-username">登录账号</label>
           <n-input
-            :input-props="{ id: 'new-username' }"
+            :input-props="{ id: 'new-username', 'aria-required': 'true' }"
             v-model:value="form.username"
             placeholder="用英文字母，如 lisi"
           />
@@ -164,7 +176,7 @@
           <n-input
             type="password"
             show-password-on="click"
-            :input-props="{ id: 'new-password' }"
+            :input-props="{ id: 'new-password', 'aria-required': 'true' }"
             v-model:value="form.password"
             placeholder="至少 6 位"
           />
@@ -195,26 +207,31 @@
         </div>
         <p class="field-hint">填了飞书账号就能用飞书登录；不填就只能用账号密码登录</p>
         <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
+      <template #footer>
         <div class="field-actions">
           <n-button :disabled="submitting" @click="createOpen = false">取消</n-button>
           <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitCreate">
             开好账号
           </n-button>
         </div>
-      </n-card>
+      </template>
     </n-modal>
 
     <!-- 改信息 -->
     <n-modal
       :show="editOpen"
       :mask-closable="false"
+      preset="card"
+      :bordered="false"
+      title="改成员信息"
+      class="pm-modal"
+      :style="{ width: 'min(520px, 92vw)' }"
       @update:show="(v) => (editOpen = v)"
     >
-      <n-card title="改成员信息" style="width: min(520px, 92vw)">
         <div class="field-row">
           <label class="field-label field-label--required" for="edit-name">姓名</label>
           <n-input
-            :input-props="{ id: 'edit-name' }"
+            :input-props="{ id: 'edit-name', 'aria-required': 'true' }"
             v-model:value="editForm.name"
             placeholder="如：李四"
           />
@@ -244,22 +261,27 @@
         </div>
         <p class="field-hint">清空飞书账号＝不绑定，那他就只能用账号密码登录</p>
         <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
+      <template #footer>
         <div class="field-actions">
           <n-button :disabled="submitting" @click="editOpen = false">取消</n-button>
           <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitEdit">
             保存
           </n-button>
         </div>
-      </n-card>
+      </template>
     </n-modal>
 
     <!-- 重置密码 -->
     <n-modal
       :show="resetOpen"
       :mask-closable="false"
+      preset="card"
+      :bordered="false"
+      title="重置密码"
+      class="pm-modal"
+      :style="{ width: 'min(440px, 92vw)' }"
       @update:show="(v) => (resetOpen = v)"
     >
-      <n-card title="重置密码" style="width: min(440px, 92vw)">
         <p class="note">
           重置后对方的登录会话会立即失效，需要用新密码重新登录。
         </p>
@@ -268,20 +290,21 @@
           <n-input
             type="password"
             show-password-on="click"
-            :input-props="{ id: 'reset-password' }"
+            :input-props="{ id: 'reset-password', 'aria-required': 'true' }"
             v-model:value="resetPassword"
             placeholder="至少 6 位"
           />
           <p class="field-hint">把新密码告诉本人</p>
         </div>
         <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
+      <template #footer>
         <div class="field-actions">
           <n-button :disabled="submitting" @click="resetOpen = false">取消</n-button>
           <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submitReset">
             重置密码
           </n-button>
         </div>
-      </n-card>
+      </template>
     </n-modal>
     </template>
   </div>
@@ -295,6 +318,7 @@ import { currentUser, resolveAuth } from '../auth.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
+import EmptyState from '../components/EmptyState.vue'
 
 // 人员管理是全局台账，只有管理员能进。
 // 后端对写操作本来就会拒（403），但菜单入口和页面本身也不该给非管理员看到 ——

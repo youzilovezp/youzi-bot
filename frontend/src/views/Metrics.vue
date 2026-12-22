@@ -13,14 +13,14 @@
           v-model:value="days"
           :options="dayOptions"
           aria-label="趋势区间"
-          style="width: 130px"
+          class="metrics-days"
           @update:value="load"
         />
         <n-button :loading="loading" @click="load">刷新</n-button>
       </div>
     </header>
 
-    <div v-if="error" class="retry-bar" role="alert">
+    <div v-if="error" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
       <n-button size="small" @click="load">重试</n-button>
     </div>
@@ -105,59 +105,7 @@
         <span class="note">折线=累积已完成，柱=当天完成</span>
       </div>
       <div v-if="!trend.length" class="empty-line">还没有数据。</div>
-      <div v-else class="chart-wrap">
-        <svg
-          class="chart"
-          :viewBox="`0 0 ${CHART_W} ${CHART_H}`"
-          role="img"
-          :aria-label="`近 ${days} 日累积完成趋势图`"
-        >
-          <!-- 网格线 -->
-          <line
-            v-for="(g, i) in gridLines"
-            :key="`g${i}`"
-            :x1="PAD_L"
-            :x2="CHART_W - PAD_R"
-            :y1="g.y"
-            :y2="g.y"
-            class="chart-grid"
-          />
-          <!-- 当天完成柱 -->
-          <rect
-            v-for="(p, i) in points"
-            :key="`b${i}`"
-            :x="p.x - barW / 2"
-            :y="CHART_H - PAD_B - p.barH"
-            :width="barW"
-            :height="p.barH"
-            class="chart-bar"
-          />
-          <!-- 累积完成折线 -->
-          <polyline :points="linePoints" class="chart-line" />
-          <circle
-            v-for="(p, i) in points"
-            :key="`c${i}`"
-            :cx="p.x"
-            :cy="p.y"
-            r="2.6"
-            class="chart-dot"
-          />
-        </svg>
-        <div class="chart-axis">
-          <span v-for="(p, i) in points" :key="`a${i}`" class="chart-tick tabular-nums">
-            {{ p.short }}
-          </span>
-        </div>
-        <div class="chart-legend">
-          <span>累积已完成：<b class="tabular-nums">{{ lastCumulative }}</b></span>
-          <span>
-            区间内新增：<b class="tabular-nums">{{ sumCreated }}</b>
-          </span>
-          <span>
-            区间内完成：<b class="tabular-nums">{{ sumClosed }}</b>
-          </span>
-        </div>
-      </div>
+      <TrendChart v-else :trend="trend" :days="days" svg-class="chart" />
     </section>
 
     <!-- 各成员任务统计 -->
@@ -208,6 +156,7 @@
 import { computed, onMounted, ref } from 'vue'
 import api from '../api/index.js'
 import { errorText } from '../feedback.js'
+import TrendChart from '../components/TrendChart.vue'
 
 const days = ref(7)
 const dayOptions = [
@@ -232,13 +181,6 @@ const stats = ref({
   by_assignee: [],
 })
 
-const CHART_W = 560
-const CHART_H = 170
-const PAD_L = 8
-const PAD_R = 8
-const PAD_B = 16
-const PAD_T = 10
-const barW = 14
 
 function percent(v) {
   return `${Math.round(v * 100)}%`
@@ -286,40 +228,6 @@ const maxCumulative = computed(() => {
 })
 const maxClosed = computed(() => Math.max(1, ...trend.value.map((p) => p.closed)))
 
-const plotH = CHART_H - PAD_T - PAD_B
-const plotW = CHART_W - PAD_L - PAD_R
-
-const points = computed(() => {
-  const n = trend.value.length || 1
-  const step = n > 1 ? plotW / (n - 1) : 0
-  return trend.value.map((p, i) => {
-    const x = PAD_L + step * i
-    const y = PAD_T + plotH - (p.cumulative_closed / maxCumulative.value) * plotH
-    const barH = Math.round((p.closed / maxClosed.value) * (plotH * 0.55))
-    return {
-      x,
-      y,
-      barH,
-      short: String(p.date || '').slice(5),
-      created: p.created,
-      closed: p.closed,
-      cumulative: p.cumulative_closed,
-    }
-  })
-})
-
-const linePoints = computed(() =>
-  points.value.map((p) => `${p.x},${p.y}`).join(' ')
-)
-
-const gridLines = computed(() => {
-  const out = []
-  for (let i = 0; i <= 3; i += 1) {
-    out.push({ y: PAD_T + (plotH / 3) * i })
-  }
-  return out
-})
-
 async function load() {
   loading.value = true
   error.value = null
@@ -342,27 +250,29 @@ onMounted(load)
   gap: var(--pm-gap-12);
   margin-bottom: var(--pm-gap-12);
 }
+.metrics-days { width: 9rem; }
 .stat-card {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: var(--pm-gap-12) var(--pm-gap-16);
-  background: var(--pm-surface);
+  background: var(--pm-ground);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-card);
+  box-shadow: var(--pm-shadow-panel);
 }
 .stat-card--warn {
-  border-color: var(--pm-warning, #b8860b);
+  border-color: var(--pm-tag-warning-border);
 }
 .stat-card--danger {
-  border-color: var(--pm-danger);
+  border-color: var(--pm-danger-strong);
 }
 .stat-label {
   font-size: var(--pm-text-caption);
   color: var(--pm-ink-soft);
 }
 .stat-value {
-  font-size: 28px;
+  font-size: 1.5rem;
   line-height: 1.15;
   font-weight: 600;
   color: var(--pm-ink);
@@ -389,7 +299,7 @@ onMounted(load)
 }
 .bar-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) 40px;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 2.5rem;
   align-items: center;
   gap: var(--pm-gap-10);
   font-size: var(--pm-text-caption);
@@ -401,7 +311,7 @@ onMounted(load)
   gap: 6px;
 }
 .bar-track {
-  height: 8px;
+  height: 0.5rem;
   background: var(--pm-layer);
   border-radius: 4px;
   overflow: hidden;
@@ -410,60 +320,16 @@ onMounted(load)
   display: block;
   height: 100%;
   background: var(--pm-accent);
-  border-radius: 4px;
+  border-radius: 999px;
   transition: width var(--pm-dur) var(--pm-ease);
 }
 .bar-fill--已关闭 {
-  background: var(--pm-success, #2f7d4f);
-}
-.bar-fill--待确认 {
-  background: var(--pm-warning, #b8860b);
+  background: var(--pm-status-done-fg);
 }
 .bar-count {
   text-align: right;
   color: var(--pm-ink);
   font-weight: 500;
-}
-.chart-wrap {
-  padding-top: var(--pm-gap-8);
-}
-.chart {
-  width: 100%;
-  height: 170px;
-  display: block;
-}
-.chart-grid {
-  stroke: var(--pm-line);
-  stroke-width: 1;
-}
-.chart-bar {
-  fill: var(--pm-accent-subtle, rgba(0, 107, 158, 0.18));
-}
-.chart-line {
-  fill: none;
-  stroke: var(--pm-accent);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-.chart-dot {
-  fill: var(--pm-accent);
-}
-.chart-axis {
-  display: flex;
-  justify-content: space-between;
-  padding: 0 8px;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
-}
-.chart-legend {
-  display: flex;
-  gap: var(--pm-gap-16);
-  margin-top: var(--pm-gap-8);
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
-}
-.chart-legend b {
-  color: var(--pm-ink);
 }
 .member-table {
   width: 100%;
@@ -506,6 +372,14 @@ onMounted(load)
   }
   .panel-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bar-row {
+    grid-template-columns: 5rem minmax(0, 1fr) 2rem;
   }
 }
 </style>

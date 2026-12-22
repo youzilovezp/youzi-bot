@@ -4,8 +4,7 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">通知</h2>
         <p class="pm-page-sub">
-          你自己收到的通知记录。现在只在「指派」的时候通知本人（指派研发接手项目、指派工单负责人），
-          别的事情不发通知。发出去没有、没发出去的原因，都在这儿。
+          每个人自己的通知记录：收到的（别人把项目或工单指派给你）和发出的（你把项目或工单指派给别人）都在这里。
         </p>
       </div>
     </header>
@@ -19,6 +18,15 @@
       <div class="pm-card-head">
         <h3 class="pm-card-title">我的通知记录</h3>
         <div class="pm-toolbar outbox-toolbar">
+          <n-select
+            v-model:value="directionFilter"
+            :options="directionOptions"
+            aria-label="按方向筛选"
+            clearable
+            placeholder="全部方向"
+            class="outbox-direction-filter"
+            @update:value="loadOutbox"
+          />
           <n-select
             v-model:value="eventTypeFilter"
             :options="eventTypeOptions"
@@ -50,6 +58,18 @@
         :height="outboxHeight"
         :empty-text="outboxEmpty"
       >
+        <vxe-column field="direction" title="方向" width="84">
+          <template #default="{ row }">
+            <span
+              v-if="row.direction"
+              class="outbox-dir"
+              :class="row.direction === '发出的' ? 'outbox-dir--out' : 'outbox-dir--in'"
+            >
+              {{ row.direction }}
+            </span>
+            <span v-else class="note note--inline">—</span>
+          </template>
+        </vxe-column>
         <vxe-column field="event_type" title="事件" width="140">
           <template #default="{ row }">
             <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
@@ -58,6 +78,12 @@
         <vxe-column field="body" title="通知内容" min-width="210">
           <template #default="{ row }">
             <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="counterpart" title="对方" width="120">
+          <template #default="{ row }">
+            <span v-if="counterpart(row) !== '—'" class="outbox-peer">{{ counterpart(row) }}</span>
+            <span v-else class="note note--inline">—</span>
           </template>
         </vxe-column>
         <vxe-column field="status" title="状态" width="104">
@@ -117,7 +143,14 @@ const outboxLoading = ref(false)
 const outboxError = ref(null)
 const statusFilter = ref(null)
 const eventTypeFilter = ref(null)
+const directionFilter = ref(null)
 const busyId = ref('')
+
+// 方向：同一条通知，收件人看到的是「收到的」，发件人看到的是「发出的」
+const directionOptions = [
+  { label: '收到的', value: '收到的' },
+  { label: '发出的', value: '发出的' },
+]
 
 // 事件就两类 + 一条系统告警（见 src/pmtool/services/notification_events.py）
 const eventTypeOptions = [
@@ -146,13 +179,23 @@ function statusType(s) {
   return 'warning'
 }
 
+/** 「对方」列：收到的是发件人，发出的是收件人；系统告警没有发件人 */
+function counterpart(row) {
+  if (row.direction === '发出的') {
+    return (row.recipient_names || []).join('、') || '—'
+  }
+  if (row.actor_name) return row.actor_name
+  return row.event_type === 'system.notify_failed' ? '系统' : '—'
+}
+
 async function loadOutbox() {
   outboxLoading.value = true
   outboxError.value = null
   try {
-    // mine=1：只要收件人是我自己的。通知页是个人账号的通知记录，
-    // 别人收到的指派通知不该出现在这里。
+    // mine=1：只要和我相关的 —— 收到的（收件人是我）+ 发出的（我把项目/工单指派给了别人）。
+    // 通知页是每个人自己的记录，不相干的人的流水不混进来。
     const params = { mine: 1 }
+    if (directionFilter.value) params.direction = directionFilter.value
     if (statusFilter.value) params.status = statusFilter.value
     if (eventTypeFilter.value) params.event_type = eventTypeFilter.value
     outbox.value = await api.notificationOutbox(params)
@@ -215,6 +258,30 @@ onMounted(loadOutbox)
   overflow: visible;
   text-overflow: clip;
   height: auto;
+}
+.outbox-direction-filter { width: 8.5rem; }
+/* 方向药丸：收到的用强调色，发出的用完成绿（都在自己的浅底上 ≥4.5:1） */
+.outbox-dir {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.outbox-dir--in {
+  color: var(--pm-accent);
+  background: var(--pm-accent-subtle);
+}
+.outbox-dir--out {
+  color: var(--pm-status-done-fg);
+  background: var(--pm-status-done-bg);
+}
+.outbox-peer {
+  color: var(--pm-ink-soft);
 }
 .outbox-event {
   font-weight: 500;

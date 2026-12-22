@@ -1,11 +1,9 @@
 <template>
-  <!-- 概览 Tab：阶段（派生）+ 健康度 + 里程碑 + 阻塞 + 接手 -->
-  <div v-if="data">
-    <h3 class="pm-section-title">概览</h3>
-    <p class="note ov-lead">
-      这一页只回答三件事：现在什么阶段、有没有风险、谁在做。里程碑与阻塞项是给度量用的输入，
-      平时收在下面两行里，要点开才看得到。
-    </p>
+  <!-- 概览 Tab：阶段 + 健康度 + 里程碑 + 阻塞 + 接手 -->
+  <div v-if="data" class="ov-root">
+    <div class="ov-lead note">
+      这里看项目现在到哪一步、有没有卡住的事、谁在做。里程碑与阻塞项默认收起，点开就能登记。
+    </div>
 
     <div class="ov-stage">
       <span class="ov-stage-pill" :class="`stage-pill--${data.stage}`">
@@ -19,21 +17,21 @@
     <div class="kpi-strip health-grid">
       <div class="kpi">
         <span class="kpi-label">高优先级问题没关</span>
-        <span class="stat-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
+        <span class="kpi-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
           {{ data.health.open_high_severity }}
         </span>
         <span class="kpi-sub">P0 / P1 还没关掉</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">逾期里程碑</span>
-        <span class="stat-value health-value" :class="{ 'health-value--warn': data.health.overdue_milestones > 0 }">
+        <span class="kpi-value health-value" :class="{ 'health-value--warn': data.health.overdue_milestones > 0 }">
           {{ data.health.overdue_milestones }}
         </span>
         <span class="kpi-sub">过了计划日期还没完成</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">停留天数</span>
-        <span class="stat-value health-value">
+        <span class="kpi-value health-value">
           {{ data.health.stay_days ?? '—' }}
           <span v-if="isStalled(data.health.stay_days)" class="health-stalled">停滞</span>
         </span>
@@ -44,8 +42,8 @@
 
     <!-- 里程碑与阻塞项是度量口径的输入，小白第一眼看不出来为什么要填，
          所以默认收起来；summary 上带数量，想看/要加的都还在一手之内。 -->
-    <details class="ov-fold">
-      <summary class="ov-fold-head">
+    <details class="ov-fold" :open="msOpen" @toggle="msOpen = $event.target.open">
+      <summary class="ov-fold-head" :aria-expanded="msOpen ? 'true' : 'false'">
         <span class="ov-fold-title">里程碑</span>
         <span class="ov-fold-count tabular-nums">{{ data.milestones.length }}</span>
         <span class="ov-fold-note">项目的重要节点；过期没完成的会算进上面的「逾期里程碑」</span>
@@ -58,7 +56,7 @@
               :input-props="{ id: 'ms-name' }"
               v-model:value="msForm.name"
               placeholder="如：接口联调完成"
-              style="width: 220px"
+              class="ov-ms-name"
               maxlength="200"
             />
           </div>
@@ -67,8 +65,8 @@
             <n-input
               :input-props="{ id: 'ms-date' }"
               v-model:value="msForm.planned_at"
-              placeholder="如 2026-12-31"
-              style="width: 170px"
+              placeholder="YYYY-MM-DD"
+              class="ov-ms-date"
             />
           </div>
           <n-button
@@ -136,15 +134,15 @@
       </div>
     </details>
 
-    <details class="ov-fold">
-      <summary class="ov-fold-head">
+    <details class="ov-fold" :open="blkOpen" @toggle="blkOpen = $event.target.open">
+      <summary class="ov-fold-head" :aria-expanded="blkOpen ? 'true' : 'false'">
         <span class="ov-fold-title">阻塞项</span>
         <span class="ov-fold-count tabular-nums">{{ openBlockers }}</span>
         <span class="ov-fold-note">卡住的事，登记一条让上面知道你在等什么</span>
       </summary>
       <div class="ov-fold-body">
         <div class="inline-form">
-          <div style="flex: 1; min-width: 220px">
+          <div class="ov-blk-title-wrap">
             <label class="field-label" for="blk-title">阻塞描述</label>
             <n-input
               :input-props="{ id: 'blk-title' }"
@@ -159,7 +157,7 @@
               aria-label="级别"
               v-model:value="blkForm.level"
               :options="levelOptions"
-              style="width: 100px"
+              class="ov-level-select"
             />
           </div>
           <n-button
@@ -198,7 +196,7 @@
               >
                 解除
               </n-button>
-              <span v-else class="note" style="margin: 0">已解除</span>
+              <span v-else class="note note--inline">已解除</span>
             </div>
           </template>
         </vxe-column>
@@ -211,22 +209,22 @@
     <h4 class="pm-sub-title">谁在负责</h4>
     <div class="inline-form">
       <div>
-        <span class="field-label">选人</span>
+        <span class="field-label field-label--required">选人</span>
         <n-select
           aria-label="研发"
           v-model:value="asgForm.dev_id"
           :options="devOptions"
           placeholder="选研发"
-          style="width: 180px"
+          class="ov-dev-select"
         />
       </div>
       <div>
-        <span class="field-label">角色</span>
+        <span class="field-label">担任角色</span>
         <n-select
           aria-label="角色"
           v-model:value="asgForm.role"
           :options="roleOptions"
-          style="width: 110px"
+          class="ov-role-select"
         />
       </div>
       <n-button
@@ -279,7 +277,7 @@
             >
               结束
             </n-button>
-            <span v-else class="note" style="margin: 0">已交接</span>
+            <span v-else class="note note--inline">已交接</span>
           </div>
         </template>
       </vxe-column>
@@ -288,11 +286,11 @@
   </div>
 
   <!-- 失败：保留上一次数据 + 可重试入口（原来是 alert 后界面不动） -->
-  <div v-else-if="loadError" class="retry-bar" role="alert">
+  <div v-else-if="loadError" class="error-banner" role="alert">
     <span>概览加载失败：{{ errorText(loadError) }}</span>
     <n-button size="small" @click="load">重试</n-button>
   </div>
-  <div v-else class="note">加载中…</div>
+  <div v-else class="pm-card note" role="status">正在加载项目概览…</div>
 </template>
 
 <script setup>
@@ -324,6 +322,8 @@ const roleOptions = ['主责', '协作'].map((v) => ({ label: v, value: v }))
 const msForm = reactive({ name: '', planned_at: '' })
 const blkForm = reactive({ title: '', level: '中' })
 const asgForm = reactive({ dev_id: null, role: '主责' })
+const msOpen = ref(false)
+const blkOpen = ref(false)
 
 /** 正在进行的写操作（按钮防重入：'milestone' | 'blocker' | 'assignment'） */
 const busy = ref(null)
@@ -462,11 +462,11 @@ async function endAsg(row) {
 function canSubmit(row) {
   const u = currentUser.value
   if (!u || !row.in_hand) return false
-  if (u.role === 'lead') return true
-  // 接口给的是 user_id，不是 id（/api/auth/me 的形状）
+  const role = u.role
   const uid = u.user_id || u.id
-  if (u.role === 'pm') return data.value?.project?.pm_id === uid
-  if (u.role === 'dev') return row.dev_id === uid
+  if (role === 'lead') return true
+  if (role === 'pm') return data.value?.project?.pm_id === uid
+  if (role === 'dev') return row.dev_id === uid
   return false
 }
 
@@ -550,15 +550,14 @@ defineExpose({ load })
   display: inline-flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 1.625rem;
-  font-weight: 600;
+  font-size: var(--pm-text-page-lg);
   line-height: 1.2;
 }
 .health-value--danger {
-  color: var(--pm-state-danger);
+  color: var(--pm-danger-strong);
 }
 .health-value--warn {
-  color: var(--pm-state-pending);
+  color: var(--pm-tag-warning-fg);
 }
 .health-stalled {
   display: inline-flex;
@@ -581,8 +580,11 @@ defineExpose({ load })
 }
 /* 里程碑 / 阻塞项：默认收起的一行，展开后才是一整块表单与表格 */
 .ov-fold {
-  margin-top: var(--pm-gap-20);
-  border-top: 1px solid var(--pm-line-soft);
+  margin-top: var(--pm-gap-16);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-lg);
+  background: var(--pm-ground);
+  padding: 0 var(--pm-gap-14);
 }
 .ov-fold-head {
   display: flex;
@@ -598,7 +600,7 @@ defineExpose({ load })
 }
 .ov-fold-head::before {
   content: '▸';
-  font-size: 11px;
+  font-size: var(--pm-text-caption);
   color: var(--pm-ink-faint);
   transition: transform 0.15s ease;
 }
@@ -646,4 +648,13 @@ defineExpose({ load })
     grid-template-columns: 1fr;
   }
 }
+.ov-root { min-width: 0; }
+.ov-ms-name { width: 14rem; max-width: 100%; }
+.ov-ms-date { width: 10.5rem; max-width: 100%; }
+.ov-blk-title-wrap { flex: 1; min-width: 14rem; }
+.ov-level-select { width: 6.5rem; }
+.ov-dev-select { width: 11rem; max-width: 100%; }
+.ov-role-select { width: 7rem; }
+.note--inline { margin: 0; }
+.ov-fold-body { min-width: 0; }
 </style>

@@ -1,6 +1,7 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import naive from './naive.js'
+import { zhCN, dateZhCN } from 'naive-ui'
 import VxeTable from 'vxe-table'
 import 'vxe-table/es/style.css'
 // vxe-table 的变量覆盖层：必须在 vxe 的样式之后导入，
@@ -11,6 +12,7 @@ import './styles/global.css'
 import './styles/plane.css'
 // 看板（板栗看板式）视图的视觉层：只在 .bl-* 类上生效，不碰 plane 的 token
 import './styles/banli.css'
+import './styles/banli-views.css'
 import App from './App.vue'
 import router from './router.js'
 import { setUnauthorizedHandler } from './api/index.js'
@@ -38,4 +40,6 @@ app.use(createPinia())
 app.use(router)
 app.use(naive)
 app.use(VxeTable)
+app.config.globalProperties.$zhCN = zhCN
+app.config.globalProperties.$dateZhCN = dateZhCN
 app.mount('#app')

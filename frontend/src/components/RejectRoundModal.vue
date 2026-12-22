@@ -7,20 +7,22 @@
     :mask-closable="false"
     preset="card"
     :bordered="false"
+    class="pm-modal"
     :style="{ width: 'min(680px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <header class="rej-head">
-      <h2 class="rej-title">{{ title }}</h2>
-      <p class="rej-sub">
-        提交后这一轮就算打回了，下面登记的每个问题都会变成一张待处理工单。
-      </p>
-    </header>
+    <template #header>
+      <div class="rej-head">
+        <h2 class="rej-title">{{ title }}</h2>
+      </div>
+    </template>
 
-    <div class="note">
-      本操作会通知责任研发。
-    </div>
-      <label class="field-label field-label--required" for="reject-summary">打回摘要</label>
+    <p class="rej-sub">
+      提交后这一轮判为打回，下面登记的每个问题都会变成一张待处理工单。
+    </p>
+
+    <div class="field-row field-row--first">
+      <label class="field-label field-label--optional" for="reject-summary">打回摘要</label>
       <n-input
         :input-props="{ id: 'reject-summary' }"
         v-model:value="form.summary"
@@ -28,9 +30,11 @@
         maxlength="200"
       />
 
-      <!-- 打回原因分类（rejection.reason_category）：口径表要求的字段，
-           后端一直收，但表单之前不采集 —— 只能落在摘要自由文本里，统计不了。 -->
-      <span class="field-label">打回原因分类</span>
+      <p class="field-hint">一句话说清主要问题；选填，不填也能提交。</p>
+    </div>
+
+    <div class="field-row">
+      <span class="field-label field-label--optional">打回原因分类</span>
       <n-select
         v-model:value="form.reason_category"
         :options="reasonCategoryOptions"
@@ -39,8 +43,9 @@
         filterable
         tag
         clearable
-        style="max-width: 280px"
+        class="rej-category-select"
       />
+    </div>
 
       <!-- 每条问题作为一个 fieldset，错误就地显示（不弹 alert）
 
@@ -76,7 +81,7 @@
         </div>
 
         <n-input
-          :input-props="{ id: `issue-title-${i}` }"
+          :input-props="{ id: `issue-title-${i}`, 'aria-required': 'true', 'aria-invalid': errors[i] ? 'true' : undefined }"
           v-model:value="issue.title"
           placeholder="一句话说清是什么问题"
           class="issue-title"
@@ -86,7 +91,7 @@
 
         <div class="issue-grid">
           <div>
-            <span class="field-label">有多严重</span>
+            <span class="field-label">严重度</span>
             <n-select
               v-model:value="issue.severity"
               :options="severityOptions"
@@ -95,7 +100,7 @@
             />
           </div>
           <div>
-            <span class="field-label">问题出在谁身上</span>
+            <span class="field-label">责任归属</span>
             <n-select
               v-model:value="issue.responsibility"
               :options="responsibilityOptions"
@@ -138,6 +143,7 @@
       <div class="rej-notify">
         本操作会通知：{{ notifyTargets }}
       </div>
+    <template #footer>
       <div class="rej-foot">
         <n-button :disabled="submitting" @click="addIssue">+ 加一条问题</n-button>
         <div class="field-actions">
@@ -152,6 +158,7 @@
           </n-button>
         </div>
       </div>
+    </template>
   </n-modal>
 </template>
 
@@ -368,109 +375,70 @@ function onUpdateShow(v) {
 </script>
 
 <style scoped>
-/* Plane 风格（taste/plane）：纸白底、8px 圆角、发丝线、唯一强调色。 */
-.rej-head {
-  margin-bottom: var(--pm-gap-12);
-}
-
+.rej-head { margin: 0; }
 .rej-title {
-  margin: 0 0 var(--pm-gap-4);
+  margin: 0;
   font-size: var(--pm-text-page);
-  line-height: 26px;
+  line-height: 1.4;
   font-weight: 600;
-  letter-spacing: -0.01em;
   color: var(--pm-ink);
 }
-
 .rej-sub {
   margin: 0;
   font-size: var(--pm-text-body);
-  line-height: 20px;
+  line-height: 1.5;
   color: var(--pm-ink-faint);
 }
+.rej-category-select { max-width: 18rem; }
+.field-row--first { margin-top: var(--pm-gap-14); }
 
-/* 每条问题：一条发丝线隔开，不再是裸的 fieldset */
 .issue {
   border: 0;
   border-top: 1px solid var(--pm-line);
   padding: var(--pm-gap-12) 0 0;
-  margin: var(--pm-gap-12) 0 0;
+  margin: var(--pm-gap-14) 0 0;
 }
-
-/* 问题标题行：左边是「问题 N」，右边是删除按钮 */
 .issue-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--pm-gap-8);
-  margin-bottom: var(--pm-gap-4);
+  margin-bottom: var(--pm-gap-6);
 }
-.issue-head .field-label {
-  margin-bottom: 0;
-}
-.issue-remove {
-  flex: none;
-}
-
-/* 标题输入框独占一行：它是这一条里最需要空间的地方，
-   原来 min-width:220px 挤在五个控件的一行里，实际会把整行挤到换行。 */
-.issue-title {
-  width: 100%;
-}
-
-/* 三个下拉各带标签排一行。
-   原来它们没有标签（一行里三个无标签的下拉），用户根本分不清
-   哪个是严重度、哪个是责任归属、哪个是负责人。 */
+.issue-head .field-label { margin-bottom: 0; }
+.issue-remove { flex: none; }
+.issue-title { width: 100%; }
 .issue-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--pm-gap-10);
   margin-top: var(--pm-gap-10);
 }
-.issue-cell {
-  width: 100%;
-}
-.issue-detail {
-  margin-top: var(--pm-gap-10);
-}
-@media (max-width: 560px) {
-  .issue-grid {
-    grid-template-columns: 1fr;
-  }
-}
+.issue-cell { width: 100%; }
+.issue-detail { margin-top: var(--pm-gap-10); }
 
-/* 通知对象：淡底一层，和表单区隔开 */
 .rej-notify {
   margin-top: var(--pm-gap-14);
   padding: var(--pm-gap-8) var(--pm-gap-12);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius);
   background: var(--pm-surface);
-  font-size: var(--pm-text-body);
-  line-height: 20px;
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
   color: var(--pm-ink-soft);
 }
-
-/* 底部：次要操作在左，主操作在右 */
 .rej-foot {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--pm-gap-16);
-  margin-top: var(--pm-gap-14);
-  padding-top: 14px;
-  border-top: 1px solid var(--pm-line);
+  flex-wrap: wrap;
+  gap: var(--pm-gap-12);
+  width: 100%;
 }
-/* 动作区嵌在 .rej-foot 里（左边是「+ 加一条问题」），
-   所以不要外层的上边距 —— 否则底部会多出一截空白。 */
-.rej-foot .field-actions {
-  margin-top: 0;
-}
+.rej-foot .field-actions { margin-top: 0; }
 
-@media (max-width: 560px) {
-  .rej-foot {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
+@media (max-width: 640px) {
+  .issue-grid { grid-template-columns: 1fr; }
+  .rej-foot { flex-direction: column-reverse; align-items: stretch; }
 }
 </style>

@@ -8,15 +8,19 @@
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
+    preset="card"
+    :bordered="false"
+    title="改打回时间"
+    class="pm-modal"
+    :style="{ width: 'min(520px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <n-card title="改打回时间" style="width: min(520px, 94vw)">
       <div class="note">
         团队的打回次数、返工率都按这个时间算，所以填错了要改。
         原记录保留，修改原因必须填。
       </div>
 
-      <div v-if="target" class="note" style="margin: 6px 0">
+      <div v-if="target" class="note note--tight">
         第 {{ target.round_no }} 轮打回
         <span v-if="target.project_name">（{{ target.project_name }}）</span>
         <span v-if="target.summary">：{{ target.summary }}</span>
@@ -46,7 +50,7 @@
 
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>
       <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
-
+    <template #footer>
       <div class="field-actions">
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
@@ -58,7 +62,7 @@
           确认修改
         </n-button>
       </div>
-    </n-card>
+    </template>
   </n-modal>
 </template>
 
@@ -154,7 +158,7 @@ async function submit() {
     })
     notify.success('打回时间已改好（原记录保留）')
     emit('update:show', false)
-    emit('corrected')
+    emit('corrected', { follow_up_id: props.target?.id })
   } catch (e) {
     error.value = errorText(e)
     liveMessage.value = error.value
@@ -165,4 +169,5 @@ async function submit() {
 </script>
 
 <style scoped>
+.note--tight { margin: var(--pm-gap-6) 0 0; }
 </style>

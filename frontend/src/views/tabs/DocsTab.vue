@@ -1,27 +1,28 @@
 <template>
   <!-- 需求文档 Tab：索引入口 + 验收时的版本快照口径 -->
   <div>
-    <h3 class="pm-section-title">需求文档</h3>
+    <div class="doc-head">
+      <h3 class="pm-section-title">需求文档</h3>
+      <span class="note note--inline">验收时会记录当前依据的需求版本</span>
+    </div>
 
     <!-- 两种登记方式：传文件 / 贴链接。切模式不清已填的标题与版本 -->
     <div class="inline-form filter-card doc-form">
-      <div class="doc-mode" role="tablist" aria-label="登记方式">
+      <div class="doc-mode segmented" role="group" aria-label="登记方式">
         <button
           type="button"
-          role="tab"
-          class="doc-mode-btn"
-          :aria-selected="mode === 'link'"
-          :class="{ 'doc-mode-btn--on': mode === 'link' }"
+          class="seg-btn"
+          :class="{ 'seg-btn--active': mode === 'link' }"
+          :aria-pressed="mode === 'link'"
           @click="mode = 'link'"
         >
           贴链接
         </button>
         <button
           type="button"
-          role="tab"
-          class="doc-mode-btn"
-          :aria-selected="mode === 'upload'"
-          :class="{ 'doc-mode-btn--on': mode === 'upload' }"
+          class="seg-btn"
+          :class="{ 'seg-btn--active': mode === 'upload' }"
+          :aria-pressed="mode === 'upload'"
           @click="mode = 'upload'"
         >
           上传文件
@@ -29,32 +30,36 @@
       </div>
 
       <div>
-        <label class="field-label" for="doc-title">文档标题</label>
-        <n-input :input-props="{ id: 'doc-title' }" v-model:value="form.title" placeholder="需求文档标题" style="width: 200px" />
+        <label class="field-label field-label--required" for="doc-title">文档标题</label>
+        <n-input :input-props="{ id: 'doc-title' }" v-model:value="form.title" placeholder="需求文档标题" class="doc-input-title" />
       </div>
 
       <div v-if="mode === 'link'">
-        <label class="field-label" for="doc-url">文档链接</label>
-        <n-input :input-props="{ id: 'doc-url' }" v-model:value="form.url" placeholder="https://…" style="width: 280px" />
+        <label class="field-label field-label--required" for="doc-url">文档链接</label>
+        <n-input :input-props="{ id: 'doc-url' }" v-model:value="form.url" placeholder="https://…" class="doc-input-url" />
       </div>
       <div v-else>
-        <label class="field-label" for="doc-file">文件</label>
-        <input
-          id="doc-file"
-          ref="fileInput"
-          type="file"
-          class="doc-file"
-          aria-label="选择需求文档文件"
-          @change="onPickFile"
-        />
-        <span v-if="pickedName" class="note doc-file-name">{{ pickedName }}</span>
+        <label class="field-label field-label--required" for="doc-file">文件</label>
+        <div class="doc-file-row">
+          <input
+            id="doc-file"
+            ref="fileInput"
+            type="file"
+            class="doc-file-input"
+            aria-label="选择需求文档文件"
+            @change="onPickFile"
+          />
+          <n-button size="small" tag="label" for="doc-file" class="doc-file-btn">选择文件</n-button>
+          <span class="doc-file-name" :class="{ note: !pickedName }">{{ pickedName || '未选择文件' }}</span>
+        </div>
       </div>
 
       <div>
         <label class="field-label" for="doc-version">版本</label>
-        <n-input :input-props="{ id: 'doc-version' }" v-model:value="form.version" placeholder="如 v1.2" style="width: 130px" />
+        <n-input :input-props="{ id: 'doc-version' }" v-model:value="form.version" placeholder="如 v1.2" class="doc-input-version" />
       </div>
       <n-button
+        class="doc-submit-btn"
         type="primary"
         :loading="submitting"
         :disabled="submitting"
@@ -62,11 +67,12 @@
       >
         {{ mode === 'upload' ? '上传登记' : '登记文档' }}
       </n-button>
+      <p v-if="formError" class="field-error doc-form-error" role="alert">{{ formError }}</p>
     </div>
 
-    <div v-if="loadError" class="retry-bar" role="alert">
+    <div v-if="loadError" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(loadError) }}</span>
-      <span v-if="docs.length" class="note" style="margin: 0">（显示的是上一次的数据）</span>
+      <span v-if="docs.length" class="note note--inline">（显示的是上一次的数据）</span>
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
@@ -93,17 +99,19 @@
       <vxe-column title="打开" width="160">
         <template #default="{ row }">
           <!-- 上传的文档：file_name 非空，浏览器按 Content-Disposition 存成原文件名 -->
-          <a v-if="row.file_name" :href="row.url" :download="row.file_name">
+          <a v-if="row.file_name" class="doc-link" :href="row.url" :download="row.file_name">
             下载文件<span class="sr-only">（{{ row.file_name }}）</span>
           </a>
-          <a v-else :href="row.url" target="_blank" rel="noopener">
+          <a v-else class="doc-link" :href="row.url" target="_blank" rel="noopener">
             打开原文<span class="sr-only">（新窗口）</span>
           </a>
         </template>
       </vxe-column>
       <vxe-column title="操作" width="120">
         <template #default="{ row }">
-          <n-button size="small" @click="openVersions(row)">版本历史</n-button>
+          <div class="action-cell">
+            <n-button size="small" @click="openVersions(row)">版本历史</n-button>
+          </div>
         </template>
       </vxe-column>
     </vxe-table>
@@ -139,6 +147,7 @@ const loadError = ref(null)
 const loading = ref(false)
 const submitting = ref(false)
 const form = reactive({ title: '', url: '', version: '' })
+const formError = ref('')
 // 登记方式：贴链接 / 上传文件
 const mode = ref('link')
 const fileInput = ref(null)
@@ -186,12 +195,17 @@ async function load() {
 
 async function submit() {
   if (submitting.value) return
+  formError.value = ''
   if (!form.title.trim()) {
-    notify.warning('文档标题要填')
+    formError.value = '文档标题不能为空'
     return
   }
   if (mode.value === 'link' ? !form.url.trim() : !pickedFile.value) {
-    notify.warning(mode.value === 'link' ? '文档链接要填' : '先选一个文件')
+    formError.value = mode.value === 'link' ? '文档链接不能为空' : '请先选择一个要上传的文件'
+    return
+  }
+  if (mode.value === 'link' && !/^https?:\/\//i.test(form.url.trim())) {
+    formError.value = '文档链接要以 http:// 或 https:// 开头'
     return
   }
   submitting.value = true
@@ -216,6 +230,7 @@ async function submit() {
     }
     form.title = ''
     form.version = ''
+    formError.value = ''
     await load()
   } catch (e) {
     notify.error(e)
@@ -236,38 +251,44 @@ defineExpose({ load })
 </script>
 
 <style scoped>
+.doc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-8);
+}
 .doc-form {
   align-items: flex-end;
   flex-wrap: wrap;
+  padding: var(--pm-gap-12);
+  background: var(--pm-ground);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-lg);
 }
-.doc-mode {
-  display: inline-flex;
-  border: 1px solid var(--pm-line-strong);
-  border-radius: 6px;
+.doc-mode { height: var(--pm-control-h); }
+.doc-input-title { width: 13rem; max-width: 100%; }
+.doc-input-url { width: 17rem; max-width: 100%; }
+.doc-input-version { width: 8rem; }
+.doc-file-row { display: flex; align-items: center; gap: var(--pm-gap-8); min-height: var(--pm-control-h); }
+.doc-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
   overflow: hidden;
-  height: 28px;
 }
-.doc-mode-btn {
-  border: 0;
-  background: transparent;
-  padding: 0 12px;
-  font-size: 12px;
-  color: var(--pm-ink-faint);
-  cursor: pointer;
-}
-.doc-mode-btn--on {
-  background: var(--pm-accent);
-  color: var(--pm-ground);
-}
-.doc-mode-btn:focus-visible {
+.doc-file-input:focus-visible + .doc-file-btn {
   outline: 2px solid var(--pm-accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
-.doc-file {
-  font-size: 12px;
-  max-width: 240px;
-}
-.doc-file-name {
-  margin-left: 6px;
+.doc-file-name { font-size: var(--pm-text-caption); color: var(--pm-ink-soft); }
+.doc-form-error { flex-basis: 100%; margin: 0; }
+.doc-link { color: var(--pm-accent); text-decoration: none; }
+.doc-link:hover { text-decoration: underline; }
+.note--inline { margin: 0; }
+@media (max-width: 640px) {
+  .doc-form > div { flex: 1 1 100%; }
+  .doc-input-title, .doc-input-url, .doc-input-version { width: 100%; }
 }
 </style>

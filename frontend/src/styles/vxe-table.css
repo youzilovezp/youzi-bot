@@ -174,6 +174,28 @@
   color: var(--pm-ink-ghost);
   letter-spacing: 0;
 }
-.vxe-table--render-default .vxe-body--row:hover {
+.vxe-table--render-default .vxe-body--row:hover,
+.vxe-table--render-default .vxe-body--row:hover > .vxe-body--column {
   background-color: var(--pm-surface);
+}
+
+/* 自定义 .sort-head 表头：关掉 vxe 自带的上下双箭头与默认 trigger，避免一套表头画两个箭头 */
+.vxe-table .sort-th .vxe-cell--sort,
+.vxe-table .sort-th .vxe-sort-wrapper {
+  display: none !important;
+}
+.vxe-table .sort-th .vxe-cell {
+  padding-right: 10px;
+}
+
+/* 人员等表格的操作列：动作按钮之间留出清晰间隔，且不让固定列把主表撑出双份滚动条 */
+.action-cell .n-button--quaternary-type {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
+/* 对话框正文里的链接与引用默认可读 */
+.n-dialog .n-dialog__content a,
+.n-modal a {
+  color: var(--pm-accent);
 }

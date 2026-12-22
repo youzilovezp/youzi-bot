@@ -7,7 +7,7 @@
     :mask-closable="false"
     preset="card"
     :bordered="false"
-    class="docv-modal"
+    class="docv-modal pm-modal"
     :style="{ width: 'min(780px, 94vw)' }"
     :title="`版本历史 · ${doc?.title || '需求文档'}`"
     @update:show="(v) => emit('update:show', v)"
@@ -25,19 +25,20 @@
     <!-- 登记新版本 -->
     <div class="docv-form">
       <div class="docv-line">
-        <label class="field-label" for="docv-version">新版本号</label>
+        <label class="field-label field-label--optional" for="docv-version">新版本号</label>
         <n-input
           :input-props="{ id: 'docv-version' }"
           v-model:value="form.version"
           placeholder="如 v1.2"
-          style="width: 110px"
+          aria-required="true"
+          class="docv-version-input"
         />
         <label class="field-label" for="docv-url">链接</label>
         <n-input
           :input-props="{ id: 'docv-url' }"
           v-model:value="form.url"
           placeholder="https://…"
-          style="flex: 1; min-width: 160px"
+          class="docv-flex-input"
         />
       </div>
       <div>
@@ -56,7 +57,7 @@
           :input-props="{ id: 'docv-note' }"
           v-model:value="form.note"
           placeholder="这版改了什么"
-          style="flex: 1"
+          class="docv-flex-input"
         />
         <n-button
           type="primary"
@@ -72,13 +73,13 @@
 
     <div v-if="error" class="field-error" role="alert">{{ error }}</div>
 
-    <vxe-table
-      :data="versions"
-      border
-      show-overflow="title"
-      height="200"
-      :empty-text="loading ? '加载中…' : '还没有版本快照。'"
-    >
+    <div class="table-panel docv-table-panel">
+      <vxe-table
+        :data="versions"
+        show-overflow="title"
+        height="210"
+        :empty-text="loading ? '加载中…' : '还没有版本快照。'"
+      >
       <vxe-column field="version" title="版本" width="110" />
       <vxe-column field="title" title="标题" min-width="150" />
       <vxe-column
@@ -90,16 +91,19 @@
       <vxe-column field="created_by_name" title="记录人" width="90" />
       <vxe-column title="操作" width="110">
         <template #default="{ row }">
-          <n-button size="small" @click="preview(row)">预览</n-button>
+          <div class="action-cell">
+            <n-button size="small" @click="preview(row)">预览</n-button>
+          </div>
         </template>
       </vxe-column>
-    </vxe-table>
+      </vxe-table>
+      </div>
 
     <!-- 在线预览：版本快照的正文 -->
     <div v-if="previewing" class="docv-section">
       <div class="docv-sub">版本 {{ previewing.version || '—' }} 的正文快照</div>
       <pre v-if="previewing.content" class="docv-pre">{{ previewing.content }}</pre>
-      <div v-else class="note" style="margin: 0">
+      <div v-else class="note note--m0">
         该版本没有保存正文快照。
         <a :href="previewing.url" target="_blank" rel="noopener">打开原文</a>
       </div>
@@ -114,7 +118,7 @@
           v-model:value="diffFrom"
           :options="versionOptions"
           placeholder="旧版本"
-          style="width: 170px"
+          class="docv-select"
         />
         <span class="docv-arrow">→</span>
         <n-select
@@ -122,7 +126,7 @@
           v-model:value="diffTo"
           :options="versionOptions"
           placeholder="目标版本"
-          style="width: 170px"
+          class="docv-select"
         />
         <n-button
           size="small"
@@ -134,7 +138,7 @@
         </n-button>
       </div>
 
-      <div v-if="versions.length < 2" class="note" style="margin: 6px 0 0">
+      <div v-if="versions.length < 2" class="note docv-note-gap">
         至少需要两个版本才能对比。
       </div>
 
@@ -145,12 +149,12 @@
           <span class="docv-arrow">→</span>
           <span class="docv-new">{{ f.to ?? '—' }}</span>
         </div>
-        <div v-if="!fieldChanges.length" class="note" style="margin: 2px 0">
+        <div v-if="!fieldChanges.length" class="note docv-note-gap-sm">
           标题 / 链接 / 版本号没有变化
         </div>
 
         <div v-if="diff.content.changed" class="docv-content-diff">
-          <div class="note" style="margin: 6px 0 2px">
+          <div class="note docv-note-gap">
             正文：+{{ diff.content.added }} 行，−{{ diff.content.removed }} 行
           </div>
           <div class="docv-ops" role="list">
@@ -164,11 +168,11 @@
               {{ opPrefix(op.op) }} {{ op.text }}
             </div>
           </div>
-          <div v-if="diff.content.truncated" class="note" style="margin: 4px 0 0">
+          <div v-if="diff.content.truncated" class="note docv-note-gap-xs">
             （差异过长，仅显示前段）
           </div>
         </div>
-        <div v-else class="note" style="margin: 4px 0 0">正文没有变化</div>
+        <div v-else class="note docv-note-gap-xs">正文没有变化</div>
       </div>
     </div>
   </n-modal>
@@ -326,7 +330,7 @@ watch(
 }
 .docv-link {
   color: var(--pm-accent);
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-sm);
 }
 .docv-form {
   display: flex;
@@ -344,7 +348,7 @@ watch(
   margin-top: var(--pm-gap-12);
 }
 .docv-sub {
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-sm);
   font-weight: 600;
   margin-bottom: var(--pm-gap-6);
 }
@@ -356,7 +360,7 @@ watch(
   border-radius: 6px;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-sm);
   line-height: 1.5;
   max-height: 200px;
   overflow: auto;
@@ -368,7 +372,7 @@ watch(
   display: flex;
   align-items: center;
   gap: var(--pm-gap-6);
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-sm);
   margin: var(--pm-gap-4) 0;
   flex-wrap: wrap;
 }
@@ -393,7 +397,7 @@ watch(
   padding: var(--pm-gap-6) var(--pm-gap-8);
   max-height: 220px;
   overflow: auto;
-  font-size: 0.8125rem;
+  font-size: var(--pm-text-sm);
   line-height: 1.5;
 }
 .docv-op {
@@ -402,11 +406,22 @@ watch(
   font-family: var(--pm-font-mono);
 }
 .docv-op--add {
-  color: var(--pm-state-done);
-  background: color-mix(in srgb, var(--pm-state-done) 10%, transparent);
+  color: var(--pm-status-done-fg);
+  background: var(--pm-status-done-bg);
 }
 .docv-op--del {
-  color: var(--pm-danger);
-  background: color-mix(in srgb, var(--pm-danger) 10%, transparent);
+  color: var(--pm-danger-strong);
+  background: var(--pm-danger-soft);
+}
+.docv-version-input { width: 7rem; }
+.docv-flex-input { flex: 1; min-width: 10rem; }
+.docv-select { width: 11rem; max-width: 100%; }
+.docv-table-panel { margin-bottom: var(--pm-gap-8); }
+.docv-note-gap { margin: var(--pm-gap-6) 0 0; }
+.docv-note-gap-sm { margin: var(--pm-gap-4) 0; }
+.docv-note-gap-xs { margin-top: var(--pm-gap-4); }
+.docv-pre { font-family: var(--pm-font); }
+@media (max-width: 640px) {
+  .docv-select { flex: 1; width: auto; }
 }
 </style>

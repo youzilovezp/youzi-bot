@@ -9,14 +9,18 @@
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
+    preset="card"
+    :bordered="false"
+    title="改这条记录"
+    class="pm-modal"
+    :style="{ width: 'min(620px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <n-card title="改这条记录" style="width: min(620px, 94vw)">
       <div class="note">
         改错了的东西可以改成对的。原记录不会消失，修改原因必须填，所以能查到是谁、什么时候、为什么改的。
       </div>
 
-      <div v-if="target" class="note" style="margin: 6px 0">
+      <div v-if="target" class="note note--tight">
         问题：<b>{{ target.title }}</b>
         <span v-if="target.project_name">（{{ target.project_name }}）</span>
       </div>
@@ -58,22 +62,22 @@
       <div v-if="picked.responsibility" class="field-row">
         <!-- n-select 没有原生 input id，label[for] 会指向不存在的元素；
              改用 span + aria-label（可访问名由 aria-label 提供） -->
-        <span class="field-label">改成</span>
+        <span class="field-label">改成谁负责</span>
         <n-select
           v-model:value="values.responsibility"
           :options="responsibilityOptions"
           aria-label="改成谁负责"
-          style="width: 220px"
+          class="corr-select"
         />
       </div>
 
       <div v-if="picked.severity" class="field-row">
-        <span class="field-label">改成</span>
+        <span class="field-label">改成严重度</span>
         <n-select
           v-model:value="values.severity"
           :options="severityOptions"
           aria-label="改成严重度"
-          style="width: 220px"
+          class="corr-select"
         />
       </div>
 
@@ -84,7 +88,7 @@
           v-model:value="values.resolved_at"
           placeholder="2026-12-19 14:30"
         />
-        <p class="field-hint">现在记的是 {{ target?.resolved_at || '空' }}</p>
+        <p class="field-hint">现在记的是 {{ formatDateTime(target?.resolved_at) }}</p>
       </div>
 
       <div v-if="picked.verified_at" class="field-row">
@@ -94,7 +98,7 @@
           v-model:value="values.verified_at"
           placeholder="2026-12-19 15:00"
         />
-        <p class="field-hint">现在记的是 {{ target?.verified_at || '空' }}</p>
+        <p class="field-hint">现在记的是 {{ formatDateTime(target?.verified_at) }}</p>
       </div>
 
       <!-- 理由（必填） -->
@@ -112,7 +116,7 @@
 
       <div v-if="error" class="field-error" role="alert">{{ error }}</div>
       <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
-
+    <template #footer>
       <div class="field-actions">
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
@@ -124,7 +128,7 @@
           确认修改
         </n-button>
       </div>
-    </n-card>
+    </template>
   </n-modal>
 </template>
 
@@ -132,6 +136,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
+import { formatDateTime } from '../utils/format.js'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -199,11 +204,20 @@ watch(
     picked.verified_at = false
     values.responsibility = props.target.responsibility || '研发'
     values.severity = props.target.severity || 'P1'
-    values.resolved_at = props.target.resolved_at || ''
-    values.verified_at = props.target.verified_at || ''
+    values.resolved_at = toLocalInput(props.target.resolved_at)
+    values.verified_at = toLocalInput(props.target.verified_at)
   },
   { immediate: true }
 )
+
+/** 后端 ISO 字符串转本地 `YYYY-MM-DD HH:mm`：预填值直接提交也能过 parseLocalTime */
+function toLocalInput(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return String(iso)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 
 /** "2026-12-19 14:30" → 本地时区 ISO（带时区偏移） */
 function parseLocalTime(text) {
@@ -251,13 +265,13 @@ async function submit() {
 
   submitting.value = true
   try {
-    await api.correctFollowUp(props.target.id, {
+    const res = await api.correctFollowUp(props.target.id, {
       corrected_fields,
       reason: reason.value.trim(),
     })
     notify.success('已修改，原记录保留')
     emit('update:show', false)
-    emit('corrected')
+    emit('corrected', res)
   } catch (e) {
     error.value = errorText(e)
     liveMessage.value = error.value
@@ -273,8 +287,10 @@ async function submit() {
   flex-wrap: wrap;
   gap: var(--pm-gap-12);
   border: 1px solid var(--pm-line);
-  border-radius: 4px;
+  border-radius: var(--pm-radius);
   padding: var(--pm-gap-10) var(--pm-gap-12);
   margin: var(--pm-gap-10) 0;
 }
+.corr-select { width: 14rem; max-width: 100%; }
+.note--tight { margin: var(--pm-gap-6) 0 0; }
 </style>

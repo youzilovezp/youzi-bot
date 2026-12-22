@@ -79,18 +79,26 @@ def _follow_up_assigned(p: dict, ctx: dict) -> str:
 
 
 def _event_label(event_type: Any) -> str:
-    """事件 key → 中文标签；查不到就退回 key（不猜）。
-
-    失败告警原来直接写「通知投递失败：follow_up.closed」，
-    收告警的人看不懂 follow_up 是什么 —— 那是内部事件代码。
-    """
+    """事件 key → 中文标签；历史遗留的已下线事件 key 也给出人话，不把英文 key 漏给用户。"""
     from pmtool.services import notification_events as events_svc
 
     key = str(event_type or "")
     spec = events_svc.EVENT_TYPE_BY_KEY.get(key)
     if spec:
         return spec.label
-    return events_svc.SYSTEM_EVENT_LABELS.get(key, key or "未知事件")
+    if key in events_svc.SYSTEM_EVENT_LABELS:
+        return events_svc.SYSTEM_EVENT_LABELS[key]
+    legacy = {
+        "blocker.added": "新增阻塞项",
+        "round.submitted": "提交了验收",
+        "round.passed": "验收通过",
+        "round.rejected": "验收被打回",
+        "round.sla_overdue": "验收超时提醒",
+        "follow_up.resolved": "工单提交复验",
+        "follow_up.closed": "工单已关闭",
+        "follow_up.verified": "工单已复验",
+    }
+    return legacy.get(key, key or "未知事件")
 
 
 def _alert_failed(p: dict, ctx: dict) -> str:
@@ -98,11 +106,13 @@ def _alert_failed(p: dict, ctx: dict) -> str:
     # 正文里给一串 UUID 对他没有用，反而把真正要看的「原因」挤下去。
     # 标题已经是「通知没发出去」，正文里就不再重复这四个字。
     label = _event_label(p.get('failed_event_type'))
-    return _lines(
+    lines = [
         f"哪件事：{label}",
         f"原因：{p.get('reason', '未知原因')}",
-        "到「通知」页的发送记录里可以重发。",
-    )
+    ]
+    if label != (p.get('failed_event_type') or '未知事件'):
+        lines.append("到「通知」页可查看并重试。")
+    return _lines(*lines)
 
 
 # 事件 key → 正文渲染函数

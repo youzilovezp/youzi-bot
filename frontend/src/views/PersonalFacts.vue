@@ -7,8 +7,8 @@
       </div>
     </header>
 
-    <div class="inline-form filter-card personal-toolbar">
-      <div>
+    <div class="inline-form filter-card personal-toolbar" role="search" aria-label="个人记录筛选">
+      <div class="personal-pick">
         <span class="field-label">成员</span>
         <n-select
           aria-label="选成员"
@@ -16,30 +16,26 @@
           :options="memberOptions"
           filterable
           placeholder="选一个成员"
-          style="width: 240px"
+          class="personal-select"
           @update:value="onPick"
         />
       </div>
       <n-button :loading="loading" :disabled="!userId || loading" @click="load">刷新</n-button>
-      <span v-if="windowText" class="note personal-window" style="margin: 0">
+      <span v-if="windowText" class="note personal-window">
         统计窗口 <span class="tabular-nums">{{ windowText }}</span>
       </span>
     </div>
 
-    <div v-if="error" class="retry-bar" role="alert">
+    <div v-if="error" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
-    <div v-if="!userId" class="pm-card empty-state">
-      <div class="empty-state-icon" aria-hidden="true">
-        <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="10" cy="7" r="3" />
-          <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
-        </svg>
-      </div>
-      <p class="empty-state-title">选一个人看他的记录</p>
-      <p class="empty-state-desc">只列做过什么，不打分、不排名。</p>
+    <div v-if="!userId" class="pm-card">
+      <EmptyState
+        title="选一个人看他的记录"
+        description="只列做过什么，不打分、不排名。"
+      />
     </div>
 
     <template v-else-if="personal">
@@ -113,7 +109,7 @@
         <vxe-column title="轮次" min-width="200">
           <template #default="{ row }">
             <span v-if="row.rounds?.length" class="tabular-nums rounds-text">{{ roundsText(row.rounds) }}</span>
-            <span v-else class="note" style="margin: 0">—</span>
+            <span v-else class="note note--inline">—</span>
           </template>
         </vxe-column>
         <vxe-column title="操作" width="104">
@@ -213,6 +209,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
+import EmptyState from '../components/EmptyState.vue'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
@@ -314,11 +311,38 @@ onMounted(() => {
 
 <style scoped>
 .personal-toolbar {
-  align-items: flex-end;
+  align-items: center;
+  gap: var(--pm-gap-8) var(--pm-gap-12);
+}
+.personal-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+}
+.personal-pick .field-label {
+  margin: 0;
+}
+.personal-select {
+  width: 15rem;
+  max-width: 100%;
 }
 .personal-window {
-  margin-left: auto;
-  padding-bottom: 6px;
+  margin: 0 0 0 auto;
+}
+.note--inline {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .personal-pick {
+    flex: 1 1 100%;
+  }
+  .personal-select {
+    flex: 1;
+    width: auto;
+  }
+  .personal-window {
+    margin-left: 0;
+  }
 }
 .personal-head {
   display: flex;
@@ -409,16 +433,5 @@ onMounted(() => {
   font-size: var(--pm-text-body);
   font-weight: 600;
   color: var(--pm-ink);
-}
-.prio-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: var(--pm-text-micro);
-  font-weight: 600;
-  line-height: 1;
 }
 </style>

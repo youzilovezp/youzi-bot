@@ -1,7 +1,8 @@
 <template>
-  <!-- 看板工作台：一个看板范围 + 四个视图（概览 / 看板 / 表格 / 统计）。
-       前三个视图读的是同一批工单，统计视图调同一个 /api/metrics/tasks 口径；
-       视图、筛选与范围都在 URL query 里（可分享、可后退）。
+  <!-- 看板工作台：一个看板范围 + 三个视图（概览 / 看板 / 表格）。
+       视图读的是同一批工单；视图、筛选与范围都在 URL query 里（可分享、可后退）。
+       （2026-12-24 用户按截图红框：第四页「统计」页签已移除；
+       老链接 ?view=stats 不认，回落到默认的看板视图。）
 
        2026-12-24（用户要求）：顶部原来那个「全部项目」范围下拉、刷新按钮和面包屑
        都删了，范围改成筛选条上的【空间】【项目】【负责人】三类过滤，默认落在
@@ -35,7 +36,7 @@
 
       <div class="bl-filters" role="search" aria-label="看板筛选">
         <button
-          v-if="myWork"
+          v-if="myWork && showWorkFilters"
           type="button"
           class="bl-tool-btn bl-mine"
           :class="{ 'bl-tool-btn--on': myScope === 'mine' }"
@@ -47,6 +48,7 @@
           <span class="tabular-nums">{{ myWork.count }}</span>
         </button>
         <n-input
+          v-if="showWorkFilters"
           v-model:value="filters.q"
           size="small"
           clearable
@@ -54,62 +56,73 @@
           placeholder="搜索编号 / 标题"
           aria-label="搜索卡片"
         />
+        <span class="bl-filter-label">空间</span>
         <n-select
           v-model:value="spaceValue"
           size="small"
           class="bl-filter"
-          placeholder="空间"
+          placeholder="选择空间"
           aria-label="按空间筛选"
           :options="spaceOptions"
           :disabled="!mySpaces.length"
         />
+        <span class="bl-filter-label">项目</span>
         <n-select
           v-model:value="scopeId"
           size="small"
-          class="bl-filter"
-          placeholder="项目"
+          class="bl-filter bl-filter--project"
+          placeholder="选择项目"
           aria-label="按项目筛选"
           :options="projectOptions"
         />
+        <span v-if="showWorkFilters" class="bl-filter-label">负责人</span>
         <n-select
+          v-if="showWorkFilters"
           v-model:value="filters.assignee"
           size="small"
           clearable
+          filterable
           class="bl-filter"
-          placeholder="负责人"
+          placeholder="全部负责人"
           aria-label="按负责人筛选"
           :options="assigneeOptions"
         />
-        <span class="bl-count">
+        <span v-if="showWorkFilters" class="bl-count" aria-live="polite">
           <template v-if="hasFilter">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</template>
           <template v-else>共 {{ rawRows.length }} 张</template>
         </span>
-        <span class="bl-tools-spacer"></span>
         <button v-if="hasFilter" type="button" class="bl-tool-btn bl-tool-btn--on" @click="clearFilters">
           清空筛选
         </button>
+        <span class="bl-tools-spacer"></span>
+        <n-button size="small" quaternary :loading="loading" @click="reload">刷新</n-button>
       </div>
     </header>
 
-    <div class="bl-body">
+    <div class="bl-body" :aria-busy="loading ? 'true' : undefined">
+      <div
+        v-if="spacesReady && !spacesList.error.value && mySpaces.length === 0 && scopeId !== 'all'"
+        class="bl-hint bl-scope-note"
+      >
+        你还没加入任何空间，下面先按「全部项目」显示；要归到自己的空间，请找管理员在「空间」里加你。
+      </div>
+
       <div v-if="error" class="bl-error" role="alert">
-        <span>加载失败：{{ errorText(error) }}</span>
+        <span class="bl-error-text">加载失败：{{ errorText(error) }}</span>
         <n-button size="small" @click="reload">重试</n-button>
       </div>
 
-      <p v-else-if="loading && !rows.length" class="bl-state">正在加载看板…</p>
+      <p v-else-if="loading && !rows.length" class="bl-state" role="status">
+        正在加载看板…
+      </p>
 
       <BanliOverview
         v-else-if="view === 'overview'"
         v-bind="overviewProps"
+        :status-saving="overviewSaving.status"
+        :owner-saving="overviewSaving.owner"
         @set-owner="setOwner"
         @set-status="setBoardStatus"
-      />
-
-      <BanliStats
-        v-else-if="view === 'stats'"
-        :project-id="scopeId === 'all' ? '' : scopeId"
-        :scope-label="scopeLabel"
       />
 
       <BanliBoard
@@ -139,6 +152,7 @@
       :item="currentItem"
       :project-name="currentItem?.project_name || ''"
       @changed="reload"
+      @switch-item="onSwitchItem"
     />
     <CreateFollowUpModal
       v-model:show="createOpen"
@@ -158,7 +172,6 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { FOLLOW_UP_STATUSES, canTransition, runTransition } from '../followUpState.js'
 import BanliOverview from '../components/banli/BanliOverview.vue'
-import BanliStats from '../components/banli/BanliStats.vue'
 import BanliBoard from '../components/banli/BanliBoard.vue'
 import BanliTable from '../components/banli/BanliTable.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
@@ -170,7 +183,6 @@ const TABS = [
   { key: 'overview', label: '概览' },
   { key: 'board', label: '看板' },
   { key: 'table', label: '表格' },
-  { key: 'stats', label: '统计' },
 ]
 
 const route = useRoute()
@@ -180,6 +192,9 @@ const router = useRouter()
 const view = computed(() =>
   TABS.some((t) => t.key === route.query.view) ? route.query.view : 'board',
 )
+// 卡片级筛选（关键词 / 负责人 / 我的工作）只在看板与表格显示：
+// 概览按整个范围取数，不显示「筛选后 X 张」以免误解。
+const showWorkFilters = computed(() => view.value === 'board' || view.value === 'table')
 
 // ---- 空间 / 项目：筛选条上的两类过滤，默认落在「我所属第一个空间的第一个项目」 ----
 // 口径（用户定的）：
@@ -390,10 +405,8 @@ const error = computed(
 )
 
 function reload() {
-  rowsList.run()
-  projectsList.run()
-  ovList.run()
-  userList.run()
+  // 返回 Promise：新建 / 纠错后要在数据落地之后再按 id 找行（否则 await 立刻返回、列表还是旧的）
+  return Promise.all([rowsList.run(), projectsList.run(), ovList.run(), userList.run()])
 }
 
 // ---- 看板概览上的两处可写设置：负责人关联、状态四档 ----
@@ -432,17 +445,25 @@ onMounted(reload)
 // 空间列表回来才发工单请求（见 rowsList 里的 spacesReady）
 watch([spacesReady, scopeId], reload)
 
-const spaceOptions = computed(() =>
-  mySpaces.value.map((s) => ({ label: s.name, value: s.id })),
-)
+const spaceOptions = computed(() => {
+  const opts = mySpaces.value.map((s) => ({ label: s.name, value: s.id }))
+  // 老链接带了空间 id 但不在我所属的空间里：补一个占位选项，避免 n-select 显示原始 UUID
+  if (spaceId.value && spaceId.value !== 'all' && !opts.some((o) => o.value === spaceId.value)) {
+    opts.push({ label: '链接里的空间（我未加入）', value: spaceId.value })
+  }
+  return opts
+})
 
 // 项目选项 = 当前空间里的项目（一个空间都没有时就露出全部项目，至少能用）；
-// 「全部项目」留着，跨项目对比（概览 / 统计）还得靠它。
+// 「全部项目」留着，跨项目对比（概览）还得靠它。
 const projectOptions = computed(() => {
   const inSpace = spaceProjects.value
   const list = inSpace.length ? inSpace : projects.value
   return [
     { label: '全部项目', value: 'all' },
+    ...(scopeId.value !== 'all' && list.length === 0
+      ? [{ label: '（当前空间暂无其他项目）', value: '__empty__', disabled: true }]
+      : []),
     ...list.map((p) => ({ label: p.name, value: p.id })),
   ]
 })
@@ -484,6 +505,7 @@ const overviewProps = computed(() => {
       // 跨项目不是一张看板本身：空间、状态、负责人只属于单张看板
       canSetOwner: false,
       canSetStatus: false,
+      stage: '',
       users: [],
       activity: [],
       // 跨项目没有「起止时间」这个单项目口径
@@ -511,6 +533,7 @@ const overviewProps = computed(() => {
     boardStatus: p.board_status || '暂无状态',
     canSetOwner: Boolean(perms.can_set_owner),
     canSetStatus: Boolean(perms.can_set_status),
+    stage: ov?.stage || '',
     users: users.value.map((u) => ({ id: u.id, name: u.name })),
     activity: ov?.activity || [],
     startDate: p.start_date || '',
@@ -533,6 +556,15 @@ function openDetail(item) {
   detailOpen.value = true
 }
 
+/** 纠错生成新行后，详情弹窗切到新有效行（旧行已作废，再改会分叉） */
+async function onSwitchItem(newId) {
+  await reload()
+  const hit = rawRows.value.find((r) => r.id === newId)
+  if (hit) {
+    detailRow.value = hit
+  }
+}
+
 // ---- 新建卡片 ----
 
 const createOpen = ref(false)
@@ -547,15 +579,35 @@ const createProjectId = computed(() => (scopeId.value === 'all' ? '' : scopeId.v
 
 async function onCreated(res) {
   await reload()
+  // 接口返回 { follow_up_id, code, status }，不是完整工单对象；
+  // 以前直接 openDetail(res) 导致自动弹出的详情窗标题空白、处理记录加载失败。
+  // 先从刚拉回的列表里按 follow_up_id 找到完整行，再打开详情。
+  const id = res?.follow_up_id || res?.id
+  let item = rawRows.value.find((r) => r.id === id)
   const target = createTarget.value
-  if (target && target !== '待处理' && canTransition('待处理', target)) {
-    await advance({ id: res.id, status: '待处理', code: res.code, title: res.title }, target)
-  } else if (target && target !== '待处理') {
-    notify.info(`新卡片先落在「待处理」：「待处理」不能一步到「${target}」`)
+  if (target && target !== '待处理' && item) {
+    // 列底「添加卡片」承诺落在那一列：沿状态机一步步走过去（待处理→处理中→待确认），
+    // 不能直达时也要把能走的几步走完，而不是停在待处理。
+    const path = {
+      处理中: ['处理中'],
+      待确认: ['处理中', '待确认'],
+      已关闭: ['处理中', '待确认', '已关闭'],
+    }[target] || []
+    let cur = item
+    for (const next of path) {
+      if (!canTransition(cur.status, next)) break
+      try {
+        await runTransition(cur.status, next, api, cur.id)
+        cur = { ...cur, status: next }
+      } catch (e) {
+        notify.error(e)
+        break
+      }
+    }
+    await reload()
+    item = rawRows.value.find((r) => r.id === id) || item
   }
-  // 新建完直接把这张卡打开：刚填的是「一句话说清是什么问题」，
-  // 详情里才看得到自己刚建的东西，也顺手能补负责人 / 严重度。
-  openDetail(res)
+  if (item) openDetail(item)
 }
 
 // ---- 撤销上一次移动（拖错列 / 点错按钮都退得回来） ----

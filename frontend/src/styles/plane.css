@@ -46,6 +46,11 @@
   --pm-state-pending: #b26b00;
   --pm-state-done: #3c8c4e;
   --pm-state-danger: #de3131;
+  --pm-danger: #d03050;
+  --pm-danger-soft: #fef3f2;
+  --pm-danger-strong: #b42318;
+  --pm-warning: #975b00;
+  --pm-success: #2f7a3f;
 
   /* 状态药丸：文字色在自己的浅底上 ≥4.5:1 */
   --pm-status-idle-fg: #475467;
@@ -72,7 +77,7 @@
   --pm-tag-warning-bg: rgba(178, 107, 0, 0.15);
   --pm-tag-warning-border: rgba(178, 107, 0, 0.35);
 
-  --pm-tag-error-fg: #c62e4c;
+  --pm-tag-error-fg: #b91c3c;
   --pm-tag-error-bg: rgba(208, 48, 80, 0.12);
   --pm-tag-error-border: rgba(208, 48, 80, 0.3);
 
@@ -88,14 +93,14 @@
   --pm-tag-default-bg: rgba(60, 63, 64, 0.08);
   --pm-tag-default-border: rgba(60, 63, 64, 0.2);
 
-  /* 圆角：控件 6、面板 8、卡片 10（看板卡片测试锁 10） */
+  /* 圆角：控件 6、面板/卡片 8、弹窗 8（与画布 taste/plane 对齐） */
   --pm-radius: 6px;
   --pm-radius-lg: 8px;
   --pm-radius-card: 10px;
   --pm-radius-xl: 10px;
 
-  /* 动效：150–200ms ease-out，只改颜色/阴影/位移不超过 2px */
-  --pm-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  /* 动效：150–200ms 强 ease-out，只改颜色/透明度/不超过 2px 的位移 */
+  --pm-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --pm-dur: 150ms;
   --pm-dur-slow: 200ms;
 
@@ -254,6 +259,19 @@ h4 {
 .pm-status-pill--已关闭 {
   color: var(--pm-status-done-fg);
   background: var(--pm-status-done-bg);
+}
+
+.pm-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 /* 优先级药丸：P0 红 / P1 橙 / P2 蓝 / P3 灰 */

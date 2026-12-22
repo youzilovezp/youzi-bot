@@ -21,9 +21,9 @@
           <span class="bl-label">所属空间</span>
           <span class="bl-value" :class="{ 'bl-value--empty': !spaceName }">
             {{ spaceName || '未归属空间' }}
-            <span v-if="spaceCreatorName" class="bl-hint">
-              （创建者 {{ spaceCreatorName }} 关联负责人）
-            </span>
+          </span>
+          <span v-if="spaceCreatorName" class="bl-hint">
+            空间创建者：{{ spaceCreatorName }}（可关联看板负责人）
           </span>
         </div>
 
@@ -31,17 +31,21 @@
           <span class="bl-label" id="bl-status-label">状态</span>
           <!-- 四档手工表态：暂无状态 / 正常进度 / 存在风险 / 偏离进度。
                它**不是**项目阶段（阶段由轮次派生、不可手写），两者互不覆盖。 -->
-          <select
-            v-if="canSetStatus"
-            class="bl-status-select"
-            :class="statusClass"
-            :value="boardStatus"
-            aria-labelledby="bl-status-label"
-            @change="$emit('set-status', $event.target.value)"
-          >
-            <option v-for="s in BOARD_STATUSES" :key="s" :value="s">{{ s }}</option>
-          </select>
-          <span v-else class="bl-status" :class="statusClass">{{ boardStatus }}</span>
+          <div class="bl-inline-ctl">
+            <select
+              v-if="canSetStatus"
+              class="bl-status-select"
+              :class="statusClass"
+              :value="boardStatus"
+              :disabled="statusSaving"
+              aria-labelledby="bl-status-label"
+              @change="$emit('set-status', $event.target.value)"
+            >
+              <option v-for="s in BOARD_STATUSES" :key="s" :value="s">{{ s }}</option>
+            </select>
+            <span v-else class="bl-status" :class="statusClass">{{ boardStatus }}</span>
+          </div>
+          <span v-if="canSetStatus" class="bl-hint">人工表态，与项目阶段分开记</span>
         </div>
 
         <div class="bl-field">
@@ -56,29 +60,58 @@
               :value="pmId || null"
               :options="ownerOptions"
               trigger="click"
+              placement="bottom-start"
+              :width="220"
+              scrollable
               @update:value="$emit('set-owner', $event)"
             >
-              <button type="button" class="bl-tool-btn bl-owner-add">＋ 添加</button>
+              <button
+                type="button"
+                class="bl-tool-btn bl-owner-add"
+                :disabled="ownerSaving"
+                :aria-label="`关联看板负责人（当前：${pmName || '未指定'}）`"
+              >
+                ＋ {{ pmName ? '更换' : '添加' }}
+              </button>
             </n-popselect>
           </div>
-          <span v-if="!canSetOwner && !pmName" class="bl-hint">由管理员或空间创建者关联</span>
+          <span v-if="!canSetOwner" class="bl-hint">由管理员或空间创建者关联</span>
+        </div>
+
+        <div v-if="stage" class="bl-field">
+          <span class="bl-label">当前阶段</span>
+          <span class="bl-value">
+            <span class="stage-pill" :class="`stage-pill--${stage}`">
+              <i class="pm-dot" aria-hidden="true" />
+              {{ stage }}
+            </span>
+          </span>
         </div>
 
         <div v-if="startDate != null || endDate != null" class="bl-field">
           <span class="bl-label">起止时间</span>
-          <span class="bl-value" :class="{ 'bl-value--empty': !hasRange }">{{ range }}</span>
+          <span class="bl-value" :class="{ 'bl-value--empty': !hasRange }">
+            {{ hasRange ? range : '未设置起止时间' }}
+          </span>
         </div>
 
         <div class="bl-field">
-          <span class="bl-label">任务完成率</span>
+          <span class="bl-label" id="bl-rate-label">任务完成率</span>
           <div class="bl-progress">
-            <div class="bl-progress-track">
+            <div
+              class="bl-progress-track"
+              role="progressbar"
+              aria-labelledby="bl-rate-label"
+              :aria-valuenow="rate"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
               <div class="bl-progress-fill" :style="{ width: `${rate}%` }"></div>
             </div>
             <span class="bl-progress-num tabular-nums">{{ rate }}%</span>
           </div>
           <span class="bl-hint tabular-nums">
-            已关闭 {{ stats.closed }} / 全部 {{ stats.total }} 张工单（已关闭 ÷ 全部工单）
+            已关闭 {{ stats.closed }} / 全部 {{ stats.total }} 张工单
           </span>
         </div>
       </div>
@@ -87,7 +120,7 @@
         <div class="bl-field">
           <span class="bl-label">描述</span>
           <p class="bl-value" :class="{ 'bl-value--empty': !description }">
-            {{ description || '请输入看板描述' }}
+            {{ description || '还没有项目描述（在项目资料里补充）' }}
           </p>
         </div>
 
@@ -96,14 +129,14 @@
           <ol v-if="activity && activity.length" class="bl-activity">
             <li v-for="a in activity" :key="a.id" class="bl-activity-row">
               <span class="bl-activity-text">{{ a.text }}</span>
-              <time class="bl-activity-time tabular-nums">{{ shortTime(a.at) }}</time>
+              <time class="bl-activity-time tabular-nums" :datetime="a.at" :title="formatDateTime(a.at)">{{ shortTime(a.at) }}</time>
             </li>
           </ol>
           <p v-else class="bl-hint">这个看板还没有改动记录。</p>
         </div>
 
         <div v-if="health" class="bl-field">
-          <span class="bl-label">健康度（与项目列表同一口径，现算不落库）</span>
+          <span class="bl-label">健康度</span>
           <div class="bl-stats">
             <div class="bl-stat">
               <div class="bl-stat-label">未关 P0-P1</div>
@@ -130,6 +163,7 @@
               </div>
             </div>
           </div>
+          <span class="bl-hint">与项目列表同一份计算方式，按当前数据实时得出</span>
         </div>
 
         <div class="bl-field">
@@ -178,6 +212,11 @@ const props = defineProps({
   health: { type: Object, default: null },
   /** {total, closed, byStatus: {状态: 数量}} */
   stats: { type: Object, default: () => ({ total: 0, closed: 0, byStatus: {} }) },
+  /** 单项目派生阶段（全部项目范围为空串，不显示这一栏） */
+  stage: { type: String, default: '' },
+  /** 状态 / 负责人保存中：禁用控件防连点 */
+  statusSaving: { type: Boolean, default: false },
+  ownerSaving: { type: Boolean, default: false },
 })
 
 defineEmits(['set-owner', 'set-status'])

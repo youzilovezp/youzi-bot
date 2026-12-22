@@ -15,49 +15,22 @@
               <h3 class="pm-card-title">登录状态</h3>
               <span v-if="me" class="settings-who">
                 <span class="pm-dot settings-who-dot" aria-hidden="true" />
-                已登录：{{ me.name }}（{{ roleLabel(me.role) }}）
+                已登录：{{ me.name }}（{{ me.is_admin ? `管理员 · ${roleLabel(me.role)}` : roleLabel(me.role) }}）
               </span>
               <span v-else class="settings-who">未登录</span>
             </div>
-            <p class="settings-login-note">
-              登录成功后后端会种 <code>pmtool_session</code> Cookie 并跳回本页。
-            </p>
             <div class="settings-actions">
-              <n-button
-                :type="me ? 'default' : 'primary'"
-                :loading="loggingIn"
-                :disabled="loggingIn"
-                @click="startFeishuLogin"
-              >
-                用飞书登录
-              </n-button>
               <n-button v-if="me" :loading="loggingOut" :disabled="loggingOut" @click="logout">
                 登出
               </n-button>
-              <n-button :loading="refreshing" @click="refreshMe">刷新登录态</n-button>
             </div>
           </div>
 
-          <div v-if="isMock" class="settings-panel settings-mock">
-            <h4 class="settings-panel-title">切换身份（仅本地开发）</h4>
-            <label class="field-label" for="mock-open-id">
-              换成谁的身份
-            </label>
-            <n-input
-              :input-props="{ id: 'mock-open-id' }"
-              v-model:value="mockOpenId"
-              placeholder="他的飞书账号，如 ou_me_pm"
-            />
-            <p class="settings-panel-note">
-              填一个已经开通的人，直接以他的身份进入，不走登录。正式使用请在登录页用飞书登录。
-            </p>
-          </div>
-          <div v-else class="settings-panel settings-login-facts">
+          <div class="settings-panel settings-login-facts">
             <h4 class="settings-panel-title">登录方式</h4>
             <dl class="settings-fact-list">
               <div><dt>默认</dt><dd>飞书 OAuth</dd></div>
               <div><dt>备用</dt><dd>账号密码</dd></div>
-              <div><dt>会话</dt><dd><code>pmtool_session</code> Cookie</dd></div>
             </dl>
           </div>
         </div>
@@ -68,10 +41,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../api/index.js'
-import { clearUser, currentUser, setUser } from '../auth.js'
+import { clearUser, setUser } from '../auth.js'
 import { ROLE_LABELS } from '../terms.js'
 import { notify } from '../feedback.js'
 
@@ -80,33 +53,7 @@ function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }
 const me = ref(null)
-const mockOpenId = ref('')
-/**
- * mock 模式（后端 FEISHU_MOCK=1）才允许「以谁的身份登录」。
- *
- * 原来这里是写死的 true —— 于是在**非 mock 部署**里这个输入框照样显示，
- * 而后端的 mock 后端确实接受 as_user，任何登录用户都能用别人的
- * feishu_open_id 登录（身份伪造入口）。
- * 问一次后端 /api/auth/mode：这个接口早就存在，前端只是没调用。
- */
-const isMock = ref(false)
-const loggingIn = ref(false)
 const loggingOut = ref(false)
-const refreshing = ref(false)
-
-/** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程） */
-async function startFeishuLogin() {
-  if (loggingIn.value) return
-  loggingIn.value = true
-  try {
-    const q = mockOpenId.value ? `?as_user=${encodeURIComponent(mockOpenId.value)}` : ''
-    const { authorize_url } = await api.loginUrl(q)
-    window.location.href = authorize_url
-  } catch (e) {
-    notify.error(e)
-    loggingIn.value = false
-  }
-}
 
 async function logout() {
   if (loggingOut.value) return
@@ -128,30 +75,12 @@ async function logout() {
 }
 
 async function refreshMe() {
-  if (refreshing.value) return
-  refreshing.value = true
   try {
     me.value = await api.me()
     setUser(me.value)
   } catch {
     me.value = null
     clearUser()
-  } finally {
-    refreshing.value = false
-  }
-}
-
-/**
- * 问后端当前是不是 mock 模式（FEISHU_MOCK=1）。
- * 问不到就当**不是** mock：宁可少显示一个开发用的输入框，
- * 也不能在真实部署里留一个身份伪造入口。
- */
-async function loadAuthMode() {
-  try {
-    const mode = await api.authMode()
-    isMock.value = Boolean(mode?.mock)
-  } catch {
-    isMock.value = false
   }
 }
 
@@ -162,7 +91,6 @@ onMounted(async () => {
   if (fromLogin) {
     window.history.replaceState({}, '', '/settings')
   }
-  await loadAuthMode()
   await refreshMe()
   if (me.value && fromLogin) {
     // 只在真的从登录回调回来时提示一次；平时进设置页不该每次弹「已登录」
@@ -206,12 +134,6 @@ onMounted(async () => {
   gap: var(--pm-gap-24);
   align-items: start;
 }
-.settings-login-note {
-  margin: 0;
-  font-size: var(--pm-text-caption);
-  line-height: 1.6;
-  color: var(--pm-ink-ghost);
-}
 .settings-panel {
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-card);
@@ -222,14 +144,7 @@ onMounted(async () => {
   margin: 0 0 var(--pm-gap-8);
   font-size: var(--pm-text-caption);
   font-weight: 600;
-  letter-spacing: 0.05em;
-  color: var(--pm-ink-ghost);
-}
-.settings-panel-note {
-  margin: 6px 0 0;
-  font-size: var(--pm-text-caption);
-  line-height: 1.55;
-  color: var(--pm-ink-ghost);
+  color: var(--pm-ink-soft);
 }
 .settings-login-facts .settings-panel-title {
   margin-bottom: var(--pm-gap-10);
@@ -248,7 +163,7 @@ onMounted(async () => {
 }
 .settings-fact-list dt {
   font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
+  color: var(--pm-ink-faint);
 }
 .settings-fact-list dd {
   margin: 0;

@@ -5,9 +5,13 @@
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
+    preset="card"
+    :bordered="false"
+    title="新建工单"
+    class="pm-modal"
+    :style="{ width: 'min(560px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <n-card title="新建工单" style="width: min(560px, 94vw)">
       <p class="note">
         日常、线上、客户那边发现的问题在这里登记。验收判打回的问题会自动生成，不用手填。
       </p>
@@ -15,10 +19,13 @@
       <div class="field-row">
         <label class="field-label field-label--required" for="create-fu-title">一句话说清是什么问题</label>
         <n-input
-          :input-props="{ id: 'create-fu-title', maxlength: 200 }"
+          :input-props="{ id: 'create-fu-title', maxlength: 200, 'aria-required': 'true', 'aria-invalid': formError ? 'true' : undefined }"
           v-model:value="form.title"
           placeholder="如：列表分页文案写错"
+          autofocus
+          @update:value="formError = ''"
         />
+        <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
       </div>
 
       <div class="field-grid">
@@ -77,9 +84,7 @@
           :autosize="{ minRows: 3, maxRows: 6 }"
         />
       </div>
-
-      <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
-
+    <template #footer>
       <div class="field-actions">
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
         <n-button
@@ -91,7 +96,7 @@
           建好工单
         </n-button>
       </div>
-    </n-card>
+    </template>
   </n-modal>
 </template>
 

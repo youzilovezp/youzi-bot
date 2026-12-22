@@ -83,18 +83,18 @@
     <!-- 筛选条：项目名称（模糊）/ 负责人 / 空间（下拉）。
          阶段与风险不再做成下拉：顶部 KPI 卡是它们的快捷入口（等验收 → stage=验收中，
          有风险的 → risk=any），条件仍然写 URL、仍然有 chip 可撤。 -->
-    <div class="filters pm-toolbar filter-card">
-      <div>
+    <div class="filters pm-toolbar filter-card" role="search" aria-label="项目筛选">
+      <div class="filter-item">
         <span class="field-label">项目名称</span>
         <n-input
           aria-label="按项目名称筛选（模糊）"
           v-model:value="nameFilter"
           clearable
           placeholder="输入名称片段"
-          style="width: 190px"
+          class="filter-name-input"
         />
       </div>
-      <div>
+      <div class="filter-item">
         <span class="field-label">负责人</span>
         <n-select
           aria-label="按负责人筛选"
@@ -102,11 +102,11 @@
           :options="pmOptions"
           clearable
           filterable
-          placeholder="全部"
-          style="width: 150px"
+          placeholder="全部负责人"
+          class="filter-pm-select"
         />
       </div>
-      <div>
+      <div class="filter-item">
         <span class="field-label">空间</span>
         <n-select
           aria-label="按空间筛选"
@@ -114,7 +114,7 @@
           :options="spaceOptions"
           clearable
           placeholder="全部空间"
-          style="width: 190px"
+          class="filter-space-select"
         />
       </div>
       <div class="filters-hint">
@@ -139,9 +139,9 @@
       <n-button size="small" quaternary @click="clearFilters">清除筛选</n-button>
     </div>
 
-    <div v-if="error" class="retry-bar" role="alert">
+    <div v-if="error" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
-      <span v-if="stale" class="note" style="margin: 0">（当前显示的是上一次的数据）</span>
+      <span v-if="stale" class="note note--inline">（当前显示的是上一次的数据）</span>
       <n-button size="small" @click="reload">重试</n-button>
     </div>
 
@@ -153,9 +153,7 @@
         show-overflow="title"
         :data="rows"
         :height="tableHeight"
-        :sort-config="{ defaultSort, trigger: 'cell' }"
-        @cell-click="onCellClick"
-        @sort-change="onSortChange"
+                @cell-click="onCellClick"
       >
         <template #empty>
           <EmptyState
@@ -195,8 +193,7 @@
         <vxe-column
           field="open_high_severity"
           title="高优先级问题没关"
-          width="108"
-          sortable
+          width="124"
           align="right"
           header-class-name="sort-th sort-th-open_high_severity"
         >
@@ -205,6 +202,7 @@
               type="button"
               class="sort-head sort-head--right"
               :class="{ 'sort-head--active': sortBy === 'open_high_severity' }"
+              @click.stop="toggleSort('open_high_severity')"
               :aria-label="sortAriaLabel('高优先级问题没关', 'open_high_severity')"
             >
               <span>高优先级问题没关</span>
@@ -229,8 +227,7 @@
         <vxe-column
           field="overdue_milestones"
           title="逾期里程碑"
-          width="100"
-          sortable
+          width="108"
           align="right"
           header-class-name="sort-th sort-th-overdue_milestones"
         >
@@ -239,6 +236,7 @@
               type="button"
               class="sort-head sort-head--right"
               :class="{ 'sort-head--active': sortBy === 'overdue_milestones' }"
+              @click.stop="toggleSort('overdue_milestones')"
               :aria-label="sortAriaLabel('逾期里程碑', 'overdue_milestones')"
             >
               <span>逾期里程碑</span>
@@ -264,7 +262,6 @@
           field="stay_days"
           title="停留天数"
           width="120"
-          sortable
           align="right"
           header-class-name="sort-th sort-th-stay_days"
         >
@@ -273,6 +270,7 @@
               type="button"
               class="sort-head sort-head--right"
               :class="{ 'sort-head--active': sortBy === 'stay_days' }"
+              @click.stop="toggleSort('stay_days')"
               :aria-label="sortAriaLabel('停留天数', 'stay_days')"
             >
               <span>停留天数</span>
@@ -295,8 +293,7 @@
         <vxe-column
           field="last_activity_at"
           title="最近更新"
-          min-width="136"
-          sortable
+          min-width="146"
           header-class-name="sort-th sort-th-last_activity_at"
         >
           <template #header>
@@ -304,6 +301,7 @@
               type="button"
               class="sort-head"
               :class="{ 'sort-head--active': sortBy === 'last_activity_at' }"
+              @click.stop="toggleSort('last_activity_at')"
               :aria-label="sortAriaLabel('最近更新', 'last_activity_at')"
             >
               <span>最近更新</span>
@@ -335,15 +333,20 @@
       v-model:show="createModal"
       :mask-closable="false"
       :close-on-esc="!createHasContent"
+      preset="card"
+      :bordered="false"
+      title="新建项目"
+      class="pm-modal"
+      :style="{ width: 'min(560px, 92vw)' }"
+      @update:show="(v) => !v && requestCloseCreate()"
     >
-      <n-card title="新建项目" style="width: min(560px, 92vw)">
         <p class="note">
           建完项目还要在「概览」里指派研发，研发才能提交验收。
         </p>
         <div class="field-row">
           <label class="field-label field-label--required" for="new-project-name">项目名</label>
           <n-input
-            :input-props="{ id: 'new-project-name' }"
+            :input-props="{ id: 'new-project-name', 'aria-required': 'true' }"
             v-model:value="form.name"
             placeholder="如：官网改版"
             maxlength="200"
@@ -371,6 +374,7 @@
             clearable
           />
         </div>
+      <template #footer>
         <div class="field-actions">
           <n-button :disabled="submitting" @click="requestCloseCreate">取消</n-button>
           <n-button
@@ -382,7 +386,7 @@
             建好项目
           </n-button>
         </div>
-      </n-card>
+      </template>
     </n-modal>
   </div>
 </template>
@@ -396,6 +400,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import { tableHeightFor } from '../utils/tableHeight.js'
 import { isStalled, STALL_DAYS } from '../utils/health.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
 
@@ -527,8 +532,8 @@ const riskOptions = [
 
 const allRows = computed(() => data.value || [])
 
-const rows = computed(() =>
-  allRows.value.filter((r) => {
+const rows = computed(() => {
+  const filtered = allRows.value.filter((r) => {
     const q = (nameFilter.value || '').trim().toLowerCase()
     if (q && !(r.name || '').toLowerCase().includes(q)) return false
     if (spaceFilter.value && r.space_name !== spaceFilter.value) return false
@@ -547,21 +552,28 @@ const rows = computed(() =>
       return false
     return true
   })
-)
+  const field = sortBy.value
+  if (!field) return filtered
+  const dir = sortOrder.value === 'desc' ? -1 : 1
+  return [...filtered].sort((a, b) => {
+    const av = a[field]
+    const bv = b[field]
+    if (av == null && bv == null) return 0
+    if (av == null) return 1
+    if (bv == null) return -1
+    if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
+    return String(av).localeCompare(String(bv), 'zh') * dir
+  })
+})
 
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: projectsTable } = useTableScroll(rows, 'projects')
 // 表格高度：按真实表头/行高（40px）计算，行少不留底部空白，行多封顶 560 内滚；
 // 空态给图标 + 标题 + 动作留出高度（200px）。
-const tableHeight = computed(() => {
-  const n = rows.value.length
-  if (!n) return 200
-  return Math.min(560, Math.max(80, 40 + n * 40))
-})
-
-const defaultSort = computed(() =>
-  sortBy.value ? { field: sortBy.value, order: sortOrder.value } : undefined
+const tableHeight = computed(() =>
+  rows.value.length ? tableHeightFor(rows.value, { row: 40, header: 40, min: 120 }) : 220
 )
+
 
 const emptyTitle = computed(() => {
   if (loading.value) return '正在加载项目…'
@@ -742,26 +754,21 @@ function onCellClick({ row, column }) {
  */
 const DESC_FIRST_FIELDS = new Set(['open_high_severity', 'overdue_milestones'])
 
-function onSortChange({ field, order }) {
-  // 风险计数列首点默认降序：PM 的第一动机是看风险最高的项目，不是把 0 排前面。
-  // 第二次点击才按 vxe 正常循环切到升序（此时 sortBy 已经是该列，不再拦截）。
-  if (order === 'asc' && DESC_FIRST_FIELDS.has(field) && sortBy.value !== field) {
-    projectsTable.value?.sort({ field, order: 'desc' })
-    router.replace({
-      query: { ...route.query, sort: field, order: 'desc' },
-    })
+/** 点表头排序按钮：首点风险计数列默认降序，再点切升序，第三次恢复默认排序 */
+function toggleSort(field) {
+  if (sortBy.value !== field) {
+    const order = DESC_FIRST_FIELDS.has(field) ? 'desc' : 'asc'
+    router.replace({ query: { ...route.query, sort: field, order } })
     return
   }
-  router.replace({
-    query: {
-      ...route.query,
-      sort: order ? field : undefined,
-      order: order || undefined,
-    },
-  })
+  if (sortOrder.value !== 'desc') {
+    router.replace({ query: { ...route.query, sort: field, order: 'desc' } })
+    return
+  }
+  router.replace({ query: { ...route.query, sort: undefined, order: undefined } })
 }
 
-/** 排序按钮的无障碍名称：包含当前排序方向，键盘/读屏用户能知道点了会发生什么。 */
+/** 排序按钮的无障碍名称：包含当前方向，键盘/读屏用户能知道点了会发生什么 */
 function sortAriaLabel(label, field) {
   if (sortBy.value !== field) return `${label}，点击排序`
   const dir = sortOrder.value === 'asc' ? '升序' : '降序'
@@ -879,6 +886,36 @@ onMounted(() => {
 .filters .field-label {
   display: inline;
 }
+.filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+}
+.filter-item .n-input,
+.filter-item .n-select {
+  max-width: 100%;
+}
+.filter-name-input {
+  width: 12rem;
+}
+.filter-pm-select {
+  width: 10.5rem;
+}
+.filter-space-select {
+  width: 12rem;
+}
+@media (max-width: 768px) {
+  .filter-item {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .filter-name-input,
+  .filter-pm-select,
+  .filter-space-select {
+    flex: 1 1 12rem;
+    width: auto;
+  }
+}
 .filters-hint {
   margin-left: auto;
   align-self: center;
@@ -971,7 +1008,7 @@ onMounted(() => {
   font: inherit;
   font-size: var(--pm-text-caption);
   font-weight: 500;
-  color: var(--pm-ink-ghost);
+  color: var(--pm-ink-soft);
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
@@ -1005,4 +1042,5 @@ onMounted(() => {
 .table-panel :deep(.vxe-body--row) {
   cursor: pointer;
 }
+.note--inline { margin: 0; }
 </style>

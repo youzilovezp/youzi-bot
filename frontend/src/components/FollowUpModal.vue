@@ -8,41 +8,29 @@
     :mask-closable="false"
     preset="card"
     :bordered="false"
-    class="fu-modal"
+    :title="false"
+    class="fu-modal pm-modal"
     :style="{ width: 'min(720px, 94vw)' }"
     @update:show="onUpdateShow"
   >
-    <!-- 头部：编号 + 状态 + 标题 -->
-    <header class="fu-head">
-      <div class="fu-head-top">
+    <template #header>
+      <div class="fu-modal-head">
         <span class="fu-id" :title="item?.id || ''">
           <span class="fu-glyph" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="14" height="14">
-              <path
-                d="M8 1.6 14 4.8v6.4L8 14.4 2 11.2V4.8z"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.3"
-                stroke-linejoin="round"
-              />
-              <path
-                d="M2 4.8 8 8l6-3.2M8 8v6.4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.3"
-                stroke-linejoin="round"
-              />
+              <path d="M8 1.6 14 4.8v6.4L8 14.4 2 11.2V4.8z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+              <path d="M2 4.8 8 8l6-3.2M8 8v6.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
             </svg>
           </span>
           <span class="tabular-nums">{{ shortId }}</span>
         </span>
-        <span class="fu-status" :class="`pm-status-pill--${item?.status || '待处理'}`">
+        <span class="fu-status pm-status-pill" :class="`pm-status-pill--${item?.status || '待处理'}`">
           <span class="pm-dot" :class="`pm-dot--${item?.status || '待处理'}`" aria-hidden="true" />
           {{ item?.status || '—' }}
         </span>
       </div>
-      <h2 class="fu-title">{{ item?.title || '工单详情' }}</h2>
-    </header>
+    </template>
+    <h2 class="fu-title">{{ item?.title || '工单详情' }}</h2>
 
     <!-- 问题详情：打回时填的复现步骤 / 补充说明（可为空） -->
     <p v-if="item?.detail" class="fu-detail">{{ item.detail }}</p>
@@ -184,7 +172,8 @@
       </ol>
     </section>
 
-    <footer class="fu-foot">
+    <template #footer>
+    <div class="fu-foot">
       <div class="fu-foot-note">
         <!-- 状态机到终态后没有下一步操作；非终态的下一步已由右侧动作按钮直接表达 -->
         <span v-if="!actions.length" class="fu-muted">
@@ -217,7 +206,9 @@
         </n-button>
         <n-button :disabled="busy" @click="close">关闭</n-button>
       </n-space>
-    </footer>
+    </div>
+
+    </template>
 
     <CorrectFollowUpModal
       v-model:show="correctOpen"
@@ -250,7 +241,9 @@ const props = defineProps({
   /** 项目名（列表接口只给 project_id，这里补一个人类可读的名字） */
   projectName: { type: String, default: '' },
 })
-const emit = defineEmits(['update:show', 'changed'])
+// switch-item：纠错后旧行作废，父级（看板）据此把详情切到新有效行；
+// 不声明在 emits 里，Vue 不会把监听当作组件事件转发（实测切行不生效）
+const emit = defineEmits(['update:show', 'changed', 'switch-item'])
 
 const events = ref([])
 const eventsLoading = ref(false)
@@ -260,10 +253,15 @@ const savingDue = ref(false)
 const correctOpen = ref(false)
 const correctRejectionOpen = ref(false)
 
-/** 改记录是管理员动作（与侧栏「人员 / 空间管理」同一道判据） */
+/** 改记录与改打回时间是管理员动作（role='lead' 或 users.is_admin，
+ *  与人员 / 空间同一道判据；后端 perm.can_correct_responsibility /
+ *  can_correct_timestamps 同样用 is_admin，不会前端看得到后端 403） */
+const superseded = computed(() =>
+  events.value.some((ev) => String(ev.payload || '').includes('supersedes') || eventPayload(ev)?.supersedes)
+)
 const canCorrect = computed(() => {
   const u = currentUser.value
-  return Boolean(u?.is_admin) || u?.role === 'lead'
+  return (Boolean(u?.is_admin) || u?.role === 'lead') && !superseded.value
 })
 
 /** 改打回时间要的是 rejections 表上的那一行；字段都在工单 payload 里 */
@@ -287,9 +285,17 @@ function openCorrectRejection() {
   correctRejectionOpen.value = true
 }
 
-/** 改完了：时间线要重拉，外面的列表也要刷新 */
-function onCorrected() {
+/** 改完了：切到纠错后的新有效行，重拉时间线并通知父级刷新列表 */
+function onCorrected(res) {
   load()
+  const nextId = res?.follow_up_id || res?.superseded_by
+  if (nextId && nextId !== props.item?.id) {
+    // 只发 switch-item：父级 onSwitchItem 自己会 await reload()。
+    // 若再 emit('changed')，父级会立即再发一次 reload，把 await 中的那次
+    // 判成过期请求提前返回 → 列表还是旧的，找不到新行 id，弹窗停在旧行。
+    emit('switch-item', nextId)
+    return
+  }
   emit('changed')
 }
 
@@ -374,9 +380,23 @@ function eventPayload(ev) {
  * 状态转移的人类可读说明。
  * 旧数据没有 payload（只写着「状态转移」四个字），返回空串不硬编。
  */
+function fieldLabel(key) {
+  return {
+    responsibility: '责任归属',
+    severity: '严重度',
+    resolved_at: '修复时间',
+    verified_at: '验收通过时间',
+    origin_assignment_id: '来源接手',
+  }[key] || key
+}
+
 function transitionText(ev) {
   const p = eventPayload(ev)
   if (!p) return ''
+  if (ev.type === '纠错') {
+    const fields = Object.keys(p.corrected_fields || {}).map(fieldLabel).join('、')
+    return [fields ? `改了${fields}` : '', p.reason ? `原因：${p.reason}` : ''].filter(Boolean).join(' · ')
+  }
   if (p.from && p.to) return `${p.from} → ${p.to}`
   if (p.to) return `→ ${p.to}`
   if (p.reason) return String(p.reason)
@@ -436,22 +456,13 @@ function onUpdateShow(v) {
 </script>
 
 <style scoped>
-/* 弹窗本体：白底、8px 圆角 */
-:deep(.n-card) {
-  border-radius: 8px;
-  background: var(--pm-ground);
-}
-
-.fu-head {
-  margin-bottom: var(--pm-gap-18);
-}
-
-.fu-head-top {
+/* 弹窗本体：白底、8px 圆角（pm-modal 统一皮肤） */
+.fu-modal-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-10);
+  padding-right: var(--pm-gap-20);
 }
 
 /* 编号：短码 + 图标，不再把整串 UUID 摊在标题上面 */
@@ -478,21 +489,11 @@ function onUpdateShow(v) {
 }
 
 /* 状态药丸 */
-.fu-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 22px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-size: var(--pm-text-caption);
-  font-weight: 500;
-  line-height: 1;
-}
+
 
 /* 标题 */
 .fu-title {
-  margin: 0;
+  margin: 0 0 var(--pm-gap-14);
   font-size: 1.25rem;
   line-height: 1.35;
   font-weight: 600;
@@ -523,7 +524,7 @@ function onUpdateShow(v) {
 }
 .fu-due-overdue {
   font-size: var(--pm-text-caption);
-  color: var(--pm-danger);
+  color: var(--pm-danger-strong);
   font-weight: 600;
 }
 .fu-fields {
@@ -640,16 +641,15 @@ function onUpdateShow(v) {
 }
 
 .fu-event-move {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--pm-radius);
   background: var(--pm-layer);
   font-size: var(--pm-text-caption);
-  font-weight: 500;
+  font-weight: 450;
+  line-height: 1.5;
   color: var(--pm-ink-soft);
-  white-space: nowrap;
+  word-break: break-word;
 }
 
 .fu-event-meta {
@@ -715,10 +715,12 @@ function onUpdateShow(v) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--pm-gap-16);
-  margin-top: var(--pm-gap-20);
-  padding-top: var(--pm-gap-14);
-  border-top: 1px solid var(--pm-line);
+  flex-wrap: wrap;
+  gap: var(--pm-gap-12);
+}
+.fu-foot :deep(.n-space) {
+  flex-wrap: wrap;
+  row-gap: var(--pm-gap-8);
 }
 
 .fu-foot-note {

@@ -47,6 +47,16 @@
 html {
   /* 用 rem 让字号跟随用户/浏览器的默认字号设置 */
   font-size: 100%;
+  color-scheme: light;
+}
+
+/* 统一 border-box：原来只有部分组件设了 border-box，普通 div 是 content-box，
+ * 导致「width: 17.5rem + padding 0.75rem」的看板列实际渲染成 19rem 宽（4 列挤爆容器），
+ * 同样带宽高的卡片、输入框、面板也各算各的。 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
@@ -169,9 +179,80 @@ textarea {
  * 普通灰字，与正常文字没有区别，用户看不出那是错误。
  * 提到全局，一处定义处处生效。 */
 .field-error {
-  color: var(--pm-danger);
-  font-size: var(--pm-text-body);
+  color: var(--pm-danger-strong);
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
   margin-top: var(--pm-gap-4);
+}
+
+/* 错误提示：用浅红底 + 深红字，不再拿黄色警告条表示接口失败 */
+.error-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-8);
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+  background: var(--pm-danger-soft);
+  border: 1px solid var(--pm-tag-error-border);
+  border-radius: var(--pm-radius-lg);
+  font-size: var(--pm-text-body);
+  color: var(--pm-danger-strong);
+}
+
+/* 权限/说明条：中性信息，不用警告黄底 */
+.notice-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pm-gap-8);
+  padding: var(--pm-gap-10) var(--pm-gap-14);
+  margin-bottom: var(--pm-gap-16);
+  background: var(--pm-accent-subtle);
+  border: 1px solid var(--pm-accent-soft);
+  border-radius: var(--pm-radius-lg);
+  font-size: var(--pm-text-body);
+  line-height: 1.6;
+  color: var(--pm-ink-soft);
+}
+
+/* 弹窗统一外框：preset="card" + class="pm-modal"，圆角 8px、头底发丝线、正文限高内滚 */
+.pm-modal {
+  border-radius: var(--pm-radius-lg) !important;
+  max-height: min(86vh, 860px);
+  display: flex;
+  flex-direction: column;
+}
+.pm-modal .n-card-header {
+  flex-shrink: 0;
+  padding: var(--pm-gap-16) var(--pm-gap-20);
+  border-bottom: 1px solid var(--pm-line-soft);
+}
+.pm-modal .n-card-header__main {
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.pm-modal .n-card-content {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  min-height: 0;
+  padding: var(--pm-gap-16) var(--pm-gap-20);
+}
+.pm-modal .n-card__footer {
+  flex-shrink: 0;
+  padding: var(--pm-gap-12) var(--pm-gap-20);
+  border-top: 1px solid var(--pm-line);
+}
+
+/* 表格内联多行文本：当某列确实需要两行摘要（如通知正文）时挂这个类，
+ * 让 vxe 放开这一格的固定高裁剪，行高由内容撑开。 */
+.vxe-table .vxe-body--column.wrap-cell .vxe-cell,
+.vxe-table .vxe-body--column.wrap-cell > .vxe-cell > .vxe-cell--wrapper {
+  height: auto !important;
+  min-height: var(--vxe-ui-table-current-row-height);
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
 }
 
 /* 数字：等宽数字避免刷新时左右跳动 */
@@ -358,8 +439,24 @@ textarea {
 .pm-page-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--pm-gap-8);
   flex-shrink: 0;
+}
+@media (max-width: 760px) {
+  .pm-page-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--pm-gap-12);
+  }
+  .pm-page-actions {
+    justify-content: flex-start;
+    width: 100%;
+  }
+  .kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ---- 2026-12-20 全页视觉升级：通用页面组件 ---------------------------- */
@@ -406,7 +503,7 @@ textarea {
   color: var(--pm-accent);
 }
 .kpi-value--danger {
-  color: var(--pm-state-danger);
+  color: var(--pm-danger-strong);
 }
 .kpi-sub {
   font-size: var(--pm-text-caption);
@@ -525,6 +622,34 @@ textarea {
   background: var(--pm-tag-error-bg);
 }
 
+/* 优先级药丸：多处弹窗/表格共用（原来各文件抄一份） */
+.prio-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* 行内说明：表格单元格里的 .note 不该带下外边距 */
+.note--inline {
+  margin: 0;
+}
+
+/* 行内代码：会话 Cookie 名、字段名等 */
+code:not([class]) {
+  font-family: var(--pm-font-mono);
+  font-size: 0.92em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--pm-layer);
+  color: var(--pm-ink-soft);
+}
+
 /* 次要文字 / 等宽编号 */
 .mono-code {
   font-family: var(--pm-font-mono);
@@ -625,15 +750,15 @@ textarea {
   background: transparent;
 }
 
-/* 按钮轻量按压反馈（不改尺寸 / 圆角 / 颜色） */
+/* 按钮轻量按压反馈：只改颜色/透明度与极轻微缩放，不用位移 */
 .n-button {
   transition: background-color var(--pm-dur) var(--pm-ease),
     border-color var(--pm-dur) var(--pm-ease),
     color var(--pm-dur) var(--pm-ease),
-    transform var(--pm-dur) var(--pm-ease);
+    transform 120ms var(--pm-ease);
 }
 .n-button:active:not(.n-button--disabled) {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
 
 /* 筛选/操作工具条：控件对齐底部（带 label 的字段和按钮同基线） */
@@ -646,6 +771,20 @@ textarea {
 }
 .pm-toolbar .field-label {
   margin-bottom: var(--pm-gap-4);
+}
+@media (max-width: 640px) {
+  .pm-toolbar > div {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .pm-toolbar .n-input,
+  .pm-toolbar .n-select {
+    width: 100% !important;
+  }
+  .filters-hint {
+    flex-basis: 100%;
+    margin-left: 0 !important;
+  }
 }
 .pm-toolbar-check {
   display: inline-flex;

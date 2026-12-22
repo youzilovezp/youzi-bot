@@ -1,10 +1,8 @@
 <template>
   <div class="bl-board-wrap">
-    <div class="bl-tools">
-      <span class="bl-count">共 {{ rows.length }} 张卡片</span>
+    <div v-if="onlyCol" class="bl-tools">
       <span class="bl-tools-spacer"></span>
       <button
-        v-if="onlyCol"
         type="button"
         class="bl-tool-btn bl-tool-btn--on"
         @click="onlyCol = null"
@@ -24,8 +22,10 @@
           <button
             type="button"
             class="bl-col-more"
-            :aria-label="`只看「${col}」这一列`"
-            @click="onlyCol = col"
+            :aria-pressed="onlyCol === col"
+          :title="onlyCol === col ? '显示全部列' : `只看「${col}」这一列（再点一次恢复全部列）`"
+            :aria-label="onlyCol === col ? '显示全部列' : `只看「${col}」这一列`"
+            @click="onlyCol = onlyCol === col ? null : col"
           >
             ⋯
           </button>
@@ -45,6 +45,7 @@
           :fallback-tolerance="6"
           ghost-class="bl-card--ghost"
           chosen-class="bl-card--chosen"
+          aria-label="卡片列表，可拖拽或点卡片标题打开"
           @end="onDragEnd"
         >
           <BanliCard
@@ -74,7 +75,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { notify } from '../../feedback.js'
-import { FOLLOW_UP_STATUSES, canTransition } from '../../followUpState.js'
+import { FOLLOW_UP_STATUSES, canTransition, nextTransitions } from '../../followUpState.js'
 import BanliCard from './BanliCard.vue'
 
 const props = defineProps({
@@ -120,8 +121,11 @@ function onDragEnd(e) {
   if (!fid || !to) return
   const item = props.rows.find((r) => r.id === fid)
   if (!item || item.status === to) return
+  // 拖拽落点必须是状态机能直接到达的列：不能一步到时不强拖（否则落在哪列全靠猜），
+  // 明确提示该怎么走，保持与卡片动作按钮完全一致的语义。
   if (!canTransition(item.status, to)) {
-    notify.warning(`状态机不支持把「${item.status}」直接拖到「${to}」`)
+    const hint = nextTransitions(item.status)[0]?.label || '打开卡片详情处理'
+    notify.warning(`「${item.status}」不能直接拖到「${to}」，可先点卡片上的「${hint}」逐步推进`)
     return
   }
   emit('advance', item, to)

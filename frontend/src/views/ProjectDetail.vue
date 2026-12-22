@@ -4,8 +4,10 @@
       <div class="pm-page-head-main">
         <!-- 面包屑 + 项目名：原来只写「项目详情」，用户看不出这是哪个项目（评估鸿沟） -->
         <n-breadcrumb class="pd-crumb">
-          <n-breadcrumb-item @click="goBoard" style="cursor: pointer">看板</n-breadcrumb-item>
-          <n-breadcrumb-item>{{ projectName || projectId }}</n-breadcrumb-item>
+          <n-breadcrumb-item>
+            <router-link class="crumb-link" to="/projects">项目</router-link>
+          </n-breadcrumb-item>
+          <n-breadcrumb-item>{{ projectName || '项目详情' }}</n-breadcrumb-item>
         </n-breadcrumb>
         <div class="pd-title-row">
           <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
@@ -17,7 +19,7 @@
         <p v-if="projectMeta.description" class="pd-desc">{{ projectMeta.description }}</p>
       </div>
       <div class="pm-page-actions">
-        <n-button @click="goBoard">返回看板</n-button>
+        <n-button @click="goBoard">打开看板</n-button>
       </div>
     </header>
 
@@ -30,7 +32,7 @@
     <div class="pd-body" :data-tab="tab">
       <div v-if="visited.rounds" v-show="tab === 'rounds'">
         <h3 class="pm-section-title">验收轮次</h3>
-        <div v-if="roundsError" class="retry-bar" role="alert">
+        <div v-if="roundsError" class="error-banner" role="alert">
           <span>加载失败：{{ errorText(roundsError) }}</span>
           <n-button size="small" @click="roundsState.run()">重试</n-button>
         </div>
@@ -83,7 +85,7 @@
                     判通过
                   </n-button>
                 </template>
-                <span v-else class="note" style="margin: 0">已出结论</span>
+                <span v-else class="note note--inline">已出结论</span>
               </div>
             </template>
           </vxe-column>
@@ -285,6 +287,20 @@ onMounted(() => {
   margin-bottom: var(--pm-gap-8);
   font-size: var(--pm-text-caption);
 }
+.crumb-link {
+  color: var(--pm-ink-ghost);
+  text-decoration: none;
+}
+.crumb-link:hover {
+  color: var(--pm-accent);
+  text-decoration: underline;
+}
+.crumb-link:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.note--inline { margin: 0; }
 .pd-title-row {
   display: flex;
   align-items: center;

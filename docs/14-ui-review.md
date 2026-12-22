@@ -2632,3 +2632,89 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - 板栗网页直连 403，全程以截图 OCR 为参考图。
 - 看板页的「统计」页签是本会话早先做的；随后用户指示移除它（由并行会话改动），
   所以上表里它的实测数据只是移除前的记录。
+
+---
+
+## 2026-12-24 组件层深修（弹窗 / 表单 / 表格 / 图表 / 无障碍）
+
+范围：全站弹窗组件、登录页与设置页、人员与个人记录、项目详情与需求文档、验收页、
+通知页（正文多行与失败原因）、项目列表排序、度量页趋势图，以及全局 token / naive-ui 覆盖层。
+手段同上一轮：chrome-devtools MCP 在 1440×900 与 390×844 真浏览器里逐页量 + `vite build` + `pytest tests -q`。
+
+### 修掉的组件与样式缺陷
+
+| 问题 | 原因 → 修法 |
+|---|---|
+| 看板概览「+ 添加 / 更换」负责人点了没反应 | `naive.js` 没注册 `NPopselect`（组件静默不渲染）→ 注册后弹层正常列出候选人 |
+| 日期选择器 / 空态是英文 | 全局没接 naive-ui 语言包 → `n-config-provider` 加 `zhCN` / `dateZhCN` |
+| 弹窗长内容把底部按钮挤出屏幕 | 弹窗各自 `n-modal + n-card` 双层、正文无高度约束 → 统一 `preset="card" + .pm-modal`（圆角 8px、头底发丝线、正文 `n-card-content` 限高内滚、底部按钮固定） |
+| 主按钮 hover 变灰底、边框变灰 | naive-ui 默认 `colorHoverPrimary` 与 `borderHoverPrimary` 没覆盖 → `planeTheme.js` 补齐 primary 各态 |
+| 弹窗圆角 10px 与画布 8px 不符 | `--pm-radius-card` 10px → 8px |
+| `.n-input` 内层原生 input 没有可访问名 | `aria-label` 只在外层 div → `App.vue` 的 a11y 同步把 label 传播到 `.n-input__input-el` / `.n-input__textarea-el` / `.n-base-selection-input` |
+| 下拉的 sr-only 标签把筛选条挤开缝 | 隐藏标签作为 flex 兄弟节点插在 `n-select` 前 → 改为 append 进 root（position:absolute 不占位） |
+| 通知表第二行被裁掉 | vxe 单元格固定高 `overflow:hidden`，scoped `:deep` 特异性压不过 → 统一 `.wrap-cell` 放开行高；`tableHeightFor` 行高按 56 算 |
+| 通知失败原因重复两遍「发送失败：」且英文事件码 | 通知正文补历史事件中文名（`blocker.added` / `round.*` / `follow_up.*`）；表格去掉重复前缀 |
+| 项目列表表头没有排序图标反应 / 两套箭头 | 自定义 `.sort-head` 没有 `@click`、又叠了 vxe `sortable` 的双箭头 → 去掉 vxe 排序，`rows` 按 URL 的 `sort/order` 排（首点风险列降序→升序→恢复），补 `sortAriaLabel` |
+| 项目详情面包屑第一项跳错页 | 写的是「看板」却应该回项目列表 → 改「项目」链接 `/projects`；右侧按钮改「打开看板」 |
+| 验收页给 PM 显示「判通过 / 判打回」但后端只放 qa/lead | 拆 `canReview`（能看表）与 `canVerdict`（能判），按钮只给后者；空态用 `EmptyState` |
+| 新建工单后自动弹出的详情是空壳 | 接口返回 `{follow_up_id, code, status}` 不是完整行，`openDetail(res)` 拿到空标题 → `onCreated` `await reload()` 后在列表里按 `follow_up_id` 找行；`reload()` 改为返回 Promise |
+| 列底「添加卡片」承诺落在该列，实际都落在待处理 | 只做了 `待处理→目标` 一步判断 → 沿状态机逐级推进（待处理→处理中→待确认） |
+| 纠错后弹窗停在已作废的旧行 | 纠错返回 `follow_up_id` 是新有效行 → emit `switch-item`，看板详情切到新行；时间线的「改记录」事件显示「改了哪些字段 · 原因」 |
+| 改记录弹窗预填值直接提交报「时间格式不对」 | 预填的是 ISO 字符串、校验只认 `YYYY-MM-DD HH:mm` → 预填转本地时间格式，hint 用 `formatDateTime` |
+| 趋势图没有刻度、柱子是空心描边框、双轴会误读 | 抽成 `TrendChart.vue`（度量页共用）：单 Y 轴刻度值 + 网格、X 轴日期抽稀、悬浮 tooltip、实色柱 + 折线图例 |
+| D04 硬编码色值残留（Metrics 四处 `var(..., 兜底色)`） | 改用语义 token（`--pm-tag-warning-fg` / `--pm-status-done-fg` / `--pm-accent-soft`） |
+| 登录页把默认口令 `admin / admin` 写在界面上 | 删掉；账号/密码空校验改内联 `aria-invalid` + 输入框 error 态；飞书未就绪的说明改中性提示条并随可用性切换提示语 |
+| 人员表横向出双滚动条 | `fixed="right"` 操作列复制整行 → 去掉固定列并把列宽收到 1134px 内（1440 无横滚） |
+| 权限说明与接口错误都是黄条 | 拆 `.notice-banner`（中性说明）与 `.error-banner`（浅红底深红字，6.03:1）；`.field-error` 对比度不足改 `--pm-danger-strong` |
+| 状态 / 阶段药丸、统计条与卡片类名串味 | `.bl-card` 泛型与看板卡片同名 → 看板卡片规则收敛到 `.bl-cards .bl-card`；`.bl-card` 只留中性面板底 |
+| 空间管理「新空间名称」「改名」的 label[for] 指向 div | `<n-input id>` 把 id 挂在外层 div → 改 `:input-props="{ id }"`，label 真正命中 input |
+| 统一 `box-sizing: border-box` | 普通 div 原为 content-box，看板列 / 卡片带宽高时算错 → 全局 `*, *::before, *::after { box-sizing: border-box }` |
+| 页面入场位移让 sticky 失效 | `main > *` 动画带 translateY 且 fill-mode both 留下 transform → 只淡入（opacity）；按钮按压改 `scale(0.98)`（不位移） |
+| 卡片动作区 hover 才出现、概览/统计页残留无主「负责人」标签 | 动作区常驻；`showWorkFilters` 只给看板/表格显示卡片级筛选（含标签） |
+
+### 验证
+
+- `vite build` 通过；`pytest tests -q` → **553 passed, 1 skipped**。
+- 真浏览器（chrome-devtools，1440×900）：11 个路由低对比度 0、横向溢出 0、无名控件 0（带 `label[for]` 的已正确命中）、
+  弹窗（工单详情 / 判打回 / 新建账号）圆角 8px、正文内滚、底部按钮固定在视口内；
+  看板概览「更换」负责人弹层能开；`处理中` 列「添加卡片」落回 `处理中` 并打开带标题的详情；
+  项目表头排序点击写 URL 并重排行（`aria-sort=descending`）。
+- 390×844 手机宽：/board 筛选条与看板横滚、/projects 筛选折行、/users 表格内横滚、/spaces 卡片折行，均无页面级横向溢出。
+- 术语：9 页 `ui_copy_audit` 禁用词 0 命中（含新增的「负责人」标签与空态文案）。
+
+---
+
+## 2026-12-24 多角色全流程验收（截图红框 + 权限与数据闭环）
+
+### 一、按用户截图红框移除界面元素
+
+- 看板（`/board`）：页签只剩 概览 / 看板 / 表格，第四页「统计」已移除（`Board.vue` 不再引用
+  `BanliStats.vue`；老链接 `?view=stats` 回落到看板视图）。任务统计仍在「度量」（`/metrics`）页。
+- 设置（`/settings`）：移除「用飞书登录」按钮、「刷新登录态」按钮、`pmtool_session` Cookie 说明句与
+  登录方式里的「会话 pmtool_session Cookie」行；连同已经没有提交入口的 mock 切换身份面板一起删掉。
+  设置页只剩 登录状态（姓名/角色/管理员标记）+ 登出 + 登录方式说明（默认 飞书 OAuth / 备用 账号密码）。
+  登录入口统一在 `/login`。
+
+### 二、多角色闭环修掉的断点
+
+- `perm.can_correct_responsibility` / `can_correct_timestamps` 与撤销（`commands_undo.*`、`/api/follow-ups`
+  的 `can_undo`）从 `role == 'lead'` 统一成 `perm.is_admin`（role='lead' 或 users.is_admin）：
+  前端「改这条记录 / 改打回时间」按 `is_admin` 显隐，被设为管理员的非 lead 此前看得到按钮却被后端 403。
+  流程角色（提交验收、判通过/打回）仍只看 role，符合「管理员只扩权、不改流程角色」。
+- `GET /api/admin/users?include_inactive=true` 只有管理员能生效：非管理员带该参数也只返回启用账号。
+- 纠错克隆行继承 `due_at`（`audit.supersede_follow_up` 之前漏拷，改一次责任归属就把截止日期与
+  度量页「未来 1 天内到期 / 已逾期」统计丢掉）。
+- 纠错后详情弹窗切到新有效行：`FollowUpModal` 把 `switch-item` 写进 `defineEmits`（不声明时 Vue 不转发
+  该监听），且纠错产生新行时不再同时 emit `changed`（会触发第二次 reload，把 `onSwitchItem` 里 await 的
+  那次判成过期提前返回、列表仍是旧的 → 找不到新行 → 弹窗停在旧 id，第二次纠错被「已经被改过了」打回）；
+  `Board.reload()` 返回 Promise，`onSwitchItem` await 完后按新 id 定位有效行。
+
+### 三、验证
+
+- `pytest tests -q`（隔离测试库）：553 passed, 1 skipped（新增 `tests/test_t31_role_closed_loop.py` 4 例：
+  四角色主流程闭环、`is_admin` 扩权与流程角色分离、纠错保留 due_at、停用账号只管理员可见）。
+- `vite build` 通过。
+- 真浏览器（Playwright，隔离栈 5291/5891 + 独立库）：PM / 研发 / 验收 / 管理员（lead）四个账号 +
+  「被设为管理员的研发」共 74 项断言全过：登录/登出、看板三页签与空间/项目默认值、`?view=stats` 回落、
+  设置页移除项、通知页个人口径、工单 待处理→处理中→待确认→不通过→再修→通过关闭、三视图渲染、
+  管理员人员/空间页、改这条记录连续两次纠错（切新行）、改打回时间落库。脚本在 `.playwright-mcp/e2e/`（不入库）。

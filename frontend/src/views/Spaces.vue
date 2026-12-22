@@ -25,12 +25,11 @@
         <div class="spaces-create">
           <label for="space-new-name" class="spaces-label">新空间名称</label>
           <n-input
-            id="space-new-name"
+            :input-props="{ id: 'space-new-name', 'aria-required': 'true' }"
             v-model:value="newName"
             size="small"
             class="bl-space-new"
             placeholder="例如：后端平台组"
-            aria-required="true"
             :disabled="creating"
             @keyup.enter="create"
           />
@@ -77,12 +76,11 @@
               <template v-if="renamingId === sp.id">
                 <label class="sr-only" :for="`rename-${sp.id}`">空间新名称</label>
                 <n-input
-                  :id="`rename-${sp.id}`"
+                  :input-props="{ id: `rename-${sp.id}`, 'aria-required': 'true' }"
                   v-model:value="renameText"
                   size="small"
                   class="bl-space-rename"
                   placeholder="空间名称"
-                  aria-required="true"
                   @keyup.enter="submitRename(sp)"
                   @keydown.esc="cancelRename"
                 />

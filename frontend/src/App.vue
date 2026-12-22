@@ -287,6 +287,8 @@ const themeOverrides = planeThemeOverrides()
 
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))
+/** 自带通栏页头与内边距的页面（看板 / 空间）：不再套 main 的 32px 外框 */
+const isFlushPage = computed(() => route.path === '/board')
 
 const menuOptions = computed(() => {
   // 「看板」是干活入口（工单都在这儿流转），「项目」是管理入口（建项目、
@@ -381,6 +383,27 @@ function syncSelectA11y() {
       lab.textContent = label
     }
     inner.setAttribute('aria-labelledby', id)
+    // 隐藏标签放进 root 内部（position:absolute 对 flex 父容器不占位）：
+    // 原来插在 root 前面当兄弟节点，把 flex 筛选条里的每个下拉挤开缝隙。
+    if (lab.parentElement !== root) root.appendChild(lab)
+    // 内层 <input class="n-base-selection-input"> 也补上可访问名（读屏聚焦时用得上）
+    const input = root.querySelector('input.n-base-selection-input')
+    if (input && !input.getAttribute('aria-label')) input.setAttribute('aria-label', label)
+  })
+}
+
+/**
+ * naive-ui 的 n-input 把 aria-label 挂在外层 div 上，真正的 <input> 是无名的。
+ * 给没有 id（也就没有 label[for]）也没有自带 aria-label 的内层 input 补上可访问名。
+ */
+function syncInputA11y() {
+  document.querySelectorAll('.n-input[aria-label]').forEach((root) => {
+    const label = root.getAttribute('aria-label')
+    if (!label) return
+    const inner = root.querySelector('input.n-input__input-el, textarea.n-input__textarea-el')
+    if (!inner) return
+    if (inner.id || inner.getAttribute('aria-label') || inner.getAttribute('aria-labelledby')) return
+    inner.setAttribute('aria-label', label)
   })
 }
 
@@ -391,6 +414,7 @@ function scheduleA11y() {
     a11yRaf = 0
     syncMenuA11y()
     syncSelectA11y()
+    syncInputA11y()
   })
 }
 function onMenuKeydown(e) {
@@ -683,18 +707,24 @@ watch(
   padding: var(--pm-gap-24) var(--pm-gap-32) var(--pm-gap-40);
   outline: none;
 }
+/* 页面入场只淡入不位移：父元素一旦有非 none 的 transform，内部所有
+ * position:sticky（看板页头、吸顶工具栏）都会相对这个动画容器而不是滚动区吸顶，
+ * 且 `animation-fill-mode: both` 结束后 transform 仍保留。 */
 .main-content > * {
-  animation: pm-page-in 220ms var(--pm-ease) both;
+  animation: pm-page-in 180ms var(--pm-ease) both;
 }
 @keyframes pm-page-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
   }
+}
+/* 看板 / 空间页：自带通栏页头与内边距，不套 main 的 32px 外框 */
+.main-content.main-content--flush {
+  max-width: none;
+  padding: 0;
 }
 .main-content--kbd:focus {
   outline: 2px solid var(--pm-accent);
@@ -826,6 +856,9 @@ watch(
   }
   .main-content {
     padding: var(--pm-gap-20) var(--pm-gap-16) var(--pm-gap-32);
+  }
+  .main-content.main-content--flush {
+    padding: 0;
   }
 }
 </style>
