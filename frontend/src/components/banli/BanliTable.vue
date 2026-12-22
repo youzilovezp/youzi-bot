@@ -39,13 +39,15 @@
         <div v-if="fieldsOpen" class="bl-pop" role="group" aria-label="显示字段">
           <p class="bl-pop-title">显示的字段（任务列固定）</p>
           <div v-for="(f, i) in fields" :key="f.key" class="bl-pop-row">
-            <n-checkbox
-              :checked="f.on"
-              :disabled="f.locked"
-              :aria-label="`显示「${f.label}」列`"
-              @update:checked="(v) => setFieldOn(f, v)"
-            />
-            <span class="bl-pop-row-label">{{ f.label }}</span>
+            <label class="bl-pop-check">
+              <n-checkbox
+                :checked="f.on"
+                :disabled="f.locked"
+                :aria-label="`显示「${f.label}」列`"
+                @update:checked="(v) => setFieldOn(f, v)"
+              />
+              <span class="bl-pop-row-label">{{ f.label }}</span>
+            </label>
             <button
               type="button"
               class="bl-pop-move"

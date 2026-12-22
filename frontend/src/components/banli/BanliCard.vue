@@ -4,7 +4,7 @@
        动作区只在 hover / 键盘聚焦时出现：它也是拖拽之外的可达路径
        （WCAG 2.5.7 —— 拖拽不能是唯一入口）。 -->
   <article
-    class="card bl-card"
+    class="bl-card"
     :class="{ 'bl-card--pending': pending }"
     :data-fid="item.id"
     :data-status="item.status"
@@ -29,7 +29,7 @@
     <div class="bl-card-meta">
       <span v-if="item.assignee_name" class="bl-card-chip">
         <i class="bl-face" aria-hidden="true">{{ avatarInitial(item.assignee_name) }}</i>
-        {{ item.assignee_name }}
+        <span class="bl-chip-text">{{ item.assignee_name }}</span>
       </span>
       <span v-else class="bl-card-chip">未指派</span>
 
