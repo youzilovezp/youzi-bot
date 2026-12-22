@@ -1,6 +1,7 @@
 <template>
-  <!-- 看板工作台：一个看板范围 + 三个视图（概览 / 看板 / 表格）。
-       三视图读的是同一批工单，视图与范围都在 URL query 里（可分享、可后退）。 -->
+  <!-- 看板工作台：一个看板范围 + 四个视图（概览 / 看板 / 表格 / 统计）。
+       前三个视图读的是同一批工单，统计视图调同一个 /api/metrics/tasks 口径；
+       视图与范围都在 URL query 里（可分享、可后退）。 -->
   <div class="bl-page">
     <header class="bl-head">
       <div class="bl-head-top">
@@ -112,7 +113,18 @@
 
       <p v-else-if="loading && !rows.length" class="bl-state">正在加载看板…</p>
 
-      <BanliOverview v-else-if="view === 'overview'" v-bind="overviewProps" />
+      <BanliOverview
+        v-else-if="view === 'overview'"
+        v-bind="overviewProps"
+        @set-owner="setOwner"
+        @set-status="setBoardStatus"
+      />
+
+      <BanliStats
+        v-else-if="view === 'stats'"
+        :project-id="scopeId === 'all' ? '' : scopeId"
+        :scope-label="scopeLabel"
+      />
 
       <BanliBoard
         v-else-if="view === 'board'"
@@ -160,6 +172,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
 import { FOLLOW_UP_STATUSES, canTransition, runTransition } from '../followUpState.js'
 import BanliOverview from '../components/banli/BanliOverview.vue'
+import BanliStats from '../components/banli/BanliStats.vue'
 import BanliBoard from '../components/banli/BanliBoard.vue'
 import BanliTable from '../components/banli/BanliTable.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
@@ -171,6 +184,7 @@ const TABS = [
   { key: 'overview', label: '概览' },
   { key: 'board', label: '看板' },
   { key: 'table', label: '表格' },
+  { key: 'stats', label: '统计' },
 ]
 
 const route = useRoute()
@@ -207,6 +221,10 @@ const ovList = useAsyncList((signal) =>
 const rawRows = computed(() => rowsList.data.value || [])
 const projects = computed(() => projectsList.data.value || [])
 const overview = computed(() => ovList.data.value)
+
+/** 关联负责人时的候选人（启用的人都能当看板负责人） */
+const userList = useAsyncList((signal) => api.adminUsers({ signal }))
+const users = computed(() => userList.data.value || [])
 
 // ---- 筛选（关键词 / 负责人 / 严重度 / 来源）：两个视图共用，状态落在 URL query 上。
 // 看板与表格不再是两套筛选，刷一下、发个链接，看到的是同一批卡片。 ----
@@ -319,6 +337,29 @@ function reload() {
   rowsList.run()
   projectsList.run()
   ovList.run()
+  userList.run()
+}
+
+// ---- 看板概览上的两处可写设置：负责人关联、状态四档 ----
+// 权限不在前端判：按钮显不显示看 permissions，真点下去后端还会再判一次（403）。
+async function setOwner(pmId) {
+  try {
+    await api.setBoardOwner(scopeId.value, pmId)
+    notify.success('已关联负责人')
+    await reload()
+  } catch (e) {
+    notify.error(e)
+  }
+}
+
+async function setBoardStatus(status) {
+  try {
+    await api.setBoardStatus(scopeId.value, status)
+    notify.success(`看板状态 → ${status}`)
+    await reload()
+  } catch (e) {
+    notify.error(e)
+  }
 }
 
 onMounted(reload)
@@ -349,20 +390,26 @@ const stats = computed(() => {
 })
 
 const overviewProps = computed(() => {
-  const base = { stats: stats.value }
   if (scopeId.value === 'all') {
     const list = projects.value
     return {
-      ...base,
+      stats: stats.value,
       name: '全部项目',
       createdAt: '',
+      pmId: null,
       pmName: '',
-      // 跨项目没有「当前阶段」与「起止时间」这两个单项目口径
-      stage: null,
+      spaceName: '',
+      spaceCreatorName: '',
+      boardStatus: '暂无状态',
+      // 跨项目不是一张看板本身：空间、状态、负责人只属于单张看板
+      canSetOwner: false,
+      canSetStatus: false,
+      users: [],
+      activity: [],
+      // 跨项目没有「起止时间」这个单项目口径
       startDate: null,
       endDate: null,
-      description: `跨项目看板：${list.length} 个项目的工单放在一起看。要单项目的起止时间与描述，在上面的范围里选一个项目。`,
-      projectCount: list.length,
+      description: `跨项目看板：${list.length} 个项目的工单放在一起看。要单项目的空间、状态、负责人与起止时间，在上面的范围里选一个项目。`,
       health: {
         open_high_severity: list.reduce((n, p) => n + (p.open_high_severity || 0), 0),
         overdue_milestones: list.reduce((n, p) => n + (p.overdue_milestones || 0), 0),
@@ -371,16 +418,24 @@ const overviewProps = computed(() => {
     }
   }
   const ov = overview.value
+  const p = ov?.project || {}
+  const perms = ov?.permissions || {}
   return {
-    ...base,
-    name: ov?.project?.name || scopeLabel.value,
-    createdAt: ov?.project?.created_at || '',
-    pmName: ov?.project?.pm_name || '',
-    stage: ov?.stage || '',
-    startDate: ov?.project?.start_date || '',
-    endDate: ov?.project?.end_date || '',
-    description: ov?.project?.description || '',
-    projectCount: null,
+    stats: stats.value,
+    name: p.name || scopeLabel.value,
+    createdAt: p.created_at || '',
+    pmId: p.pm_id || null,
+    pmName: p.pm_name || '',
+    spaceName: p.space_name || '',
+    spaceCreatorName: ov?.space?.creator_name || '',
+    boardStatus: p.board_status || '暂无状态',
+    canSetOwner: Boolean(perms.can_set_owner),
+    canSetStatus: Boolean(perms.can_set_status),
+    users: users.value.map((u) => ({ id: u.id, name: u.name })),
+    activity: ov?.activity || [],
+    startDate: p.start_date || '',
+    endDate: p.end_date || '',
+    description: p.description || '',
     health: ov?.health || null,
   }
 })

@@ -220,6 +220,9 @@ const NAV_PATHS = {
     'M8 7.5a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6z',
     'M3.3 13.2c.4-2.3 2.2-3.6 4.7-3.6s4.3 1.3 4.7 3.6',
   ],
+  spaces: [
+    'M2.6 5.2a1 1 0 0 1 1-1h2.2l1.2 1.4h5.4a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1z',
+  ],
   settings: [
     'M3 4.8h10',
     'M3 11.2h10',
@@ -297,16 +300,18 @@ const menuOptions = computed(() => {
     business.push({ label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') })
   }
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
-  // 改记录和人员管理都是管理员专属：其他人连菜单入口都不该看到。
-  // 角色是权限的根 —— PM 能建号指定 role='lead' 就等于自己提权。
-  // 顺序不动（度量/改记录/通知/人员/设置），只是非管理员少了中间两项。
-  const isLead = currentUser.value?.role === 'lead'
-  if (isLead) {
+  // 改记录 / 人员 / 空间管理都是管理员专属：其他人连菜单入口都不该看到。
+  // 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员
+  // （users.is_admin，后端 /api/auth/me 给的 is_admin 已经合过 role）。
+  // 顺序不动（度量/改记录/通知/人员/空间管理/设置），只是非管理员少了中间几项。
+  const isAdmin = Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
+  if (isAdmin) {
     manage.push({ label: '改记录', key: '/corrections', icon: () => navIcon('corrections') })
   }
   manage.push({ label: '通知', key: '/notifications', icon: () => navIcon('notifications') })
-  if (isLead) {
+  if (isAdmin) {
     manage.push({ label: '人员', key: '/users', icon: () => navIcon('users') })
+    manage.push({ label: '空间管理', key: '/spaces', icon: () => navIcon('spaces') })
   }
   manage.push({ label: '设置', key: '/settings', icon: () => navIcon('settings') })
   return [
@@ -325,6 +330,7 @@ const activeKey = computed(() => {
   if (p.startsWith('/corrections')) return '/corrections'
   if (p.startsWith('/notifications')) return '/notifications'
   if (p.startsWith('/users')) return '/users'
+  if (p.startsWith('/spaces')) return '/spaces'
   if (p.startsWith('/settings')) return '/settings'
   // catch-all 404：不高亮任何一项
   return undefined

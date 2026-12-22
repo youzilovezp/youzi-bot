@@ -1,6 +1,6 @@
 <template>
   <div>
-    <div v-if="!isLead" class="retry-bar" role="alert">
+    <div v-if="!isAdmin" class="retry-bar" role="alert">
       <span>只有管理员能管理人员。当前账号（{{ meName }}）没有这个权限。</span>
     </div>
 
@@ -49,7 +49,17 @@
         <template #default="{ row }">
           <span class="role-badge">{{ roleLabel(row.role) }}</span>
         </template>
-      </vxe-column>      <vxe-column field="team" title="团队" width="120">
+      </vxe-column>      <!-- 管理员是独立标记：任何角色成员都可以被设为管理员（role 仍是他的流程角色） -->
+      <vxe-column field="is_admin" title="管理员" width="100">
+        <template #default="{ row }">
+          <span v-if="isAdminRow(row)" class="user-state user-state--on">
+            <i class="pm-dot" aria-hidden="true" />
+            是
+          </span>
+          <span v-else class="note" style="margin: 0">—</span>
+        </template>
+      </vxe-column>
+      <vxe-column field="team" title="团队" width="120">
         <template #default="{ row }">
           <span v-if="row.team">{{ row.team }}</span>
           <span v-else class="note" style="margin: 0">—</span>
@@ -83,10 +93,30 @@
           </span>
         </template>
       </vxe-column>
-      <vxe-column title="操作" width="260" fixed="right">
+      <vxe-column title="操作" width="340" fixed="right">
         <template #default="{ row }">
           <div class="action-cell">
             <n-button size="small" quaternary @click="openEdit(row)">改信息</n-button>
+            <n-button
+              v-if="!isAdminRow(row)"
+              size="small"
+              quaternary
+              :disabled="!row.active"
+              :title="row.active ? '设为管理员：能管人员、空间与改记录' : '停用的账号不能设为管理员'"
+              @click="toggleAdmin(row)"
+            >
+              设为管理员
+            </n-button>
+            <n-button
+              v-else-if="row.role !== 'lead'"
+              size="small"
+              quaternary
+              :disabled="row.id === myId"
+              :title="row.id === myId ? '不能取消自己的管理员' : '取消管理员（他自己有别的管理员时才行）'"
+              @click="toggleAdmin(row)"
+            >
+              取消管理员
+            </n-button>
             <n-button size="small" quaternary @click="openReset(row)">重置密码</n-button>
             <n-button
               size="small"
@@ -261,7 +291,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ROLE_LABELS } from '../terms.js'
 import api from '../api/index.js'
-import { currentUser } from '../auth.js'
+import { currentUser, resolveAuth } from '../auth.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
@@ -269,7 +299,16 @@ import { tableHeightFor } from '../utils/tableHeight.js'
 // 人员管理是全局台账，只有管理员能进。
 // 后端对写操作本来就会拒（403），但菜单入口和页面本身也不该给非管理员看到 ——
 // 给一个看得见点不动的页面，比直接报错更难懂。
-const isLead = computed(() => currentUser.value?.role === 'lead')
+// 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员（users.is_admin）
+const isAdmin = computed(
+  () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
+)
+const myId = computed(() => currentUser.value?.user_id || currentUser.value?.id || '')
+
+/** lead 恒为管理员（后端 is_admin 也是这么算的），所以别处不用再判 role */
+function isAdminRow(row) {
+  return Boolean(row.is_admin) || row.role === 'lead'
+}
 const meName = computed(() => currentUser.value?.name || '未知')
 
 const rows = ref([])
@@ -320,7 +359,7 @@ const emptyText = computed(() => {
 async function reload() {
   // 非管理员不进这个页面，也不去拉人员列表 ——
   // 拉了也是白拉（写操作会被后端拒），只会让页面多一次无意义的请求。
-  if (!isLead.value) return
+  if (!isAdmin.value) return
   loading.value = true
   loadError.value = null
   try {
@@ -433,6 +472,29 @@ async function submitReset() {
     formError.value = errorText(e)
   } finally {
     submitting.value = false
+  }
+}
+
+/** 设 / 取消管理员。任何角色成员都可以被设为管理员，他的 role 不变。 */
+async function toggleAdmin(row) {
+  const next = !isAdminRow(row)
+  const ok = await confirm({
+    title: next ? `把「${row.name}」设为管理员？` : `取消「${row.name}」的管理员？`,
+    content: next
+      ? '管理员能管人员、空间管理与改记录；他原来的角色不变，流程里的活照旧。'
+      : '取消后他就不能再管人员、空间与改记录了（角色不变）。',
+    positiveText: next ? '设为管理员' : '取消管理员',
+    type: next ? 'info' : 'warning',
+  })
+  if (!ok) return
+  try {
+    await api.setAdmin(row.id, next)
+    notify.success(next ? `已把 ${row.name} 设为管理员` : `已取消 ${row.name} 的管理员`)
+    await reload()
+    // 改的是自己：重问一次 /api/auth/me，导航菜单跟着变（不然点了取消菜单还在）
+    if (row.id === myId.value) await resolveAuth(true)
+  } catch (e) {
+    notify.error(e)
   }
 }
 

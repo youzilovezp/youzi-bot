@@ -206,12 +206,33 @@ export const api = {
 
   // 人员管理（仅 lead）
   adminUsers: (opts = {}) =>
-    request(`/admin/users${opts.includeInactive ? '?include_inactive=true' : ''}`),
+    request(`/admin/users${opts.includeInactive ? '?include_inactive=true' : ''}`, {
+      signal: opts.signal,
+    }),
   createUser: (body) => post('/admin/users', body),
   updateUser: (id, body) => post(`/admin/users/${id}/update`, body),
+  /** 设 / 取消管理员（任何角色成员都可以被设为管理员） */
+  setAdmin: (id, isAdmin) => post(`/admin/users/${id}/admin`, { is_admin: isAdmin }),
   deactivateUser: (id) => post(`/admin/users/${id}/deactivate`, {}),
   activateUser: (id) => post(`/admin/users/${id}/activate`, {}),
   resetPassword: (id, body) => post(`/admin/users/${id}/password`, body),
+
+  // 空间管理（我的团队，仅管理员）与看板设置（概览）
+  spaces: (opts = {}) => request('/spaces', { signal: opts.signal }),
+  createSpace: (body) => post('/spaces', body),
+  renameSpace: (id, name) => post(`/spaces/${id}/update`, { name }),
+  deleteSpace: (id) => post(`/spaces/${id}/delete`, {}),
+  addSpaceMember: (id, userId) => post(`/spaces/${id}/members`, { user_id: userId }),
+  removeSpaceMember: (id, userId) => post(`/spaces/${id}/members/${userId}/remove`, {}),
+  /** 把看板挪进 / 挪出空间（spaceId 传 null = 挪出） */
+  setProjectSpace: (projectId, spaceId) =>
+    post(`/projects/${projectId}/space`, { space_id: spaceId }),
+  /** 关联看板负责人（管理员或空间创建者） */
+  setBoardOwner: (projectId, pmId) =>
+    post(`/projects/${projectId}/owner`, { pm_id: pmId }),
+  /** 看板状态四档（暂无状态 / 正常进度 / 存在风险 / 偏离进度） */
+  setBoardStatus: (projectId, status) =>
+    post(`/projects/${projectId}/board-status`, { status }),
 
   // 测试执行记录（test_runs）
   recordTestRun: (body) => post('/test-runs', body),

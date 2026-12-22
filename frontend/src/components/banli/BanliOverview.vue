@@ -1,7 +1,9 @@
 <template>
-  <!-- 概览：板栗看板那种「看板信息」双栏排版（看板名称 / 负责人 / 状态 /
-       任务完成率 / 起止时间 + 右侧描述）。
-       参考图里被红笔划掉的「主题色」不做。 -->
+  <!-- 概览：板栗看板那种「看板设置」双栏排版。
+       左栏：看板名称 / 所属空间 / 状态 / 负责人（+ 添加）/ 起止时间 / 任务完成率。
+       右栏：描述 / 看板动态 / 创建于。
+       参考图里被红笔划掉的「主题色」「进度目标」「关联目标」不做 ——
+       那些是板栗的目标板块概念，本仓库的口径是工单，不另造一套目标。 -->
   <section class="bl-overview" aria-label="看板概览">
     <header class="bl-ov-head">
       <h3 class="bl-ov-name">{{ name }}</h3>
@@ -14,19 +16,57 @@
           <span class="bl-label">看板名称</span>
           <span class="bl-value">{{ name }}</span>
         </div>
+
         <div class="bl-field">
-          <span class="bl-label">负责人</span>
-          <span class="bl-value" :class="{ 'bl-value--empty': !pmName }">
-            {{ pmName || '未指定' }}
+          <span class="bl-label">所属空间</span>
+          <span class="bl-value" :class="{ 'bl-value--empty': !spaceName }">
+            {{ spaceName || '未归属空间' }}
+            <span v-if="spaceCreatorName" class="bl-hint">
+              （创建者 {{ spaceCreatorName }} 关联负责人）
+            </span>
           </span>
         </div>
-        <div v-if="projectCount != null" class="bl-field">
-          <span class="bl-label">看板范围</span>
-          <span class="bl-value">全部项目 · {{ projectCount }} 个</span>
+
+        <div class="bl-field">
+          <span class="bl-label" id="bl-status-label">状态</span>
+          <!-- 四档手工表态：暂无状态 / 正常进度 / 存在风险 / 偏离进度。
+               它**不是**项目阶段（阶段由轮次派生、不可手写），两者互不覆盖。 -->
+          <select
+            v-if="canSetStatus"
+            class="bl-status-select"
+            :class="statusClass"
+            :value="boardStatus"
+            aria-labelledby="bl-status-label"
+            @change="$emit('set-status', $event.target.value)"
+          >
+            <option v-for="s in BOARD_STATUSES" :key="s" :value="s">{{ s }}</option>
+          </select>
+          <span v-else class="bl-status" :class="statusClass">{{ boardStatus }}</span>
         </div>
-        <div v-if="stage != null" class="bl-field">
-          <span class="bl-label">当前阶段</span>
-          <span class="bl-value">{{ stage || '—' }}</span>
+
+        <div class="bl-field">
+          <span class="bl-label">负责人</span>
+          <div class="bl-owner">
+            <span v-if="pmName" class="bl-owner-face" aria-hidden="true">{{ pmName.slice(0, 1) }}</span>
+            <span class="bl-value" :class="{ 'bl-value--empty': !pmName }">
+              {{ pmName || '未指定' }}
+            </span>
+            <n-popselect
+              v-if="canSetOwner"
+              :value="pmId || null"
+              :options="ownerOptions"
+              trigger="click"
+              @update:value="$emit('set-owner', $event)"
+            >
+              <button type="button" class="bl-tool-btn bl-owner-add">＋ 添加</button>
+            </n-popselect>
+          </div>
+          <span v-if="!canSetOwner && !pmName" class="bl-hint">由管理员或空间创建者关联</span>
+        </div>
+
+        <div v-if="startDate != null || endDate != null" class="bl-field">
+          <span class="bl-label">起止时间</span>
+          <span class="bl-value" :class="{ 'bl-value--empty': !hasRange }">{{ range }}</span>
         </div>
 
         <div class="bl-field">
@@ -41,19 +81,25 @@
             已关闭 {{ stats.closed }} / 全部 {{ stats.total }} 张工单（已关闭 ÷ 全部工单）
           </span>
         </div>
-
-        <div v-if="startDate != null || endDate != null" class="bl-field">
-          <span class="bl-label">起止时间</span>
-          <span class="bl-value" :class="{ 'bl-value--empty': !hasRange }">{{ range }}</span>
-        </div>
       </div>
 
       <div class="bl-ov-col">
         <div class="bl-field">
           <span class="bl-label">描述</span>
           <p class="bl-value" :class="{ 'bl-value--empty': !description }">
-            {{ description || '还没有描述' }}
+            {{ description || '请输入看板描述' }}
           </p>
+        </div>
+
+        <div class="bl-field">
+          <span class="bl-label">看板动态</span>
+          <ol v-if="activity && activity.length" class="bl-activity">
+            <li v-for="a in activity" :key="a.id" class="bl-activity-row">
+              <span class="bl-activity-text">{{ a.text }}</span>
+              <time class="bl-activity-time tabular-nums">{{ shortTime(a.at) }}</time>
+            </li>
+          </ol>
+          <p v-else class="bl-hint">这个看板还没有改动记录。</p>
         </div>
 
         <div v-if="health" class="bl-field">
@@ -107,24 +153,34 @@
 import { computed } from 'vue'
 import { formatDate, formatDateTime } from '../../utils/format.js'
 import { FOLLOW_UP_STATUSES } from '../../followUpState.js'
+import { BOARD_STATUSES, boardStatusClass } from '../../boardStatus.js'
 
 const props = defineProps({
   name: { type: String, default: '' },
   createdAt: { type: String, default: '' },
+  pmId: { type: String, default: null },
   pmName: { type: String, default: '' },
-  /** null = 跨项目范围，不显示「当前阶段」（不是没数据，是没有这一说） */
-  stage: { type: String, default: null },
+  /** 所属空间（板栗里叫团队；界面字段原叫「所属团队及分组」，按要求改名） */
+  spaceName: { type: String, default: '' },
+  spaceCreatorName: { type: String, default: '' },
+  boardStatus: { type: String, default: BOARD_STATUSES[0] },
+  canSetOwner: { type: Boolean, default: false },
+  canSetStatus: { type: Boolean, default: false },
+  /** 关联负责人时候选人： [{id, name}] */
+  users: { type: Array, default: () => [] },
+  /** 看板动态：[{id, at, text}] */
+  activity: { type: Array, default: () => [] },
   /** null = 跨项目范围，不显示「起止时间」 */
   startDate: { type: String, default: null },
   endDate: { type: String, default: null },
   description: { type: String, default: '' },
-  /** 全部项目范围时是项目个数，单项目范围时为 null */
-  projectCount: { type: Number, default: null },
   /** {open_high_severity, overdue_milestones, stay_days}；缺失时不画这一块 */
   health: { type: Object, default: null },
   /** {total, closed, byStatus: {状态: 数量}} */
   stats: { type: Object, default: () => ({ total: 0, closed: 0, byStatus: {} }) },
 })
+
+defineEmits(['set-owner', 'set-status'])
 
 const hasRange = computed(() => Boolean(props.startDate || props.endDate))
 
@@ -148,4 +204,18 @@ const dist = computed(() => {
     return { key: s, count, pct: total ? Math.round((count / total) * 100) : 0 }
   })
 })
+
+const statusClass = computed(() => boardStatusClass(props.boardStatus))
+
+const ownerOptions = computed(() =>
+  props.users.map((u) => ({ label: u.name, value: u.id }))
+)
+
+function shortTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
 </script>
