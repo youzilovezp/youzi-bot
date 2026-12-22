@@ -27,7 +27,7 @@
 
 | 能力 | 状态 | 说明 |
 |---|---|---|
-| 账号密码登录 | 已实现 | 默认方式。PBKDF2-HMAC-SHA256、20 万次迭代、随机 salt、常量时间比较；密码哈希存储，库里没有明文。默认账号 `admin/admin` |
+| 账号密码登录 | 已实现 | 默认方式。PBKDF2-HMAC-SHA256、20 万次迭代、随机 salt、常量时间比较；密码哈希存储，库里没有明文。首次部署初始化四个账号（见下「默认账号」） |
 | 人员管理 | 已实现 | 建号 / 改角色 / 停用启用 / 重置密码 / **设或取消管理员** / **飞书 open_id 绑定与解绑**（人员表「飞书」列显示已绑定 / 未绑定），**仅管理员可操作**。管理员是 `users.is_admin` 独立标记（`services/permissions.py::is_admin` = `role=='lead' or is_admin`）：**任何角色成员都可以被设为管理员**，被设的人流程角色不变（谁能提交验收 / 判打回照旧看 role）。不能取消自己的管理员；非 lead 取消时要求还有别的启用管理员。侧栏「人员 / 空间管理」对非管理员连入口都不显示（「改记录」独立页与菜单已删，纠错按钮在工单详情弹窗里，同样仅管理员可见） |
 | lead 纠错 | 已实现 | 改责任归属、严重度、修复/验证时间、打回时间。**理由必填、不覆盖原值**：原记录保留并标作废，新记录通过 `superseded_by` / `supersedes_id` 形成纠错链 |
 | 看板移动可逆 | 已实现 | **拖错了能退回去**：`POST /api/commands/undo-follow-up/{id}` 退回上一次移动前的状态。理由必填、留审计 + 时间线「撤销」事件；执行者本人或 lead 可撤。目标状态只来自真实轨迹（从审计找），不能凭空指定。详见 `14-ui-review.md` |
@@ -59,15 +59,22 @@ cd frontend && npm install && npm run dev   # 5173
 .venv/bin/python -m alembic upgrade head
 ```
 
-### 默认账号
+### 默认账号（首次部署初始化，只初始化一次）
+
+`alembic upgrade head` 时由迁移 `e7f8a9b0c1d2` 建好这四个可登录账号：
 
 | 账号 | 密码 | 角色 |
 |---|---|---|
-| `admin` | `admin` | lead |
-| `zhangmin` | `pm123456` | pm |
-| `lisi` | `dev123456` | dev |
-| `wangfang` | `qa123456` | qa |
-| `lizong` | `lead123456` | lead |
+| `admin` | `admin` | lead（管理员） |
+| `sunhuaxiu` | `admin` | pm（产品） |
+| `zhaoyuchun` | `admin` | qa（测试） |
+| `xiaoquer` | `admin` | dev（研发） |
+
+除 `admin` 外其余三人不是管理员（`is_admin=false`）；首次登录后请改密码。
+
+上面这张表是**新库部署**的初始化数据。回归脚本的种子 `scripts/ui_full_seed.py`
+另外会建 `zhangmin` / `lisi` / `wangwu` / `wangfang` / `lizong` 等**开发测试账号**，
+只在跑回归/演示时存在，新库部署不带它们。
 
 ### 试运行
 

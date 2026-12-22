@@ -33,10 +33,18 @@ docker compose ps           # 三个容器都要 healthy
 
 **默认登录方式是账号密码**（登录页输入账号 + 密码）。
 
-迁移 `b5c8d1f2a7e4` 会建一个默认管理员：**账号 `admin`，密码 `admin`**。
-首次登录后请立刻改掉。
+首次部署跑迁移时（`alembic upgrade head`）已经建好四个账号，密码都是 `admin` ——
+只建一次，后续重启/重新发布不会再建或覆盖：
 
-其余成员由 PM 预先建号（没有注册入口）：
+| 账号 | 角色 |
+|---|---|
+| `admin` | 管理员（lead） |
+| `sunhuaxiu` | 产品（pm） |
+| `zhaoyuchun` | 测试（qa） |
+| `xiaoquer` | 研发（dev） |
+
+首次登录后请立刻改掉密码。要加人：管理员在「人员」页建号（没有注册入口）；
+也可以在后台跑下面这段建号命令：
 
 ```bash
 docker compose exec -T backend python -c "
