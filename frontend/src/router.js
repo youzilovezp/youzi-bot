@@ -96,9 +96,10 @@ const routes = [
     meta: { title: '个人记录' },
   },
   {
+    // 「改记录」没有独立页（2026-12-24）：它读的就是看板那批工单，
+    // 纠错动作长在工单详情弹窗里。老链接回看板。
     path: '/corrections',
-    component: () => import('./views/Corrections.vue'),
-    meta: { title: '改记录' },
+    redirect: '/board',
   },
   {
     path: '/notifications',

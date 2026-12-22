@@ -4,8 +4,8 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">通知</h2>
         <p class="pm-page-sub">
-          只在「指派」时私聊被指派的本人（指派项目负责人、指派工单负责人）。
-          这份发送记录所有成员都能看，谁被指派了什么、发没发出去，人人在同一个页面上对得到。
+          你自己收到的通知记录。现在只在「指派」的时候通知本人（指派研发接手项目、指派工单负责人），
+          别的事情不发通知。发出去没有、没发出去的原因，都在这儿。
         </p>
       </div>
     </header>
@@ -17,7 +17,7 @@
 
     <div class="pm-card">
       <div class="pm-card-head">
-        <h3 class="pm-card-title">发送记录</h3>
+        <h3 class="pm-card-title">我的通知记录</h3>
         <div class="pm-toolbar outbox-toolbar">
           <n-select
             v-model:value="eventTypeFilter"
@@ -53,14 +53,6 @@
         <vxe-column field="event_type" title="事件" width="140">
           <template #default="{ row }">
             <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="recipient_names" title="通知谁" width="120">
-          <template #default="{ row }">
-            <span v-if="(row.recipient_names || []).length">
-              {{ row.recipient_names.join('、') }}
-            </span>
-            <span v-else class="note" style="margin: 0">—</span>
           </template>
         </vxe-column>
         <vxe-column field="body" title="通知内容" min-width="210">
@@ -144,7 +136,7 @@ const statusOptions = [
 const outboxEmpty = computed(() => {
   if (outboxLoading.value) return '加载中…'
   if (outboxError.value) return '加载失败，请点上方「重试」'
-  return '还没有通知发送记录。'
+  return '还没有指派给你的通知。'
 })
 
 function statusType(s) {
@@ -158,7 +150,9 @@ async function loadOutbox() {
   outboxLoading.value = true
   outboxError.value = null
   try {
-    const params = {}
+    // mine=1：只要收件人是我自己的。通知页是个人账号的通知记录，
+    // 别人收到的指派通知不该出现在这里。
+    const params = { mine: 1 }
     if (statusFilter.value) params.status = statusFilter.value
     if (eventTypeFilter.value) params.event_type = eventTypeFilter.value
     outbox.value = await api.notificationOutbox(params)

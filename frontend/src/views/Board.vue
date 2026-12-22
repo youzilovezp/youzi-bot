@@ -1,20 +1,15 @@
 <template>
   <!-- 看板工作台：一个看板范围 + 四个视图（概览 / 看板 / 表格 / 统计）。
        前三个视图读的是同一批工单，统计视图调同一个 /api/metrics/tasks 口径；
-       视图与范围都在 URL query 里（可分享、可后退）。 -->
+       视图、筛选与范围都在 URL query 里（可分享、可后退）。
+
+       2026-12-24（用户要求）：顶部原来那个「全部项目」范围下拉、刷新按钮和面包屑
+       都删了，范围改成筛选条上的【空间】【项目】【负责人】三类过滤，默认落在
+       当前账号所属第一个空间的第一个项目。 -->
   <div class="bl-page">
     <header class="bl-head">
       <div class="bl-head-top">
         <h2 id="page-title" class="bl-title">看板</h2>
-        <n-select
-          v-model:value="scopeId"
-          size="small"
-          class="bl-scope"
-          aria-label="看板范围"
-          :options="scopeOptions"
-        />
-        <span class="bl-head-spacer"></span>
-        <n-button size="small" :loading="loading" @click="reload">刷新</n-button>
       </div>
 
       <div class="bl-tabs-row">
@@ -32,18 +27,6 @@
             {{ t.label }}
           </button>
         </nav>
-        <p class="bl-crumb">
-          <router-link to="/projects">项目</router-link>
-          <span aria-hidden="true">/</span>
-          <span>{{ scopeLabel }}</span>
-          <!-- 单个项目时给一条去「项目资料」的路：需求文档与验收轮次在那里 -->
-          <template v-if="scopeId !== 'all'">
-            <span aria-hidden="true">/</span>
-            <router-link :to="`/projects/${scopeId}?tab=docs`">需求文档</router-link>
-            <span aria-hidden="true">/</span>
-            <router-link :to="`/projects/${scopeId}?tab=rounds`">验收轮次</router-link>
-          </template>
-        </p>
       </div>
 
       <div class="bl-filters" role="search" aria-label="看板筛选">
@@ -68,6 +51,23 @@
           aria-label="搜索卡片"
         />
         <n-select
+          v-model:value="spaceValue"
+          size="small"
+          class="bl-filter"
+          placeholder="空间"
+          aria-label="按空间筛选"
+          :options="spaceOptions"
+          :disabled="!mySpaces.length"
+        />
+        <n-select
+          v-model:value="scopeId"
+          size="small"
+          class="bl-filter"
+          placeholder="项目"
+          aria-label="按项目筛选"
+          :options="projectOptions"
+        />
+        <n-select
           v-model:value="filters.assignee"
           size="small"
           clearable
@@ -75,24 +75,6 @@
           placeholder="负责人"
           aria-label="按负责人筛选"
           :options="assigneeOptions"
-        />
-        <n-select
-          v-model:value="filters.severity"
-          size="small"
-          clearable
-          class="bl-filter"
-          placeholder="严重度"
-          aria-label="按严重度筛选"
-          :options="SEVERITY_OPTIONS"
-        />
-        <n-select
-          v-model:value="filters.source"
-          size="small"
-          clearable
-          class="bl-filter"
-          placeholder="来源"
-          aria-label="按来源筛选"
-          :options="sourceOptions"
         />
         <span class="bl-count">
           <template v-if="hasFilter">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</template>
@@ -195,12 +177,47 @@ const view = computed(() =>
   TABS.some((t) => t.key === route.query.view) ? route.query.view : 'board',
 )
 
+// ---- 空间 / 项目：筛选条上的两类过滤，默认落在「我所属第一个空间的第一个项目」 ----
+// 口径（用户定的）：
+//   · 空间默认 = 当前账号所属的第一个空间；
+//   · 项目默认 = 这个空间里的第一个项目；
+//   · 换空间时项目跟着回到新空间的第一个项目（旧项目不在新空间里）。
+// 不写进 URL 也能算出来，所以默认值不走「自动补写 query」：就地推出来，
+// 用户选了以后才落 query（可分享、可后退）。
+const spaceId = computed(() => {
+  const q = String(route.query.space || '')
+  if (q) return q
+  // 链接里只带了 project 时（老链接 / 分享）：归到包含它的那个空间，
+  // 不然上面显示的空间和下面的项目对不上。
+  const p = String(route.query.project || '')
+  if (p && p !== 'all') {
+    const owner = mySpaces.value.find((s) => (s.projects || []).some((x) => x.id === p))
+    if (owner) return owner.id
+  }
+  return mySpaces.value[0]?.id || ''
+})
+
+const spaceProjects = computed(() => {
+  const sp = mySpaces.value.find((s) => s.id === spaceId.value)
+  return sp ? sp.projects || [] : []
+})
+
 const scopeId = computed({
   get: () => {
     const p = String(route.query.project || '')
-    return p || 'all'
+    if (p) return p
+    return spaceProjects.value[0]?.id || 'all'
   },
-  set: (v) => router.replace({ query: { ...route.query, project: v === 'all' ? undefined : v } }),
+  set: (v) => router.replace({ query: { ...route.query, project: v || undefined } }),
+})
+
+const spaceValue = computed({
+  get: () => spaceId.value || null,
+  set: (v) => {
+    // 换空间：项目置空，由 scopeId 的计算回落到新空间的第一个项目
+    const { project: _drop, ...rest } = route.query
+    router.replace({ query: { ...rest, space: v || undefined } })
+  },
 })
 
 function setView(key) {
@@ -208,11 +225,20 @@ function setView(key) {
   router.replace({ query: { ...route.query, view: key } })
 }
 
-// ---- 数据：同一看板范围的工单 + 项目列表 + 单项目概览 ----
+// ---- 数据：同一看板范围的工单 + 我所在的空间 + 项目列表 + 单项目概览 ----
 
-const rowsList = useAsyncList((signal) =>
-  api.followUps(scopeId.value === 'all' ? {} : { project_id: scopeId.value }, { signal }),
+// 空间 / 项目的选项只取「我所属的空间」：普通成员不是管理员，拿不到空间管理页的数据
+const spacesList = useAsyncList((signal) => api.mySpaces({ signal }))
+const mySpaces = computed(() => spacesList.data.value || [])
+// 空间没拿到之前不先发一笔「全部项目」的工单请求，免得首页闪一下全部数据
+const spacesReady = computed(
+  () => spacesList.data.value != null || Boolean(spacesList.error.value),
 )
+
+const rowsList = useAsyncList((signal) => {
+  if (!spacesReady.value) return Promise.resolve([])
+  return api.followUps(scopeId.value === 'all' ? {} : { project_id: scopeId.value }, { signal })
+})
 const projectsList = useAsyncList((signal) => api.projects({ signal }))
 const ovList = useAsyncList((signal) =>
   scopeId.value === 'all' ? Promise.resolve(null) : api.projectOverview(scopeId.value, { signal }),
@@ -226,10 +252,10 @@ const overview = computed(() => ovList.data.value)
 const userList = useAsyncList((signal) => api.adminUsers({ signal }))
 const users = computed(() => userList.data.value || [])
 
-// ---- 筛选（关键词 / 负责人 / 严重度 / 来源）：两个视图共用，状态落在 URL query 上。
-// 看板与表格不再是两套筛选，刷一下、发个链接，看到的是同一批卡片。 ----
-const FILTER_KEYS = ['q', 'assignee', 'severity', 'source']
-const SEVERITY_OPTIONS = ['P0', 'P1', 'P2', 'P3'].map((v) => ({ label: v, value: v }))
+// ---- 筛选（关键词 / 负责人）：视图共用，状态落在 URL query 上。
+// 看板与表格不再是两套筛选，刷一下、发个链接，看到的是同一批卡片。
+// 空间与项目不是「筛选到全部里再去掉」，它们是范围本身（scopeId / spaceId）。 ----
+const FILTER_KEYS = ['q', 'assignee']
 
 const filters = reactive(Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])))
 for (const k of FILTER_KEYS) filters[k] = String(route.query[k] || '')
@@ -308,7 +334,6 @@ function uniqueOptions(key) {
 }
 
 const assigneeOptions = computed(() => uniqueOptions('assignee_name'))
-const sourceOptions = computed(() => uniqueOptions('source'))
 
 const rows = computed(() => {
   const kw = filters.q.trim().toLowerCase()
@@ -322,15 +347,18 @@ const rows = computed(() => {
     }
     if (kw && !`${r.code || ''} ${r.title || ''}`.toLowerCase().includes(kw)) return false
     if (filters.assignee && r.assignee_name !== filters.assignee) return false
-    if (filters.severity && r.severity !== filters.severity) return false
-    if (filters.source && r.source !== filters.source) return false
     return true
   })
 })
 
-const loading = computed(() => rowsList.loading.value || projectsList.loading.value)
+const loading = computed(() => rowsList.loading.value || projectsList.loading.value || !spacesReady.value)
 const error = computed(
-  () => rowsList.error.value || projectsList.error.value || ovList.error.value || null,
+  () =>
+    rowsList.error.value ||
+    projectsList.error.value ||
+    ovList.error.value ||
+    spacesList.error.value ||
+    null,
 )
 
 function reload() {
@@ -362,17 +390,32 @@ async function setBoardStatus(status) {
   }
 }
 
+spacesList.run()
 onMounted(reload)
-watch(scopeId, reload)
+// 空间列表回来才发工单请求（见 rowsList 里的 spacesReady）
+watch([spacesReady, scopeId], reload)
 
-const scopeOptions = computed(() => [
-  { label: '全部项目', value: 'all' },
-  ...projects.value.map((p) => ({ label: p.name, value: p.id })),
-])
+const spaceOptions = computed(() =>
+  mySpaces.value.map((s) => ({ label: s.name, value: s.id })),
+)
+
+// 项目选项 = 当前空间里的项目（一个空间都没有时就露出全部项目，至少能用）；
+// 「全部项目」留着，跨项目对比（概览 / 统计）还得靠它。
+const projectOptions = computed(() => {
+  const inSpace = spaceProjects.value
+  const list = inSpace.length ? inSpace : projects.value
+  return [
+    { label: '全部项目', value: 'all' },
+    ...list.map((p) => ({ label: p.name, value: p.id })),
+  ]
+})
 
 const scopeLabel = computed(() => {
   if (scopeId.value === 'all') return '全部项目'
-  return projects.value.find((p) => p.id === scopeId.value)?.name || '项目'
+  const hit =
+    spaceProjects.value.find((p) => p.id === scopeId.value) ||
+    projects.value.find((p) => p.id === scopeId.value)
+  return hit?.name || '项目'
 })
 
 // ---- 概览视图的数据（单项目读 overview 接口；全部项目是项目列表求和） ----
@@ -409,7 +452,7 @@ const overviewProps = computed(() => {
       // 跨项目没有「起止时间」这个单项目口径
       startDate: null,
       endDate: null,
-      description: `跨项目看板：${list.length} 个项目的工单放在一起看。要单项目的空间、状态、负责人与起止时间，在上面的范围里选一个项目。`,
+      description: `跨项目看板：${list.length} 个项目的工单放在一起看。要单项目的空间、状态、负责人与起止时间，在筛选条上选一个项目。`,
       health: {
         open_high_severity: list.reduce((n, p) => n + (p.open_high_severity || 0), 0),
         overdue_milestones: list.reduce((n, p) => n + (p.overdue_milestones || 0), 0),

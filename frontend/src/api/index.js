@@ -219,6 +219,11 @@ export const api = {
 
   // 空间管理（我的团队，仅管理员）与看板设置（概览）
   spaces: (opts = {}) => request('/spaces', { signal: opts.signal }),
+  /**
+   * 我所属的空间（含里面的看板）：看板页「空间 / 项目」筛选的选项。
+   * 不是管理接口 —— 只看自己在的空间，所以普通成员也能调。
+   */
+  mySpaces: (opts = {}) => request('/spaces/mine', { signal: opts.signal }),
   createSpace: (body) => post('/spaces', body),
   renameSpace: (id, name) => post(`/spaces/${id}/update`, { name }),
   deleteSpace: (id) => post(`/spaces/${id}/delete`, {}),

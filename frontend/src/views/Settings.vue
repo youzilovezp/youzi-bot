@@ -3,11 +3,11 @@
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">设置</h2>
-        <p class="pm-page-sub">账号与登录状态，以及管理入口。</p>
+        <p class="pm-page-sub">账号与登录状态。</p>
       </div>
     </header>
 
-    <div class="settings-grid" :class="{ 'settings-grid--single': !isLead }">
+    <div class="settings-grid settings-grid--single">
       <div class="pm-card settings-card settings-card--wide">
         <div class="settings-login-grid">
           <div class="settings-login-main">
@@ -63,63 +63,6 @@
         </div>
       </div>
 
-      <div v-if="isLead" class="pm-card settings-card settings-link-card">
-        <div class="settings-card-head">
-          <span class="settings-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4.5 10a5.5 5.5 0 1 0 1.7-3.9" />
-              <path d="M4.5 4.8v3h3" />
-            </svg>
-          </span>
-          <div>
-            <h3 class="pm-card-title">改记录</h3>
-            <p class="settings-kicker">登记错了的内容 · 仅管理员</p>
-          </div>
-        </div>
-        <p class="settings-desc">
-          之前登记错了的可以改成对的：谁负责、严重度、修好和验收的时间、打回时间。
-          原记录保留，修改原因必填。
-        </p>
-        <n-button @click="goCorrections">去改记录</n-button>
-      </div>
-
-      <div class="pm-card settings-card settings-link-card">
-        <div class="settings-card-head">
-          <span class="settings-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M10 3.2a4.2 4.2 0 0 0-4.2 4.2c0 3.4-1.4 4.4-1.4 4.4h11.2s-1.4-1-1.4-4.4A4.2 4.2 0 0 0 10 3.2Z" />
-              <path d="M8.4 14.8a1.7 1.7 0 0 0 3.2 0" />
-            </svg>
-          </span>
-          <div>
-            <h3 class="pm-card-title">通知订阅</h3>
-            <p class="settings-kicker">哪些事通知你</p>
-          </div>
-        </div>
-        <p class="settings-desc">
-          决定哪些事要通知你，并查看通知的发送记录与失败原因。
-        </p>
-        <n-button @click="goNotifications">去设通知</n-button>
-      </div>
-
-      <div v-if="isLead" class="pm-card settings-card settings-link-card">
-        <div class="settings-card-head">
-          <span class="settings-icon" aria-hidden="true">
-            <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="10" cy="7" r="3" />
-              <path d="M4 16c.6-3 3-4.6 6-4.6s5.4 1.6 6 4.6" />
-            </svg>
-          </span>
-          <div>
-            <h3 class="pm-card-title">人员管理</h3>
-            <p class="settings-kicker">账号与角色</p>
-          </div>
-        </div>
-        <p class="settings-desc">
-          新建账号、改角色、停用启用、重置密码。人员列表在独立页面，只有管理员能操作。
-        </p>
-        <n-button @click="goUsers">去管人员</n-button>
-      </div>
     </div>
   </div>
 </template>
@@ -137,7 +80,6 @@ function roleLabel(role) {
   return ROLE_LABELS[role] || role || ''
 }
 const me = ref(null)
-const isLead = computed(() => (me.value || currentUser.value)?.role === 'lead')
 const mockOpenId = ref('')
 /**
  * mock 模式（后端 FEISHU_MOCK=1）才允许「以谁的身份登录」。
@@ -151,18 +93,6 @@ const isMock = ref(false)
 const loggingIn = ref(false)
 const loggingOut = ref(false)
 const refreshing = ref(false)
-
-function goUsers() {
-  router.push('/users')
-}
-
-function goNotifications() {
-  router.push('/notifications')
-}
-
-function goCorrections() {
-  router.push('/corrections')
-}
 
 /** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程） */
 async function startFeishuLogin() {

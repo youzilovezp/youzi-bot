@@ -192,6 +192,19 @@
         </span>
       </div>
       <n-space>
+        <!-- 改记录（纠错）：2026-12-24 删掉独立「改记录」页之后，
+             它就是 admin / lead 在这里把填错的字段改成对的。
+             原记录不覆盖（服务端写 supersedes 链），理由必填。 -->
+        <n-button v-if="canCorrect" :disabled="busy" @click="openCorrect">
+          改这条记录
+        </n-button>
+        <n-button
+          v-if="canCorrect && rejectionTarget"
+          :disabled="busy"
+          @click="openCorrectRejection"
+        >
+          改打回时间
+        </n-button>
         <n-button
           v-for="a in actions"
           :key="a.key"
@@ -205,6 +218,17 @@
         <n-button :disabled="busy" @click="close">关闭</n-button>
       </n-space>
     </footer>
+
+    <CorrectFollowUpModal
+      v-model:show="correctOpen"
+      :target="item"
+      @corrected="onCorrected"
+    />
+    <CorrectRejectionTimeModal
+      v-model:show="correctRejectionOpen"
+      :target="rejectionTarget"
+      @corrected="onCorrected"
+    />
   </n-modal>
 </template>
 
@@ -212,9 +236,12 @@
 import { computed, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
+import { currentUser } from '../auth.js'
 import { formatDateTime } from '../utils/format.js'
 import { severityHint } from '../terms.js'
 import { actionsFor, runTransition, terminalNote } from '../followUpState.js'
+import CorrectFollowUpModal from './CorrectFollowUpModal.vue'
+import CorrectRejectionTimeModal from './CorrectRejectionTimeModal.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -230,6 +257,41 @@ const eventsLoading = ref(false)
 const error = ref(null)
 const busy = ref(false)
 const savingDue = ref(false)
+const correctOpen = ref(false)
+const correctRejectionOpen = ref(false)
+
+/** 改记录是管理员动作（与侧栏「人员 / 空间管理」同一道判据） */
+const canCorrect = computed(() => {
+  const u = currentUser.value
+  return Boolean(u?.is_admin) || u?.role === 'lead'
+})
+
+/** 改打回时间要的是 rejections 表上的那一行；字段都在工单 payload 里 */
+const rejectionTarget = computed(() => {
+  const it = props.item
+  if (!it?.rejection_id) return null
+  return {
+    id: it.rejection_id,
+    round_no: it.round_no,
+    project_name: props.projectName || it.project_name || '',
+    rejected_at: it.rejected_at,
+  }
+})
+
+function openCorrect() {
+  correctOpen.value = true
+}
+
+function openCorrectRejection() {
+  if (!rejectionTarget.value) return
+  correctRejectionOpen.value = true
+}
+
+/** 改完了：时间线要重拉，外面的列表也要刷新 */
+function onCorrected() {
+  load()
+  emit('changed')
+}
 
 /** 截止日期在日期选择器里是毫秒时间戳；没有就是 null */
 const dueTs = computed(() => {

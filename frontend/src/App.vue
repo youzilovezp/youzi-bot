@@ -175,9 +175,14 @@
 <script setup>
 /**
  * 主导航：两组。
- *   业务 —— 项目 / 验收轮次 / 快速跟进工单（日常评审链）
- *   管理 —— 度量 / 改记录(管理员) / 通知 / 人员 / 设置
- * 两个业务入口用**实体名**（验收轮次 / 快速跟进工单），不是动作词或模糊词。
+ *   业务 —— 看板 / 项目
+ *   管理 —— 度量 / 通知(我自己的) / 人员(管理员) / 空间管理(管理员) / 设置
+ *
+ * 2026-12-24：删掉「验收轮次」与「改记录」两个侧栏入口。
+ *   - 验收轮次的入口在项目详情里（项目 → 概览 → 验收轮次），侧栏再列一遍
+ *     只是重复；
+ *   - 改记录是管理员对单条工单的纠错动作，它长在工单详情弹窗里，
+ *     不该再有一张全站列表页（那张页和看板是同一批工单）。
  */
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -208,10 +213,6 @@ const NAV_PATHS = {
     'M10.6 3.6H13v3.8h-2.4z',
   ],
   metrics: ['M3 13V8.4', 'M8 13V3.6', 'M13 13V6.6'],
-  corrections: [
-    'M4.6 4.8h5.6a3.2 3.2 0 0 1 0 6.4H7.6',
-    'M6.6 2.8 4.6 4.8l2 2',
-  ],
   notifications: [
     'M8 2.4a3.5 3.5 0 0 0-3.5 3.5c0 2.9-1.1 3.7-1.1 3.7h9.2s-1.1-.8-1.1-3.7A3.5 3.5 0 0 0 8 2.4z',
     'M6.7 12.1a1.4 1.4 0 0 0 2.6 0',
@@ -284,9 +285,6 @@ const themeOverrides = planeThemeOverrides()
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))
 
-// 研发看不到「验收轮次」：那里的活是判结论（qa / PM 的），研发要看的东西
-// 全部在「看板 → 我负责的」里。侧栏对研发少一项，入门路径就短一截。
-const myRole = computed(() => currentUser.value?.role || '')
 const menuOptions = computed(() => {
   // 「看板」是干活入口（工单都在这儿流转），「项目」是管理入口（建项目、
   // 看项目台账、进项目详情）。中间删过一次「项目」，理由是它和看板里的
@@ -296,18 +294,12 @@ const menuOptions = computed(() => {
     { label: '看板', key: '/board', icon: () => navIcon('board') },
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
   ]
-  if (myRole.value && myRole.value !== 'dev') {
-    business.push({ label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') })
-  }
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
-  // 改记录 / 人员 / 空间管理都是管理员专属：其他人连菜单入口都不该看到。
+  // 人员 / 空间管理是管理员专属：其他人连菜单入口都不该看到。
   // 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员
   // （users.is_admin，后端 /api/auth/me 给的 is_admin 已经合过 role）。
-  // 顺序不动（度量/改记录/通知/人员/空间管理/设置），只是非管理员少了中间几项。
+  // 顺序不动（度量/通知/人员/空间管理/设置），只是非管理员少了中间几项。
   const isAdmin = Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
-  if (isAdmin) {
-    manage.push({ label: '改记录', key: '/corrections', icon: () => navIcon('corrections') })
-  }
   manage.push({ label: '通知', key: '/notifications', icon: () => navIcon('notifications') })
   if (isAdmin) {
     manage.push({ label: '人员', key: '/users', icon: () => navIcon('users') })
@@ -327,7 +319,6 @@ const activeKey = computed(() => {
   if (p.startsWith('/projects')) return '/projects'
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/metrics')) return '/metrics'
-  if (p.startsWith('/corrections')) return '/corrections'
   if (p.startsWith('/notifications')) return '/notifications'
   if (p.startsWith('/users')) return '/users'
   if (p.startsWith('/spaces')) return '/spaces'
