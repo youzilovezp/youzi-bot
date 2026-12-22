@@ -19,6 +19,7 @@ from datetime import date, datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    text,
     CheckConstraint,
     Date,
     DateTime,
@@ -64,6 +65,12 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(64), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(256))
     role: Mapped[str] = mapped_column(String(16), nullable=False)  # dev/pm/qa/lead
+    # 管理员标记独立于角色：任何角色（研发/PM/验收）都能被设为管理员，
+    # 但管理员只是「能进人员管理与空间管理」的额外权限，不改他在流程里的角色
+    # （谁能提交验收、谁能判打回仍看 role）。role='lead' 仍是管理员（兼容老数据）。
+    is_admin: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     team: Mapped[str | None] = mapped_column(String(64))
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(
@@ -72,6 +79,49 @@ class User(Base):
 
     __table_args__ = (
         CheckConstraint("role IN ('dev','pm','qa','lead')", name="ck_user_role"),
+    )
+
+
+# ---------------------------------------------------------------------------
+# space / space_member（空间：看板的分组，复刻板栗看板「我的团队」）
+# ---------------------------------------------------------------------------
+class Space(Base):
+    """空间 = 一组看板（项目）+ 一组人。
+
+    板栗看板里叫「团队」，这里叫「空间」（看板上的字段名是「所属空间」）。
+    创建者固定记在 created_by：**看板的「负责人」由空间创建者关联**，
+    这是产品口径里的权限来源，不随成员增删变动。
+    """
+
+    __tablename__ = "spaces"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_by: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (UniqueConstraint("name", name="uq_space_name"),)
+
+
+class SpaceMember(Base):
+    """空间成员。创建者是成员之一（不允许把创建者移出空间）。"""
+
+    __tablename__ = "space_members"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    space_id: Mapped[str] = mapped_column(
+        ForeignKey("spaces.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), nullable=False)
+    joined_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        UniqueConstraint("space_id", "user_id", name="uq_space_member"),
+        Index("ix_space_member_space", "space_id"),
     )
 
 
@@ -86,6 +136,15 @@ class Project(Base):
     description: Mapped[str | None] = mapped_column(Text)
     # 项目阶段由 milestone + 轮次派生，禁止手工维护（01-solution-v2 3.1）
     pm_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    # 看板「所属空间」（可空：还没归到任何空间的看板）
+    space_id: Mapped[str | None] = mapped_column(
+        ForeignKey("spaces.id", ondelete="SET NULL")
+    )
+    # 看板「状态」：板栗看板的四个手工取值。它**不是**项目阶段（阶段仍由轮次派生），
+    # 是看板负责人对进度的一句人工表态，不参与任何口径计算。
+    board_status: Mapped[str | None] = mapped_column(
+        String(16), nullable=False, server_default=text("'暂无状态'"), default="暂无状态"
+    )
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(

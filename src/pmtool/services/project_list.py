@@ -24,6 +24,7 @@ from pmtool.models import (
     Milestone,
     ProgressEntry,
     Project,
+    Space,
     TestRound,
     User,
 )
@@ -102,11 +103,16 @@ def project_summary(
     )
     last = _last_activity(session, project.id, project.created_at)
     stay_days = (datetime.now(last.tzinfo) - last).days if last else None
+    space = session.get(Space, project.space_id) if project.space_id else None
     return {
         "id": project.id,
         "name": project.name,
         "pm_id": project.pm_id,
         "pm_name": pm.name if pm else None,
+        # 所属空间与看板状态（板栗看板概览设置里的两项）
+        "space_id": project.space_id,
+        "space_name": space.name if space else None,
+        "board_status": project.board_status or "暂无状态",
         "stage": progress_svc.derive_project_stage(session, project.id),
         "open_high_severity": open_high,
         "overdue_milestones": overdue,

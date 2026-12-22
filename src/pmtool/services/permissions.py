@@ -47,6 +47,27 @@ def _role(user: User) -> str:
     return user.role
 
 
+def is_admin(user: User | None) -> bool:
+    """是不是管理员。
+
+    管理员有两种来源，缺一不可：
+    - role='lead'（老口径，历史上管理员就是 lead，不回填数据也不影响）；
+    - users.is_admin=True（新口径：**任何角色成员都可以被设为管理员** ——
+      他是研发也好、验收也好，被设为管理员后就能管人员与空间，
+      但流程里的角色（谁能提交验收、谁能判打回）不看这个标记）。
+    """
+    if user is None:
+        return False
+    return user.role == "lead" or bool(getattr(user, "is_admin", False))
+
+
+def assert_is_admin(user: User, what: str = "这个操作") -> None:
+    if not is_admin(user):
+        raise PermissionDenied(
+            f"只有管理员能{what}，你当前是{role_name(user.role)}"
+        )
+
+
 # ---------------------------------------------------------------------------
 # 提交验收：研发（仅自己的 assignment）/ PM / lead
 # ---------------------------------------------------------------------------
@@ -142,6 +163,7 @@ __all__ = [
     "PermissionDenied",
     "ROLE_NAMES",
     "role_name",
+    "is_admin",
     "can_submit_acceptance",
     "can_verdict",
     "can_set_responsibility_first",

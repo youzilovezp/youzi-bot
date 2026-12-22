@@ -5,7 +5,8 @@
 建号只能跑 SQL 脚本，界面上完全无法维护。
 
 权限（矩阵 1.1 的延伸，写在 docs/01 §2.9 之后）：
-- 建号 / 改角色 / 停用：lead（全部成员）
+- 建号 / 改角色 / 停用 / 设管理员：管理员（role='lead' 或 users.is_admin，
+  任何角色成员都可以被设为管理员 —— 见 permissions.is_admin）
 - PM：可以建号与改**自己团队的**普通成员吗？**不能**。
   矩阵里 PM 的权限范围是「自己管的项目」，人员管理是全局台账，
   混进来会让 PM 能给自己升权（把自己改成 lead）。所以只有 lead 能管人。
@@ -48,6 +49,7 @@ class UserResult:
     role: str
     team: str | None
     active: bool
+    is_admin: bool = False
     feishu_open_id: str | None = None
 
 
@@ -59,6 +61,7 @@ def _to_result(u: User) -> UserResult:
         role=u.role,
         team=u.team,
         active=u.active,
+        is_admin=bool(u.is_admin),
         feishu_open_id=u.feishu_open_id,
     )
 
@@ -67,14 +70,47 @@ def _to_result(u: User) -> UserResult:
 # 权限：只有 lead 能管理人员
 # ---------------------------------------------------------------------------
 def assert_can_manage_users(actor: User) -> None:
-    """人员管理是全局台账，只有 lead 能做。
+    """人员管理是全局台账，只有管理员能做。
 
-    PM 也不行：角色是权限的根，PM 能建号指定 role='lead' 就等于自己提权。
+    管理员 = role='lead' 或 is_admin=True（任何角色都可以被设为管理员）。
+    PM 不会被默认放进来：他只是流程里的角色，不是管理员。
     """
-    if actor.role != "lead":
+    if not perm.is_admin(actor):
         raise perm.PermissionDenied(
             f"只有管理员能管理人员，你当前是{perm.role_name(actor.role)}"
         )
+
+
+# ---------------------------------------------------------------------------
+# 设 / 取消管理员（任何角色成员都可以被设为管理员）
+# ---------------------------------------------------------------------------
+def set_admin(
+    session: Session, actor: User, user_id: str, is_admin: bool
+) -> UserResult:
+    """设置或取消某个成员的管理员标记。只有管理员能操作。
+
+    为什么不能取消自己：管理员入口是人员管理与空间管理，最后一个管理员
+    把自己取消掉，此后没人能再把人设回管理员（只能改库）。
+    """
+    assert_can_manage_users(actor)
+
+    u = session.get(User, user_id)
+    if u is None:
+        raise UserNotFound(f"用户不存在: {user_id}")
+    if bool(u.is_admin) == bool(is_admin):
+        return _to_result(u)
+    if not is_admin:
+        if u.id == actor.id:
+            raise UserManagementError("不能取消自己的管理员（会锁死管理员入口）")
+        # lead 去掉标记后仍然按管理员对待（role 兜底），只有非 lead 才可能失去管理员身份
+        if u.role != "lead" and not _has_other_active_admin(session, u.id):
+            raise UserManagementError("系统至少要保留一个启用的管理员")
+
+    old = bool(u.is_admin)
+    u.is_admin = bool(is_admin)
+    session.flush()
+    audit_svc.record_changes(session, "user", u.id, {"is_admin": (old, u.is_admin)}, actor.id)
+    return _to_result(u)
 
 
 # ---------------------------------------------------------------------------
@@ -192,9 +228,9 @@ def update_user(
         if role not in VALID_ROLES:
             raise UserManagementError(f"角色只能是 {'/'.join(VALID_ROLES)}，收到的是 {role}")
         if role != u.role:
-            # 降级 lead 时要确认「除了他之外还有别的启用 lead」，
+            # 降级 lead 时要确认「除了他之外还有别的启用管理员」（lead 或 is_admin），
             # 否则系统会失去最后一个管理员
-            if u.role == "lead" and not _has_other_active_lead(session, u.id):
+            if u.role == "lead" and not _has_other_active_admin(session, u.id):
                 raise UserManagementError("系统至少要保留一个启用的管理员")
             changes["role"] = (u.role, role)
             u.role = role
@@ -241,7 +277,7 @@ def set_active(session: Session, actor: User, user_id: str, active: bool) -> Use
         raise UserNotFound(f"用户不存在: {user_id}")
     if u.id == actor.id and not active:
         raise UserManagementError("不能停用自己（会锁死管理员入口）")
-    if not active and u.role == "lead" and not _has_other_active_lead(session, u.id):
+    if not active and perm.is_admin(u) and not _has_other_active_admin(session, u.id):
         raise UserManagementError("系统至少要保留一个启用的管理员")
     if u.active == active:
         return _to_result(u)
@@ -256,11 +292,15 @@ def set_active(session: Session, actor: User, user_id: str, active: bool) -> Use
     return _to_result(u)
 
 
-def _has_other_active_lead(session: Session, exclude_id: str) -> bool:
-    """除 exclude_id 之外是否还有别的启用 lead。"""
+def _has_other_active_admin(session: Session, exclude_id: str) -> bool:
+    """除 exclude_id 之外是否还有别的启用管理员（lead 或 is_admin）。"""
+    from sqlalchemy import or_
+
     rows = session.execute(
         select(User).where(
-            User.role == "lead", User.active.is_(True), User.id != exclude_id
+            or_(User.role == "lead", User.is_admin.is_(True)),
+            User.active.is_(True),
+            User.id != exclude_id,
         )
     ).scalars().all()
     return len(rows) > 0
@@ -342,6 +382,7 @@ __all__ = [
     "assert_can_manage_users",
     "create_user",
     "update_user",
+    "set_admin",
     "set_active",
     "change_password",
     "list_users",

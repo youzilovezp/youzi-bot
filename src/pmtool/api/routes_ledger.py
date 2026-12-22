@@ -37,6 +37,7 @@ from pmtool.models import (
 from pmtool.services import ledger as ledger_svc
 from pmtool.services import permissions as perm
 from pmtool.services import progress as progress_svc
+from pmtool.services import spaces as space_svc
 
 router = APIRouter(prefix="/api", tags=["ledger"])
 
@@ -207,6 +208,7 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
         u = session.get(User, uid)
         return u.name if u else None
 
+    board = space_svc.board_info(session, user, proj)
     return {
         "project": {
             "id": proj.id,
@@ -218,7 +220,25 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
             "end_date": proj.end_date.isoformat() if proj.end_date else None,
             # 看板概览的「创建于」行：列表接口不返回它，概览自己带上
             "created_at": proj.created_at.isoformat() if proj.created_at else None,
+            # 看板归属空间与状态（板栗看板概览的两栏设置项）
+            "space_id": board.space_id,
+            "space_name": board.space_name,
+            "board_status": board.board_status,
         },
+        # 「所属空间」那一行的附加信息：创建者是谁（负责人由他关联）
+        "space": {
+            "id": board.space_id,
+            "name": board.space_name,
+            "created_by": board.space_created_by,
+            "creator_name": board.space_creator_name,
+        },
+        # 概览页按人给的按钮开关（前端只据此决定能不能点，后端仍会再判一次）
+        "permissions": {
+            "can_set_owner": board.can_set_owner,
+            "can_set_status": board.can_set_status,
+        },
+        # 看板动态：项目与它下面工单的审计记录（最新的在前）
+        "activity": space_svc.project_activity(session, project_id),
         # 阶段永远派生（docs/01 3.1），不落库、不能手工改
         "stage": progress_svc.derive_project_stage(session, project_id),
         "milestones": [

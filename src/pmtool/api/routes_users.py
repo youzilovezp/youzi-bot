@@ -48,6 +48,10 @@ class ChangePasswordIn(BaseModel):
     old_password: str | None = None
 
 
+class SetAdminIn(BaseModel):
+    is_admin: bool
+
+
 def _payload(u: admin_svc.UserResult) -> dict:
     return {
         "id": u.id,
@@ -56,6 +60,7 @@ def _payload(u: admin_svc.UserResult) -> dict:
         "role": u.role,
         "team": u.team,
         "active": u.active,
+        "is_admin": u.is_admin,
         "feishu_open_id": u.feishu_open_id,
     }
 
@@ -147,6 +152,25 @@ def api_admin_activate_user(user_id: str, session: SessionDep, user: UserDep):
 def _toggle_active(session: Session, actor: User, user_id: str, active: bool) -> dict:
     try:
         res = admin_svc.set_active(session, actor, user_id, active)
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except admin_svc.UserNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except admin_svc.UserManagementError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return _payload(res)
+
+
+# ---------------------------------------------------------------------------
+# 设 / 取消管理员（任何角色成员都可以被设为管理员）
+# ---------------------------------------------------------------------------
+@router.post("/admin/users/{user_id}/admin")
+def api_admin_set_admin(
+    user_id: str, body: SetAdminIn, session: SessionDep, user: UserDep
+):
+    """设置或取消管理员。只有管理员能操作；不能取消自己。"""
+    try:
+        res = admin_svc.set_admin(session, user, user_id, body.is_admin)
     except perm.PermissionDenied as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except admin_svc.UserNotFound as e:

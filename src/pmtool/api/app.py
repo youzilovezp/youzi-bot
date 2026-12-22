@@ -15,6 +15,7 @@ from pmtool.api.routes_dashboard import router as dashboard_router
 from pmtool.api.routes_corrections import router as corrections_router
 from pmtool.api.routes_ledger import router as ledger_router
 from pmtool.api.routes_notifications import router as notifications_router
+from pmtool.api.routes_spaces import router as spaces_router
 from pmtool.api.routes_test_runs import router as test_runs_router
 from pmtool.api.routes_undo import router as undo_router
 from pmtool.api.routes_users import router as users_router
@@ -216,6 +217,7 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
     app.include_router(notifications_router)
     app.include_router(corrections_router)
     app.include_router(undo_router)
+    app.include_router(spaces_router)
 
     # ------------------------------------------------------------------
     # 飞书 OAuth 登录
@@ -389,6 +391,8 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
             "user_id": user.id,
             "name": user.name,
             "role": user.role,
+            # 管理员标记：role='lead' 或 users.is_admin（任何角色都能被设为管理员）
+            "is_admin": user.role == "lead" or bool(user.is_admin),
             "via": "session",
         }
 
