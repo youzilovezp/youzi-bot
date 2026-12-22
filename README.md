@@ -119,7 +119,7 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
 
 ## 界面
 
-不想看文字的话，先看这段两分钟的主流程演示（真实界面录屏，中文讲解）：
+不想看文字的话，先看这段一分四十秒的主流程演示（真实界面录屏，中文讲解；换角色的登录过程已快进处理）：
 [`docs/assets/demo-walkthrough.mp4`](docs/assets/demo-walkthrough.mp4)
 
 四个角色串起一条闭环：产品 PM 张敏建项目、指派研发 → 研发李四提交验收 →
