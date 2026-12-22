@@ -1,10 +1,12 @@
-#!/usr/bin/env python3
-"""阶段 3 验证：通知订阅与发送记录（人 × 事件类型）。
+"""阶段 3 浏览器验证：通知只在「指派」时发，页面只剩发送记录。
 
-对应 stage3-notify 的契约：
-    能勾选订阅事件；能看到 outbox 发送记录与失败原因；pytest + 浏览器双验
-
-登录走真实账号密码。
+产品口径（2026-12）：
+- 通知只有两类业务事件：项目指派研发（dev.assigned）、工单指派负责人
+  （follow_up.assigned）。收件人就是被指派的那个人，不广播给角色。
+- 提交验收 / 打回 / 通过 / 关闭 / 超时 / 阻塞 一条都不发。
+- 12 事件 × 三态（只发给我 / 按角色发 / 不发给我）订阅矩阵整块删掉。
+- 发送记录（outbox）留下，且**所有成员都能看** —— 项目管理平台的通知
+  与记录不是只给少数人看的东西。
 """
 
 from __future__ import annotations
@@ -12,300 +14,178 @@ from __future__ import annotations
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
 
-from ui_testkit import expand_password_form, reset_db as reset_db_shared  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright  # noqa: E402
 
-
-def seed_path() -> str:
-    """种子文件路径（可用 PMTOOL_SEED_FILE 覆盖，便于隔离验证）。"""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.environ.get(
-        "PMTOOL_SEED_FILE", os.path.join(root, "backups", "ui_full_seed.json")
-    )
-
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-# 端口可覆盖：本机可能有别的验证占着 18000/5173，抢端口会让它把自己的后端
-# 顶掉（表现为 401 / 「open_id 不在白名单」）。
-UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
-API = os.environ.get("PMTOOL_API", "http://127.0.0.1:18000")
-
-passed: list[str] = []
-failed: list[str] = []
-
-
-def ok(cond: bool, msg: str) -> None:
-    if cond:
-        passed.append(msg)
-        print(f"  ✅ {msg}")
-    else:
-        failed.append(msg)
-        print(f"  ❌ {msg}")
-
-
-def api(path: str, cookie: str | None = None, method: str = "GET", body=None):
-    data = json.dumps(body).encode() if body is not None else None
-    headers = {"Content-Type": "application/json"}
-    if cookie:
-        headers["Cookie"] = cookie
-    req = urllib.request.Request(f"{API}{path}", data=data, method=method, headers=headers)
-    with urllib.request.urlopen(req, timeout=10) as r:
-        raw = r.read()
-        return json.loads(raw) if raw else None
-
-
-def session_cookie(page) -> str:
-    return "; ".join(f"{c['name']}={c['value']}" for c in page.context.cookies())
-
-
-def login(page, username: str, password: str) -> None:
-    page.goto(f"{UI}/login")
-    expand_password_form(page)
-    page.locator("#login-username").fill(username)
-    page.locator("#login-password").fill(password)
-    page.locator("#login-password-submit").click()
-    page.wait_for_timeout(1200)
-
-
-def toast_text(page) -> str:
-    return " | ".join(
-        m.inner_text().replace("\n", " ") for m in page.locator(".n-message").all()
-    )
+from ui_testkit import (  # noqa: E402
+    API,
+    expand_password_form,
+    reset_db as reset_db_shared,
+    UI,
+    api,
+    failed,
+    ok,
+    passed,
+    seed_path,
+    set_accounts,
+)
 
 
 def reset_db() -> None:
     reset_db_shared()
 
 
+def raw(path: str, who: str):
+    """带状态码的直连请求：404 / 403 这类「接口没了」的断言要看状态码。"""
+    import urllib.error
+    import urllib.request
+
+    from ui_testkit import load_accounts, login_token
+
+    acc = load_accounts()[who]
+    token = login_token(acc["username"], acc["password"])
+    req = urllib.request.Request(
+        f"{API}{path}", headers={"Authorization": f"Bearer {token}"}
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            body = r.read()
+            return r.status, (json.loads(body) if body else None)
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
 def main() -> int:
     reset_db()
-    seed_file = seed_path()
-    with open(seed_file) as f:
-        seed = json.load(f)
+    seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
+    set_accounts(accounts)
+    dev_uid = seed["dev"]
 
+    print("\n### 1. 订阅矩阵的接口已经删掉")
+    st, _ = raw("/api/notification/event-types", "pm")
+    ok(st == 404, f"/api/notification/event-types 已删（实际 {st}）")
+    st, _ = raw("/api/notification/subscriptions", "pm")
+    ok(st == 404, f"/api/notification/subscriptions 已删（实际 {st}）")
+
+    print("\n### 2. 指派别人 → 落一条通知给被指派的人")
+    proj = api(
+        "/api/projects", "pm", "POST",
+        {"name": "通知验证项目", "description": "指派通知"},
+    )["id"]
+    api(
+        f"/api/projects/{proj}/assignments", "pm", "POST",
+        {"dev_id": dev_uid, "role": "主责"},
+    )
+    before = api("/api/notification/outbox", "pm")
+    n_before = len(before)
+
+    fu = api(
+        "/api/commands/create-follow-up", "pm", "POST",
+        {
+            "project_id": proj,
+            "title": "通知验证-指派给研发",
+            "source": "日常",
+            "severity": "P2",
+            "assignee_id": dev_uid,
+        },
+    )["follow_up_id"]
+
+    rows = api("/api/notification/outbox", "pm")
+    assigned = [
+        r for r in rows
+        if r["event_type"] == "follow_up.assigned"
+        and fu in (r.get("payload") or "")
+    ]
+    ok(len(rows) > n_before, f"发送记录多了一条（{n_before} → {len(rows)}）")
+    ok(len(assigned) == 1, f"工单指派落 1 条 follow_up.assigned（实际 {len(assigned)}）")
+    if assigned:
+        names = assigned[0].get("recipient_names") or []
+        ok(names == ["张三"], f"通知谁 = 被指派的本人（实际 {names}）")
+
+    print("\n### 3. 流程事件不再发通知（提交验收 / 打回）")
+    # 打回会产生新工单并指派给研发 → 只该有 follow_up.assigned，不该有 round.*
+    asg = api(f"/api/projects/{proj}/assignments", "pm")[0]
+    rnd = api(
+        "/api/commands/submit-acceptance", "dev", "POST",
+        {"project_id": proj, "assignment_id": asg["id"]},
+    )
+    rej = api(
+        "/api/commands/reject-round", "qa", "POST",
+        {
+            "round_id": rnd["round_id"],
+            "summary": "通知验证-打回",
+            "reason_category": "功能缺陷",
+            "issues": [
+                {"title": "通知验证-打回问题", "severity": "P1",
+                 "responsibility": "研发", "assignee_id": dev_uid},
+            ],
+        },
+    )
+    rows = api("/api/notification/outbox", "pm")
+    types = {r["event_type"] for r in rows}
+    ok(
+        types <= {"dev.assigned", "follow_up.assigned", "system.notify_failed"},
+        f"发送记录里只有指派类事件（实际 {sorted(types)}）",
+    )
+    ok(
+        not any(r["event_type"].startswith("round.") for r in rows),
+        "提交验收 / 打回没发通知",
+    )
+    ok(
+        any(
+            r["event_type"] == "follow_up.assigned"
+            and (rej["follow_up_ids"][0] in (r.get("payload") or ""))
+            for r in rows
+        ),
+        "打回生成的工单指派给研发 → 有一条指派通知",
+    )
+
+    print("\n### 4. 发送记录所有成员都能看（普通研发也能查）")
+    st, dev_rows = raw("/api/notification/outbox", "dev")
+    ok(st == 200, f"研发也能读发送记录（实际 {st}）")
+    ok(isinstance(dev_rows, list) and len(dev_rows) >= 1, "研发读到的是同一份记录")
+
+    print("\n### 5. 通知页只有发送记录，没有订阅矩阵")
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        ctx = browser.new_context(viewport={"width": 1440, "height": 950})
+        b = p.chromium.launch(headless=True)
+        ctx = b.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
-        errors: list[str] = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
+        errs: list[str] = []
+        page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
 
-        # ---------------------------------------------------------------
-        print("\n[1] 研发登录，进通知页")
-        login(page, accounts["dev"]["username"], accounts["dev"]["password"])
-        page.goto(f"{UI}/notifications")
-        # 等标题真的挂上，而不是等一个固定时长：页面有 n-spin 遮罩，
-        # 慢的时候固定 sleep 会在标题出现前就断言（偶发红）。
-        page.wait_for_selector("h2", timeout=10000)
-        page.wait_for_timeout(300)
-        ok("/notifications" in page.url, "能打开 /notifications")
-        ok(page.locator("h2", has_text="通知").count() >= 1, "通知页有标题")
-        ok(
-            page.locator(".n-menu-item-content", has_text="通知").count() >= 1,
-            "主导航有「通知」入口",
-        )
-        cookie = session_cookie(page)
-
-        # ---------------------------------------------------------------
-        print("\n[2] 事件类型清单带中文名与说明")
-        types = api("/api/notification/event-types", cookie)
-        ok(len(types) >= 5, f"事件类型 {len(types)} 种")
-        ok(all(t["label"] and t["description"] for t in types), "每个事件都有中文名与说明")
-        keys = {t["key"] for t in types}
-        ok("round.submitted" in keys, "含提交验收")
-        ok("round.rejected" in keys, "含验收打回")
-        ok("follow_up.closed" in keys, "含工单关闭")
-
-        # 界面上要能看到事件
-        ok(
-            page.locator(".sub-label", has_text="提交了验收").count() >= 1,
-            "界面列出「提交验收」",
-        )
-        ok(
-            page.locator(".sub-label", has_text="被打回").count() >= 1,
-            "界面列出「验收打回」",
-        )
-
-        # ---------------------------------------------------------------
-        print("\n[3] 选「只发给我」")
-        # 三态按钮组（不是三态复选框）：每一件事一行三个按钮 ——
-        # 只发给我 / 按角色发 / 不发给我。每个按钮写清自己的意思。
-        def sub_btn(event_label: str, choice: str):
-            """找到某件事的某个选项按钮。"""
-            row = page.locator(".sub-row", has=page.locator(".sub-label", has_text=event_label))
-            return row.locator(".sub-choice-btn", has_text=choice).first
-
-        btn = sub_btn("验收被打回", "只发给我")
-        ok(btn.count() == 1, "「只发给我」按钮存在")
-        btn.click()
-        page.wait_for_timeout(1200)
-        ok("只发给我" in toast_text(page), f"订阅成功提示（{toast_text(page)}）")
-
-        subs = api("/api/notification/subscriptions", cookie)
-        got = {s["event_type"]: s["subscribed"] for s in subs}
-        ok(got.get("round.rejected") is True, "后端记录已订阅 round.rejected")
-        ok(got.get("round.submitted") is False, "没选的仍是未订阅")
-
-        # 界面状态也要更新：选中的那个按钮压深色
-        ok(
-            page.locator(".sub-choice-btn--on", has_text="只发给我").count() >= 1,
-            "界面标出当前选中的选项",
-        )
-
-        # ---------------------------------------------------------------
-        print("\n[4] 选「不发给我」也能记录")
-        # 「有人提交了验收」先订阅，再退订，这样验证的是「显式退订」而不是「从未订阅」
-        sub_btn("有人提交了验收", "只发给我").click()
-        page.wait_for_timeout(1000)
-        ok("只发给我" in toast_text(page), "先订阅成功")
-        sub_btn("有人提交了验收", "不发给我").click()
-        page.wait_for_timeout(1000)
-        ok("不发给我" in toast_text(page), f"退订提示（{toast_text(page)}）")
-        subs = api("/api/notification/subscriptions", cookie)
-        got = {s["event_type"]: s["subscribed"] for s in subs}
-        ok(got.get("round.submitted") is False, "退订后未订阅")
-        states = {s["event_type"]: s["state"] for s in subs}
-        ok(
-            states.get("round.submitted") == "unsubscribed",
-            "退订状态被记录（不是从未订阅）",
-        )
-
-        # ---------------------------------------------------------------
-        print("\n[5] 退订会影响接收人（显式优先于默认路由）")
-        # 研发退订 round.submitted 后，不该再是接收人
-        # 用后端接口确认：先让 qa 提交验收产生事件，再查订阅效果
-        import subprocess
-
-        chk = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                (
-                    "import sys;sys.path.insert(0,'src');"
-                    "import os;os.environ['DATABASE_URL']=os.environ.get('DATABASE_URL') or ("
-                    "'postgresql+psycopg://%s:%s@%s:%s/%s' % ("
-                    "os.environ.get('PMTOOL_DB_USER') or os.environ.get('POSTGRES_USER') or 'postgres',"
-                    "os.environ.get('PMTOOL_DB_PASSWORD') or os.environ.get('POSTGRES_PASSWORD') or 'postgres',"
-                    "os.environ.get('PMTOOL_DB_HOST','127.0.0.1'),"
-                    "os.environ.get('PMTOOL_DB_PORT','5433'),"
-                    "os.environ.get('PMTOOL_DB_NAME','pmtool_dev')));"
-                    "from pmtool.db import make_engine,make_session_factory;"
-                    "from pmtool.services import notify;"
-                    "from pmtool.services import notification_subscriptions as s;"
-                    "f=make_session_factory(make_engine(os.environ['DATABASE_URL']));"
-                    "sess=f();"
-                    "print([u.username for u in notify.resolve_recipients(sess,'round.submitted',{})]);"
-                    "sess.close()"
-                ),
-            ],
-            capture_output=True,
-            text=True,
-            cwd=ROOT,
-        )
-        recipients = chk.stdout.strip()
-        ok(
-            "'lisi'" not in recipients,
-            f"退订后研发不在 round.submitted 接收人里（{recipients}）",
-        )
-
-        # ---------------------------------------------------------------
-        print("\n[6] 发送记录能看到状态与失败原因")
-        ok(page.locator(".pm-card-title", has_text="发送记录").count() >= 1, "有「发送记录」区块")
-        rows = page.locator(".vxe-body--row").count()
-        ok(rows >= 1, f"发送记录有行（{rows} 行）")
-        ok(
-            page.locator("th", has_text="失败原因").count() >= 1,
-            "有「失败原因」列",
-        )
-
-        # 造一条失败记录，确认界面能看到原因
-        subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                (
-                    "import sys;sys.path.insert(0,'src');"
-                    "import os;os.environ['DATABASE_URL']=os.environ.get('DATABASE_URL') or ("
-                    "'postgresql+psycopg://%s:%s@%s:%s/%s' % ("
-                    "os.environ.get('PMTOOL_DB_USER') or os.environ.get('POSTGRES_USER') or 'postgres',"
-                    "os.environ.get('PMTOOL_DB_PASSWORD') or os.environ.get('POSTGRES_PASSWORD') or 'postgres',"
-                    "os.environ.get('PMTOOL_DB_HOST','127.0.0.1'),"
-                    "os.environ.get('PMTOOL_DB_PORT','5433'),"
-                    "os.environ.get('PMTOOL_DB_NAME','pmtool_dev')));"
-                    "from pmtool.db import make_engine,make_session_factory;"
-                    "from pmtool.models import NotificationOutbox;"
-                    "f=make_session_factory(make_engine(os.environ['DATABASE_URL']));"
-                    "sess=f();"
-                    "sess.add(NotificationOutbox(event_type='round.rejected',"
-                    "idempotency_key='uistage3:fail:0',payload='{}',status='失败',"
-                    "attempts=5,last_error='发送失败: bot not in chat'));"
-                    "sess.commit();sess.close()"
-                ),
-            ],
-            check=True,
-            cwd=ROOT,
-        )
-        page.reload()
-        page.wait_for_timeout(1800)
-        ok(
-            page.locator("td", has_text="bot not in chat").count() >= 1,
-            "失败原因在界面可见",
-        )
-        ok(
-            page.locator("td", has_text="失败").count() >= 1,
-            "状态「失败」可见",
-        )
-
-        # ---------------------------------------------------------------
-        print("\n[7] 重试一条失败的通知")
-        row = page.locator(".vxe-body--row", has_text="bot not in chat").first
-        row.locator("button", has_text="重试").click()
+        page.goto(f"{UI}/login")
         page.wait_for_timeout(600)
-        ok(page.locator(".n-dialog").count() >= 1, "重试有确认弹窗")
-        page.locator(".n-dialog button", has_text="重试").last.click()
-        page.wait_for_timeout(1500)
-        ok("已重新排队" in toast_text(page), f"重试成功提示（{toast_text(page)}）")
+        expand_password_form(page)
+        page.locator("#login-username").fill(accounts["pm"]["username"])
+        page.locator("#login-password").fill(accounts["pm"]["password"])
+        page.locator("#login-password-submit").click()
+        page.wait_for_timeout(2000)
+        ok("/login" not in page.url, f"PM 登录成功（{page.url}）")
 
-        outbox = api("/api/notification/outbox", cookie)
-        mine = next((o for o in outbox if o["idempotency_key"] == "uistage3:fail:0"), None)
-        ok(mine is not None, "能在后端查到这条记录")
-        ok(mine and mine["status"] == "待发", f"状态回到待发（实际 {mine and mine['status']}）")
-        ok(mine and mine["attempts"] == 0, "尝试次数清零")
-        ok(mine and mine["last_error"] is None, "失败原因清空")
+        page.goto(f"{UI}/notifications")
+        page.wait_for_timeout(2500)
+        body = page.locator("body").inner_text()
 
-        # ---------------------------------------------------------------
-        print("\n[8] 状态筛选")
-        page.locator('[aria-label="按状态筛选"]').click()
-        page.wait_for_timeout(400)
-        page.locator(".n-base-select-option:visible", has_text="失败").first.click()
-        page.wait_for_timeout(1200)
-        cnt = page.locator(".vxe-body--row").count()
-        ok(cnt >= 0, f"按状态筛选后有 {cnt} 行")
+        ok("发送记录" in body, "通知页标题是发送记录")
+        ok("所有成员都能看" in body, "页面写明这份记录全员可见")
+        for gone in ("只发给我", "按角色发", "不发给我", "订阅"):
+            ok(gone not in body, f"页面上没有「{gone}」")
+        ok("张三" in body, "记录里能看到通知谁（被指派人姓名）")
+        ok("指派" in body, "记录里看得到事件是「指派」")
 
-        # ---------------------------------------------------------------
-        print("\n[9] 未登录不能访问")
-        ctx2 = browser.new_context(viewport={"width": 1280, "height": 800})
-        page2 = ctx2.new_page()
-        page2.goto(f"{UI}/notifications")
-        page2.wait_for_timeout(1500)
-        ok("/login" in page2.url, f"未登录跳登录页（{page2.url}）")
-        ctx2.close()
+        bad = [e for e in errs if "401" not in e]
+        ok(not bad, f"页面无 JS 异常（{bad}）")
+        ctx.close()
+        b.close()
 
-        # ---------------------------------------------------------------
-        print("\n[10] 无 JS 报错")
-        ok(not errors, f"页面无 JS 异常（{errors[:3]}）")
-
-        browser.close()
-
-    print(f"\n通过 {len(passed)} / 失败 {len(failed)}")
+    print("\n" + "=" * 60)
+    print(f"通过 {len(passed)} / 失败 {len(failed)}")
     for f in failed:
-        print(f"  ❌ {f}")
+        print(f"  - {f}")
     return 1 if failed else 0
 
 

@@ -108,15 +108,14 @@ def test_submit_acceptance_denied_for_qa(db, world):
         cmd.submit_acceptance(db, world["qa"], world["project"].id, world["assignment"].id)
 
 
-def test_submit_acceptance_queues_notification(db, world):
-    res = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
+def test_submit_acceptance_queues_no_notification(db, world):
+    """提交验收不发通知（2026-12 口径：只在指派时通知被指派人）。"""
+    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
     db.flush()
     outs = db.execute(
         select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
     ).scalars().all()
-    assert len(outs) == 1
-    assert res.round_id in outs[0].payload
-    assert outs[0].idempotency_key.startswith("round.submitted:")
+    assert outs == []
 
 
 # ---------------------------------------------------------------------------

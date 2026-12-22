@@ -64,6 +64,26 @@ def api_team_metrics(
 
 
 # ---------------------------------------------------------------------------
+# 看板式任务统计（度量页）
+# ---------------------------------------------------------------------------
+@router.get("/metrics/tasks")
+def api_task_stats(
+    session: SessionDep,
+    user: UserDep,
+    days: int = 7,
+    project_id: str | None = None,
+):
+    """工单统计：总数 / 已完成 / 未来 1 天内到期 / 已逾期 + 趋势 + 成员。
+
+    全员可见：手上还有多少活、哪些逾期，是团队里每个人都要看的事实，
+    不是只给管理层看的报表。
+    """
+    from pmtool.services import task_stats as stats_svc
+
+    return stats_svc.task_stats(session, days=days, project_id=project_id)
+
+
+# ---------------------------------------------------------------------------
 # 个人层事实清单（无比率、无排名）
 # ---------------------------------------------------------------------------
 @router.get("/metrics/personal/{user_id}")

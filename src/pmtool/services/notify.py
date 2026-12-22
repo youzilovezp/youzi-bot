@@ -45,27 +45,14 @@ class EventRoute:
     include_actor: bool = False
 
 
+# 产品口径：**只在指派时通知被指派的人本人**（见 notification_events 的说明）。
+# 这里的路由因此都是「指名到人」，不再有按角色广播。
 DEFAULT_ROUTES: dict[str, EventRoute] = {
-    # 提交验收 → 通知验收人（qa）与 lead，让验收人知道待验收
-    "round.submitted": EventRoute(roles=("qa", "lead")),
-    # 判打回 → 通知责任研发（由 follow_up.assignee_id 决定）+ 项目 PM
-    "round.rejected": EventRoute(roles=("lead",), include_pm=True),
-    # 判通过 → 通知研发与 PM
-    "round.passed": EventRoute(roles=("lead",), include_pm=True),
-    # 验收超时（SLA 到期）→ 自动升级：通知 lead 与项目 PM
-    "round.sla_overdue": EventRoute(roles=("lead",), include_pm=True),
-    # 提交复验（待确认）→ 通知验收人
-    "follow_up.resolved": EventRoute(roles=("qa", "lead")),
-    # 复验不通过 → 通知负责人
-    "follow_up.verified": EventRoute(roles=("lead",)),
-    # 复验通过关闭 → 通知研发与 PM
-    "follow_up.closed": EventRoute(roles=("lead",), include_pm=True),
-    # 指派研发 → 只通知被指派的研发本人（指派人自己知道）
+    # 指派研发接手项目 → 只通知被指派的研发本人（payload 里带 dev_id）
     "dev.assigned": EventRoute(),
-    # 阻塞项 → 通知阻塞负责人 + 项目 PM
-    "blocker.added": EventRoute(include_pm=True),
-    "blocker.cleared": EventRoute(include_pm=True),
-    # 投递失败告警 → 只给 lead（系统告警，不给用户订阅）
+    # 指派工单负责人 → 只通知被指派的负责人本人（payload 里带 assignee_id）
+    "follow_up.assigned": EventRoute(),
+    # 投递失败告警 → 只给 lead（系统告警，给运维看的）
     "system.notify_failed": EventRoute(roles=("lead",)),
 }
 
@@ -79,63 +66,66 @@ def resolve_recipients(
     """按映射表找出接收人。返回去重后的 User 列表。
 
     规则：
-    - 默认路由见 DEFAULT_ROUTES；调用方可传入自定义 routes 覆盖。
-    - 「判打回」还要通知每条问题的 assignee（责任研发）。
-    - 被指派者优先于角色广播；同一个用户只发一次。
-    - **显式订阅优先**（notification_subscriptions 表）：
-      用户显式订阅了某事件 → 一定收，即使默认路由不含他；
-      用户显式退订了某事件 → 不收，即使默认路由含他。
-      没有显式记录的人按默认路由走。
+    - 路由见 DEFAULT_ROUTES；调用方可传入自定义 routes 覆盖。
+    - 指派类事件指名到人（payload 里的 dev_id / assignee_id）；同一个人只发一次。
+    - 没有路由的事件不发给任何人。
     """
     table = routes or DEFAULT_ROUTES
     route = table.get(event_type)
-    # 没有默认路由的事件也可能有人显式订阅，所以不能提前返回
+    if route is None:
+        return []
     recipients: dict[str, User] = {}
 
     def add(u: User | None) -> None:
         if u is not None and u.active:
             recipients[u.id] = u
 
-    if route is not None:
-        for role in route.roles:
-            for u in session.query(User).filter(
-                User.role == role, User.active.is_(True)
-            ):
-                add(u)
+    for role in route.roles:
+        for u in session.query(User).filter(
+            User.role == role, User.active.is_(True)
+        ):
+            add(u)
 
-        if route.include_pm:
-            project_id = payload.get("project_id")
-            if project_id:
-                proj = session.get(Project, project_id)
-                if proj and proj.pm_id:
-                    add(session.get(User, proj.pm_id))
+    if route.include_pm:
+        project_id = payload.get("project_id")
+        if project_id:
+            proj = session.get(Project, project_id)
+            if proj and proj.pm_id:
+                add(session.get(User, proj.pm_id))
 
-        # 打回：每条问题的负责人也要收到
-        if event_type == "round.rejected":
-            for fid in payload.get("follow_up_ids", []) or []:
-                fu = session.get(FollowUp, fid)
-                if fu and fu.assignee_id:
-                    add(session.get(User, fu.assignee_id))
-
-        # 指派研发：只通知被指派的那个人（payload 里带 dev_id）
-        if event_type == "dev.assigned":
-            add(session.get(User, payload.get("dev_id")))
-
-        # 阻塞项：阻塞负责人 + 项目 PM
-        if event_type in ("blocker.added", "blocker.cleared"):
-            add(session.get(User, payload.get("owner_id")))
-
-    # 显式订阅 / 退订覆盖默认路由
-    from pmtool.services import notification_subscriptions as subs_svc
-
-    decisions = subs_svc.subscription_decisions(session, event_type)
-    for uid, subscribed in decisions.items():
-        if subscribed:
-            add(session.get(User, uid))
-        else:
-            recipients.pop(uid, None)
+    # 指派类事件：只通知被指派的那个人（payload 里带他的 user id）
+    if event_type == "dev.assigned":
+        add(session.get(User, payload.get("dev_id")))
+    if event_type == "follow_up.assigned":
+        add(session.get(User, payload.get("assignee_id")))
 
     return list(recipients.values())
+
+
+# ---------------------------------------------------------------------------
+# 指派通知（产品口径里唯一会发出去的两类事件之一）
+# ---------------------------------------------------------------------------
+def enqueue_follow_up_assigned(session: Session, fu: FollowUp, actor_id: str | None) -> None:
+    """把一张工单指派给某个人时落一条通知；指派给自己不发。
+
+    在通知这件事上「指派」只有两种：项目指派研发（dev.assigned）、
+    工单指派负责人（这条）。其余状态变化都不发通知。
+    """
+    if not fu.assignee_id or fu.assignee_id == actor_id:
+        return
+    from pmtool.services.commands_base import enqueue_notice
+
+    payload = json.dumps(
+        {
+            "follow_up_id": fu.id,
+            "code": fu.code,
+            "project_id": fu.project_id,
+            "assignee_id": fu.assignee_id,
+            "severity": fu.severity,
+        },
+        ensure_ascii=False,
+    )
+    enqueue_notice(session, "follow_up.assigned", fu.id, payload)
 
 
 # ---------------------------------------------------------------------------
@@ -208,12 +198,12 @@ def enqueue_alert(
     **不告警告警**：告警事件自身失败时不再产生新告警，
     否则一次通道故障会自己放大成告警风暴。
     """
-    from pmtool.services import notification_subscriptions as subs_svc
+    from pmtool.services import notification_events as events_svc
 
-    if failed_event_type == subs_svc.ALERT_EVENT_TYPE:
+    if failed_event_type == events_svc.ALERT_EVENT_TYPE:
         return False
 
-    key = f"{subs_svc.ALERT_EVENT_TYPE}:{failed_outbox_id}"
+    key = f"{events_svc.ALERT_EVENT_TYPE}:{failed_outbox_id}"
     exists = (
         session.query(NotificationOutbox)
         .filter(NotificationOutbox.idempotency_key == key)
@@ -223,7 +213,7 @@ def enqueue_alert(
         return False
 
     out = NotificationOutbox(
-        event_type=subs_svc.ALERT_EVENT_TYPE,
+        event_type=events_svc.ALERT_EVENT_TYPE,
         idempotency_key=key,
         payload=json.dumps(
             {

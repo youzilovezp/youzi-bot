@@ -1,9 +1,8 @@
-"""定时消费 notification_outbox + 验收 SLA 超时扫描。
+"""定时消费 notification_outbox（指派通知的私聊投递）。
 
 单机 MVP 用 APScheduler 进程内调度；多实例部署时用外部调度或分布式锁。
-- outbox 消费间隔读环境变量 OUTBOX_INTERVAL_SECONDS（默认 30 秒）。
-- 验收 SLA 扫描间隔读 SLA_SCAN_INTERVAL_SECONDS（默认 300 秒）：超时的待验收
-  轮次自动升级（落 round.sla_overdue 通知进 outbox，幂等）。
+- 消费间隔读环境变量 OUTBOX_INTERVAL_SECONDS（默认 30 秒）。
+- 2026-12：验收 SLA 超时扫描连同它的通知一起删了 —— 通知只在指派时发。
 """
 
 from __future__ import annotations
@@ -13,7 +12,7 @@ import os
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from pmtool.db import make_engine, make_session_factory, session_scope
-from pmtool.services import notify, sla
+from pmtool.services import notify
 
 _scheduler: BackgroundScheduler | None = None
 
@@ -24,13 +23,6 @@ def run_once(session_factory=None, notifier=None) -> notify.DispatchReport:
     notifier = notifier or notify.build_notifier()
     with session_scope(factory) as session:
         return notify.dispatch_outbox(session, notifier)
-
-
-def run_sla_scan(session_factory=None) -> list[str]:
-    """跑一轮验收 SLA 扫描：把超时的待验收轮次升级成通知（幂等）。"""
-    factory = session_factory or make_session_factory(make_engine())
-    with session_scope(factory) as session:
-        return sla.escalate_overdue(session)
 
 
 def start(session_factory=None) -> BackgroundScheduler:
@@ -45,15 +37,6 @@ def start(session_factory=None) -> BackgroundScheduler:
         "interval",
         seconds=interval,
         id="outbox-dispatch",
-        max_instances=1,
-        coalesce=True,
-    )
-    sla_interval = int(os.environ.get("SLA_SCAN_INTERVAL_SECONDS", "300"))
-    scheduler.add_job(
-        lambda: run_sla_scan(session_factory),
-        "interval",
-        seconds=sla_interval,
-        id="sla-scan",
         max_instances=1,
         coalesce=True,
     )

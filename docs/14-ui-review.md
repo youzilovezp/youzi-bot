@@ -2409,3 +2409,74 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
   （`TargetClosedError` + `kill EPERM`），要跑必须在 `AGENT_SANDBOX=0` 下。
   所以「选择器改对了」目前只有 `py_compile` 与逐行对照组件模板作为证据，**不是跑过的证据**。
 - 已跑的只有：`cd frontend && vite build`（exit 0，入口 chunk 34KB）。
+
+## 第五轮：度量页改成任务统计、通知只留指派（2026-12-22）
+
+用户三条反馈（截图对照板栗看板 / 问题记录列表 / 订阅矩阵）：
+「按项目统计没意义」「这其实不就是缺陷管理么」「通知设计太复杂，没必要」。
+加上一条纠偏：通知与台账**不是给少数人看的**，项目管理平台里研发、测试、产品、
+负责人看的是同一份东西。
+
+### 一、度量页（`/metrics`）换成板栗看板式任务统计
+
+- 数据源从「按项目聚合」换成「团队手上的快速跟进工单」：`GET /api/metrics/tasks`
+  （`services/task_stats.py`），**所有角色可见**（没有角色门）。
+- 四张卡：任务总数（未完成 N 条）/ 已完成（完成率）/ 未来 1 天内到期 / 已逾期。
+- 到期与逾期数工单新增的 `follow_ups.due_at`（迁移 `c3d4e5f6a7b8`）。
+  改截止日期走命令接口 `POST /api/commands/set-follow-up-due/{id}`
+  （负责人本人或 pm/qa/lead），写审计但**不**作废历史、不走 supersede 链 ——
+  它是个可调的计划值，不是业绩字段。
+- **没定截止日期的工单不进「到期」也不进「逾期」**，页面上单独把条数写出来，
+  不然「已逾期 0」会被读成一切正常。
+- 趋势图手写 SVG（柱=当天完成、折线=累积已完成），没引图表库；区间 7/14/30 天。
+- 个人事实清单没有另开 Tab：成员统计表的成员名就是链接，点进 `/personal/:userId`。
+- 旧的 11 条 v1 团队层指标页面不再展示（后端 `GET /api/metrics/team` 还在，`dev` 仍 403）—— 记为缺口。
+
+### 二、缺陷不另开一页，需求关联挂到工单弹窗上
+
+先按「缺陷管理」做了一版独立页 `/defects`，用户看到后拍板**删掉**：
+那页读的就是 `GET /api/follow-ups`，和看板是同一批工单，多一个入口只会让人以为有两套东西。
+（删除记录见上一节「二·补」。）
+
+留下的是真正缺的那两列信息：
+
+- 后端 `GET /api/follow-ups` 按项目反查最新一版 `RequirementDoc`，每行补
+  `requirement_id` / `requirement_title`。
+- `FollowUpModal` 新增「所属需求」一栏，链到 `/projects/{id}?tab=docs`；没登记就是「未登记需求」。
+- `FollowUpModal` 新增「截止日期」一栏（`n-date-picker`）：没定日期显示「未定」而不是
+  naive-ui 默认的英文 `Select Date`（项目没配 zhCN locale，这里只给该字段 placeholder，
+  不动全局 ConfigProvider，免得别的页面文案跟着变）。未关闭且过期时标红。
+- 「改记录」页保留不动 —— 那是管理员事后纠错的低频动作，和天天要看的工单列表不是一回事。
+
+### 三、通知只留「指派」
+
+- 只有 2 种业务事件：`dev.assigned`（指派项目负责人）、`follow_up.assigned`（指派工单负责人），
+  收件人 = payload 里点名的本人，自己派给自己不发。事件元数据收敛到
+  `services/notification_events.py` 一处。
+- 流程事件（提交验收 / 打回 / 通过 / 超时 / 关闭 / 阻塞）一条都不发；验收超时只留 `is_overdue` 标记。
+- 订阅表、订阅接口（`/event-types`、`/subscriptions`）、12 事件 × 3 态矩阵页面整块删掉；
+  迁移 `b2c3d4e5f6a7` 删 `notification_subscriptions`。
+- 通知页只剩「发送记录」，并显式写「所有成员都能看」；`/api/notification/outbox` 补充
+  `recipient_names`，任何登录用户都能读。
+
+### 四、这一轮的验证
+
+- `pytest tests -q` → **530 passed, 1 skipped**（新增 `tests/test_t28_assignment_notify.py`、
+  `tests/test_t29_task_stats_due.py`）。
+- `vite build` 通过。
+- 真浏览器（chrome-devtools MCP，隔离栈 5421/5921）逐页看过：
+  `/metrics` 四张卡数字与 `/api/metrics/tasks` 一致（6/2/1/1，未定日期 2）、`svg.chart` 在位、
+  成员统计有行且名字是链接；`/defects` 11 列表头齐全、6 行数据、「所属需求」链到需求文档、
+  弹窗里有截止日期选择器；`/notifications` 只有发送记录、说清全员可见；
+  以研发（lisi）登录后两页都能进、看到同一份数据。
+- 脚本侧同步：`scripts/ui_stage5_metrics.py`、`scripts/ui_stage3_notify.py`、
+  `scripts/ui_full_sections.py::check_metrics`、`ui_test_d3.py`、`ui_test_personal_page.py`，
+  删除 `scripts/ui_test_p2_subs.py`。
+
+缺口：
+- 上面这些 Playwright 脚本在本机 sandbox 里起不来 Chromium（`TargetClosedError`），
+  所以「脚本本身能跑通」仍只有改成新选择器 + 逐行对照模板作为证据；
+  要真跑得 `AGENT_SANDBOX=0`。真浏览器核对走的是 chrome-devtools MCP。
+- `scripts/ui_roles_test.py` / `ui_design_audit.py` / `ui_copy_audit.py` /
+  `ui_full_regression.py` / `e2e_selftest.py` / `ui_requirement_regression.py` 里对
+  `/api/metrics/team` 或旧文案的引用还没逐条复核。

@@ -32,7 +32,6 @@ from pmtool.services import permissions as perm
 from pmtool.services.commands_base import (
     CommandError,
     NotFound,
-    enqueue_notice as _enqueue_notice,
 )
 from pmtool.services.commands_reject import (
     IssueInput,
@@ -104,16 +103,10 @@ def submit_acceptance(
     session.add(rnd)
     session.flush()
 
-    # 5. 审计 + 通知
+    # 5. 审计
     audit_svc.record(
         session,
         audit_svc.AuditEntry("test_round", rnd.id, "result", None, "待验收", actor.id),
-    )
-    _enqueue_notice(
-        session,
-        "round.submitted",
-        rnd.id,
-        payload=f'{{"round_id":"{rnd.id}","project_id":"{project_id}","round_no":{round_no}}}',
     )
     return SubmitResult(round_id=rnd.id, round_no=round_no)
 
@@ -185,13 +178,6 @@ def resolve_follow_up(
     # 业绩字段审计：resolved_at 是业绩字段（审计员指出原实现未落审计）
     if fu.resolved_at != old_resolved:
         audit_svc.record_changes(session, "follow_up", fu.id, {"resolved_at": (old_resolved, fu.resolved_at)}, actor.id)
-    # 通知验收人：有人在等复验
-    _enqueue_notice(
-        session,
-        "follow_up.resolved",
-        fu.id,
-        payload=f'{{"follow_up_id":"{fu.id}","project_id":"{fu.project_id}"}}',
-    )
     return ResolveResult(follow_up_id=fu.id, status=fu.status)
 
 
@@ -270,12 +256,6 @@ def verify_follow_up(
         changes["verified_at"] = (old_verified, fu.verified_at)
     if changes:
         audit_svc.record_changes(session, "follow_up", fu.id, changes, actor.id)
-    _enqueue_notice(
-        session,
-        "follow_up.closed" if passed else "follow_up.verified",
-        fu.id,
-        payload=f'{{"follow_up_id":"{fu.id}","passed":{str(passed).lower()}}}',
-    )
     return VerifyResult(follow_up_id=fu.id, status=fu.status, reopened=not passed)
 
 
@@ -320,15 +300,7 @@ def pass_round(
     audit_svc.record(
         session, audit_svc.AuditEntry("test_round", rnd.id, "result", old, "通过", actor.id)
     )
-    _enqueue_notice(
-        session,
-        "round.passed",
-        rnd.id,
-        payload=f'{{"round_id":"{rnd.id}","project_id":"{rnd.project_id}","round_no":{rnd.round_no}}}',
-    )
     return PassResult(round_id=rnd.id, round_no=rnd.round_no, result=rnd.result)
-
-
 
 
 # ---------------------------------------------------------------------------

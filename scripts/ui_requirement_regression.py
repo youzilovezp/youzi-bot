@@ -374,39 +374,33 @@ def main() -> int:
     # =======================================================================
     print("\n--- R5 飞书只做通知 ---")
 
-    types = api("/api/notification/event-types", "pm")
-    check(len(types) >= 1, "R5", f"通知事件类型可查（{len(types)} 种）")
-
-    # 「给指定的同事」：以研发身份订阅一个事件类型，订阅记录只属于这个人
-    # event-types 用 key，subscriptions 用 event_type（同一个标识，两处字段名不同）
-    et = types[0]["key"] if isinstance(types[0], dict) else types[0]
-    api("/api/notification/subscriptions", "dev", "POST",
-        {"items": [{"event_type": et, "subscribed": True}]})
-    my_subs = api("/api/notification/subscriptions", "dev")
-    check(
-        any(s.get("event_type") == et for s in my_subs),
-        "R5", f"能按「人 × 事件类型」订阅（{et}）",
-    )
-    other_subs = api("/api/notification/subscriptions", "qa")
-    check(
-        not any(s.get("event_type") == et and s.get("subscribed") for s in other_subs),
-        "R5", "订阅只对本人生效（不是全局开关）",
-    )
-    # 退订也要能撤回
-    api("/api/notification/subscriptions", "dev", "POST",
-        {"items": [{"event_type": et, "subscribed": False}]})
-    my_subs2 = api("/api/notification/subscriptions", "dev")
-    check(
-        not any(s.get("event_type") == et and s.get("subscribed") for s in my_subs2),
-        "R5", "能退订",
-    )
-
     outbox = api("/api/notification/outbox", "pm")
     check(isinstance(outbox, list), "R5", "通知发送记录可查")
     check(
         all("status" in o for o in outbox),
         "R5", "发送记录带状态（能看见发没发出去）",
     )
+    check(
+        all(len(o.get("recipient_names") or []) <= 1 for o in outbox),
+        "R5", "一条通知只发给被指派的那个人（不按角色广播）",
+    )
+
+    # 发送记录全员可见：研发也能看到同一份记录，不是「只给少数人看」的封闭设计
+    dev_outbox = api("/api/notification/outbox", "dev")
+    check(isinstance(dev_outbox, list), "R5", "普通研发也能看发送记录（全员可见）")
+
+    # 订阅矩阵已下掉：两个订阅接口都是 404
+    import urllib.error as _uerr
+
+    def _gone(path: str) -> bool:
+        try:
+            api(path, "pm")
+            return False
+        except _uerr.HTTPError as e:
+            return e.code == 404
+
+    check(_gone("/api/notification/event-types"), "R5", "订阅事件清单接口已下掉（404）")
+    check(_gone("/api/notification/subscriptions"), "R5", "订阅接口已下掉（404）")
 
     # 「只做通知」：业务数据在库里，不在飞书
     check(

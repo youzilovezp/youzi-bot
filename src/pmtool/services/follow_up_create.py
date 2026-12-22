@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from pmtool.models import FollowUp, Project, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import follow_up_codes as codes_svc
+from pmtool.services import notify as notify_svc
 from pmtool.services.commands_base import CommandError, NotFound
 
 CREATABLE_SOURCES = ("日常", "线上", "客户")
@@ -113,6 +114,8 @@ def create_follow_up(
         },
         actor.id,
     )
+    # 指派给别人才通知；自己给自己建的单子不用通知自己
+    notify_svc.enqueue_follow_up_assigned(session, fu, actor.id)
     return CreateFollowUpResult(
         follow_up_id=fu.id, code=fu.code, status=fu.status
     )

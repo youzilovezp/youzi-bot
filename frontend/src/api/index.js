@@ -152,6 +152,13 @@ export const api = {
     request(`/audit?entity=${entity}&entity_id=${entityId}`),
 
   // 看板（T5）
+  /** 看板式任务统计（度量页）：总数/已完成/到期/逾期 + 趋势 + 成员 */
+  taskStats: (params = {}, opts = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    ).toString()
+    return request(`/metrics/tasks${q ? `?${q}` : ''}`, opts)
+  },
   teamMetrics: (start, end, opts = {}) => {
     const q = new URLSearchParams()
     if (start) q.set('start', start)
@@ -212,6 +219,9 @@ export const api = {
   projectTestCounts: (id, opts = {}) => request(`/projects/${id}/test-counts`, opts),
 
   // lead 纠错（仅 lead，必须填理由）
+  /** 设工单截止日期（负责人本人或 pm/qa/lead）；null 表示清掉 */
+  setFollowUpDue: (id, dueAt) =>
+    post(`/commands/set-follow-up-due/${id}`, { due_at: dueAt }),
   correctFollowUp: (id, body) => post(`/commands/correct-follow-up/${id}`, body),
   correctRejectionTime: (id, body) =>
     post(`/commands/correct-rejection-time/${id}`, body),
@@ -222,13 +232,7 @@ export const api = {
     return request(`/rejections${q ? `?${q}` : ''}`, opts)
   },
 
-  // 通知订阅与发送记录
-  notificationEventTypes: (opts = {}) => request('/notification/event-types', opts),
-  notificationSubscriptions: (opts = {}) => request('/notification/subscriptions', opts),
-  setNotificationSubscriptions: (items) =>
-    post('/notification/subscriptions', { items }),
-  resetNotificationSubscription: (eventType) =>
-    post('/notification/subscriptions/reset', { event_type: eventType }),
+  // 发送记录（通知只在指派时发，没有订阅矩阵）
   notificationOutbox: (params = {}, opts = {}) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v != null && v !== '')

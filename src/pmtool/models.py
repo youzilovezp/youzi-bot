@@ -342,6 +342,9 @@ class FollowUp(Base):
     )
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # 截止日期（谁负责谁定）：度量页的「未来 1 天内到期 / 已逾期」直接数它。
+    # 可空 —— 老工单没有截止日期，不该被硬编一个假的。
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # 纠错：不覆盖原值，新记录指向被取代的记录
     superseded_by: Mapped[str | None] = mapped_column(String(36))
     # 反向指针：纠错产生的新记录指向被它取代的旧记录（追溯链用）

@@ -122,6 +122,12 @@ class VerifyFollowUpIn(BaseModel):
     verified_at: datetime | None = None
 
 
+class SetDueIn(BaseModel):
+    """截止日期：ISO 日期或时间，空值表示清掉。"""
+
+    due_at: str | None = None
+
+
 class CreateFollowUpIn(BaseModel):
     title: str
     detail: str | None = None
@@ -199,6 +205,24 @@ def api_create_follow_up(body: CreateFollowUpIn, session: SessionDep, user: User
         "code": res.code,
         "status": res.status,
     }
+
+
+@router.post("/commands/set-follow-up-due/{follow_up_id}")
+def api_set_follow_up_due(
+    follow_up_id: str, body: SetDueIn, session: SessionDep, user: UserDep
+):
+    """设置工单截止日期（负责人本人或 pm / qa / lead）。"""
+    from pmtool.services.follow_up_due import set_follow_up_due
+
+    try:
+        res = set_follow_up_due(session, user, follow_up_id, body.due_at)
+    except cmd.NotFound as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except perm.PermissionDenied as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    except cmd.CommandError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"follow_up_id": res.follow_up_id, "due_at": res.due_at}
 
 
 @router.post("/commands/start-follow-up/{follow_up_id}")
@@ -340,6 +364,21 @@ def api_follow_ups(
                 session.query(TestRound).filter(TestRound.id.in_(round_ids)).all()
             )
             round_map = {r.id: r for r in round_rows}
+    # 所属需求：项目登记的需求文档（取最新一版）。缺陷管理页要能一眼看出
+    # 这条缺陷是哪个需求的缺口，而不是只有一串 project_id。
+    from pmtool.models import RequirementDoc
+
+    req_map: dict[str, RequirementDoc] = {}
+    proj_ids = sorted({f.project_id for f in rows if f.project_id})
+    if proj_ids:
+        docs = (
+            session.query(RequirementDoc)
+            .filter(RequirementDoc.project_id.in_(proj_ids))
+            .order_by(RequirementDoc.updated_at)
+            .all()
+        )
+        for d in docs:
+            req_map[d.project_id] = d  # 按 updated_at 升序遍历，最后留下的最新
     # 撤销信息：看板移动要可逆，界面要知道能不能撤、能撤到哪
     from pmtool.services import commands_undo as undo_svc
 
@@ -382,6 +421,15 @@ def api_follow_ups(
                 "origin_assignment_id": f.origin_assignment_id,
                 "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
                 "verified_at": f.verified_at.isoformat() if f.verified_at else None,
+                # 截止日期：度量页数「到期 / 逾期」的输入，弹窗里可改
+                "due_at": f.due_at.isoformat() if f.due_at else None,
+                # 所属需求（项目最新需求文档），缺陷管理页的「所属需求」列
+                "requirement_id": (
+                    req_map[f.project_id].id if f.project_id in req_map else None
+                ),
+                "requirement_title": (
+                    req_map[f.project_id].title if f.project_id in req_map else None
+                ),
                 # 派生值（不落库）
                 "reopen_count": audit_svc.reopen_count(session, f.id),
                 # 撤销（看板移动可逆）
@@ -483,25 +531,6 @@ def api_pass_round(round_id: str, session: SessionDep, user: UserDep):
     except IllegalTransition as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     return {"round_id": res.round_id, "round_no": res.round_no, "result": res.result}
-
-
-@router.post("/commands/escalate-overdue")
-def api_escalate_overdue(session: SessionDep, user: UserDep):
-    """手动触发一次验收超时扫描（SLA 自动升级）。仅 lead 可调。
-
-    定时任务每 SLA_SCAN_INTERVAL_SECONDS 自动跑同一个函数（outbox_worker.run_sla_scan）；
-    这个端点供手动补扫 / 运维排查 / 测试用。幂等：同一轮只升级一次。
-    """
-    if user.role != "lead":
-        raise HTTPException(status_code=403, detail="只有管理员能手动触发验收超时升级")
-    from pmtool.services import sla as sla_svc
-
-    escalated = sla_svc.escalate_overdue(session)
-    return {
-        "escalated": escalated,
-        "count": len(escalated),
-        "sla_hours": sla_svc.sla_hours(),
-    }
 
 
 @router.get("/rounds")

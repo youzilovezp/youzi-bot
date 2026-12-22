@@ -5,7 +5,7 @@
 - 摘要计数与接口一致；接手记录表有项目与轮次摘要
 - 点一行展开「轮次明细」；归属打回明细表存在
 - 页面不出现比率（没有 %）
-- 从度量页「在独立页打开」链接可跳到这里
+- 从度量页「各成员任务统计」点成员名字可跳到这里
 """
 
 from __future__ import annotations
@@ -96,15 +96,15 @@ def main() -> int:
             ok(first["title"] in page.locator("body").inner_text(),
                f"打回明细里有工单「{first['title']}」")
 
-        print("\n### 5. 度量页的独立页入口")
-        as_user(page, "qa", f"/metrics?tab=personal&user={dev_id}")
+        print("\n### 5. 度量页成员统计里的独立页入口")
+        as_user(page, "qa", "/metrics")
         page.wait_for_timeout(1600)
-        link = page.locator("a:has-text('在独立页打开')")
-        ok(link.count() >= 1, "度量页个人层有「在独立页打开」入口")
+        link = page.locator("a.member-link").first
+        ok(link.count() >= 1, "度量页成员统计里有进事实清单的链接")
         if link.count():
-            link.first.click()
+            link.click()
             page.wait_for_timeout(1200)
-            ok(f"/personal/{dev_id}" in page.url, f"点入口跳到独立页（{page.url}）")
+            ok("/personal/" in page.url, f"点成员名字跳到独立页（{page.url}）")
 
         ok(not [e for e in errs if "401" not in e],
            f"页面无 JS 异常（{[e for e in errs if '401' not in e]}）")

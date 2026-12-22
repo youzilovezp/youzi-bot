@@ -17,11 +17,8 @@ from pmtool.models import DevAssignment, FollowUp, Rejection, TestRound, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import follow_up_codes as codes_svc
 from pmtool.services import permissions as perm
-from pmtool.services.commands_base import (
-    CommandError,
-    NotFound,
-    enqueue_notice,
-)
+from pmtool.services import notify as notify_svc
+from pmtool.services.commands_base import CommandError, NotFound
 from pmtool.services.follow_up_create import VALID_SEVERITIES
 from pmtool.state_machines import IllegalTransition, round_can_transition
 
@@ -159,28 +156,16 @@ def reject_round(
             },
             actor.id,
         )
+        # 打回生成的工单是有主的：谁背这张单子就私聊告诉谁
+        notify_svc.enqueue_follow_up_assigned(session, fu, actor.id)
 
-    # 5. 审计 + 通知
+    # 5. 审计
     audit_svc.record(
         session, audit_svc.AuditEntry("test_round", rnd.id, "result", "待验收", "打回", actor.id)
     )
     audit_svc.record(
         session,
         audit_svc.AuditEntry("rejection", rej.id, "test_round_id", None, round_id, actor.id),
-    )
-    enqueue_notice(
-        session,
-        "round.rejected",
-        rej.id,
-        payload=json.dumps(
-            {
-                "round_id": round_id,
-                "rejection_id": rej.id,
-                "project_id": rnd.project_id,
-                "follow_up_ids": follow_up_ids,
-                "follow_up_count": len(follow_up_ids),
-            }
-        ),
     )
     return RejectResult(
         round_id=round_id, rejection_id=rej.id, follow_up_ids=follow_up_ids

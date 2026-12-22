@@ -36,9 +36,9 @@ def main():
             "/projects": ["健康度信号做成列", "派生"],
             "/acceptance": ["待我验收 / 全部轮次"],
             "/board": ["看板 + 表格双视图"],
-            "/metrics": ["口径版本", "团队层出比率，个人层只出事实清单"],
+            "/metrics": ["手算对账", "口径版本"],
             "/corrections": ["纠错改的是业绩口径"],
-            "/notifications": ["订阅你想收到的通知"],
+            "/notifications": ["我的订阅", "订阅你想收到的通知"],
             "/settings": ["默认用飞书登录（登录页）"],
         }
         for path, phrases in gone.items():
@@ -72,13 +72,13 @@ def main():
         )
         M.ok("建号、改角色、停用与重置密码" not in utxt, "人员页说明已精简（不再复述页面内容）")
 
-        # 3. 度量的实时数据行（口径版本/计算时间）保留
+        # 3. 度量页说清数的是什么（任务总数/已完成/到期/逾期）
         M.as_user(pg, "admin", "/metrics")
         pg.wait_for_timeout(600)
         mtxt = main_text(pg)
         M.ok(
-            "统计时间范围" in mtxt or "数据截止" in mtxt,
-            "度量页说清统计时间范围",
+            "任务总数" in mtxt and "已逾期" in mtxt,
+            "度量页说清数的是什么（任务统计口径）",
         )
 
         # 4. .note 降到 caption 档（12px），且颜色仍是 --pm-ink-ghost

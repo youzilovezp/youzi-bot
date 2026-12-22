@@ -1,4 +1,7 @@
-"""验收 SLA 超时升级：接口超时标记 + UI 超时标签 + 手动触发升级 + outbox 通知。
+"""验收 SLA 超时标记：接口 is_overdue + UI「已超时」标签。
+
+（2026-12：超时不再升级成通知，通知只在指派时发给被指派的人，
+所以手动触发升级与 outbox 那两段已删。）
 
 隔离跑时需要 API 带 ACCEPTANCE_SLA_HOURS=0（否则刚提交的待验收轮次不到 24h，
 不会超时）。scripts/ui_verify_isolated.sh 见到本脚本会自动注入这个值，
@@ -56,28 +59,7 @@ def main() -> int:
         "终态轮次 is_overdue=False（不催已判完的轮次）",
     )
 
-    print("\n### 2. 事件目录：新增「验收超时」可订阅")
-    types = api("/api/notification/event-types", "qa")
-    spec = next((t for t in types if t["key"] == "round.sla_overdue"), None)
-    ok(spec is not None, "event-types 里有 round.sla_overdue")
-    ok(bool(spec and spec.get("label")) and bool(spec and spec.get("description")),
-       "验收超时事件有中文名与说明")
-
-    print("\n### 3. 手动触发升级（仅 lead）+ 幂等")
-    r = api("/api/commands/escalate-overdue", "lead", "POST")
-    ok(r.get("count", 0) >= 1, f"lead 触发升级成功（count={r.get('count')}）")
-    ok(round_pending in (r.get("escalated") or []), "被升级的轮次里包含待验收轮次")
-    r2 = api("/api/commands/escalate-overdue", "lead", "POST")
-    ok(r2.get("count") == 0, f"再点一次不重复升级（count={r2.get('count')}）")
-
-    outbox = api("/api/notification/outbox?event_type=round.sla_overdue", "lead")
-    ok(len(outbox) >= 1, f"outbox 有 round.sla_overdue 记录（{len(outbox)} 条）")
-    first = outbox[0] if outbox else {}
-    ok(first.get("event_label") == "验收超时", f"outbox 事件中文名（{first.get('event_label')}）")
-    body = first.get("body") or ""
-    ok("第" in body and "轮" in body, f"通知正文说清轮次：{body[:60]!r}")
-
-    print("\n### 4. UI：验收页与项目详情的待验收行显示「已超时」")
+    print("\n### 2. UI：验收页与项目详情的待验收行显示「已超时」")
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})

@@ -82,6 +82,22 @@
         <dt>所属项目</dt>
         <dd>{{ projectName || item?.project_name || item?.project_id || '—' }}</dd>
       </div>
+      <!-- 所属需求：后端 GET /follow-ups 按项目反查最新一版需求文档给的。
+           没有独立「缺陷管理」页之后，这里就是需求与工单之间的唯一连结点。 -->
+      <div class="fu-field">
+        <dt>所属需求</dt>
+        <dd>
+          <router-link
+            v-if="item?.requirement_id"
+            class="fu-link"
+            :to="{ path: `/projects/${item.project_id}`, query: { tab: 'docs' } }"
+            :title="item.requirement_title || '看需求文档'"
+          >
+            {{ item.requirement_title || '需求文档' }}
+          </router-link>
+          <span v-else>未登记需求</span>
+        </dd>
+      </div>
       <div class="fu-field">
         <dt>哪一轮验收打的</dt>
         <dd>
@@ -99,6 +115,25 @@
       <div class="fu-field">
         <dt>创建时间</dt>
         <dd class="tabular-nums">{{ formatDateTime(item?.created_at) || '—' }}</dd>
+      </div>
+      <!-- 截止日期：度量页的「未来 1 天内到期 / 已逾期」就数它。
+           可空 —— 没定就是不进那两个数，不硬编一个假日期。 -->
+      <div class="fu-field">
+        <dt>截止日期</dt>
+        <dd class="fu-due">
+          <n-date-picker
+            size="small"
+            type="date"
+            :value="dueTs"
+            :loading="savingDue"
+            :disabled="!item?.id"
+            clearable
+            placeholder="未定"
+            aria-label="截止日期"
+            @update:value="saveDue"
+          />
+          <span v-if="overdueNow" class="fu-due-overdue">已逾期</span>
+        </dd>
       </div>
       <!-- 优先级只在真的与严重度不同时才出现：
            priority 是 severity 的副本（新建工单、验收打回都写同一个值），
@@ -194,6 +229,36 @@ const events = ref([])
 const eventsLoading = ref(false)
 const error = ref(null)
 const busy = ref(false)
+const savingDue = ref(false)
+
+/** 截止日期在日期选择器里是毫秒时间戳；没有就是 null */
+const dueTs = computed(() => {
+  const raw = props.item?.due_at
+  if (!raw) return null
+  const t = new Date(raw).getTime()
+  return Number.isNaN(t) ? null : t
+})
+
+/** 未关闭且已过截止日期 —— 与度量页「已逾期」同一个判据 */
+const overdueNow = computed(() => {
+  if (!dueTs.value || props.item?.status === '已关闭') return false
+  return dueTs.value < Date.now()
+})
+
+async function saveDue(ts) {
+  if (!props.item?.id || savingDue.value) return
+  savingDue.value = true
+  try {
+    const iso = ts == null ? null : new Date(ts).toISOString()
+    await api.setFollowUpDue(props.item.id, iso)
+    notify.success(iso ? '截止日期已更新' : '截止日期已清掉')
+    emit('changed')
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    savingDue.value = false
+  }
+}
 
 /** 当前工单能做的动作（与表格、看板共用 actionsFor，三处语义一致） */
 const actions = computed(() => actionsFor(props.item).primary)
@@ -389,6 +454,16 @@ function onUpdateShow(v) {
 }
 
 /* 字段区：三列属性面板 */
+.fu-due {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+}
+.fu-due-overdue {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-danger);
+  font-weight: 600;
+}
 .fu-fields {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

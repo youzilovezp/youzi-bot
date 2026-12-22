@@ -2,7 +2,7 @@
 
 覆盖契约：
 1. notification_outbox 含幂等键 / 重试 / 限频
-2. 事件→接收人映射可配
+2. 事件→接收人映射可配（默认只有指派类事件，见 test_t28）
 3. mock 下限频与断网不丢不重
 4. open_id 映射失败有降级
 5. 凭据全部读环境变量
@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import uuid
@@ -24,11 +25,12 @@ from pmtool.models import (  # noqa: E402
     FollowUp,
     NotificationOutbox,
     Project,
-    TestRound,
     User,
 )
 from pmtool.services import commands as cmd  # noqa: E402
+from pmtool.services import follow_up_create  # noqa: E402
 from pmtool.services import notify  # noqa: E402
+from pmtool.services.commands_base import enqueue_notice  # noqa: E402
 
 
 def _uid() -> str:
@@ -53,92 +55,81 @@ def world(db):
     return {"pm": pm, "dev": dev, "qa": qa, "lead": lead, "project": proj, "assignment": asg}
 
 
+def _assign_to_dev(db, world, assignee=None) -> FollowUp:
+    """建一张指派给某人的工单 —— 这是现在唯一会发通知的动作。"""
+    res = follow_up_create.create_follow_up(
+        db,
+        world["pm"],
+        title="登录页白屏",
+        project_id=world["project"].id,
+        assignee_id=(assignee or world["dev"]).id,
+    )
+    db.flush()
+    return db.get(FollowUp, res.follow_up_id)
+
+
+def _assigned_outbox(db, fu) -> NotificationOutbox:
+    return db.execute(
+        select(NotificationOutbox).where(
+            NotificationOutbox.idempotency_key.like(f"follow_up.assigned:{fu.id}:%")
+        )
+    ).scalars().one()
+
+
 # ---------------------------------------------------------------------------
 # 1. outbox 幂等键
 # ---------------------------------------------------------------------------
 def test_outbox_has_unique_idempotency_key(db, world):
     """同一幂等键只能落一条（重复调度不会重复发）。"""
     db.add(NotificationOutbox(
-        event_type="round.submitted", idempotency_key="same-key", payload="{}"
+        event_type="dev.assigned", idempotency_key="same-key", payload="{}"
     ))
     db.flush()
     db.add(NotificationOutbox(
-        event_type="round.submitted", idempotency_key="same-key", payload="{}"
+        event_type="dev.assigned", idempotency_key="same-key", payload="{}"
     ))
     with pytest.raises(Exception):
         db.flush()
 
 
-def test_commands_generate_distinct_keys_for_repeated_events(db, world):
-    """同一工单反复复验 → 幂等键序号自增，不冲突。"""
-    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
-    rej = cmd.reject_round(
-        db, world["qa"], rnd.round_id,
-        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
-    )
-    db.flush()
-    fid = rej.follow_up_ids[0]
-
-    cmd.resolve_follow_up(db, world["dev"], fid)
-    cmd.verify_follow_up(db, world["qa"], fid, passed=False)
-    db.flush()
-    cmd.resolve_follow_up(db, world["dev"], fid)
-    cmd.verify_follow_up(db, world["qa"], fid, passed=True)
+def test_enqueue_generates_distinct_keys_per_entity(db, world):
+    """同一实体反复落通知 → 幂等键序号自增，不冲突（老的那条也不被覆盖）。"""
+    enqueue_notice(db, "follow_up.assigned", "fu-x", "{}")
+    enqueue_notice(db, "follow_up.assigned", "fu-x", "{}")
     db.flush()
 
-    outs = db.execute(
-        select(NotificationOutbox).where(
-            NotificationOutbox.event_type.in_(["follow_up.verified", "follow_up.closed"])
-        )
-    ).scalars().all()
-    keys = [o.idempotency_key for o in outs]
-    # 复验不通过 → follow_up.verified；复验通过 → follow_up.closed（分开的事件类型）
-    assert len(outs) == 2
-    assert len(keys) == len(set(keys)), "幂等键不能冲突"
-    assert {o.event_type for o in outs} == {"follow_up.verified", "follow_up.closed"}
+    keys = [
+        o.idempotency_key
+        for o in db.execute(
+            select(NotificationOutbox).where(
+                NotificationOutbox.event_type == "follow_up.assigned",
+                NotificationOutbox.idempotency_key.like("follow_up.assigned:fu-x:%"),
+            )
+        ).scalars()
+    ]
+    assert sorted(keys) == [
+        "follow_up.assigned:fu-x:0",
+        "follow_up.assigned:fu-x:1",
+    ]
 
 
 # ---------------------------------------------------------------------------
 # 2. 事件 → 接收人映射可配
 # ---------------------------------------------------------------------------
-def test_default_route_maps_round_submitted_to_qa_and_lead(db, world):
-    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
-    out = db.execute(
-        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
-    ).scalars().one()
+def test_assignment_route_targets_only_the_assignee(db, world):
+    fu = _assign_to_dev(db, world)
+    out = _assigned_outbox(db, fu)
 
-    recipients = notify.resolve_recipients(db, "round.submitted", {"round_id": rnd.round_id})
-    roles = {u.role for u in recipients}
-    assert "qa" in roles and "lead" in roles
-
-
-def test_reject_route_notifies_issue_assignee_and_pm(db, world):
-    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
-    rej = cmd.reject_round(
-        db, world["qa"], rnd.round_id,
-        [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+    recipients = notify.resolve_recipients(
+        db, "follow_up.assigned", json.loads(out.payload)
     )
-    db.flush()
-    payload = {
-        "round_id": rnd.round_id,
-        "project_id": world["project"].id,
-        "follow_up_ids": rej.follow_up_ids,
-    }
-    recipients = notify.resolve_recipients(db, "round.rejected", payload)
-    ids = {u.id for u in recipients}
-    assert world["dev"].id in ids  # 责任研发
-    assert world["pm"].id in ids   # 项目 PM
+    assert {u.id for u in recipients} == {world["dev"].id}
 
 
 def test_routes_are_configurable(db, world):
-    """调用方可传入自定义映射覆盖默认。"""
+    """调用方可传入自定义映射覆盖默认（显式传 routes 才按角色广播）。"""
     custom = {"round.submitted": notify.EventRoute(roles=("pm",))}
-    recipients = notify.resolve_recipients(
-        db, "round.submitted", {}, routes=custom
-    )
+    recipients = notify.resolve_recipients(db, "round.submitted", {}, routes=custom)
     assert [u.role for u in recipients] == ["pm"]
 
 
@@ -150,24 +141,20 @@ def test_unknown_event_has_no_recipients(db, world):
 # 3. mock 下限频与断网：不丢不重
 # ---------------------------------------------------------------------------
 def test_dispatch_sends_and_marks_sent(db, world):
-    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
+    fu = _assign_to_dev(db, world)
     n = notify.MockNotifier()
     report = notify.dispatch_outbox(db, n)
     db.flush()
     assert report.sent >= 1
     assert len(n.sent) >= 1
-    out = db.execute(
-        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
-    ).scalars().one()
+    out = _assigned_outbox(db, fu)
     assert out.status == "已发"
     assert out.sent_at is not None
 
 
 def test_dispatch_is_idempotent_no_double_send(db, world):
     """已发的不再发（不重）。"""
-    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
+    _assign_to_dev(db, world)
     n = notify.MockNotifier()
     notify.dispatch_outbox(db, n)
     db.flush()
@@ -180,24 +167,20 @@ def test_dispatch_is_idempotent_no_double_send(db, world):
 
 def test_network_failure_keeps_pending_for_retry(db, world):
     """断网：不丢，状态保持待发，attempts+1，可重试。"""
-    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
+    fu = _assign_to_dev(db, world)
     n = notify.MockNotifier()
     n.should_fail = True
     report = notify.dispatch_outbox(db, n)
     db.flush()
     assert report.failed >= 1
-    out = db.execute(
-        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
-    ).scalars().one()
+    out = _assigned_outbox(db, fu)
     assert out.status == "待发"
     assert out.attempts >= 1
     assert out.last_error is not None
 
 
 def test_retry_succeeds_after_failure(db, world):
-    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
+    fu = _assign_to_dev(db, world)
     n = notify.MockNotifier()
     n.should_fail = True
     notify.dispatch_outbox(db, n)
@@ -205,26 +188,19 @@ def test_retry_succeeds_after_failure(db, world):
     n.should_fail = False
     notify.dispatch_outbox(db, n)
     db.flush()
-    out = db.execute(
-        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
-    ).scalars().one()
-    assert out.status == "已发"
+    assert _assigned_outbox(db, fu).status == "已发"
 
 
 def test_max_attempts_marks_failed_with_fallback_todo(db, world):
     """超过最大重试次数 → 标记失败，并产出系统内待办（不丢）。"""
-    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
+    fu = _assign_to_dev(db, world)
     n = notify.MockNotifier()
     n.should_fail = True
     for _ in range(notify.MAX_ATTEMPTS):
         report = notify.dispatch_outbox(db, n)
         db.flush()
     assert report.fallback_todos, "应当留下系统内待办"
-    out = db.execute(
-        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.submitted")
-    ).scalars().one()
-    assert out.status == "失败"
+    assert _assigned_outbox(db, fu).status == "失败"
 
 
 def test_rate_limiter_blocks_beyond_qps():
@@ -240,11 +216,9 @@ def test_rate_limiter_blocks_beyond_qps():
 
 def test_dispatch_defers_when_rate_limited(db, world):
     """被限流的接收人顺延到下一轮（deferred），不是失败。"""
-    rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
-    # 把 qa 的 open_id 设为唯一接收人，并先打满窗口
+    _assign_to_dev(db, world)
     limiter = notify.RateLimiter(max_per_second=1, clock=lambda: 0.0)
-    limiter.allow(world["qa"].feishu_open_id)
+    limiter.allow(world["dev"].feishu_open_id)
     n = notify.MockNotifier()
     report = notify.dispatch_outbox(db, n, limiter=limiter)
     assert report.deferred >= 1
@@ -254,23 +228,20 @@ def test_dispatch_defers_when_rate_limited(db, world):
 # 4. open_id 映射失败有降级
 # ---------------------------------------------------------------------------
 def test_missing_open_id_falls_back_without_crashing(db, world):
-    """接收人没有 open_id → 记降级待办，不抛异常，不影响其他人。"""
-    world["qa"].feishu_open_id = None
+    """接收人没有 open_id → 记降级待办，不抛异常。"""
+    world["dev"].feishu_open_id = None
     db.flush()
-    cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
-    db.flush()
+    _assign_to_dev(db, world)
 
     n = notify.MockNotifier()
     report = notify.dispatch_outbox(db, n)
     db.flush()
     assert report.fallback_todos, "缺 open_id 应当留下降级待办"
-    # lead 仍能收到
-    assert any(ou == world["lead"].feishu_open_id for ou, _, _ in n.sent)
+    assert n.sent == [], "没有可投递的 open_id，不该假装发成功"
 
 
 def test_no_recipients_marks_skipped_with_todo(db, world):
-    """没有任何可通知对象 → 标记跳过 + 系统内待办。"""
-    # 造一条只通知 dev 角色的事件，但把所有 dev 停用
+    """没有任何可通知对象 → 标记跳过。"""
     for u in db.query(User).filter(User.role == "dev"):
         u.active = False
     db.flush()
@@ -279,7 +250,6 @@ def test_no_recipients_marks_skipped_with_todo(db, world):
         idempotency_key="no-recipients",
         payload="{}",
     ))
-    # 让角色全是 dev 的自定义路由生效
     custom = {"round.submitted": notify.EventRoute(roles=("dev",))}
     recipients = notify.resolve_recipients(db, "round.submitted", {}, routes=custom)
     assert recipients == []
@@ -320,41 +290,40 @@ def test_credentials_never_hardcoded_in_source():
         assert "cli_" not in text or "getenv" in text or "environ" in text
 
 
-def test_reject_round_real_payload_resolves_dev_and_pm(db, world):
-    """回归：命令层写入的真实 payload 必须能被 resolve_recipients 解析出责任研发与 PM。
+def test_reject_round_real_payload_resolves_to_the_assignee(db, world):
+    """回归：打回生成的工单落的是真实 payload，resolve 时要能解析出背单的研发。
 
-    审计员指出：reject_round 原先的 payload 只有 round_id/rejection_id/follow_up_count，
-    而 resolve_recipients 需要 project_id 与 follow_up_ids → 实际只通知到 lead。
+    之前 payload 只有 round_id / follow_up_count，resolve 需要 project_id 与
+    follow_up_ids，于是实际一个收件人都没解析出来；现在改成逐张工单落
+    follow_up.assigned，payload 里直接带 assignee_id。
     """
     rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
     db.flush()
-    cmd.reject_round(
+    res = cmd.reject_round(
         db, world["qa"], rnd.round_id,
         [cmd.IssueInput(title="问题", responsibility="研发", assignee_id=world["dev"].id)],
     )
     db.flush()
 
     out = db.execute(
-        select(NotificationOutbox).where(NotificationOutbox.event_type == "round.rejected")
+        select(NotificationOutbox).where(
+            NotificationOutbox.idempotency_key.like(
+                f"follow_up.assigned:{res.follow_up_ids[0]}:%"
+            )
+        )
     ).scalars().one()
-    import json as _json
+    payload = json.loads(out.payload)
+    assert payload.get("assignee_id") == world["dev"].id
+    assert payload.get("project_id") == world["project"].id
 
-    payload = _json.loads(out.payload)
-    assert payload.get("project_id"), payload
-    assert payload.get("follow_up_ids"), payload
-
-    recipients = notify.resolve_recipients(db, "round.rejected", payload)
-    ids = {u.id for u in recipients}
-    assert world["dev"].id in ids, f"责任研发未通知: {ids}"
-    assert world["pm"].id in ids, f"项目 PM 未通知: {ids}"
+    recipients = notify.resolve_recipients(db, "follow_up.assigned", payload)
+    assert {u.id for u in recipients} == {world["dev"].id}
 
 
 def test_notifier_content_is_valid_json_escaped():
     """回归：真实通知器的 content 必须是合法 JSON（标题里的引号不能弄坏 JSON）。"""
     content = notify.FeishuNotifier.build_content('标题含"引号"', '正文 {a: 1}')
-    import json as _json
-
-    parsed = _json.loads(content)
+    parsed = json.loads(content)
     assert '标题含"引号"' in parsed["text"]
 
 

@@ -1,13 +1,11 @@
-"""通知订阅与发送记录的 HTTP 端点。
+"""通知发送记录的 HTTP 端点。
 
-对应需求「通知订阅与发送记录」：
-    GET  /api/notification/event-types      可订阅的事件类型清单
-    GET  /api/notification/subscriptions    我的订阅状态
-    POST /api/notification/subscriptions    订阅 / 退订（批量）
-    GET  /api/notification/outbox           发送记录（含失败原因）
-    POST /api/notification/outbox/{id}/retry  重试一条失败的通知
+产品口径（2026-12 修订）：**只在指派时私聊通知被指派的人**（项目负责人 /
+工单负责人）。之前那张「人 × 事件类型 × 三态」的订阅矩阵（12 个事件）连同
+订阅表一起砍掉 —— 没人维护，界面又重。
 
-订阅粒度：人 × 事件类型。
+    GET  /api/notification/outbox              发送记录（含失败原因）
+    POST /api/notification/outbox/{id}/retry   重试一条失败的通知
 """
 
 from __future__ import annotations
@@ -16,101 +14,17 @@ import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from pmtool.api.routes import get_current_user, get_session
 from pmtool.models import NotificationOutbox, User
-from pmtool.services import notification_subscriptions as subs_svc
-from pmtool.services import notification_text
+from pmtool.services import notification_text, notify
 from pmtool.services.notify import _render_context
 
 router = APIRouter(prefix="/api/notification", tags=["notification"])
 
 SessionDep = Annotated[Session, Depends(get_session, scope="function")]
 UserDep = Annotated[User, Depends(get_current_user, scope="function")]
-
-
-class SubscriptionItem(BaseModel):
-    event_type: str
-    subscribed: bool
-
-
-class SetSubscriptionsIn(BaseModel):
-    items: list[SubscriptionItem] = Field(min_length=1, max_length=50)
-
-
-class ResetSubscriptionIn(BaseModel):
-    event_type: str
-
-
-# ---------------------------------------------------------------------------
-# 事件类型清单
-# ---------------------------------------------------------------------------
-@router.get("/event-types")
-def api_event_types(session: SessionDep, user: UserDep):
-    """可订阅的事件类型（含中文名、说明、默认接收角色）。
-
-    带 my_state：当前登录的人对这个事件的订阅状态。
-    """
-    states = subs_svc.get_subscriptions(session, user.id)
-    return [
-        {
-            "key": e.key,
-            "label": e.label,
-            "description": e.description,
-            "default_roles": list(e.default_roles),
-            # 默认路由不是「按角色广播」时（指派研发只通知本人、阻塞通知负责人），
-            # 用这句说明默认通知谁，否则界面会显示「不通知」，让人以为收不到
-            "default_hint": e.default_hint,
-            "my_state": states.get(e.key),
-        }
-        for e in subs_svc.EVENT_TYPES
-    ]
-
-
-# ---------------------------------------------------------------------------
-# 我的订阅
-# ---------------------------------------------------------------------------
-@router.get("/subscriptions")
-def api_my_subscriptions(session: SessionDep, user: UserDep):
-    states = subs_svc.get_subscriptions(session, user.id)
-    return [
-        {
-            "event_type": e.key,
-            "label": e.label,
-            "subscribed": states.get(e.key) == "subscribed",
-            "state": states.get(e.key),
-        }
-        for e in subs_svc.EVENT_TYPES
-    ]
-
-
-@router.post("/subscriptions")
-def api_set_subscriptions(body: SetSubscriptionsIn, session: SessionDep, user: UserDep):
-    """批量订阅 / 退订。"""
-    try:
-        results = subs_svc.set_subscriptions_bulk(
-            session, user, [(i.event_type, i.subscribed) for i in body.items]
-        )
-    except subs_svc.SubscriptionError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    return results
-
-
-@router.post("/subscriptions/reset")
-def api_reset_subscription(
-    body: ResetSubscriptionIn, session: SessionDep, user: UserDep
-):
-    """把一种事件恢复成「默认（按角色发）」。
-
-    之前只能订阅 / 退订，退订之后**回不去默认** —— 用户的意图是
-    「按角色发就好」，但没这个出口。现在补上这一态。
-    """
-    try:
-        return subs_svc.reset_subscription(session, user, body.event_type)
-    except subs_svc.SubscriptionError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +57,12 @@ def api_outbox(
         if not isinstance(payload, dict):
             payload = {}
         ctx = _render_context(session, payload, o.event_type)
+        # 收件人姓名：谁该收到这条私聊（发送记录对全员可见，看的人要能对上人）
+        try:
+            people = notify.resolve_recipients(session, o.event_type, payload)
+            recipient_names = [u.name for u in people]
+        except Exception:  # 渲染失败不能把整个列表拖垮
+            recipient_names = []
         out.append(
             {
                 "id": o.id,
@@ -155,6 +75,7 @@ def api_outbox(
                 "sent_at": o.sent_at.isoformat() if o.sent_at else None,
                 "feishu_message_id": o.feishu_message_id,
                 "last_error": o.last_error,
+                "recipient_names": recipient_names,
                 # 渲染后的正文（人能读懂的那份），原始 payload 仍保留在 payload 字段
                 "body": notification_text.render_body(o.event_type, o.payload, ctx),
                 "payload": o.payload,

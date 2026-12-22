@@ -29,6 +29,7 @@ import {
   NBreadcrumbItem,
   NAlert,
   NCheckbox,
+  NDatePicker,
 } from 'naive-ui'
 
 const components = {
@@ -58,6 +59,7 @@ const components = {
   NBreadcrumbItem,
   NAlert,
   NCheckbox,
+  NDatePicker,
 }
 
 export default {

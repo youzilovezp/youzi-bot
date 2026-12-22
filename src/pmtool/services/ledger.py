@@ -463,22 +463,6 @@ def add_blocker(
     audit_svc.record_changes(
         session, "blocker", blk.id, {"title": (None, blk.title), "level": (None, blk.level)}, actor.id
     )
-    # 通知阻塞负责人与项目 PM：阻塞是需要有人处理的
-    enqueue_notice(
-        session,
-        "blocker.added",
-        blk.id,
-        payload=json.dumps(
-            {
-                "blocker_id": blk.id,
-                "project_id": project_id,
-                "title": blk.title,
-                "level": blk.level,
-                "owner_id": owner_id,
-            },
-            ensure_ascii=False,
-        ),
-    )
     return blk
 
 
@@ -496,21 +480,6 @@ def clear_blocker(session: Session, actor: User, blocker_id: str) -> Blocker:
     session.flush()
     audit_svc.record_changes(
         session, "blocker", blk.id, {"cleared_at": (None, blk.cleared_at)}, actor.id
-    )
-    enqueue_notice(
-        session,
-        "blocker.cleared",
-        blk.id,
-        payload=json.dumps(
-            {
-                "blocker_id": blk.id,
-                "project_id": blk.project_id,
-                "title": blk.title,
-                "level": blk.level,
-                "owner_id": blk.owner_id,
-            },
-            ensure_ascii=False,
-        ),
     )
     return blk
 

@@ -17,10 +17,10 @@
 | # | 原始需求 | 实现状态 | 证据 | 缺口 |
 |---|---|---|---|---|
 | 1 | **项目管理工具，管项目进展**：项目是什么、需求文档在哪、测试出现什么问题、**测试了几次**、现在进度是什么、研发谁接手 | 已实现 | 项目列表（含健康度派生列）、项目详情 3 个 Tab（概览 / 需求文档 / 验收轮次；默认落在概览）；看板是干活入口（`/board`，范围下拉选项目），侧栏「项目」是管理入口（建项目、项目台账、项目详情）；需求文档支持**上传文件**（≤5MB，存 `requirement_docs.file_content`）与**贴链接**两种登记方式，`POST /api/projects/{id}/docs/upload`、`GET .../docs/{doc_id}/file`、`GET /api/projects/{id}/test-counts`、`test_runs` 登记与查询；**需求文档版本快照**（`requirement_doc_versions`）：登记文档即写初始快照、`POST .../docs/{doc_id}/versions` 追加新版本、`GET .../versions` 版本历史、`GET .../versions/{vid}` 正文快照在线预览、`GET .../diff` 字段 + 正文按行 diff；DocsTab 有「版本历史」弹窗 | 正文仍在外部系统（飞书文档 / GitHub），系统只存可选的纯文本快照（≤20000 字）；外部改文档不自动同步，需手动登记新版本 |
-| 2 | **看研发过程度量**（原话「研发业绩」） | 已实现（团队层） | 口径表 v1 冻结的指标全部实现：接手数、一次通过率、平均验收轮次、返工率、N 次内通过率（N=2/N=3）、在手项目数、被打回轮次、打回问题数（按 severity）、研发被打回次数、修复时长（median/P90，按 severity）、返工周期；个人层只出可下钻事实清单（不出比率、不排名），独立页 `/personal/:userId`：接手记录（含轮次摘要，点行展开轮次明细）+ 归属打回明细 | 无（口径表之外的「一次通过率的项目数明细」「跟进工单数」未做） |
+| 2 | **看任务统计**（原话「统计页要像板栗看板那样」） | 已实现（看板式任务统计） | 看板式统计页 `/metrics`：任务总数 / 已完成 / 未来 1 天内到期 / 已逾期四张卡 + 任务完成情况 + 近 N 日累积完成趋势（手写 SVG 柱+折线）+ 各列表未完成 + 各成员任务统计；数据源 `GET /api/metrics/tasks`（全员可见），到期/逾期数 `follow_ups.due_at`（负责人或 pm/qa/lead 可在工单详情改，走 `set-follow-up-due` 命令并写审计）；没定日期的条数在页面上单独列出。**缺口**：v1 冻结的 11 条团队层指标（`GET /api/metrics/team`）仍然后端可用，但页面上已经没有那批卡片了 | 口径表 v1 冻结的指标全部实现：接手数、一次通过率、平均验收轮次、返工率、N 次内通过率（N=2/N=3）、在手项目数、被打回轮次、打回问题数（按 severity）、研发被打回次数、修复时长（median/P90，按 severity）、返工周期；个人层只出可下钻事实清单（不出比率、不排名），独立页 `/personal/:userId`：接手记录（含轮次摘要，点行展开轮次明细）+ 归属打回明细 | 无（口径表之外的「一次通过率的项目数明细」「跟进工单数」未做） |
 | 3 | **流程**：研发自测完成 → 交产品验收/测试 → 发现问题打回；记录每次打回的问题、**打回多少次** | 已实现 | 提交验收 → 判打回（可带多条问题、问题级责任归属与严重度）→ 复验 → 关闭；`GET /api/rounds` 返回每轮结论与每轮测试次数（`test_counts`，验收页直接显示）；「这个问题被打回几次」= `reopen_count`（派生自 `follow_up_event` 的「复验不通过」事件，不落库）；**验收 SLA**：待验收超过 `ACCEPTANCE_SLA_HOURS`（默认 24h）→ `round.sla_overdue` 通知自动升级给 lead + 项目 PM（`services/sla.py`，定时扫描 + 手动 `POST /api/commands/escalate-overdue`），轮次列表带 `is_overdue`，验收页 / 项目详情显示「已超时」 | 无 |
 | 4 | **「缺陷管理」更名为「快速跟进」**，管理日常发现的问题 | 已实现 | `/follow-ups` 列表 + 看板双视图、**新建工单**（日常 / 线上 / 客户来源，`POST /api/commands/create-follow-up`，写初始状态事件与业绩审计，责任归属留空）、拖拽改状态、开始处理 / 提交复验 / 通过 / 不通过（看板卡片与表格直出主操作，不再折叠进「改状态…」下拉）、**搜索/筛选/排序**（项目 / 状态 / 负责人 / 严重度 / 来源 + 关键词，默认严重度优先，全部写 URL）、**来源轮次回跳项目验收轮次**（列表接口返回 `round_no`/`rejected_at`）、优先级与责任归属、跟进事件时间线、**拖错了可撤销**（`POST /api/commands/undo-follow-up/{id}`，理由必填、留审计）；**自定义泳道**：看板按负责人 / 严重度 / 来源 / 优先级分组（`?lane=assignee|severity|source|priority`），泳道内拖拽改状态、跨泳道不可拖 | 无 |
-| 5 | **结合飞书，飞书只做通知给指定的同事**（不做数据底座、不做审批流） | **代码完成，飞书应用已开通并真发验证** | 通知 outbox（幂等 / 重试 / 限频 / 降级）、按「人 × 事件类型」订阅、发送记录与失败原因可见、**10 种可订阅事件 + 1 种投递失败告警**、正文是可读文案（中文标题 + 项目名/工单标题/负责人）、**真实私聊已验证发出**（2026-12-19，message_id `om_x100b7d5e14b3c8a0c2bd1dd149a4b4b`） | 投递失败只落库告警，未接 IM 之外的告警渠道 |
+| 5 | **结合飞书，只在指派时私聊被指派的人**（不做数据底座、不做审批流） | **代码完成，飞书应用已开通并真发验证** | 通知 outbox（幂等 / 重试 / 限频 / 降级）、**只有 2 种业务事件**：指派项目负责人 / 指派工单负责人（收件人 = 被指派本人，不广播），流程事件（提交验收/打回/通过/超时/关闭/阻塞）一条都不发；订阅表、订阅接口与 12×3 订阅矩阵整块删掉；发送记录（含通知谁、失败原因）**所有成员都能看**、正文是可读文案（中文标题 + 项目名/工单标题/负责人）、**真实私聊已验证发出**（2026-12-19，message_id `om_x100b7d5e14b3c8a0c2bd1dd149a4b4b`） | 投递失败只落库告警，未接 IM 之外的告警渠道 |
 | 6 | **开源优先**：看 GitHub 高 star、活跃、完全免费的项目；优先看自有 fork 有无可整合的 | 调研完成（不是代码任务） | `02-opensource.md`：32 个开源产品实测；结论是「自建为主，不直接二开」；`15-oss-strategy.md` 给出判据（业务模型映射不上 + 扩展点做不到 + fork 无自研提交）与分层边界；kaneo fork ahead 0 / behind 3，无自研提交，mantis fork 实为 google/mantis | 无（这条是决策类需求，产出是结论不是代码） |
 
 ### 需求之外补的能力（为支撑上面 6 条）
@@ -32,7 +32,7 @@
 | lead 纠错 | 已实现 | 改责任归属、严重度、修复/验证时间、打回时间。**理由必填、不覆盖原值**：原记录保留并标作废，新记录通过 `superseded_by` / `supersedes_id` 形成纠错链 |
 | 看板移动可逆 | 已实现 | **拖错了能退回去**：`POST /api/commands/undo-follow-up/{id}` 退回上一次移动前的状态。理由必填、留审计 + 时间线「撤销」事件；执行者本人或 lead 可撤。目标状态只来自真实轨迹（从审计找），不能凭空指定。详见 `14-ui-review.md` |
 | 审计与事件 | 已实现 | `audit_log`（字段级前后值）+ `follow_up_event`（工单时间线）+ 不可变时间戳触发器 |
-| 看板工作台（三视图） | 已实现 | `/board` 是工单唯一入口（原「快速跟进工单」页已并进来，`/follow-ups` 带参跳转）：概览 / 看板 / 表格 三个页签，筛选条（关键词 / 负责人 / 严重度 / 来源）与「我的工作」两个视图共用，筛选、视图、项目范围都落 URL query。撤销（卡片 + 表格行）复用 `UndoFollowUpModal`。三视图读同一批 `/api/follow-ups`，状态流转复用 `followUpState.js` 一张转移表；拖拽与卡片 hover 动作区（键盘可达）走同一条命令接口。配色是独立一套 `--bl-*` token（`styles/banli.css`），不影响既有页面。参考图上被红笔划掉的部分（主题色、AI 写作、侧栏三个入口、收件箱「审批消息」）没做，`scripts/ui_board_kanban_test.py` 有断言盯着。**缺口**：`FollowUps.vue` 的泳道分组与状态筛选未并进来（文件保留未删）；19 个 UI 回归脚本的选择器待迁；板栗模板的到期日 / 进度% / 子卡片需要新列或新表，尚未做 |
+| 看板工作台（三视图） | 已实现 | `/board` 是工单唯一入口（原「快速跟进工单」页已并进来，`/follow-ups` 带参跳转）：概览 / 看板 / 表格 三个页签，筛选条（关键词 / 负责人 / 严重度 / 来源）与「我的工作」两个视图共用，筛选、视图、项目范围都落 URL query。撤销（卡片 + 表格行）复用 `UndoFollowUpModal`。三视图读同一批 `/api/follow-ups`，状态流转复用 `followUpState.js` 一张转移表；拖拽与卡片 hover 动作区（键盘可达）走同一条命令接口。配色是独立一套 `--bl-*` token（`styles/banli.css`），不影响既有页面。参考图上被红笔划掉的部分（主题色、AI 写作、侧栏三个入口、收件箱「审批消息」）没做，`scripts/ui_board_kanban_test.py` 有断言盯着。**缺口**：`FollowUps.vue` 的泳道分组与状态筛选未并进来（文件保留未删）；19 个 UI 回归脚本的选择器待迁；板栗模板的进度% / 子卡片需要新列或新表，尚未做（到期日已补：`follow_ups.due_at`，工单详情可改，度量页数它） |
 | 保存视图 | 已实现 | 团队层与个人层视图的命名快照（配置可复现，不只是标签） |
 | 鉴权收口 | 已实现 | **只有服务端签发的会话凭证算数**（Bearer 或 Cookie）。曾经存在的 `X-User-Id` 旁路已彻底删除，并有测试锁死（`tests/test_t17_no_x_user_id_bypass.py`） |
 
@@ -84,9 +84,9 @@ bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
 python3 scripts/ui_stage1_users.py        # 31 项  人员管理
-python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
+python3 scripts/ui_stage3_notify.py       # 指派通知与发送记录（订阅接口已 404）
 python3 scripts/ui_stage4_correct.py      # 29 项  管理员改记录
-python3 scripts/ui_stage5_metrics.py      # 22 项  返工率 + N 次内通过率
+python3 scripts/ui_stage5_metrics.py      # 看板式任务统计（到期/逾期/趋势/成员）+ 弹窗所属需求与截止日期
 python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销）
 python3 scripts/ui_board_kanban_test.py   # 看板工作台（概览 / 看板 / 表格 三视图）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
@@ -144,7 +144,8 @@ bash scripts/ui_verify_isolated.sh ui_stage5_metrics.py     # 单个脚本
 - 投递失败只落库告警（`system.notify_failed` 事件 → lead），没有接 IM 之外的告警渠道。
 - 需求文档正文仍在外部系统（飞书文档 / GitHub）；系统只存索引 + 可选纯文本版本快照（在线预览与版本 diff 用的是这份快照，不是实时拉外部文档）。
 - 移动端未适配（桌面端内部系统）。
-- 通知订阅粒度固定为「人 × 事件类型」，没有做「按项目」维度的订阅。
+- 通知只在「指派」时发（收件人 = 被指派本人）；流程事件不发通知，订阅矩阵已删。
+- 度量页不做按项目统计 —— 数的是团队手上正在干的工单，不是项目排名。
 - 没有飞书审批流、没有多维表格数据底座（都是明确不做的，不是遗漏）。
 
 ## 文档导航
@@ -186,14 +187,14 @@ bash scripts/ui_verify_isolated.sh ui_stage5_metrics.py     # 单个脚本
 ```
 src/pmtool/
   models.py            领域模型（项目/轮次/工单/事件/审计…）
-  models_ext.py        扩展模型（通知订阅等）
+  models_ext.py        扩展模型（会话、保存视图等）
   db.py                引擎与会话工厂
   state_machines.py    三个状态机（项目阶段 / 轮次结论 / 工单状态）
   immutability.py      不可变时间戳触发器
   services/            业务逻辑（命令、权限、审计、指标、通知、纠错、密码…）
   api/                 HTTP 层（app + 7 个 router 文件）
 frontend/src/
-  views/               页面（项目/验收/快速跟进/度量/通知/人员/改记录/设置）
+  views/               页面（看板/项目/验收/度量/通知/人员/改记录/设置）
   components/          弹窗与复用组件
   api/index.js         API 客户端（会话凭证）
 alembic/versions/      迁移
@@ -207,7 +208,7 @@ docs/                  本目录
 - **人员管理仅 lead 可见可用**：`frontend/src/App.vue` 对非 lead 隐藏侧栏「人员」入口；
   `frontend/src/views/Users.vue` 对直接敲地址进来的非 lead 只显示权限提示，
   不再渲染建号表单，也不拉人员列表。后端写接口仍然独立校验 lead，
-  PM 绕过界面直连建号仍是 403。菜单顺序保持「度量 / 改记录 / 通知 / 人员 / 设置」不变。
+  PM 绕过界面直连建号仍是 403。菜单顺序保持「度量 / 改记录 / 通知 / 人员 / 设置」不变，业务组是「看板 / 项目（/ 验收轮次）」。
 - **登录回归的偶发失败不是产品功能坏了**：`ui_testkit._login_in_page` 里
   `page.request.post(logout)` 与 `Login.vue` 的 `resolveAuth(true)` 存在竞态，
   logout 后到时会拿到旧会话并被路由弹走，登录表单根本不渲染。
