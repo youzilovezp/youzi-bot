@@ -296,8 +296,8 @@ def main() -> int:
         pages = [
             ("/projects", "项目列表"),
             ("/acceptance", "验收"),
-            ("/follow-ups?view=table", "快速跟进"),
-            ("/follow-ups?view=board", "快速跟进看板"),
+            ("/board?view=table", "看板表格"),
+            ("/board?view=board", "看板卡片"),
             ("/metrics", "度量"),
             ("/notifications", "通知"),
             ("/users", "人员"),

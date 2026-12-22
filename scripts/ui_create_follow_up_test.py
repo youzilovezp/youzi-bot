@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""快速跟进页新建工单：日常来源创建 → 弹窗自动打开 → 后端落库可核对。
+"""看板新建卡片：日常来源创建 → 详情自动打开 → 后端落库可核对。
 
 用法（隔离栈）：
     bash scripts/ui_verify_isolated.sh ui_create_follow_up_test.py
@@ -32,10 +32,11 @@ def main() -> int:
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
 
-        as_user(page, "lead", "/follow-ups")
-        page.locator("button", has_text="新建工单").first.click()
+        # 看板列底部的「＋ 添加卡片」是建工单入口（工单页已并进 /board）
+        as_user(page, "lead", "/board")
+        page.locator("button", has_text="添加卡片").first.click()
         page.wait_for_timeout(500)
-        ok(page.locator(".n-modal").count() >= 1, "点「新建工单」打开弹窗")
+        ok(page.locator(".n-modal").count() >= 1, "点「添加卡片」打开弹窗")
         ok("新建工单" in page.locator(".n-modal").inner_text(), "弹窗标题正确")
 
         # 空标题校验
@@ -50,9 +51,16 @@ def main() -> int:
 
         ok("已创建工单" in toast_text(page), f"创建成功提示（{toast_text(page)}）")
         ok(
-            page.locator(".n-modal").count() >= 1
-            and title in page.locator(".n-modal").inner_text(),
+            page.locator(".fu-modal").count() >= 1
+            and title in page.locator(".fu-modal").inner_text(),
             "创建后自动打开新工单详情",
+        )
+        page.locator('.fu-modal button:has-text("关闭")').first.click()
+        page.wait_for_timeout(600)
+        ok(
+            title in page.locator(".bl-card").first.inner_text()
+            or page.locator(".bl-card", has_text=title).count() >= 1,
+            "新卡片落在看板上",
         )
 
         rows = api("/api/follow-ups", "lead") or []

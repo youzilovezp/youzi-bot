@@ -35,7 +35,7 @@ def main():
         gone = {
             "/projects": ["健康度信号做成列", "派生"],
             "/acceptance": ["待我验收 / 全部轮次"],
-            "/follow-ups": ["看板 + 表格双视图"],
+            "/board": ["看板 + 表格双视图"],
             "/metrics": ["口径版本", "团队层出比率，个人层只出事实清单"],
             "/corrections": ["纠错改的是业绩口径"],
             "/notifications": ["订阅你想收到的通知"],
@@ -52,7 +52,7 @@ def main():
 
         # 全局：可见文本里没有内部文档编号
         doc_refs = []
-        for path in ["/projects", "/acceptance", "/follow-ups", "/metrics", "/settings"]:
+        for path in ["/projects", "/acceptance", "/board", "/metrics", "/settings"]:
             M.as_user(pg, "admin", path)
             pg.wait_for_timeout(300)
             txt = main_text(pg)
@@ -112,7 +112,6 @@ def main():
         # 帮助文案会被重写成白话，按语义锚点断言，不绑死整句。
         for key, anchors in [
             ("项目卡在哪", ("卡在哪", "高优先级")),
-            ("两个口径（测了几次）", ("两个数", "验收轮次", "测试记录")),
             ("团队层出比率、个人层只出事实清单", ("一次通过率", "不折算比率", "不排名")),
             ("纠错改的是业绩口径", ("之前登记错", "原记录不会消失", "修改原因")),
         ]:
@@ -131,9 +130,6 @@ def main():
         pg.locator(".n-tabs-tab:has-text('需求文档')").click()
         pg.wait_for_timeout(500)
         M.ok("正文在外部系统" not in main_text(pg), "需求文档 Tab 顶部说明已收走")
-        pg.locator(".n-tabs-tab:has-text('进展流水')").click()
-        pg.wait_for_timeout(500)
-        M.ok("只增不改" not in main_text(pg), "进展流水 Tab 顶部说明已收走")
         pg.locator(".n-tabs-tab:has-text('验收轮次')").click()
         pg.wait_for_timeout(700)
         M.ok("双口径" not in main_text(pg), "验收轮次页顶部说明已收走")

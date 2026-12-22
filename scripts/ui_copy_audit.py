@@ -53,7 +53,7 @@ BANNED = [
 PAGES = [
     ("/projects", "项目"),
     ("/acceptance", "验收轮次"),
-    ("/follow-ups", "快速跟进"),
+    ("/board", "看板"),
     ("/metrics", "度量"),
     ("/corrections", "改记录"),
     ("/notifications", "通知"),

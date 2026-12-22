@@ -374,7 +374,7 @@ def main() -> int:
         # 12. 每个角色跑一遍主页面，控制台不能有错
         # ================================================================
         print("\n=== 12. 每个角色走一遍所有页面 ===")
-        PAGES = ["/projects", "/acceptance", "/follow-ups", "/metrics",
+        PAGES = ["/projects", "/acceptance", "/board", "/metrics",
                  "/corrections", "/notifications", "/users", "/settings"]
         for who in ("pm", "dev", "qa", "lead"):
             login(page, accounts[who]["username"], accounts[who]["password"])

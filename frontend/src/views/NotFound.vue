@@ -16,7 +16,7 @@
       <p class="nf-path">
         <code>{{ path }}</code>
       </p>
-      <n-button type="primary" @click="goHome">回到项目列表</n-button>
+      <n-button type="primary" @click="goHome">回到看板</n-button>
     </div>
   </div>
 </template>

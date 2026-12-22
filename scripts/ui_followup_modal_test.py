@@ -2,10 +2,12 @@
 """快速跟进弹窗的浏览器验证（Plane 风格落地后的真实点击）。
 
 覆盖：
-  项目详情页：点工单行 → 弹窗打开 → 字段与事件时间线可见 → 状态流转按钮可用
-  全局快速跟进页：表格行点开 → 弹窗打开；看板卡片点开 → 弹窗打开
+  看板表格视图：点行 → 弹窗打开 → 字段与事件时间线可见 → 状态流转按钮可用
+  看板卡片视图：点卡片标题 → 弹窗打开
   判打回弹窗：重做后的样式与结构还在
   Plane 样式落地：Inter 字体加载、控件 28px、强调色 #006b9e
+
+（项目详情页的「快速跟进」Tab 已下线，工单只在 /board 一个入口。）
 
 用法：python3 scripts/ui_followup_modal_test.py
 """
@@ -68,39 +70,14 @@ def modal(page):
     return page.locator(".n-modal").first
 
 
-def click_title_cell(page):
-    """点第一行的标题格。
+def click_row(page):
+    """点一行工单（`.bl-row` 整行可点，回车也能开）。
 
-    vxe-table 会同时渲染固定列的副本（一份隐藏），所以不能用
-    `.vxe-body--row` 的第一个 td，那可能落在隐藏副本上。
-    按可见性挑：标题是第一条可见的非操作列。
-
-    先等表格真的有数据：工单是异步拉的，页面结构先渲染、
-    行后到，直接找会扑空（报「找不到可见的标题单元格」）。
+    先等行出来：工单是异步拉的，页面结构先渲染、行后到，
+    直接找会扑空。
     """
-    page.wait_for_function(
-        """() => [...document.querySelectorAll('.vxe-body--row td')].some((el) => {
-             const r = el.getBoundingClientRect();
-             if (r.width <= 0 || r.height <= 0) return false;
-             const txt = el.innerText.trim();
-             return txt && txt !== '开始处理' && txt !== '提交复验'
-               && txt !== '通过' && txt !== '不通过';
-           })""",
-        timeout=15000,
-    )
-    page.evaluate(
-        """() => {
-      const td = [...document.querySelectorAll('.vxe-body--row td')].find((el) => {
-        const r = el.getBoundingClientRect();
-        if (r.width <= 0 || r.height <= 0) return false;
-        const txt = el.innerText.trim();
-        return txt && txt !== '开始处理' && txt !== '提交复验'
-          && txt !== '通过' && txt !== '不通过';
-      });
-      if (!td) throw new Error('找不到可见的标题单元格');
-      td.click();
-    }"""
-    )
+    page.wait_for_selector(".bl-row", timeout=15000)
+    page.locator(".bl-row").first.click()
 
 
 def main() -> None:
@@ -118,15 +95,14 @@ def main() -> None:
         )
         page.on("pageerror", lambda e: cerr.append(f"pageerror: {e}"))
 
-        # ---------- 项目详情页 ----------
-        as_user(page, LEAD, f"/projects/{PROJECT}?tab=followups")
-        rows = page.locator(".vxe-body--row")
-        ok(rows.count() >= 1, f"项目详情页有 {rows.count()} 行工单")
+        # ---------- 看板表格视图（单项目范围） ----------
+        as_user(page, LEAD, f"/board?project={PROJECT}&view=table")
+        rows = page.locator(".bl-row")
+        ok(rows.count() >= 1, f"看板表格视图有 {rows.count()} 行工单")
 
-        # 点第一行的标题格（不是操作列）
-        click_title_cell(page)
+        click_row(page)
         page.wait_for_timeout(900)
-        ok(modal(page).count() == 1, "项目详情页点工单行打开详情弹窗")
+        ok(modal(page).count() == 1, "表格视图点工单行打开详情弹窗")
         text = modal(page).inner_text() if modal(page).count() else ""
         ok("事件时间线" in text or "处理记录" in text, "弹窗里有处理记录")
         ok("严重度" in text and ("责任归属" in text or "该谁负责" in text), "弹窗里有工单字段")
@@ -192,38 +168,24 @@ def main() -> None:
         page.wait_for_timeout(600)
         ok(modal(page).count() == 0, "Esc 关闭弹窗")
 
-        # ---------- 全局快速跟进页：表格 ----------
-        # 显式带 ?view=table：快速跟进默认是看板（2026-12-20 定的），
-        # 这个脚本要测的是表格行点开弹窗。
-        as_user(page, LEAD, "/follow-ups?view=table")
+        # ---------- 全范围看板：表格视图 ----------
+        # 显式带 ?view=table：看板默认是看板视图，这个脚本要测的是表格行点开弹窗。
+        as_user(page, LEAD, "/board?view=table")
         ok(
-            page.locator(".vxe-body--row").count() >= 1,
-            "快速跟进表格有数据",
+            page.locator(".bl-row").count() >= 1,
+            "看板表格有数据",
         )
-        click_title_cell(page)
+        click_row(page)
         page.wait_for_timeout(900)
-        ok(modal(page).count() == 1, "快速跟进表格点行打开弹窗")
+        ok(modal(page).count() == 1, "看板表格点行打开弹窗")
         if modal(page).count():
             t2 = modal(page).inner_text()
-            ok("事件时间线" in t2 or "处理记录" in t2, "快速跟进弹窗里有处理记录")
+            ok("事件时间线" in t2 or "处理记录" in t2, "看板弹窗里有处理记录")
         page.keyboard.press("Escape")
         page.wait_for_timeout(600)
 
         # ---------- 终态工单：没有可用的状态流转 ----------
-        page.evaluate(
-            """(id) => {
-              const rows = [...document.querySelectorAll('.vxe-body--row')];
-              const row = rows.find((r) => r.innerText.includes('已关闭'));
-              if (!row) throw new Error('找不到已关闭的工单行');
-              const td = [...row.querySelectorAll('td')].find((el) => {
-                const rect = el.getBoundingClientRect();
-                return rect.width > 0 && rect.height > 0 && el.innerText.trim() === 'P1';
-              });
-              if (!td) throw new Error('找不到已关闭工单的行单元格');
-              td.click();
-            }""",
-            FU_CLOSED,
-        )
+        page.locator(".bl-row", has_text="已关闭").first.click()
         page.wait_for_timeout(900)
         if modal(page).count():
             t_closed = modal(page).inner_text()
@@ -237,15 +199,15 @@ def main() -> None:
         page.keyboard.press("Escape")
         page.wait_for_timeout(600)
 
-        # ---------- 全局快速跟进页：看板 ----------
-        page.goto(f"{UI}/follow-ups?view=board")
+        # ---------- 看板卡片视图 ----------
+        page.goto(f"{UI}/board?view=board")
         page.reload()
         page.wait_for_timeout(1600)
-        cards = page.locator(".card")
+        cards = page.locator(".bl-card")
         ok(cards.count() >= 1, f"看板有 {cards.count()} 张卡片")
         if cards.count():
-            # 点标题而不是卡片中心：卡片右下角是「改状态…」按钮
-            page.locator(".card .card-title").first.click()
+            # 点标题按钮打开详情（卡片上其余位置在拖拽容器里）
+            page.locator(".bl-card .bl-card-title").first.click()
             page.wait_for_timeout(900)
             ok(modal(page).count() == 1, "看板点卡片打开弹窗")
             page.keyboard.press("Escape")

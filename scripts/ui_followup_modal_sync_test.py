@@ -38,12 +38,12 @@ def main() -> int:
             else None,
         )
 
-        as_user(page, "dev", "/follow-ups?view=board")
-        card = page.locator(f'.card[data-fid="{target["id"]}"]')
-        page.wait_for_selector(f'.card[data-fid="{target["id"]}"]', timeout=15000)
+        as_user(page, "dev", "/board?view=board")
+        card = page.locator(f'.bl-card[data-fid="{target["id"]}"]')
+        page.wait_for_selector(f'.bl-card[data-fid="{target["id"]}"]', timeout=15000)
         ok(card.count() == 1, "看板找到处理中工单卡片")
 
-        card.locator(".card-title").click()
+        card.locator(".bl-card-title").click()
         page.wait_for_selector(".fu-modal", timeout=8000)
         ok("处理中" in page.locator(".fu-status").inner_text(), "弹窗打开时状态为「处理中」")
         before_events = page.locator(".fu-event").count()

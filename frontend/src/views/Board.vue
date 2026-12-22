@@ -418,6 +418,9 @@ async function onCreated(res) {
   } else if (target && target !== '待处理') {
     notify.info(`新卡片先落在「待处理」：「待处理」不能一步到「${target}」`)
   }
+  // 新建完直接把这张卡打开：刚填的是「一句话说清是什么问题」，
+  // 详情里才看得到自己刚建的东西，也顺手能补负责人 / 严重度。
+  openDetail(res)
 }
 
 // ---- 撤销上一次移动（拖错列 / 点错按钮都退得回来） ----

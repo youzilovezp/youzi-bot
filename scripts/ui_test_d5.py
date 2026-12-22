@@ -42,7 +42,8 @@ def main():
         M.ok([g["title"] for g in groups] == ["业务", "管理"], f"侧栏两组（业务/管理）（{groups}）")
         biz = next((g for g in groups if g["title"] == "业务"), {"items": []})
         mng = next((g for g in groups if g["title"] == "管理"), {"items": []})
-        M.ok(biz["items"] == ["项目", "验收轮次", "快速跟进工单"], f"业务组三项都是实体名（{biz['items']}）")
+        # 业务组只留「看板」一个干活入口 + 「验收轮次」；研发看不到验收轮次
+        M.ok(biz["items"] == ["看板", "验收轮次"], f"业务组：看板 / 验收轮次（{biz['items']}）")
         M.ok(
             len(mng["items"]) == 5
             and mng["items"][0] == "度量"
@@ -56,10 +57,10 @@ def main():
         M.ok("验收轮次" in pg.title(), f"document.title 用「验收轮次」（{pg.title()}）")
         M.ok(selected(pg) == ["验收轮次"], f"验收轮次高亮（{selected(pg)}）")
 
-        M.as_user(pg, "admin", "/follow-ups")
-        M.ok(pg.locator("#page-title").inner_text().strip() == "快速跟进工单", "快速跟进页 h2 是「快速跟进工单」")
-        M.ok("快速跟进工单" in pg.title(), f"document.title 用「快速跟进工单」（{pg.title()}）")
-        M.ok(selected(pg) == ["快速跟进工单"], f"快速跟进工单高亮（{selected(pg)}）")
+        M.as_user(pg, "admin", "/board")
+        M.ok(pg.locator("#page-title").inner_text().strip() == "看板", "看板页 h2 是「看板」")
+        M.ok("看板" in pg.title(), f"document.title 用「看板」（{pg.title()}）")
+        M.ok(selected(pg) == ["看板"], f"看板高亮（{selected(pg)}）")
 
         # 3. 未知路由：明确的「页面不存在」态，不是空壳
         pg.goto(f"{UI}/nonexistent-page")
@@ -71,12 +72,11 @@ def main():
         M.ok(pg.locator(".n-menu-item-content--selected").count() == 0, "未知路由侧栏不高亮任何项")
 
         # 4. 从「页面不存在」页能走回正常页面
-        # 这个按钮在 NotFound 页上（文案「回到项目列表」），
-        # 跟项目详情页的「返回项目列表」是两处，别混。
-        pg.locator("button:has-text('回到项目列表')").first.click()
+        # 按钮在 NotFound 页上，回首页（首页 = /board）。
+        pg.locator("button:has-text('回到看板')").first.click()
         pg.wait_for_timeout(800)
-        M.ok(pg.url.endswith("/projects"), f"点「回到项目列表」回到 /projects（{pg.url}）")
-        M.ok(selected(pg) == ["项目"], f"回到项目后高亮「项目」（{selected(pg)}）")
+        M.ok(pg.url.endswith("/board"), f"点「回到看板」回到 /board（{pg.url}）")
+        M.ok(selected(pg) == ["看板"], f"回到看板后高亮「看板」（{selected(pg)}）")
 
         # 5. 非 lead 的管理组没有改记录、也没有人员管理（都是管理员专属）
         M.as_user(pg, "dev", "/projects")

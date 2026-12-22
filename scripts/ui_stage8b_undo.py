@@ -65,9 +65,9 @@ def main() -> int:
         )
         check(bool(moved), f"研发先做了一次移动（开始处理）")
 
-        as_user(page, "dev", "/follow-ups?view=board")
+        as_user(page, "dev", "/board?view=board")
         page.wait_for_timeout(1200)
-        card = page.locator(f'.card[data-fid="{fu_pending}"]')
+        card = page.locator(f'.bl-card[data-fid="{fu_pending}"]')
         check(card.count() > 0, f"看板上找到工单卡片（{fu_pending[:8]}）")
         undo_btn = card.locator("button", has_text="撤销")
         check(undo_btn.count() > 0, "卡片上有「撤销」按钮（研发本人做的移动）")
@@ -108,7 +108,7 @@ def main() -> int:
         )
         # 撤销后卡片应该换列：找不到「撤销」按钮了（因为那是刚被撤掉的那次）
         page.wait_for_timeout(800)
-        card2 = page.locator(f'.card[data-fid="{fu_pending}"]')
+        card2 = page.locator(f'.bl-card[data-fid="{fu_pending}"]')
         check(card2.count() > 0, "撤销后卡片仍在看板上")
 
         # ---------------------------------------------------------- 留痕
@@ -123,9 +123,9 @@ def main() -> int:
 
         # ---------------------------------------------------------- 别人不能撤
         print("\n== 6. 别人看不到撤销按钮 ==")
-        as_user(page, "qa", "/follow-ups?view=board")
+        as_user(page, "qa", "/board?view=board")
         page.wait_for_timeout(1200)
-        qa_card = page.locator(f'.card[data-fid="{fu_in_progress}"]')
+        qa_card = page.locator(f'.bl-card[data-fid="{fu_in_progress}"]')
         if qa_card.count() > 0:
             qa_undo = qa_card.locator("button", has_text="撤销")
             check(qa_undo.count() == 0, "非执行者看不到「撤销」按钮")
@@ -134,9 +134,9 @@ def main() -> int:
 
         # ---------------------------------------------------------- lead 能撤别人的
         print("\n== 7. lead 能撤销别人的 ==")
-        as_user(page, "lead", "/follow-ups?view=board")
+        as_user(page, "lead", "/board?view=board")
         page.wait_for_timeout(1200)
-        lead_card = page.locator(f'.card[data-fid="{fu_in_progress}"]')
+        lead_card = page.locator(f'.bl-card[data-fid="{fu_in_progress}"]')
         lead_undo = lead_card.locator("button", has_text="撤销")
         check(lead_undo.count() > 0, "lead 能看到别人的「撤销」按钮")
         if lead_undo.count() > 0:

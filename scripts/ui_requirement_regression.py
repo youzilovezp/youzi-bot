@@ -308,34 +308,34 @@ def main() -> int:
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
 
-        # 导航里是「快速跟进」（不是「缺陷管理」）
+        # 导航里是「看板」（工单入口已并进看板工作台，不再单列「快速跟进」）
         as_user(page, "dev", "/projects", accounts=accounts)
         nav = page.locator(".n-menu").inner_text()
-        check("快速跟进" in nav, "R4", "主导航叫「快速跟进」（已从「缺陷管理」更名）")
+        check("看板" in nav, "R4", "主导航里有「看板」")
         check("缺陷管理" not in nav, "R4", "主导航里不再有「缺陷管理」")
 
-        # 表格 / 看板双视图
-        page.goto(f"{UI}/follow-ups?view=table")
+        # 表格 / 看板视图
+        page.goto(f"{UI}/board?view=table")
         page.wait_for_timeout(1800)
         # 表格是异步取数再渲染，等行出来再数：
         # 固定 sleep 不足以覆盖整套回归跑到这一步时的机器负载（跟「工单表有行」同一个坑）。
         try:
-            page.wait_for_selector(".vxe-body--row", timeout=15000)
+            page.wait_for_selector(".bl-row", timeout=15000)
         except Exception:
             pass
-        check(page.locator(".vxe-body--row").count() >= 1, "R4", "快速跟进表格视图有数据")
-        page.goto(f"{UI}/follow-ups?view=board")
+        check(page.locator(".bl-row").count() >= 1, "R4", "看板表格视图有数据")
+        page.goto(f"{UI}/board?view=board")
         page.wait_for_timeout(1800)
-        check(page.locator('[data-col="待处理"]').count() == 1, "R4", "快速跟进看板视图有「待处理」列")
+        check(page.locator('.bl-col[data-col="待处理"]').count() == 1, "R4", "看板视图有「待处理」列")
 
-        # 默认是看板（URL 不带 view 参数时）—— 2026-12-20 定的：看板是主视图
-        page.goto(f"{UI}/follow-ups")
+        # 默认是看板（URL 不带 view 参数时）
+        page.goto(f"{UI}/board")
         page.wait_for_timeout(1800)
         check(
-            page.locator('[data-col="待处理"]').count() == 1
-            and page.locator(".vxe-body--row").count() == 0,
+            page.locator('.bl-col[data-col="待处理"]').count() == 1
+            and page.locator(".bl-row").count() == 0,
             "R4",
-            "快速跟进默认是看板视图（不带 ?view= 时）",
+            "看板默认是看板视图（不带 ?view= 时）",
         )
 
         # 真实点击：开始处理（待处理 → 处理中）
@@ -343,13 +343,16 @@ def main() -> int:
         pend = [f for f in pending if f["status"] == "待处理" and f.get("assignee_id") == dev_uid]
         if pend:
             fid = pend[0]["id"]
-            page.goto(f"{UI}/follow-ups?view=table")
+            page.goto(f"{UI}/board?view=table")
             page.wait_for_timeout(1500)
-            row = page.locator(".vxe-body--row").filter(
+            row = page.locator(".bl-row").filter(
                 has=page.locator("td", has_text="待处理")
             ).filter(has_text=pend[0]["title"][:12]).first
             if row.count():
-                row.locator('button:has-text("开始处理")').click()
+                # 表格行只留撤销；处理动作在详情弹窗底部（点行打开弹窗）
+                row.click()
+                page.wait_for_selector(".fu-modal", timeout=10000)
+                page.locator(".fu-modal button:has-text('开始处理')").first.click()
                 page.wait_for_timeout(1600)
                 now = next(
                     (f["status"] for f in api(f"/api/follow-ups?project_id={proj}", "qa")
@@ -358,11 +361,11 @@ def main() -> int:
                 )
                 check(now == "处理中", "R4", f"点「开始处理」状态变「处理中」（实际 {now}）")
             else:
-                check(False, "R4", "快速跟进行视图里找不到待处理行")
+                check(False, "R4", "看板表格视图里找不到待处理行")
         else:
             check(False, "R4", "没有可操作的待处理工单")
 
-        check(not [e for e in errs if "401" not in e], "R4", f"快速跟进页无 JS 异常（{[e for e in errs if '401' not in e]}）")
+        check(not [e for e in errs if "401" not in e], "R4", f"看板页无 JS 异常（{[e for e in errs if '401' not in e]}）")
         ctx.close()
         b.close()
 

@@ -392,7 +392,7 @@ def main() -> None:
         page.go_back()
         page.wait_for_timeout(1200)
 
-        print("\n### 3. 项目详情 5 个 Tab")
+        print("\n### 3. 项目详情 3 个 Tab")
         page.goto(f"{UI}/projects/{proj}")
         page.wait_for_timeout(1800)
         # tab 也是异步渲染的，等它出来再逐个查、逐个点。
@@ -402,7 +402,7 @@ def main() -> None:
             page.wait_for_selector(".n-tabs-tab", timeout=15000)
         except Exception:
             pass
-        for tab in ["概览", "需求文档", "验收轮次", "快速跟进", "进展流水"]:
+        for tab in ["概览", "需求文档", "验收轮次"]:
             item = page.locator(f".n-tabs-tab:has-text('{tab}')")
             ok(item.count() == 1, f"Tab「{tab}」存在")
             if item.count() == 0:
@@ -502,18 +502,7 @@ def main() -> None:
         page.wait_for_timeout(600)
         ok("标题和链接都要填" in toast_text(), "缺标题时被拦并提示")
 
-        print("\n### 6. 进展流水 Tab：记一条")
-        page.locator(".n-tabs-tab:has-text('进展流水')").click()
-        page.wait_for_timeout(1300)
-        prog_before = len(api(f"/api/projects/{proj}/progress", pm))
-        page.locator("#progress-body").fill("点击验证-新进展")
-        page.locator('button:has-text("记一条")').click()
-        page.wait_for_timeout(1500)
-        prog_after = len(api(f"/api/projects/{proj}/progress", pm))
-        ok(prog_after == prog_before + 1, f"记进展落库（{prog_before} → {prog_after}）")
-        ok(page.locator("text=点击验证-新进展").count() >= 1, "新进展出现在时间线")
-
-        print("\n### 7. 验收轮次 Tab：判打回 / 判通过（切 qa 身份）")
+        print("\n### 6. 验收轮次 Tab：判打回 / 判通过（切 qa 身份）")
         switch_to(qa)
         page.locator(".n-tabs-tab:has-text('验收轮次')").click()
         page.wait_for_timeout(1500)
@@ -560,83 +549,71 @@ def main() -> None:
         ok(any(f["title"] == "点击验证-问题一" for f in fus), "打回生成的问题一落库")
         ok(any(f["title"] == "点击验证-问题二" for f in fus), "打回生成的问题二落库")
 
-        print("\n### 8. 快速跟进：表格视图按钮（切 dev 身份做处理类操作）")
+        print("\n### 7. 看板表格视图：行里点开弹窗做处理（切 dev 身份）")
         switch_to(dev)
-        page.goto(f"{UI}/follow-ups?view=table")
+        page.goto(f"{UI}/board?view=table")
         page.wait_for_timeout(1500)
-        ok(page.locator(".vxe-table").count() == 1, "表格视图渲染")
+        ok(page.locator(".bl-table").count() == 1, "表格视图渲染")
         # 等行渲染出来再数，不能靠固定 sleep：表格是异步取数，
         # 而整套回归跑到这一步时前后台都忙（跟 scroll_restore 同一个坑），
         # 1500ms 偶尔不够，读到 0 行。超时要给够：宁可等满再报空。
         try:
-            page.wait_for_selector(".vxe-body--row", timeout=15000)
+            page.wait_for_selector(".bl-row", timeout=15000)
         except Exception:
             pass
-        ok(page.locator(".vxe-body--row").count() >= 3, f"工单表有行（{page.locator('.vxe-body--row').count()}）")
+        ok(page.locator(".bl-row").count() >= 3, f"工单表有行（{page.locator('.bl-row').count()}）")
 
-        # 待处理 → 开始处理
-        r = page.locator(".vxe-body--row", has_text="点击验证-问题一")
-        if r.count() == 0:
-            r = page.locator(".vxe-body--row").first
-        fid = None
-        # 从接口取一个「待处理」工单标题
-        pend = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "待处理"]
-        if pend:
-            title = pend[0]["title"]
-            # 同名工单可能不止一条（种子数据里就有），所以要连状态一起匹配，
-            # 否则 .first 可能选中另一条状态不同的工单，点不到目标按钮。
-            row = page.locator(".vxe-body--row", has_text=title).filter(
-                has=page.locator("td", has_text="待处理")
+        def act_in_modal(title: str, status: str, label: str) -> None:
+            """表格行只带撤销；处理动作在详情弹窗底部（点行打开）。"""
+            row = page.locator(".bl-row", has_text=title).filter(
+                has=page.locator("td", has_text=status)
             ).first
             if row.count() == 0:
-                row = page.locator(".vxe-body--row", has_text=title).first
-            row.locator('button:has-text("开始处理")').click()
+                row = page.locator(".bl-row", has_text=title).first
+            row.click()
+            page.wait_for_selector(".fu-modal", timeout=10000)
+            page.locator(f".fu-modal button:has-text('{label}')").first.click()
             page.wait_for_timeout(1600)
+            page.locator(".fu-modal button:has-text('关闭')").first.click()
+            page.wait_for_timeout(400)
+
+        # 待处理 → 开始处理
+        pend = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "待处理"]
+        if pend:
+            act_in_modal(pend[0]["title"], "待处理", "开始处理")
             now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
-            ok(now.get(pend[0]["id"]) == "处理中", f"表格「开始处理」生效（{now.get(pend[0]['id'])}）")
+            ok(now.get(pend[0]["id"]) == "处理中", f"弹窗「开始处理」生效（{now.get(pend[0]['id'])}）")
 
         # 处理中 → 提交复验
         inprog = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "处理中"]
         if inprog:
-            row = page.locator(".vxe-body--row", has_text=inprog[0]["title"]).filter(
-                has=page.locator("td", has_text="处理中")
-            ).first
-            if row.count() == 0:
-                row = page.locator(".vxe-body--row", has_text=inprog[0]["title"]).first
-            row.locator('button:has-text("提交复验")').click()
-            page.wait_for_timeout(1600)
+            act_in_modal(inprog[0]["title"], "处理中", "提交复验")
             now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
-            ok(now.get(inprog[0]["id"]) == "待确认", f"表格「提交复验」→ 待确认（{now.get(inprog[0]['id'])}）")
+            ok(now.get(inprog[0]["id"]) == "待确认", f"弹窗「提交复验」→ 待确认（{now.get(inprog[0]['id'])}）")
 
-        # 待确认 → 通过 / 不通过（复验只有 qa/lead 能做）
+        # 待确认 → 通过（复验只有 qa/lead 能做）
         switch_to(qa)
-        page.goto(f"{UI}/follow-ups?view=table")
+        page.goto(f"{UI}/board?view=table")
         page.wait_for_timeout(1500)
         wc = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "待确认"]
         if wc:
-            row = page.locator(".vxe-body--row", has_text=wc[0]["title"]).filter(
-                has=page.locator("td", has_text="待确认")
-            ).first
-            if row.count() == 0:
-                row = page.locator(".vxe-body--row", has_text=wc[0]["title"]).first
-            row.get_by_role("button", name="通过", exact=True).click()
-            page.wait_for_timeout(1600)
+            act_in_modal(wc[0]["title"], "待确认", "通过")
             now = {f["id"]: f["status"] for f in api(f"/api/follow-ups?project_id={proj}", pm)}
-            ok(now.get(wc[0]["id"]) == "已关闭", f"表格「通过」→ 已关闭（{now.get(wc[0]['id'])}）")
+            ok(now.get(wc[0]["id"]) == "已关闭", f"弹窗「通过」→ 已关闭（{now.get(wc[0]['id'])}）")
 
-        print("\n### 9. 快速跟进：看板视图 + 拖拽（qa 身份）")
-        page.goto(f"{UI}/follow-ups?view=board")
+        print("\n### 8. 看板视图 + 拖拽（qa 身份）")
+        page.goto(f"{UI}/board?view=board")
         page.wait_for_timeout(1600)
-        ok(page.locator("[data-col]").count() == 4, "看板 4 列")
-        cards = page.locator(".card").count()
+        ok(page.locator(".bl-col[data-col]").count() == 4, "看板 4 列")
+        cards = page.locator(".bl-card").count()
         ok(cards >= 1, f"看板有卡片（{cards}）")
 
         # 拖拽一张「待确认」卡到「已关闭」
-        wc_card = page.locator('[data-col="待确认"] .card').first
+        wc_card = page.locator('.bl-col[data-col="待确认"] .bl-card').first
         if wc_card.count():
             fid = wc_card.get_attribute("data-fid")
             bs = wc_card.bounding_box()
-            bd = page.locator('[data-col="已关闭"]').bounding_box()
+            bd = page.locator('.bl-col[data-col="已关闭"]').bounding_box()
             page.mouse.move(bs["x"] + 30, bs["y"] + 20)
             page.mouse.down()
             page.wait_for_timeout(260)  # 过 delay=180
@@ -654,10 +631,10 @@ def main() -> None:
         # 拖拽一张「处理中」卡到「待确认」（用接口造一张处理中的卡）
         prog = [f for f in api(f"/api/follow-ups?project_id={proj}", pm) if f["status"] == "处理中"]
         if prog:
-            card = page.locator(f".card[data-fid='{prog[0]['id']}']")
+            card = page.locator(f".bl-card[data-fid='{prog[0]['id']}']")
             if card.count():
                 bs = card.bounding_box()
-                bd = page.locator('[data-col="待确认"]').bounding_box()
+                bd = page.locator('.bl-col[data-col="待确认"]').bounding_box()
                 page.mouse.move(bs["x"] + 30, bs["y"] + 20)
                 page.mouse.down()
                 page.wait_for_timeout(260)
@@ -673,10 +650,10 @@ def main() -> None:
                 ok(now.get(prog[0]["id"]) == "待确认", f"拖到「待确认」→ 待确认（{now.get(prog[0]['id'])}）")
 
         # 看板卡片直出主操作（键盘替代路径，不再折叠进下拉）
-        action_btn = page.locator(".card .wi-actions .n-button").filter(has_not_text="撤销")
+        action_btn = page.locator(".bl-card .bl-card-act")
         ok(action_btn.count() >= 1, "看板卡片直出主操作按钮（键盘替代路径）")
 
-        print("\n### 10. 验收页（独立入口）")
+        print("\n### 9. 验收页（独立入口）")
         page.goto(f"{UI}/acceptance?filter=all")
         page.wait_for_timeout(1500)
         all_n = len(api("/api/rounds?filter=all", pm))
@@ -692,13 +669,13 @@ def main() -> None:
         page.locator('button:has-text("全部轮次")').click()
         page.wait_for_timeout(1200)
 
-        print("\n### 11. 度量页")
+        print("\n### 10. 度量页")
         check_metrics(Ctx(
             page=page, api=api, as_user=as_user, toast_text=toast_text,
             accounts=accounts, pm=pm, lead=lead, pm_open_id=seed["pm_open_id"],
         ))
 
-        print("\n### 12. 控制台")
+        print("\n### 11. 控制台")
         # 403 是本脚本故意用低权限身份点按导致的权限拒绝提示（设计行为），
         # 401 是首屏还没设 localStorage 的时序，均不算运行时错误
         real = [e for e in cerr if "401" not in e and "403" not in e]

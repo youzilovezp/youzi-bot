@@ -146,13 +146,13 @@ def main() -> None:
         rows = api(f"/api/follow-ups?project_id={project}", qa)
         pending = [r for r in rows if r["status"] == "待处理"]
         login_page(page, dev)
-        page.goto(f"{UI}/follow-ups?view=board")
+        page.goto(f"{UI}/board?view=board")
         page.wait_for_timeout(1600)
         # 看板列出全部项目的工单，只挑本项目、且指派给当前 dev 的卡片（否则 403）
         my_ids = {r["id"] for r in pending if r.get("assignee_id") == dev_uid}
         cards = [
             c
-            for c in page.locator('[data-col="待处理"] .card').all()
+            for c in page.locator('.bl-col[data-col="待处理"] .bl-card').all()
             if c.get_attribute("data-fid") in my_ids
         ]
         pending_cards = cards
@@ -433,7 +433,7 @@ def main() -> None:
             page.evaluate("() => getComputedStyle(document.querySelector('.stat-value')).fontVariantNumeric").find("tabular") >= 0,
             "指标数字用 tabular-nums",
         )
-        page.goto(f"{UI}/follow-ups?view=table")
+        page.goto(f"{UI}/board?view=table")
         page.wait_for_timeout(1400)
 
         # ------------------------------------------------------------------

@@ -84,7 +84,6 @@ bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
 python3 scripts/ui_stage1_users.py        # 31 项  人员管理
-python3 scripts/ui_stage2_testruns.py     # 22 项  测试了几次
 python3 scripts/ui_stage3_notify.py       # 34 项  通知订阅与发送记录
 python3 scripts/ui_stage4_correct.py      # 29 项  管理员改记录
 python3 scripts/ui_stage5_metrics.py      # 22 项  返工率 + N 次内通过率
@@ -92,6 +91,12 @@ python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销�
 python3 scripts/ui_board_kanban_test.py   # 看板工作台（概览 / 看板 / 表格 三视图）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
 ```
+
+**已删掉的脚本**（测的界面本轮下线，留着是假覆盖）：
+`ui_stage2_testruns.py`（测试执行记录 Tab）、`ui_test_d2.py` / `ui_board_card_test.py` /
+`ui_test_p1.py` / `ui_test_p2_c5.py` / `ui_test_mywork.py` / `ui_test_swimlanes.py`
+（旧 Plane 版看板的排版 / 卡片 / 拖拽补间 / 空列压窄 / 泳道；新看板是 `.bl-*`）。
+`ui_design_audit.py` 仍覆盖字号 rem、对比度、命中区、焦点、横向溢出这些通用项。
 
 回归脚本会消耗种子数据，**每次跑之前必须重建数据库**（各脚本里的 `reset_db()` 会做这件事）。
 

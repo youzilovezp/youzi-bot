@@ -379,7 +379,6 @@ bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          # 基�
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
 python3 scripts/ui_stage1_users.py        # 人员管理
-python3 scripts/ui_stage2_testruns.py     # 测试了几次
 python3 scripts/ui_stage3_notify.py       # 通知订阅与发送记录
 python3 scripts/ui_stage4_correct.py      # 管理员改记录
 python3 scripts/ui_stage5_metrics.py      # 返工率 + 几次内通过率

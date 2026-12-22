@@ -2337,9 +2337,58 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
   权限与校验 / 超限文案）。
 
 缺口：
-- `FollowUps.vue` 的泳道分组与状态筛选没并进看板，这个文件成了孤立文件。
-- 19 个 UI 回归脚本 + `ui_followup_modal_test.py` 还是老选择器（`.vxe-body--row` / `?tab=followups`）。
+- `FollowUps.vue` 的泳道分组与状态筛选没并进看板（该文件已删，见下一节；**新看板没有泳道**）。
+- 老选择器的回归脚本已在下一节处理（搬到 `/board` 或删掉），但那批脚本**还没有重跑**。
 - 测试执行记录 / 进展流水的**后端接口与表仍在**（前端无入口），没做数据清理。
 - 5MB 上限的 400 文案有两层：service 给出「文件过大（… KB），上限 5 MB」，
   但 multipart 解析层偶尔先报「There was an error parsing the body」（Starlette 的默认限制）。
   用例改成断言「400 且库里不留记录」，另加一个直调 service 的用例锁文案。
+
+## 第四轮：回归脚本跟着界面一起搬（2026-12-22）
+
+上一轮砍掉界面后留了一批「按老选择器写」的回归脚本。这一轮把它们处理干净：
+能搬的搬到新选择器，测的界面已经下线的直接删——留着是假覆盖。
+
+### 一、搬到看板（`.bl-*`）的脚本
+
+| 脚本 | 改了什么 |
+|---|---|
+| `ui_full_regression.py` | 项目详情 3 个 Tab；删掉「进展流水 Tab」整节；新增一节「看板表格视图：行里点开弹窗做处理」（点 `.bl-row` → `.fu-modal` → 点动作 → 关闭）；看板段改 `.bl-col[data-col]` / `.bl-card` / `.bl-card-act` |
+| `ui_requirement_regression.py` | R4 导航断言改「看板」；表格用 `.bl-row`、看板用 `.bl-col[data-col="待处理"]`；「开始处理」改成点行 → 弹窗里点 |
+| `ui_board_kanban_test.py` | 本轮之前已迁（三视图 / 卡片 / 拖拽 / 新建卡片） |
+| `ui_stage8b_undo.py` | `/board?view=board`；`.bl-card[data-fid]` |
+| `ui_create_follow_up_test.py` | `/board` + 「添加卡片」；创建后开详情弹窗，关掉后校验卡片落在看板上 |
+| `ui_regression.py` | 看板段 `/board?view=board` + `.bl-col[data-col="待处理"] .bl-card`；D 段的 `/follow-ups?view=table` → `/board?view=table` |
+| `ui_followup_modal_test.py` | 删掉「项目详情页工单 Tab」那段（Tab 已下线）；弹窗验证改从看板表格行 / 卡片进；`click_title_cell`（vxe 单元格）换成 `click_row`（`.bl-row` 整行可点） |
+| `ui_followup_modal_sync_test.py` | `/board?view=board`、`.bl-card[data-fid]`、`.bl-card-title` |
+| `ui_design_audit.py` | 页面清单里的两个 `/follow-ups?view=*` 换成 `/board?view=*` |
+| `ui_roles_test.py` | `PAGES` 里 `/follow-ups` → `/board` |
+| `ui_copy_audit.py` | 文案审查页清单 `/follow-ups` → `/board`（期望词「快速跟进」→「看板」） |
+| `ui_test_d3.py` | 页面清单 `/follow-ups` → `/board`；删掉「进展流水 Tab 说明已收走」（Tab 没了）；帮助条目锚点去掉「两个口径（测了几次）」 |
+| `ui_test_d5.py` | 业务组断言改成 `["看板", "验收轮次"]`；标题与高亮断言改「看板」；404 页按钮改「回到看板」 |
+| `ui_test_p2_c7.py` | 重写：改成锁「看板卡片与弹窗动作一致 + 终态同一句说明 + 表格行内只留撤销」 |
+| `ui_test_p2_scroll.py` | 砍掉 C1（vxe 内层滚动锚定，容器没了）；保留 C2（路由按 fullPath 记位置），回 `/projects` 改成走 看板 → 面包屑「项目」 |
+
+**产品侧的连带修改**（为了让老体验不丢）：
+- `Board.vue` 的 `onCreated(res)` 末尾补 `openDetail(res)` —— 新建卡片后直接开详情弹窗，
+  与旧「建完就打开新工单」的体验一致（`ui_create_follow_up_test.py` 锁着）。
+- `NotFound.vue` 的按钮原来写「回到项目列表」但跳的是 `/board` —— 文案改成「回到看板」。
+
+### 二、删掉的脚本与被删的页面
+
+| 删除 | 原因 |
+|---|---|
+| `ui_stage2_testruns.py` | 测「测试执行记录」Tab，该 Tab 上一轮已下线 |
+| `ui_board_card_test.py`、`ui_test_d2.py`、`ui_test_p1.py`、`ui_test_p2_c5.py`、`ui_test_mywork.py`、`ui_test_swimlanes.py` | 锁的都是旧 Plane 版看板的排版数值 / 卡片结构 / 拖拽补间 / 空列压窄 / 泳道，新看板是 `.bl-*` 另一套 |
+| `frontend/src/views/FollowUps.vue`（1900 行） | 路由已不指向它，没有任何文件 import —— 孤立文件 |
+| `frontend/src/composables/useFlipMove.js` | 只有 `FollowUps.vue` 在用 |
+
+通用可访问性（字号 rem、对比度、命中区、焦点、横向溢出）由 `ui_design_audit.py` 继续覆盖，
+不是在删脚本之后就没管：D02 静态查 px 字号、D04 对比度、D10 命中区与焦点、D14 横向溢出都在。
+
+### 三、这一轮**没有**跑过的验证（缺口）
+
+- **删改之后的这些 Playwright 脚本一条都没跑**：本机 seatbelt 沙箱里 Chromium 起不来
+  （`TargetClosedError` + `kill EPERM`），要跑必须在 `AGENT_SANDBOX=0` 下。
+  所以「选择器改对了」目前只有 `py_compile` 与逐行对照组件模板作为证据，**不是跑过的证据**。
+- 已跑的只有：`cd frontend && vite build`（exit 0，入口 chunk 34KB）。

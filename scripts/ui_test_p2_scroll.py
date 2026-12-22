@@ -1,9 +1,7 @@
-"""C1（表格滚动锚定）与 C2（路由滚动位置按 fullPath）的回归。
+"""路由滚动位置按 fullPath 记忆（C2）。
 
-C1 要验的：
-  1. 同一个表格内刷新 —— vxe 原生还原，位置与视口顶行都不变
-  2. 离开路由再回来（表格组件重建）—— 位置要恢复（改之前会丢）
-  3. 切 Tab 再切回来 —— 位置要恢复
+（原来的 C1「vxe 表格内滚动锚定」随旧版快速跟进页一起下线了 —— 新版看板
+的表格是页面级滚动，vxe 的内层滚动容器已经不在。）
 
 C2 要验的：
   1. sessionStorage 的键是 fullPath（含 query），不是 path
@@ -25,7 +23,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import expand_password_form, scroll_top_text  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
-TABLE_SCROLLER = ".vxe-table--body-inner-wrapper"
 FAILS = []
 PASSES = []
 
@@ -34,64 +31,6 @@ def ok(cond, name, detail=""):
     (PASSES if cond else FAILS).append(name)
     mark = "✅" if cond else "❌"
     print(f"  {mark} {name}" + (f"（{detail}）" if detail else ""), flush=True)
-
-
-def table_scroll(pg):
-    return pg.evaluate(
-        """(s)=>{const e=document.querySelector(s);
-           if(!e) return null;
-           return {scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};}""",
-        TABLE_SCROLLER,
-    )
-
-
-def tallest_table_scroll(pg):
-    """详情页有多个表，取内容最高的那张（工单表行数最多）。"""
-    return pg.evaluate(
-        """(s)=>{
-          const els=[...document.querySelectorAll(s)];
-          let best=null;
-          for(const e of els){
-            if(!best || e.scrollHeight>best.scrollHeight){
-              best={scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,
-                    clientHeight:e.clientHeight};
-            }
-          }
-          return best;
-        }""",
-        TABLE_SCROLLER,
-    )
-
-
-def scroll_tallest(pg, frac=0.5):
-    pg.evaluate(
-        """(a)=>{const els=[...document.querySelectorAll(a.s)];
-           let best=null;
-           for(const e of els){ if(!best||e.scrollHeight>best.scrollHeight) best=e; }
-           if(best) best.scrollTop=Math.floor((best.scrollHeight-best.clientHeight)*a.f);}""",
-        {"s": TABLE_SCROLLER, "f": frac},
-    )
-    pg.wait_for_timeout(700)
-
-
-def top_row_text(pg):
-    return pg.evaluate(
-        """(s)=>{
-          const e=document.querySelector(s);
-          if(!e) return null;
-          const top=e.getBoundingClientRect().top;
-          const rows=[...document.querySelectorAll('.vxe-body--row')];
-          let best=null,bestD=Infinity;
-          for(const r of rows){
-            const rect=r.getBoundingClientRect();
-            if(rect.height===0) continue;
-            const d=rect.top-top;
-            if(d>=-2&&d<bestD){bestD=d;best=r;}
-          }
-          return best?best.innerText.replace(/\\s+/g,' ').trim():null;
-        }""",
-        TABLE_SCROLLER,
-    )
 
 
 def page_scroll(pg):
@@ -103,15 +42,6 @@ def page_scroll(pg):
           return {scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};
         }"""
     )
-
-
-def scroll_to(pg, frac=0.6):
-    pg.evaluate(
-        """(a)=>{const e=document.querySelector(a.s);
-           if(e) e.scrollTop=Math.floor((e.scrollHeight-e.clientHeight)*a.f);}""",
-        {"s": TABLE_SCROLLER, "f": frac},
-    )
-    pg.wait_for_timeout(700)
 
 
 SCROLL_KEY = "pmtool_scroll_positions_v2"
@@ -189,6 +119,14 @@ def near_saved_offset(delta, anchor, tol: int = 12) -> bool:
     return abs(delta - (anchor.get("offset") or 0)) <= tol
 
 
+def goto_projects(pg):
+    """经 看板 → 面包屑「项目」进项目列表（页内导航，不整页刷新）。"""
+    pg.locator(".n-menu-item-content", has_text="看板").first.click()
+    pg.wait_for_timeout(1500)
+    pg.locator('.bl-crumb a:has-text("项目")').first.click()
+    pg.wait_for_timeout(1500)
+
+
 def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch()
@@ -206,128 +144,6 @@ def main():
         pg.fill("#login-password", "admin")
         pg.click("#login-password-submit")
         pg.wait_for_timeout(2500)
-
-        # ================= C1 =================
-        print("C1 表格滚动锚定", flush=True)
-        pg.goto(f"{UI}/follow-ups?view=table", wait_until="networkidle")
-        pg.wait_for_timeout(2500)
-        pg.wait_for_function(
-            "()=>document.querySelectorAll('.vxe-body--row').length>=5", timeout=10000
-        )
-
-        # C1-1 刷新不丢
-        scroll_to(pg, 0.6)
-        before = table_scroll(pg)
-        top_before = top_row_text(pg)
-        pg.locator("button:has-text('刷新')").first.click()
-        pg.wait_for_timeout(2500)
-        after = table_scroll(pg)
-        top_after = top_row_text(pg)
-        ok(
-            before["scrollTop"] == after["scrollTop"] and top_before == top_after,
-            "刷新后滚动位置与视口顶行都不变",
-            f"{before['scrollTop']}->{after['scrollTop']}",
-        )
-
-        # C1-1b 用户自己滚回顶部后，刷新仍保持 0
-        # 不能被「记住的位置」拽回深处 —— 这是 vxe clearScroll() 归零那个 bug
-        # 的另一半：记住的位置不该盖掉用户当下的意图。
-        scroll_to(pg, 0.0)
-        pg.wait_for_timeout(500)
-        top_now = table_scroll(pg)
-        pg.locator("button:has-text('刷新')").first.click()
-        pg.wait_for_timeout(2500)
-        after_top = table_scroll(pg)
-        ok(
-            top_now is not None
-            and after_top is not None
-            and top_now["scrollTop"] == 0
-            and after_top["scrollTop"] == 0,
-            "手动滚回顶部后刷新仍是顶部",
-            f"{top_now['scrollTop']}->{after_top['scrollTop']}",
-        )
-
-        # C1-2 离开路由再回来（组件重建）
-        scroll_to(pg, 0.6)
-        before = table_scroll(pg)
-        top_before = top_row_text(pg)
-        pg.locator(".n-menu-item-content", has_text="项目").first.click()
-        pg.wait_for_timeout(2000)
-        pg.locator(".n-menu-item-content", has_text="快速跟进").first.click()
-        pg.wait_for_timeout(1800)
-        pg.locator("button:has-text('表格视图')").first.click()
-        pg.wait_for_timeout(2500)
-        pg.wait_for_function(
-            "()=>document.querySelectorAll('.vxe-body--row').length>=5", timeout=10000
-        )
-        after = table_scroll(pg)
-        top_after = top_row_text(pg)
-        ok(
-            before["scrollTop"] == after["scrollTop"] and top_before == top_after,
-            "离开路由再回来后表格滚动位置恢复",
-            f"{before['scrollTop']}->{after['scrollTop']}",
-        )
-
-        # C1-3 切 Tab 再切回来（详情页）
-        pg.goto(f"{UI}/projects", wait_until="networkidle")
-        pg.wait_for_timeout(2500)
-        pg.evaluate(
-            """()=>{const rows=[...document.querySelectorAll('.vxe-body--row')];
-               for(const r of rows){
-                 const t=r.innerText.replace(/\\s+/g,' ').trim();
-                 if(t.includes('滚动锚定主项目')){const c=r.querySelector('.vxe-cell'); if(c) c.click(); return;}
-               }}"""
-        )
-        pg.wait_for_timeout(3000)
-        pg.locator(".n-tabs-tab", has_text="快速跟进").first.click()
-        pg.wait_for_timeout(2000)
-        # 工单表是懒加载的：切到 tab 才会去取那批工单，要等行出来
-        try:
-            pg.wait_for_function(
-                """()=>{const els=[...document.querySelectorAll('.vxe-table--body-inner-wrapper')];
-                   return els.some(e=>e.querySelectorAll('.vxe-body--row').length>5);}""",
-                timeout=10000,
-            )
-        except Exception:
-            pass
-        st = tallest_table_scroll(pg)
-        if not st or st["scrollHeight"] <= st["clientHeight"] + 20:
-            print("  ⚠ 详情页工单表不够高，跳过切 tab 检查", flush=True)
-        else:
-            scroll_tallest(pg, 0.5)
-            b = tallest_table_scroll(pg)
-            pg.locator(".n-tabs-tab", has_text="概览").first.click()
-            pg.wait_for_timeout(1500)
-            pg.locator(".n-tabs-tab", has_text="快速跟进").first.click()
-            pg.wait_for_timeout(2500)
-            a = tallest_table_scroll(pg)
-            ok(
-                b["scrollTop"] == a["scrollTop"],
-                "详情页切 tab 再切回来后表格滚动位置恢复",
-                f"{b['scrollTop']}->{a['scrollTop']}",
-            )
-
-            # 键里必须带项目 id —— 不同项目的表不能串位置。
-            # 键是 computed(`...:${projectId.value}`)，而 computed 惰性：
-            # 不读就不算。卸载时（onBeforeUnmount）才第一次读，路由已切走，
-            # route.params.id 成了 undefined，存进去的键是
-            # 「project-detail-followups:undefined」—— 所有项目的表挤到
-            # 同一个键上，位置永远丢。所以这条断言盯的是「键不能有 undefined」。
-            #
-            # 位置是**卸载时**才写进 sessionStorage 的，所以必须先离开详情页，
-            # 否则键根本还没落库，断言会空跑（键列表里压根没有 detail 那条）。
-            pg.locator(".n-menu-item-content", has_text="项目").first.click()
-            pg.wait_for_timeout(2000)
-            keys = pg.evaluate(
-                """()=>Object.keys(JSON.parse(
-                     sessionStorage.getItem('pmtool_table_scroll_positions')||'{}'))"""
-            )
-            detail_keys = [k for k in keys if "project-detail" in k]
-            ok(
-                len(detail_keys) > 0 and all("undefined" not in k for k in keys),
-                "表格滚动位置的键都带上了项目 id（无 undefined）",
-                f"{len(keys)} 个键，detail {detail_keys[:2]}",
-            )
 
         # ================= C2 =================
         print("C2 路由滚动位置按 fullPath", flush=True)
@@ -457,7 +273,8 @@ def main():
         )
 
         # 3) 回 /projects（无 query）→ 必须还原它自己那条内容，不是另一个视图的
-        pg.locator(".n-menu-item-content", has_text="项目").first.click()
+        # 侧栏没有「项目」了：经 看板 → 面包屑「项目」回去（页内导航）
+        goto_projects(pg)
         pg.wait_for_timeout(2500)
         back = page_scroll(pg)["scrollTop"]
         d_plain = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
