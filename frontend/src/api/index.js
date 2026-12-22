@@ -217,7 +217,7 @@ export const api = {
   activateUser: (id) => post(`/admin/users/${id}/activate`, {}),
   resetPassword: (id, body) => post(`/admin/users/${id}/password`, body),
 
-  // 空间管理（我的团队，仅管理员）与看板设置（概览）
+  // 空间（我的团队，仅管理员）与看板设置（概览）
   spaces: (opts = {}) => request('/spaces', { signal: opts.signal }),
   /**
    * 我所属的空间（含里面的看板）：看板页「空间 / 项目」筛选的选项。

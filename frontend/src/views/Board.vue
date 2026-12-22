@@ -248,7 +248,7 @@ function onTabKeydown(e, i) {
 
 // ---- 数据：同一看板范围的工单 + 我所在的空间 + 项目列表 + 单项目概览 ----
 
-// 空间 / 项目的选项只取「我所属的空间」：普通成员不是管理员，拿不到空间管理页的数据
+// 空间 / 项目的选项只取「我所属的空间」：普通成员不是管理员，拿不到空间页的数据
 const spacesList = useAsyncList((signal) => api.mySpaces({ signal }))
 const mySpaces = computed(() => spacesList.data.value || [])
 // 空间没拿到之前不先发一笔「全部项目」的工单请求，免得首页闪一下全部数据

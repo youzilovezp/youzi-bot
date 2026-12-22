@@ -102,7 +102,7 @@
               size="small"
               quaternary
               :disabled="!row.active"
-              :title="row.active ? '设为管理员：能管人员、空间与改记录' : '停用的账号不能设为管理员'"
+              :title="row.active ? '设为管理员：能管人员和空间' : '停用的账号不能设为管理员'"
               @click="toggleAdmin(row)"
             >
               设为管理员
@@ -481,8 +481,8 @@ async function toggleAdmin(row) {
   const ok = await confirm({
     title: next ? `把「${row.name}」设为管理员？` : `取消「${row.name}」的管理员？`,
     content: next
-      ? '管理员能管人员、空间管理与改记录；他原来的角色不变，流程里的活照旧。'
-      : '取消后他就不能再管人员、空间与改记录了（角色不变）。',
+      ? '管理员能管人员和空间；他原来的角色不变，提交验收、判打回等流程里的活照旧。'
+      : '取消后他就不能再管人员和空间了（角色不变）。',
     positiveText: next ? '设为管理员' : '取消管理员',
     type: next ? 'info' : 'warning',
   })
@@ -558,5 +558,8 @@ watch(showInactive, () => reload())
 }
 .user-state--off .pm-dot {
   background: var(--pm-state-idle);
+}
+.note--inline {
+  margin: 0;
 }
 </style>

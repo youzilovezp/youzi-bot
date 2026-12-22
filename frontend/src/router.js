@@ -112,12 +112,12 @@ const routes = [
     meta: { title: '人员' },
   },
   {
-    // 空间管理（复刻板栗看板的「我的团队」）：仅管理员可见。
+    // 空间（复刻板栗看板的「我的团队」）：仅管理员可见。
     // 路由本身不拦，页面里按 is_admin 显示「只有管理员能看」——
     // 和 /users 一致，真正的门禁在后端（/api/spaces 只放管理员）。
     path: '/spaces',
     component: () => import('./views/Spaces.vue'),
-    meta: { title: '空间管理' },
+    meta: { title: '空间' },
   },
   {
     path: '/settings',

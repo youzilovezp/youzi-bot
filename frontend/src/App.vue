@@ -179,7 +179,7 @@
 /**
  * 主导航：两组。
  *   业务 —— 看板 / 项目
- *   管理 —— 度量 / 通知(我自己的) / 人员(管理员) / 空间管理(管理员) / 设置
+ *   管理 —— 度量 / 通知(我自己的) / 人员(管理员) / 空间(管理员) / 设置
  *
  * 2026-12-24：删掉「验收轮次」与「改记录」两个侧栏入口。
  *   - 验收轮次的入口在项目详情里（项目 → 概览 → 验收轮次），侧栏再列一遍
@@ -298,15 +298,15 @@ const menuOptions = computed(() => {
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
   ]
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
-  // 人员 / 空间管理是管理员专属：其他人连菜单入口都不该看到。
+  // 人员 / 空间是管理员专属：其他人连菜单入口都不该看到。
   // 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员
   // （users.is_admin，后端 /api/auth/me 给的 is_admin 已经合过 role）。
-  // 顺序不动（度量/通知/人员/空间管理/设置），只是非管理员少了中间几项。
+  // 顺序不动（度量/通知/人员/空间/设置），只是非管理员少了中间几项。
   const isAdmin = Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
   manage.push({ label: '通知', key: '/notifications', icon: () => navIcon('notifications') })
   if (isAdmin) {
     manage.push({ label: '人员', key: '/users', icon: () => navIcon('users') })
-    manage.push({ label: '空间管理', key: '/spaces', icon: () => navIcon('spaces') })
+    manage.push({ label: '空间', key: '/spaces', icon: () => navIcon('spaces') })
   }
   manage.push({ label: '设置', key: '/settings', icon: () => navIcon('settings') })
   return [

@@ -1,16 +1,16 @@
 <template>
-  <!-- 空间管理（复刻板栗看板的「我的团队」）。
+  <!-- 空间（复刻板栗看板的「我的团队」）。
        仅管理员可见：非管理员不渲染管理界面、也不发管理员接口（避免无意义的 403）。
        真正的门禁在后端 /api/spaces，这里只是不给空界面。 -->
   <div class="spaces-page">
     <div v-if="!isAdmin" class="notice-banner" role="status">
-      <span>只有管理员能看空间管理。当前账号（{{ meName }}）没有这个权限。</span>
+      <span>只有管理员能看空间。当前账号（{{ meName }}）没有这个权限。</span>
     </div>
 
     <template v-else>
       <header class="pm-page-head">
         <div class="pm-page-head-main">
-          <h2 id="page-title">空间管理</h2>
+          <h2 id="page-title">空间</h2>
           <p class="pm-page-sub">
             空间 = 一组看板 + 一组人。看板概览里的「所属空间」就是这里建的；
             看板负责人由<span class="spaces-em">空间创建者</span>关联（创建者不一定是管理员）。
