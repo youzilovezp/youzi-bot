@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -67,6 +68,10 @@ def _to_text(value: Any) -> str | None:
         return None
     if isinstance(value, datetime):
         return value.isoformat()
+    if isinstance(value, (dict, list)):
+        # 结构化 payload 存成合法 JSON。之前用 str() 写成了 Python repr
+        # （单引号），前端 JSON.parse 解析不了，修改记录的时间线只剩一个标题。
+        return json.dumps(value, ensure_ascii=False, default=str)
     return str(value)
 
 

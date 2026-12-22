@@ -20,6 +20,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import uuid
@@ -36,7 +37,7 @@ os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
-from pmtool.models import User  # noqa: E402
+from pmtool.models import FollowUpEvent, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 from conftest import attach_tokens, auth_headers  # noqa: E402
 
@@ -351,3 +352,58 @@ def test_inactive_users_only_visible_to_admin(world):
     )
     rows = c.get("/api/admin/users?include_inactive=true", headers=_h(w, "dev")).json()
     assert w["dev2"].id in {u["id"] for u in rows}
+
+
+# ---------------------------------------------------------------------------
+# 5. 修改记录的事件 payload 是合法 JSON；旧 Python repr 也能展开
+# ---------------------------------------------------------------------------
+def test_correction_event_payload_valid_json_and_legacy_normalized(world):
+    c, w = world
+    pid = c.post(
+        "/api/projects", headers=_h(w, "pm"), json={"name": "T31 事件 payload 项目"}
+    ).json()["id"]
+    fid = c.post(
+        "/api/commands/create-follow-up",
+        headers=_h(w, "pm"),
+        json={"title": "payload 验证工单", "project_id": pid,
+              "source": "日常", "severity": "P2"},
+    ).json()["follow_up_id"]
+    r = c.post(
+        f"/api/commands/correct-follow-up/{fid}",
+        headers=_h(w, "lead"),
+        json={"corrected_fields": {"severity": "P1"}, "reason": "严重度填错了"},
+    )
+    assert r.status_code == 200, r.text
+    new_id = r.json()["follow_up_id"]
+
+    events = c.get(f"/api/follow-ups/{new_id}/events", headers=_h(w, "lead")).json()
+    corr = [e for e in events if e["type"] == "纠错"]
+    assert corr, events
+    payload = json.loads(corr[-1]["payload"])
+    assert payload["reason"] == "严重度填错了"
+    assert payload["corrected_fields"]["severity"] == "P1"
+
+    # 旧数据：早期 _to_text 把 dict 用 str() 存成了 Python repr（单引号）。
+    # 接口要把这种字面量归一化成合法 JSON，前端才能展开修改明细。
+    session = w["factory"]()
+    try:
+        session.add(
+            FollowUpEvent(
+                follow_up_id=new_id,
+                type="纠错",
+                actor_id=w["lead"].id,
+                payload="{'reason': '旧数据', 'corrected_fields': {'severity': 'P2'}}",
+            )
+        )
+        session.commit()
+        events = c.get(f"/api/follow-ups/{new_id}/events", headers=_h(w, "lead")).json()
+        legacy = [
+            e for e in events
+            if e["type"] == "纠错" and "旧数据" in (e.get("payload") or "")
+        ]
+        assert legacy, events
+        parsed = json.loads(legacy[-1]["payload"])
+        assert parsed["reason"] == "旧数据"
+        assert parsed["corrected_fields"]["severity"] == "P2"
+    finally:
+        session.close()

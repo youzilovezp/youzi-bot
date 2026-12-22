@@ -483,6 +483,21 @@ def api_follow_up_events(follow_up_id: str, session: SessionDep, user: UserDep):
                 payload = json.dumps(
                     {"from": old_status, "to": new_status}, ensure_ascii=False
                 )
+        elif isinstance(payload, str) and payload.strip().startswith("{") and "'" in payload:
+            # 兼容旧数据：早期 _to_text 把 dict 用 str() 写成了 Python repr
+            # （单引号，不是合法 JSON）。合法字面量用 literal_eval 还原成 JSON，
+            # 让前端能继续展开修改记录明细。
+            try:
+                json.loads(payload)
+            except ValueError:
+                try:
+                    import ast
+
+                    parsed = ast.literal_eval(payload)
+                    if isinstance(parsed, dict):
+                        payload = json.dumps(parsed, ensure_ascii=False, default=str)
+                except (ValueError, SyntaxError):
+                    pass
         out.append(
             {
                 "id": e.id,
