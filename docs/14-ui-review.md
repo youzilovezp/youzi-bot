@@ -2480,3 +2480,52 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - `scripts/ui_roles_test.py` / `ui_design_audit.py` / `ui_copy_audit.py` /
   `ui_full_regression.py` / `e2e_selftest.py` / `ui_requirement_regression.py` 里对
   `/api/metrics/team` 或旧文案的引用还没逐条复核。
+
+---
+
+## 第六轮（对照板栗看板）：四视图 + 空间管理 + 概览设置
+
+需求：对照板栗看板复刻 概览 / 看板 / 表格 / 统计 四页；新增「空间管理」页（复刻「我的团队」，
+仅管理员可见，任何角色成员都能被设为管理员）；概览设置按参考图，移除红笔划掉的（主题色等）；
+状态取值按参考图四档；负责人由空间创建者关联；「所属团队及分组」改名「所属空间」。
+
+### 一、管理员不再是「只能是 lead」
+
+- `users.is_admin`（布尔，默认 false）+ 迁移 `d4e5f6a7b8c9`；`perm.is_admin(u)` = `role=='lead' or is_admin`，
+  所以老数据（lead）不用回填。`/api/auth/me` 多给一个 `is_admin`，侧栏据此显示
+  改记录 / 人员 / 空间管理。
+- 人员页「管理员」列 + 「设为管理员 / 取消管理员」按钮（改的是自己时会重问 `/api/auth/me`，
+  菜单跟着变）。不能取消自己的管理员；非 lead 取消时要求还有别的启用管理员（否则系统会没人管）。
+- 管理员只扩权、不改流程角色：被设的人 role 仍是 dev/pm/qa，提交验收与判打回照旧看 role。
+
+### 二、空间管理（`/spaces`，仅管理员）
+
+- 空间 = 看板分组 + 成员。建 / 改名 / 删 / 成员增删 / 看板挪进挪出；空间名全局唯一；
+  创建者自动是第一个成员，且移不出去；空间里有看板时不能删（不连带删项目）。
+- **看板负责人由空间创建者关联**：`can_set_board_owner` = 管理员 或 `space.created_by == actor`；
+  状态再放宽给 `project.pm_id`。前端只按概览接口给的 `permissions` 显不显示按钮，后端再判一次。
+- 接口全部 POST（无 PUT / PATCH，`test_no_generic_update_route` 盯着）。
+
+### 三、概览页（`/board?view=overview`）
+
+- 左栏：看板名称 / 所属空间 / 状态（四档下拉）/ 负责人（＋ 添加）/ 起止时间 / 任务完成率；
+  右栏：描述 / 看板动态 / 健康度 / 工单分布。「所属团队及分组」改名「所属空间」（`users.team` 列名未动）。
+- 状态四档：暂无状态（灰）/ 正常进度（绿）/ 存在风险（橙黄）/ 偏离进度（红），
+  色值落 `banli.css` 的 `--bl-st-*` token（`.vue` 里不写色值）。`projects.board_status` 是人工表态，
+  **与派生的项目阶段分开**，不进任何口径计算。
+- 看板动态读 `audit_logs`（项目本身 + 其工单），字段代码用人话标签翻（`spaces.FIELD_LABELS`），不新造表。
+- 参考图上红笔划掉的「主题色」不做；「进度目标 / 关联目标」是板栗的目标板块概念，本仓库口径是工单，也没做。
+
+### 四、统计视图（`/board?view=stats`）
+
+- 新增第四页 `BanliStats.vue`：四张数 + 任务完成情况 + 各列表未完成 + 近 N 日趋势 + 各成员，
+  调的是同一个 `GET /api/metrics/tasks`（带 `project_id` 跟着看板范围走），不另算一套百分比。
+
+### 五、这一轮的验证
+
+- `pytest tests -q` → **542 passed, 1 skipped**（新增 `tests/test_t28_spaces_admin.py` 12 例）。
+- `cd frontend && npm run build` 通过。
+
+缺口：
+- 板栗参考图只能从截图 OCR 推断（页面直连被代理 403）；红线划掉的具体条目按「主题色 + 目标板块」处理。
+- Playwright 在本机 sandbox 里起不来 Chromium，UI 脚本没跑；真浏览器核对待 `AGENT_SANDBOX=0`。
