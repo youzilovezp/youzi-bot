@@ -178,11 +178,28 @@ def _login_in_page(page, username: str, password: str) -> None:
       - 账号密码直接可见（旧版）
       - 默认走飞书、账号密码折叠在「改用账号密码登录」开关后面（新版）
     后者时输入框存在但不可见（v-show），必须先展开才能 fill。
+
+    **登出后必须等登录表单真的出现**（wait_for_selector），不能 goto 完就填：
+    这里有个竞态 —— `page.request.post(logout)` 与页面 onMounted 里的
+    `resolveAuth(true)` 谁先落地是不确定的。logout 先落地时，
+    resolveAuth 拿不到用户，表单正常渲染；logout 后落地时，
+    resolveAuth 拿到的是**旧会话**，Login.vue 直接 `router.replace` 弹去
+    业务页，表单根本没渲染出来（实测报 "#login-username 等待超时"，
+    表现为「偶发」：同一份代码一次过一次挂）。
+
+    顺带清 cookie：会话凭证是 httponly Cookie，localStorage.clear() 清不掉它。
     """
     page.request.post(f"{API}/api/auth/logout", timeout=5000)
+    # 登出后 cookie 可能还在（httponly 清不掉），显式删一次
+    try:
+        page.context.clear_cookies()
+    except Exception:
+        pass
     page.goto(f"{UI}/login")
-    page.evaluate("() => localStorage.clear()")
+    page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
     page.goto(f"{UI}/login")
+    # 等表单真的在：登录页渲染完、且没有被 resolveAuth 弹走
+    page.wait_for_selector("#login-username", state="attached", timeout=15000)
     page.wait_for_timeout(400)
 
     # 输入框不可见 = 折叠着，先点开备用登录入口

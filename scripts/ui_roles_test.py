@@ -48,12 +48,13 @@ from ui_testkit import (  # noqa: E402
 
 
 def login(page, username: str, password: str) -> None:
-    """真的走账号密码登录（不是塞 token、不是改 localStorage）。"""
-    page.request.post(f"{API}/api/auth/logout", timeout=5000)
-    page.goto(f"{UI}/login")
-    page.evaluate("() => localStorage.clear()")
-    page.goto(f"{UI}/login")
-    page.wait_for_timeout(600)
+    """真的走账号密码登录（不是塞 token、不是改 localStorage）。
+
+    登出后要等登录表单真的出现：logout 请求与页面 onMounted 里的
+    resolveAuth 谁先落地是不定的（logout 后落地时，resolveAuth 拿到旧会话，
+    Login.vue 直接弹去业务页，表单根本不渲染 —— 表现为「偶发」）。
+    详见 ui_testkit._login_in_page 的说明。
+    """
     from ui_testkit import _login_in_page
     _login_in_page(page, username, password)
 
@@ -187,8 +188,10 @@ def main() -> int:
             menu = menu_labels(page)
             if who == "lead":
                 ok("改记录" in menu, "lead 看得到「改记录」入口")
+                ok("人员" in menu, "lead 看得到「人员」入口")
             else:
                 ok("改记录" not in menu, f"{who} 看不到「改记录」入口（管理员专属）")
+                ok("人员" not in menu, f"{who} 看不到「人员」入口（管理员专属）")
             # 「改记录」不在菜单里，直接敲地址也要挡住
             if who != "lead":
                 page.goto(f"{UI}/corrections")
@@ -197,6 +200,13 @@ def main() -> int:
                 ok(
                     "无权" in body or "403" in body or "只有管理员" in body,
                     f"{who} 直接访问 /corrections 被挡住",
+                )
+                page.goto(f"{UI}/users")
+                page.wait_for_timeout(1500)
+                body = body_text(page)
+                ok(
+                    "没有这个权限" in body or "只有管理员" in body,
+                    f"{who} 直接访问 /users 被挡住",
                 )
 
         # ================================================================
