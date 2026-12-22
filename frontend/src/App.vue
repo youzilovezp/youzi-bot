@@ -170,6 +170,7 @@
           </n-layout-content>
         </n-layout>
         <HelpModal v-model:show="helpOpen" />
+        <OnboardingTour />
       </n-dialog-provider>
     </n-message-provider>
   </n-config-provider>
@@ -195,6 +196,8 @@ import { currentUser, clearUser } from './auth.js'
 import api from './api/index.js'
 import { planeThemeOverrides } from './planeTheme.js'
 import HelpModal from './components/HelpModal.vue'
+import OnboardingTour from './components/OnboardingTour.vue'
+import { dismissOnboarding, maybeAutoStartOnboarding } from './onboarding.js'
 import { ROLE_LABELS } from './terms.js'
 
 const route = useRoute()
@@ -442,6 +445,8 @@ watch(activeKey, () => nextTick(syncMenuA11y), { flush: 'post' })
 
 /** 窄屏导航抽屉（桌面端始终展开，不受此状态影响） */
 const mobileNavOpen = ref(false)
+/** 新手引导的自动弹出定时器 */
+let onboardingTimer = 0
 function onGlobalKeydown(e) {
   if (e.key === 'Escape') mobileNavOpen.value = false
 }
@@ -457,7 +462,28 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   a11yObserver?.disconnect()
   if (a11yRaf) cancelAnimationFrame(a11yRaf)
+  clearTimeout(onboardingTimer)
 })
+
+/**
+ * 新手引导：登录后进业务页时，按「设置 → 新手引导」的开关与是否看过决定弹不弹。
+ * 等半秒再弹，让首屏标题和导航先渲染出来 —— 引导要指着它们讲，
+ * 弹的时候页面还是空白就只剩一张居中的卡片了。
+ */
+watch(
+  () => [Boolean(route.meta?.public), Boolean(currentUser.value)],
+  ([isPublicRoute, loggedIn]) => {
+    clearTimeout(onboardingTimer)
+    if (!loggedIn) {
+      // 登出：正开着的引导也收掉，但不算「已看过」
+      dismissOnboarding()
+      return
+    }
+    if (isPublicRoute) return
+    onboardingTimer = setTimeout(() => maybeAutoStartOnboarding(), 500)
+  },
+  { immediate: true }
+)
 watch(() => route.path, () => {
   mobileNavOpen.value = false
   nextTick(scheduleA11y)

@@ -3,11 +3,32 @@
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">设置</h2>
-        <p class="pm-page-sub">账号与登录状态。</p>
+        <p class="pm-page-sub">账号与使用偏好。</p>
       </div>
     </header>
 
     <div class="settings-grid settings-grid--single">
+      <div class="pm-card settings-card settings-card--wide">
+        <div class="pm-card-head">
+          <h3 class="pm-card-title">新手引导</h3>
+          <span class="settings-who">{{ onboardingEnabled ? '已开启' : '已关闭' }}</span>
+        </div>
+        <div class="guide-row">
+          <div class="guide-copy">
+            <p class="guide-lead">第一次进入时，用 5 步带你认一遍主要入口。</p>
+            <p class="guide-sub">关闭后不再自动弹出，随时可以在这里重新打开。</p>
+          </div>
+          <n-switch
+            :value="onboardingEnabled"
+            aria-label="新手引导"
+            @update:value="onToggleGuide"
+          />
+        </div>
+        <div class="settings-actions">
+          <n-button size="small" @click="startOnboarding">重新播放引导</n-button>
+        </div>
+      </div>
+
       <div class="pm-card settings-card settings-card--wide">
         <div class="settings-login-grid">
           <div class="settings-login-main">
@@ -47,6 +68,11 @@ import api from '../api/index.js'
 import { clearUser, setUser } from '../auth.js'
 import { ROLE_LABELS } from '../terms.js'
 import { notify } from '../feedback.js'
+import {
+  onboardingEnabled,
+  setOnboardingEnabled,
+  startOnboarding,
+} from '../onboarding.js'
 
 const router = useRouter()
 function roleLabel(role) {
@@ -54,6 +80,12 @@ function roleLabel(role) {
 }
 const me = ref(null)
 const loggingOut = ref(false)
+
+/** 开关：关掉只停自动弹出；打开时顺手放一遍，让用户马上知道它是什么 */
+function onToggleGuide(value) {
+  setOnboardingEnabled(value)
+  if (value) startOnboarding()
+}
 
 async function logout() {
   if (loggingOut.value) return
@@ -127,6 +159,26 @@ onMounted(async () => {
 }
 .settings-card .pm-card-head {
   margin-bottom: var(--pm-gap-8);
+}
+.guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pm-gap-16);
+}
+.guide-copy {
+  min-width: 0;
+}
+.guide-lead {
+  margin: 0 0 var(--pm-gap-4);
+  font-size: var(--pm-text-body);
+  color: var(--pm-ink-soft);
+}
+.guide-sub {
+  margin: 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.6;
+  color: var(--pm-ink-ghost);
 }
 .settings-login-grid {
   display: grid;

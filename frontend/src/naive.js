@@ -31,6 +31,7 @@ import {
   NAlert,
   NCheckbox,
   NDatePicker,
+  NSwitch,
 } from 'naive-ui'
 
 const components = {
@@ -62,6 +63,7 @@ const components = {
   NAlert,
   NCheckbox,
   NDatePicker,
+  NSwitch,
 }
 
 export default {
