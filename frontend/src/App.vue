@@ -287,15 +287,18 @@ const menuOptions = computed(() => {
     { label: '快速跟进工单', key: '/follow-ups', icon: () => navIcon('followups') },
   ]
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
-  // 改记录是管理员专属：其他人连菜单入口都不该看到
-  if (currentUser.value?.role === 'lead') {
+  // 改记录和人员管理都是管理员专属：其他人连菜单入口都不该看到。
+  // 角色是权限的根 —— PM 能建号指定 role='lead' 就等于自己提权。
+  // 顺序不动（度量/改记录/通知/人员/设置），只是非管理员少了中间两项。
+  const isLead = currentUser.value?.role === 'lead'
+  if (isLead) {
     manage.push({ label: '改记录', key: '/corrections', icon: () => navIcon('corrections') })
   }
-  manage.push(
-    { label: '通知', key: '/notifications', icon: () => navIcon('notifications') },
-    { label: '人员', key: '/users', icon: () => navIcon('users') },
-    { label: '设置', key: '/settings', icon: () => navIcon('settings') },
-  )
+  manage.push({ label: '通知', key: '/notifications', icon: () => navIcon('notifications') })
+  if (isLead) {
+    manage.push({ label: '人员', key: '/users', icon: () => navIcon('users') })
+  }
+  manage.push({ label: '设置', key: '/settings', icon: () => navIcon('settings') })
   return [
     { type: 'group', key: 'group-business', label: '业务', children: business },
     { type: 'group', key: 'group-manage', label: '管理', children: manage },

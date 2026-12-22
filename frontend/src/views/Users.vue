@@ -1,5 +1,10 @@
 <template>
   <div>
+    <div v-if="!isLead" class="retry-bar" role="alert">
+      <span>只有管理员能管理人员。当前账号（{{ meName }}）没有这个权限。</span>
+    </div>
+
+    <template v-else>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">人员</h2>
@@ -248,6 +253,7 @@
         </div>
       </n-card>
     </n-modal>
+    </template>
   </div>
 </template>
 
@@ -255,9 +261,16 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { ROLE_LABELS } from '../terms.js'
 import api from '../api/index.js'
+import { currentUser } from '../auth.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
+
+// 人员管理是全局台账，只有管理员能进。
+// 后端对写操作本来就会拒（403），但菜单入口和页面本身也不该给非管理员看到 ——
+// 给一个看得见点不动的页面，比直接报错更难懂。
+const isLead = computed(() => currentUser.value?.role === 'lead')
+const meName = computed(() => currentUser.value?.name || '未知')
 
 const rows = ref([])
 // 表格高度：行少贴合内容，行多封顶 560 内滚
@@ -305,6 +318,9 @@ const emptyText = computed(() => {
 })
 
 async function reload() {
+  // 非管理员不进这个页面，也不去拉人员列表 ——
+  // 拉了也是白拉（写操作会被后端拒），只会让页面多一次无意义的请求。
+  if (!isLead.value) return
   loading.value = true
   loadError.value = null
   try {
