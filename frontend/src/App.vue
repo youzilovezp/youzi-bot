@@ -287,8 +287,13 @@ const myRole = computed(() => currentUser.value?.role || '')
 const menuOptions = computed(() => {
   // 业务组只留「看板」一个干活入口：看板页里用范围下拉选项目。
   // 「项目」原来单列一项，点和看板里的项目范围是同一件事（用户反馈：重复）。
+  // 「看板」是干活入口（工单都在这儿流转），「项目」是管理入口（建项目、
+  // 看项目台账、进项目详情）。中间删过一次「项目」，理由是它和看板里的
+  // 范围下拉重复 —— 结果是「新建项目」完全找不到地方进（用户反馈）。
+  // 所以两项都留：分工不同，看板管工单，项目管项目本身的资料与立项。
   const business = [
     { label: '看板', key: '/board', icon: () => navIcon('board') },
+    { label: '项目', key: '/projects', icon: () => navIcon('projects') },
   ]
   if (myRole.value && myRole.value !== 'dev') {
     business.push({ label: '验收轮次', key: '/acceptance', icon: () => navIcon('acceptance') })
@@ -315,8 +320,8 @@ const menuOptions = computed(() => {
 const activeKey = computed(() => {
   const p = route.path
   if (p.startsWith('/board')) return '/board'
-  // 项目详情页（概览 / 需求文档 / 验收轮次）归到看板下面，侧栏只有那一个入口
-  if (p.startsWith('/projects')) return '/board'
+  // 项目列表与项目详情（概览 / 需求文档 / 验收轮次）都归「项目」
+  if (p.startsWith('/projects')) return '/projects'
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/metrics')) return '/metrics'
   if (p.startsWith('/corrections')) return '/corrections'

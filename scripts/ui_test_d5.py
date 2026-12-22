@@ -42,8 +42,12 @@ def main():
         M.ok([g["title"] for g in groups] == ["业务", "管理"], f"侧栏两组（业务/管理）（{groups}）")
         biz = next((g for g in groups if g["title"] == "业务"), {"items": []})
         mng = next((g for g in groups if g["title"] == "管理"), {"items": []})
-        # 业务组只留「看板」一个干活入口 + 「验收轮次」；研发看不到验收轮次
-        M.ok(biz["items"] == ["看板", "验收轮次"], f"业务组：看板 / 验收轮次（{biz['items']}）")
+        # 业务组：看板（干活入口）/ 项目（管理入口，新建项目只能从这儿进）/
+        # 缺陷管理 / 验收轮次。这里按 admin（能看全部）断言，研发少验收轮次。
+        M.ok(
+            biz["items"][:2] == ["看板", "项目"] and "验收轮次" in biz["items"],
+            f"业务组：看板 / 项目 / … / 验收轮次（{biz['items']}）",
+        )
         M.ok(
             len(mng["items"]) == 5
             and mng["items"][0] == "度量"
