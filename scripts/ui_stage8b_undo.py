@@ -87,6 +87,7 @@ def main() -> int:
             err.count() > 0
             and (
                 "理由" in err.first.inner_text()
+                or "原因" in err.first.inner_text()
                 or "为什么" in err.first.inner_text()
                 or "必填" in err.first.inner_text()
             ),

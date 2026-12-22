@@ -132,12 +132,12 @@ def main() -> int:
         open_card(page, target["code"])
         ok(page.locator(".n-modal").count() >= 1, "工单详情弹窗打开")
         ok(
-            page.locator("button", has_text="改这条记录").count() >= 1,
-            "lead 看得到「改这条记录」",
+            page.locator("button", has_text="修改记录").count() >= 1,
+            "lead 看得到「修改记录」",
         )
         ok(
-            page.locator("button", has_text="改打回时间").count() >= 1,
-            "打回生成的工单上还有「改打回时间」（lead）",
+            page.locator("button", has_text="修改打回时间").count() >= 1,
+            "打回生成的工单上还有「修改打回时间」（lead）",
         )
 
         # ---------------------------------------------------------------
@@ -152,47 +152,47 @@ def main() -> int:
             )
             open_card(page2, target["code"])
             ok(
-                page2.locator("button", has_text="改这条记录").count() == 0,
-                f"{who} 在工单弹窗里看不到「改这条记录」",
+                page2.locator("button", has_text="修改记录").count() == 0,
+                f"{who} 在工单弹窗里看不到「修改记录」",
             )
             ok(
-                page2.locator("button", has_text="改打回时间").count() == 0,
-                f"{who} 在工单弹窗里看不到「改打回时间」",
+                page2.locator("button", has_text="修改打回时间").count() == 0,
+                f"{who} 在工单弹窗里看不到「修改打回时间」",
             )
             ctx2.close()
 
         # ---------------------------------------------------------------
-        print("\n[3] 打开改记录弹窗")
-        page.locator("button", has_text="改这条记录").first.click()
+        print("\n[3] 打开修改记录弹窗")
+        page.locator("button", has_text="修改记录").first.click()
         page.wait_for_timeout(700)
-        corr = page.locator(".n-card", has_text="改这条记录")
-        ok(corr.count() >= 1, "改记录弹窗打开")
+        corr = page.locator(".n-card:has(#correct-reason)")
+        ok(corr.count() >= 1, "修改记录弹窗打开")
         ok(
-            "为什么改" in (corr.first.inner_text() if corr.count() else ""),
+            "修改原因" in (corr.first.inner_text() if corr.count() else ""),
             "弹窗里有必填的修改原因字段",
         )
 
         # ---------------------------------------------------------------
         print("\n[4] 不填理由不能提交")
-        corr.locator("[aria-label='修改问题出在谁身上']").click()
+        corr.locator("[aria-label='修改责任归属']").click()
         page.wait_for_timeout(300)
-        corr.locator("[aria-label='改成谁负责']").click()
+        corr.locator("[aria-label='新的责任归属']").click()
         page.wait_for_timeout(400)
         page.locator(".n-base-select-option:visible", has_text="需求").first.click()
         page.wait_for_timeout(300)
-        corr.locator("button", has_text="确认修改").click()
+        corr.locator("button", has_text="保存修改").click()
         page.wait_for_timeout(600)
         err = corr.locator(".field-error")
         ok(err.count() >= 1, "不填理由被拦住")
         ok(
-            "为什么改" in (err.first.inner_text() if err.count() else ""),
+            "修改原因" in (err.first.inner_text() if err.count() else ""),
             f"提示内容对（{err.first.inner_text() if err.count() else '无'}）",
         )
 
         # ---------------------------------------------------------------
         print("\n[5] 填理由 + 提交")
         corr.locator("#correct-reason").fill("责任归属填错了，实际是需求方的问题")
-        corr.locator("button", has_text="确认修改").click()
+        corr.locator("button", has_text="保存修改").click()
         page.wait_for_timeout(1800)
 
         ok(
@@ -260,28 +260,30 @@ def main() -> int:
         if rej_target is not None:
             page.locator(".bl-row", has_text=rej_target["code"]).first.click()
             page.wait_for_timeout(1200)
-            page.locator("button", has_text="改打回时间").first.click()
+            page.locator("button", has_text="修改打回时间").first.click()
             page.wait_for_timeout(700)
-            rej_modal = page.locator(".n-card", has_text="改打回时间")
-            ok(rej_modal.count() >= 1, "改打回时间弹窗打开")
+            rej_modal = page.locator(".n-card:has(#rejection-reason)")
+            ok(rej_modal.count() >= 1, "修改打回时间弹窗打开")
 
             before_rej = api("/api/rejections", cookie)
             ok(len(before_rej) >= 1, f"打回记录有 {len(before_rej)} 条")
             rej_before = before_rej[0]["rejected_at"]
 
             # 不填理由
-            rej_modal.locator("button", has_text="确认修改").click()
+            rej_modal.locator("button", has_text="保存修改").click()
             page.wait_for_timeout(600)
             ok(rej_modal.locator(".field-error").count() >= 1, "不填理由被拦")
 
-            # 填理由并改时间
-            rej_modal.locator("#rejection-time").fill("2026-12-18 09:15")
+            # 填理由并改时间（时间控件：输入后回车确认）
+            dt = rej_modal.locator(".corr-datetime input").first
+            dt.fill("2026-12-18 09:15")
+            dt.press("Enter")
+            page.wait_for_timeout(300)
             rej_modal.locator("#rejection-reason").fill("打回时间录错了")
-            rej_modal.locator("button", has_text="确认修改").click()
+            rej_modal.locator("button", has_text="保存修改").click()
             page.wait_for_timeout(1800)
             ok(
-                ("打回时间已改好" in toast_text(page)
-                 or "打回时间已纠错" in toast_text(page)),
+                "已修改" in toast_text(page),
                 f"改打回时间成功（{toast_text(page)}）",
             )
 

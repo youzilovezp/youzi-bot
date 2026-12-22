@@ -344,11 +344,11 @@ def main() -> int:
             modal = page.locator(".n-modal")
             ok(modal.count() >= 1, f"{who} 能打开工单详情弹窗")
             if who == "lead":
-                ok(visible(page, "button:has-text('改这条记录')"),
-                   "lead 在工单弹窗里看得到「改这条记录」")
+                ok(visible(page, "button:has-text('修改记录')"),
+                   "lead 在工单弹窗里看得到「修改记录」")
             else:
-                ok(not visible(page, "button:has-text('改这条记录')"),
-                   f"{who} 在工单弹窗里看不到「改这条记录」")
+                ok(not visible(page, "button:has-text('修改记录')"),
+                   f"{who} 在工单弹窗里看不到「修改记录」")
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
 
