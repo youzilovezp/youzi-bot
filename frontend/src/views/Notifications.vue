@@ -7,9 +7,12 @@
           每个人自己的通知记录：收到的（别人把项目或工单指派给你）和发出的（你把项目或工单指派给别人）都在这里。
         </p>
       </div>
+      <div class="pm-page-actions">
+        <n-button :loading="outboxLoading" @click="loadOutbox">刷新</n-button>
+      </div>
     </header>
 
-    <div v-if="outboxError" class="retry-bar" role="alert">
+    <div v-if="outboxError" class="error-banner" role="alert">
       <span>加载失败：{{ errorText(outboxError) }}</span>
       <n-button size="small" @click="loadOutbox">重试</n-button>
     </div>
@@ -33,7 +36,7 @@
             aria-label="按事件筛选"
             clearable
             placeholder="全部事件"
-            style="width: 190px"
+            class="outbox-event-filter"
             @update:value="loadOutbox"
           />
           <n-select
@@ -42,10 +45,9 @@
             aria-label="按状态筛选"
             clearable
             placeholder="全部状态"
-            style="width: 130px"
+            class="outbox-status-filter"
             @update:value="loadOutbox"
           />
-          <n-button :loading="outboxLoading" @click="loadOutbox">刷新</n-button>
         </div>
       </div>
 
@@ -58,6 +60,12 @@
         :height="outboxHeight"
         :empty-text="outboxEmpty"
       >
+        <template #empty>
+          <EmptyState
+            :title="outboxEmptyTitle"
+            :description="outboxEmptyDesc"
+          />
+        </template>
         <vxe-column field="direction" title="方向" width="84">
           <template #default="{ row }">
             <span
@@ -75,7 +83,7 @@
             <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
           </template>
         </vxe-column>
-        <vxe-column field="body" title="通知内容" min-width="210">
+        <vxe-column field="body" title="通知内容" min-width="260" class-name="wrap-cell">
           <template #default="{ row }">
             <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
           </template>
@@ -99,25 +107,27 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="last_error" title="失败原因" min-width="160">
+        <vxe-column field="last_error" title="失败原因" min-width="220" class-name="wrap-cell">
           <template #default="{ row }">
             <span v-if="row.last_error" class="err-text" :title="row.last_error">
-              {{ row.last_error }}
+              {{ friendlyError(row.last_error) }}
             </span>
-            <span v-else class="note" style="margin: 0">—</span>
+            <span v-else class="note note--inline">—</span>
           </template>
         </vxe-column>
-        <vxe-column title="操作" width="72">
+        <vxe-column title="操作" width="88">
           <template #default="{ row }">
-            <n-button
-              v-if="row.status === '失败' || row.status === '已跳过'"
-              size="small"
-              :loading="busyId === row.id"
-              @click="retry(row)"
-            >
-              重试
-            </n-button>
-            <span v-else class="note" style="margin: 0">—</span>
+            <div v-if="row.status === '失败' || row.status === '已跳过'" class="action-cell">
+              <n-button
+                size="small"
+                :loading="busyId === row.id"
+                :disabled="busyId === row.id"
+                @click="retry(row)"
+              >
+                重试
+              </n-button>
+            </div>
+            <span v-else class="note note--inline">—</span>
           </template>
         </vxe-column>
       </vxe-table>
@@ -133,10 +143,11 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
+import EmptyState from '../components/EmptyState.vue'
 
 const outbox = ref([])
 // 表格高度：行少贴合内容，行多封顶内滚
-const outboxHeight = computed(() => tableHeightFor(outbox.value))
+const outboxHeight = computed(() => tableHeightFor(outbox.value, { row: 56, min: 120 }))
 // 表格滚动位置：离开页面再回来时恢复到上次看的位置
 const { tableRef: outboxTable } = useTableScroll(outbox, 'notifications-outbox')
 const outboxLoading = ref(false)
@@ -156,7 +167,7 @@ const directionOptions = [
 const eventTypeOptions = [
   { label: '指派了项目负责人', value: 'dev.assigned' },
   { label: '指派了工单负责人', value: 'follow_up.assigned' },
-  { label: '通知没发出去', value: 'system.notify_failed' },
+  { label: '投递失败提醒', value: 'system.notify_failed' },
 ]
 
 const statusOptions = [
@@ -166,11 +177,22 @@ const statusOptions = [
   { label: '已跳过', value: '已跳过' },
 ]
 
-const outboxEmpty = computed(() => {
-  if (outboxLoading.value) return '加载中…'
-  if (outboxError.value) return '加载失败，请点上方「重试」'
-  return '还没有指派给你的通知。'
+const outboxEmptyTitle = computed(() => {
+  if (outboxLoading.value) return '正在加载…'
+  if (outboxError.value) return '加载失败'
+  return '还没有通知记录'
 })
+const outboxEmptyDesc = computed(() => {
+  if (outboxLoading.value) return '请稍候'
+  if (outboxError.value) return '点右上角「刷新」或上方「重试」重新加载。'
+  return '别人把项目或工单指派给你、或你把项目或工单指派给别人时，记录会出现在这里。'
+})
+const outboxEmpty = computed(() => outboxEmptyDesc.value)
+
+/** 失败原因里的英文错误码前缀换成中文，不重复显示两遍 */
+function friendlyError(raw) {
+  return String(raw || '').replace(/^发送失败[:：]\s*/u, '飞书发送失败：')
+}
 
 function statusType(s) {
   if (s === '已发') return 'success'
@@ -238,28 +260,9 @@ onMounted(loadOutbox)
 .outbox-toolbar {
   margin-bottom: 0;
 }
-/* 发送记录：外层 pm-card 已经有边框，里面这张表不再套第二层边框 */
-.outbox-panel {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-.outbox-table :deep(.vxe-body--row) {
-  height: auto;
-}
-.outbox-table :deep(.vxe-body--column .vxe-cell) {
-  height: auto !important;
-  overflow: visible;
-  padding-top: 8px;
-  padding-bottom: 8px;
-}
-.outbox-table :deep(.vxe-body--column .vxe-cell--wrapper) {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  height: auto;
-}
 .outbox-direction-filter { width: 8.5rem; }
+.outbox-event-filter { width: 12rem; }
+.outbox-status-filter { width: 9rem; }
 /* 方向药丸：收到的用强调色，发出的用完成绿（都在自己的浅底上 ≥4.5:1） */
 .outbox-dir {
   display: inline-flex;
@@ -282,6 +285,15 @@ onMounted(loadOutbox)
 }
 .outbox-peer {
   color: var(--pm-ink-soft);
+}
+/* 发送记录：外层 pm-card 已经有边框与内边距，里面这张表贴边 */
+.outbox-panel {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.outbox-table :deep(.vxe-body--row) {
+  height: auto;
 }
 .outbox-event {
   font-weight: 500;
@@ -307,6 +319,11 @@ onMounted(loadOutbox)
   word-break: break-word;
   line-height: 1.45;
   max-width: 100%;
-  color: var(--pm-danger);
+  color: var(--pm-danger-strong);
+}
+@media (max-width: 640px) {
+  .outbox-direction-filter,
+  .outbox-event-filter,
+  .outbox-status-filter { width: 100%; }
 }
 </style>

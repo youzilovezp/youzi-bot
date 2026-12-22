@@ -147,7 +147,8 @@ curl -s -c /tmp/ck.txt "http://localhost:18080/api/auth/feishu/callback?code=$CO
 curl -s -b /tmp/ck.txt http://localhost:18080/api/auth/me
 ```
 
-页面「设置」页有「用飞书登录」按钮（带 mock open_id 输入框）。
+页面登录页有「用飞书登录」按钮（mock 模式下身份按库里的可用账号解析；
+不要再把登录入口放在设置页：「用飞书登录」「刷新登录态」已按用户 2026-12-24 红框移除）。
 
 ### 3.5 接真实飞书
 

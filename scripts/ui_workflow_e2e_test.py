@@ -351,23 +351,18 @@ def main():
     check("撤销工单操作成功", status == 200, f"status={status} {undone}")
 
     # ---------- 16. 通知入队 ----------
-    print("\n[16] 通知已入 outbox")
+    # ---------- 16. 通知：只在「指派」时发 ----------
+    # 2026-12 口径：只有指派类事件（指派研发 / 指派工单负责人）入 outbox；
+    # 打回、复验、通过不再发通知（旧断言还在等 round.rejected 等事件，已过期）。
+    print("\n[16] 通知已入 outbox（仅指派类）")
     status, ob = api("GET", "/api/notification/outbox", expect=200)
     oitems = as_list(ob)
     kinds = {o.get("event_type") for o in oitems}
     check("outbox 有记录", len(oitems) > 0, f"{len(oitems)} 条")
+    assign_kinds = {"dev.assigned", "follow_up.assigned"}
     check(
-        "打回/复验事件已入队",
-        bool(
-            kinds
-            & {
-                "round.rejected",
-                "follow_up.resolved",
-                "follow_up.verified",
-                "round.submitted",
-                "round.passed",
-            }
-        ),
+        "通知只有指派类事件（打回/复验不发通知）",
+        bool(kinds) and kinds <= assign_kinds,
         str(sorted(k for k in kinds if k)),
     )
 

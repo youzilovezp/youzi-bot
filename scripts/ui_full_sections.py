@@ -32,7 +32,13 @@ class Ctx:
 
 
 def check_settings(c: Ctx) -> None:
-    """设置页：登录态 / 无本地验证身份 / 飞书 mock 登录 / 登出。"""
+    """设置页：登录态 / 无本地验证身份 / 不再露登录动作与 Cookie 细节 / 登出。
+
+    2026-12-24（用户按截图红框）：设置页只剩「登录状态 + 登出」与登录方式说明，
+    「用飞书登录」「刷新登录态」两个按钮与 pmtool_session Cookie 的说明/行都删了——
+    登录入口统一在登录页，Cookie 名是内部实现，不该露给用户。
+    这里同时盯着它们没有回来。
+    """
     page = c.page
     c.as_user(c.pm, "/settings")
     ok(page.locator("text=已登录").count() >= 1, "设置页能识别当前登录态")
@@ -43,23 +49,20 @@ def check_settings(c: Ctx) -> None:
         "设置页不再有「本地验证身份」（X-User-Id 旁路已删）",
     )
 
-    page.locator('button:has-text("刷新登录态")').click()
-    page.wait_for_timeout(800)
-    ok("张敏" in page.locator("body").inner_text(), "刷新登录态仍正确")
+    main = page.locator("main[data-main]")
+    ok(
+        main.locator('button:has-text("用飞书登录")').count() == 0,
+        "设置页没有红框圈掉的「用飞书登录」按钮（登录入口在登录页）",
+    )
+    ok(
+        main.locator('button:has-text("刷新登录态")').count() == 0,
+        "设置页没有红框圈掉的「刷新登录态」按钮",
+    )
+    body_text = page.locator("body").inner_text()
+    ok("pmtool_session" not in body_text, "设置页不再露出 pmtool_session Cookie 字样")
 
-    # 飞书 mock 登录（整页跳转，回来带 ?login=ok）→ 登出
-    page.locator("#mock-open-id").fill(c.pm_open_id)
-    page.locator('button:has-text("用飞书登录")').click()
-    page.wait_for_timeout(2800)
-    ok(
-        page.url.endswith("/settings") or "/settings" in page.url,
-        f"飞书 mock 登录回到设置页（{page.url}）",
-    )
-    ok("张敏" in page.locator("body").inner_text(), "mock 登录后显示登录人")
-    ok(
-        "pmtool_session" in [x["name"] for x in page.context.cookies()],
-        "登录后种了 pmtool_session Cookie",
-    )
+    # 登出：清服务端会话 + Cookie，回登录页（设置页仍保留这个动作）
+    ok(main.locator('button:has-text("登出")').count() >= 1, "设置页保留「登出」按钮")
     page.locator('button:has-text("登出")').click()
     page.wait_for_timeout(2000)
     ok("/login" in page.url, f"登出后跳登录页（{page.url}）")
