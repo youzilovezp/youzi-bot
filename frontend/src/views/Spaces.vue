@@ -12,8 +12,7 @@
         <div class="pm-page-head-main">
           <h2 id="page-title">空间</h2>
           <p class="pm-page-sub">
-            空间 = 一组看板 + 一组人。看板概览里的「所属空间」就是这里建的；
-            看板负责人由<span class="spaces-em">空间创建者</span>关联（创建者不一定是管理员）。
+            空间用来给项目分组并管理成员。项目负责人由<span class="spaces-em">空间创建者</span>关联（创建者不一定是管理员）。
           </p>
         </div>
         <div class="pm-page-actions">
@@ -47,10 +46,6 @@
       </div>
 
       <div class="spaces-body">
-        <p class="bl-hint bl-scope-note">
-          「所属空间」在看板概览里显示；空间创建者不一定是管理员，他可以把看板的负责人关联给团队里的同事。
-        </p>
-
         <div v-if="error" class="error-banner" role="alert">
           <span>加载失败：{{ errorText(error) }}</span>
           <n-button size="small" @click="reload">重试</n-button>
@@ -67,7 +62,7 @@
         <EmptyState
           v-else-if="!spaces.length"
           title="还没有空间"
-          description="在上方输入名字建一个空间，再把看板挪进来。"
+          description="在上方输入名字建一个空间，再把项目挪进来。"
         />
 
         <div v-else class="bl-space-list" :aria-busy="acting ? 'true' : undefined">
@@ -103,7 +98,7 @@
                 <h3 class="bl-ov-name">{{ sp.name }}</h3>
                 <span class="bl-hint">
                   创建者 {{ sp.creator_name || '—' }} · {{ sp.members.length }} 人 ·
-                  {{ sp.projects.length }} 个看板
+                  {{ sp.projects.length }} 个项目
                 </span>
                 <span class="bl-head-spacer"></span>
                 <n-button size="small" quaternary :disabled="acting" @click="startRename(sp)">改名</n-button>
@@ -112,7 +107,7 @@
                   quaternary
                   type="error"
                   :disabled="sp.projects.length > 0 || acting"
-                  :title="sp.projects.length ? '先把空间里的看板挪走再删' : '删掉这个空空间'"
+                  :title="sp.projects.length ? '先把空间里的项目挪走再删' : '删掉这个空空间'"
                   @click="removeSpace(sp)"
                 >
                   删除空间
@@ -159,10 +154,10 @@
               </div>
             </div>
 
-            <!-- 空间里的看板：可以挪走；也可以把别处的看板挪进来 -->
+            <!-- 空间里的项目：可以挪走；也可以把别处的项目挪进来 -->
             <div class="bl-field">
-              <span class="bl-label">空间里的看板</span>
-              <p v-if="!sp.projects.length" class="bl-hint">这个空间还没有看板。</p>
+              <span class="bl-label">空间里的项目</span>
+              <p v-if="!sp.projects.length" class="bl-hint">这个空间还没有项目。</p>
               <ul v-else class="bl-space-boards">
                 <li v-for="p in sp.projects" :key="p.id" class="bl-space-board-row">
                   <router-link class="bl-task-title bl-space-board-title" :to="`/projects/${p.id}`">
@@ -187,8 +182,8 @@
                 :value="null"
                 size="small"
                 class="bl-add-select bl-add-select--wide"
-                placeholder="把看板挪进这个空间"
-                aria-label="把看板挪进这个空间"
+                placeholder="把项目挪进这个空间"
+                aria-label="把项目挪进这个空间"
                 :disabled="acting"
                 :options="projectOptions(sp)"
                 @update:value="(pid) => moveProject({ id: pid }, sp.id)"
@@ -307,7 +302,7 @@ async function submitRename(sp) {
 async function removeSpace(sp) {
   const ok = await confirm({
     title: `删除空间「${sp.name}」？`,
-    content: '只删除这个空空间，不会删掉任何看板。此操作会留审计记录。',
+    content: '只删除这个空空间，不会删掉任何项目。此操作会留审计记录。',
     positiveText: '删除空间',
     type: 'error',
   })
@@ -323,7 +318,7 @@ function addMember(sp, userId) {
 async function removeMember(sp, m) {
   const ok = await confirm({
     title: `把 ${m.name} 移出「${sp.name}」？`,
-    content: '他所在的工单和看板不会被删；之后他仍可能因在项目里任职而看到这个空间里的项目。',
+    content: '他所在的工单和项目不会被删；之后他仍可能因在项目里任职而看到这个空间里的项目。',
     positiveText: '移出空间',
     type: 'warning',
   })
@@ -334,7 +329,7 @@ async function removeMember(sp, m) {
 async function moveProjectOut(sp, p) {
   const ok = await confirm({
     title: `把「${p.name}」移出「${sp.name}」？`,
-    content: '看板与里面的工单都保留，只是不再归到这个空间下（概览里显示「未归属空间」）。',
+    content: '项目与里面的工单都保留，只是不再归到这个空间下（概览里显示「未归属空间」）。',
     positiveText: '移出空间',
     type: 'warning',
   })
@@ -347,7 +342,7 @@ function moveProject(p, spaceId) {
   run(
     `move-proj:${p.id}`,
     () => api.setProjectSpace(p.id, spaceId),
-    spaceId ? '看板已挪进这个空间' : '看板已移出空间'
+    spaceId ? '项目已挪进这个空间' : '项目已移出空间'
   )
 }
 
@@ -359,7 +354,7 @@ function memberOptions(sp) {
     .map((u) => ({ label: `${u.name}（${roleLabel(u.role)}）`, value: u.id }))
 }
 
-/** 可挪进这个空间的看板 = 当前不在这个空间里的项目 */
+/** 可挪进这个空间的项目 = 当前不在这个空间里的那些 */
 function projectOptions(sp) {
   return projects.value
     .filter((p) => p.space_id !== sp.id)

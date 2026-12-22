@@ -13,11 +13,11 @@
     @update:show="onUpdateShow"
   >
       <p class="note">
-        日常、线上、客户那边发现的问题在这里登记。验收判打回的问题会自动生成，不用手填。
+        登记日常、线上或客户反馈的问题；验收打回产生的问题会自动生成。
       </p>
 
       <div class="field-row">
-        <label class="field-label field-label--required" for="create-fu-title">一句话说清是什么问题</label>
+        <label class="field-label field-label--required" for="create-fu-title">标题</label>
         <n-input
           :input-props="{ id: 'create-fu-title', maxlength: 200, 'aria-required': 'true', 'aria-invalid': formError ? 'true' : undefined }"
           v-model:value="form.title"
@@ -30,7 +30,7 @@
 
       <div class="field-grid">
         <div>
-          <span class="field-label field-label--required">哪发现的</span>
+          <span class="field-label field-label--required">来源</span>
           <n-select
             aria-label="新建工单来源"
             v-model:value="form.source"
@@ -38,7 +38,7 @@
           />
         </div>
         <div>
-          <span class="field-label field-label--required">有多严重</span>
+          <span class="field-label field-label--required">严重度</span>
           <n-select
             aria-label="新建工单严重度"
             v-model:value="form.severity"
@@ -49,7 +49,7 @@
 
       <div class="field-grid">
         <div>
-          <span class="field-label field-label--optional">属于哪个项目</span>
+          <span class="field-label field-label--optional">所属项目</span>
           <n-select
             aria-label="新建工单所属项目"
             v-model:value="form.project_id"
@@ -61,7 +61,7 @@
           />
         </div>
         <div>
-          <span class="field-label field-label--optional">谁来做</span>
+          <span class="field-label field-label--optional">负责人</span>
           <n-select
             aria-label="新建工单负责人"
             v-model:value="form.assignee_id"
@@ -69,13 +69,13 @@
             :loading="loadingOptions"
             filterable
             clearable
-            placeholder="默认就是你自己"
+            placeholder="不选则指派给自己"
           />
         </div>
       </div>
 
       <div class="field-row">
-        <label class="field-label field-label--optional" for="create-fu-detail">补充细节</label>
+        <label class="field-label field-label--optional" for="create-fu-detail">详情</label>
         <n-input
           type="textarea"
           :input-props="{ id: 'create-fu-detail' }"

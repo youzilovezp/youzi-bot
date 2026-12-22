@@ -4,7 +4,7 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">通知</h2>
         <p class="pm-page-sub">
-          每个人自己的通知记录：收到的（别人把项目或工单指派给你）和发出的（你把项目或工单指派给别人）都在这里。
+          你收到和发出的指派通知。只在指派给某人时发送。
         </p>
       </div>
       <div class="pm-page-actions">
@@ -185,7 +185,7 @@ const outboxEmptyTitle = computed(() => {
 const outboxEmptyDesc = computed(() => {
   if (outboxLoading.value) return '请稍候'
   if (outboxError.value) return '点右上角「刷新」或上方「重试」重新加载。'
-  return '别人把项目或工单指派给你、或你把项目或工单指派给别人时，记录会出现在这里。'
+  return '有项目或工单被指派时，记录会出现在这里。'
 })
 const outboxEmpty = computed(() => outboxEmptyDesc.value)
 

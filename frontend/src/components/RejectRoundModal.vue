@@ -18,7 +18,7 @@
     </template>
 
     <p class="rej-sub">
-      提交后这一轮判为打回，下面登记的每个问题都会变成一张待处理工单。
+      打回后，下面每个问题会生成一张待处理工单。
     </p>
 
     <div class="field-row field-row--first">

@@ -7,8 +7,7 @@
     -->
     <div v-if="!canReview" class="notice-banner" role="status">
       <span>
-        这里由验收人判「通过 / 打回」。当前账号（{{ meName }}）是研发，
-        你的待办在「看板」里（点「我负责的」）。
+        当前账号（{{ meName }}）是研发，没有验收权限。待办见看板「我负责的」。
       </span>
     </div>
 
@@ -16,7 +15,7 @@
     <header class="pm-page-head">
       <div class="pm-page-head-main">
         <h2 id="page-title">验收轮次</h2>
-        <p class="pm-page-sub">研发交完一版就可以提交验收，验收人判「通过」或「打回」。</p>
+        <p class="pm-page-sub">研发提交后，验收人在这里判「通过」或「打回」。</p>
       </div>
       <div class="pm-page-actions">
         <div class="segmented" role="group" aria-label="验收轮次筛选">

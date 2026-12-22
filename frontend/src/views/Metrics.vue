@@ -4,8 +4,7 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">度量</h2>
         <p class="pm-page-sub">
-          工单（缺陷）统计：手上有多少活、哪些要到期、哪些已经逾期、谁压了多少。
-          数的是团队正在干的活，不是项目排名；这份统计所有成员都能看。
+          团队当前工单的完成与到期情况，所有成员可见。
         </p>
       </div>
       <div class="pm-toolbar">
@@ -52,9 +51,8 @@
     </section>
 
     <p v-if="stats.no_due > 0" class="note due-note">
-      还有 <b class="tabular-nums">{{ stats.no_due }}</b> 条未完成工单没定截止日期 ——
-      它们不进「到期」也不进「逾期」，所以上面那两格数只说明「定了日期的那些」，
-      不代表一切正常。到工单详情里可以补上截止日期。
+      另有 <b class="tabular-nums">{{ stats.no_due }}</b> 条未完成工单没定截止日期，
+      不计入「到期」和「逾期」，可在工单详情补充。
     </p>
 
     <!-- 任务完成情况 + 各列表未完成统计 -->

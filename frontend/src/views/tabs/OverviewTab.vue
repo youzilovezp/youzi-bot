@@ -2,7 +2,7 @@
   <!-- 概览 Tab：阶段 + 健康度 + 里程碑 + 阻塞 + 接手 -->
   <div v-if="data" class="ov-root">
     <div class="ov-lead note">
-      这里看项目现在到哪一步、有没有卡住的事、谁在做。里程碑与阻塞项默认收起，点开就能登记。
+      项目阶段、健康度、里程碑、阻塞项与研发接手。
     </div>
 
     <div class="ov-stage">
@@ -10,7 +10,7 @@
         <i class="pm-dot" aria-hidden="true" />
         当前阶段：{{ data.stage }}
       </span>
-      <span class="note">阶段是自动算出来的，不用手工维护</span>
+      <span class="note">阶段按验收轮次自动计算</span>
     </div>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
@@ -46,7 +46,7 @@
       <summary class="ov-fold-head" :aria-expanded="msOpen ? 'true' : 'false'">
         <span class="ov-fold-title">里程碑</span>
         <span class="ov-fold-count tabular-nums">{{ data.milestones.length }}</span>
-        <span class="ov-fold-note">项目的重要节点；过期没完成的会算进上面的「逾期里程碑」</span>
+        <span class="ov-fold-note">过期未完成的计入「逾期里程碑」</span>
       </summary>
       <div class="ov-fold-body">
         <div class="inline-form">
@@ -138,7 +138,7 @@
       <summary class="ov-fold-head" :aria-expanded="blkOpen ? 'true' : 'false'">
         <span class="ov-fold-title">阻塞项</span>
         <span class="ov-fold-count tabular-nums">{{ openBlockers }}</span>
-        <span class="ov-fold-note">卡住的事，登记一条让上面知道你在等什么</span>
+        <span class="ov-fold-note">尚未解决的阻塞，计入上方统计</span>
       </summary>
       <div class="ov-fold-body">
         <div class="inline-form">

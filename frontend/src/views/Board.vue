@@ -104,7 +104,7 @@
         v-if="spacesReady && !spacesList.error.value && mySpaces.length === 0 && scopeId !== 'all'"
         class="bl-hint bl-scope-note"
       >
-        你还没加入任何空间，下面先按「全部项目」显示；要归到自己的空间，请找管理员在「空间」里加你。
+        尚未加入空间，当前显示全部项目。加入空间请联系管理员。
       </div>
 
       <div v-if="error" class="bl-error" role="alert">
@@ -511,7 +511,7 @@ const overviewProps = computed(() => {
       // 跨项目没有「起止时间」这个单项目口径
       startDate: null,
       endDate: null,
-      description: `跨项目看板：${list.length} 个项目的工单放在一起看。要单项目的空间、状态、负责人与起止时间，在筛选条上选一个项目。`,
+      description: `跨项目看板：汇总 ${list.length} 个项目的工单。选择单个项目可查看空间、状态、负责人和起止时间。`,
       health: {
         open_high_severity: list.reduce((n, p) => n + (p.open_high_severity || 0), 0),
         overdue_milestones: list.reduce((n, p) => n + (p.overdue_milestones || 0), 0),

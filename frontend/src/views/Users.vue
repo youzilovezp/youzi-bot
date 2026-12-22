@@ -9,7 +9,7 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">人员</h2>
         <p class="pm-page-sub">
-          只有管理员能管这里：账号、角色、启用停用、重置密码。
+          管理员可新建账号、调整角色、停用或启用账号、重置密码。
         </p>
       </div>
       <div class="pm-page-actions">
@@ -152,7 +152,7 @@
       @update:show="(v) => (createOpen = v)"
     >
         <p class="note">
-          给同事开一个能登录的账号。开完把账号密码告诉他，让他用飞书登录也行。
+          新建后把账号和初始密码发给本人。
         </p>
         <div class="field-row">
           <label class="field-label field-label--required" for="new-name">姓名</label>
@@ -169,7 +169,7 @@
             v-model:value="form.username"
             placeholder="用英文字母，如 lisi"
           />
-          <p class="field-hint">登录时用这个，不能跟别人重复</p>
+          <p class="field-hint">登录名需唯一</p>
         </div>
         <div class="field-row">
           <label class="field-label field-label--required" for="new-password">初始密码</label>
@@ -180,7 +180,7 @@
             v-model:value="form.password"
             placeholder="至少 6 位"
           />
-          <p class="field-hint">告诉本人后建议让他改掉</p>
+          <p class="field-hint">建议本人登录后修改</p>
         </div>
         <div class="field-row">
           <span class="field-label field-label--required">角色</span>
@@ -189,7 +189,7 @@
             :options="roleOptions"
             aria-label="新建角色"
           />
-          <p class="field-hint">角色决定他能做什么，管理员能管所有人</p>
+          <p class="field-hint">角色决定权限范围</p>
         </div>
         <div class="field-grid">
           <div>
@@ -205,7 +205,7 @@
             />
           </div>
         </div>
-        <p class="field-hint">填了飞书账号就能用飞书登录；不填就只能用账号密码登录</p>
+        <p class="field-hint">绑定飞书账号后可用飞书登录；留空则仅用账号密码登录</p>
         <div v-if="formError" class="field-error" role="alert">{{ formError }}</div>
       <template #footer>
         <div class="field-actions">

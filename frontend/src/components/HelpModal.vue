@@ -13,7 +13,7 @@
     @update:show="onUpdateShow"
   >
       <p class="note help-lead">
-        这里写的是每个页面看什么、怎么用。单个字段旁的小提示仍然留在字段旁边。
+        各页面的主要操作与字段说明。
       </p>
       <section v-for="s in helpSections" :key="s.id" class="help-sec">
         <h4 class="help-sec-title">{{ s.title }}</h4>
