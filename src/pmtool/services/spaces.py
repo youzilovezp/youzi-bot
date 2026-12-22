@@ -17,6 +17,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
+import re
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
@@ -43,6 +45,7 @@ FIELD_LABELS: dict[str, str] = {
     "description": "描述",
     "pm_id": "负责人",
     "assignee_id": "负责人",
+    "dev_id": "研发",
     "space_id": "所属空间",
     "board_status": "状态",
     "status": "状态",
@@ -55,7 +58,47 @@ FIELD_LABELS: dict[str, str] = {
     "result": "结论",
     "source": "来源",
     "role": "角色",
+    "resolved_at": "修复时间",
+    "verified_at": "验证时间",
+    "rejected_at": "打回时间",
+    "url": "文档链接",
+    "file": "文件",
+    "level": "等级",
+    "version": "版本",
+    "type": "类型",
 }
+
+# 时间类字段：审计里存的是 ISO 字符串，给人看要转成「MM-DD HH:mm」
+TIME_FIELDS = {"resolved_at", "verified_at", "rejected_at", "due_at"}
+# 人员类字段：值可能是 user id，要翻成人名
+USER_FIELDS = {"pm_id", "assignee_id", "dev_id"}
+_UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+
+
+def _human_value(session: Session, field: str, raw: str | None) -> str | None:
+    """把审计值翻成人话：UUID 翻人名，ISO 时间格式化，长文本截断。"""
+    if raw is None or raw == "":
+        return None
+    s = str(raw)
+    if field in USER_FIELDS and _UUID_RE.match(s):
+        u = session.get(User, s)
+        if u is None:
+            return None
+        return u.name
+    if _UUID_RE.match(s):
+        # 非白名单字段里混入的纯 id 不值得占一行动态
+        return None
+    if field in TIME_FIELDS:
+        try:
+            dt = datetime.fromisoformat(s)
+            return dt.strftime("%m-%d %H:%M")
+        except ValueError:
+            pass
+    if s.startswith("{") or s.startswith("["):
+        return None
+    return s if len(s) <= 36 else f"{s[:34]}…"
 
 
 class SpaceError(Exception):
@@ -510,15 +553,20 @@ def project_activity(session: Session, project_id: str, limit: int = 12) -> list
         select(AuditLog)
         .where(or_(*cond))
         .order_by(AuditLog.at.desc(), AuditLog.id.desc())
-        .limit(limit)
+        # 多捞一些再按「人能看懂的字段」过滤：内部字段（外键 id / undo_of 等）不展示
+        .limit(max(limit * 8, 120))
     ).scalars().all()
 
     out: list[dict] = []
     for log in rows:
+        if log.field not in FIELD_LABELS:
+            continue
         actor = _uname(session, log.actor_id) or "系统"
-        label = FIELD_LABELS.get(log.field, log.field)
-        old = log.old_value if log.old_value not in (None, "") else None
-        new = log.new_value if log.new_value not in (None, "") else None
+        label = FIELD_LABELS[log.field]
+        old = _human_value(session, log.field, log.old_value)
+        new = _human_value(session, log.field, log.new_value)
+        if log.old_value not in (None, "") and old is None and new is None:
+            continue
         if old is None and new is not None:
             change = f"设置了{label}「{new}」"
         elif new is None and old is not None:
@@ -544,6 +592,8 @@ def project_activity(session: Session, project_id: str, limit: int = 12) -> list
                 "text": text,
             }
         )
+        if len(out) >= limit:
+            break
     return out
 
 

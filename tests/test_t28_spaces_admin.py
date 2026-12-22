@@ -427,3 +427,40 @@ def test_project_summary_uses_space_name(client, db):
         assert row["board_status"] == "正常进度"
     finally:
         s.close()
+
+
+def test_activity_hides_internal_fields_and_translates_values(client, db):
+    """看板动态是给人看的：不露出 undo_of / 外键 id / UUID，负责人与时间值翻成人话。"""
+    from datetime import datetime, timezone
+    from pmtool.models import AuditLog, FollowUp
+
+    s = db
+    proj = s.get(Project, client[1]["project"].id)
+    dev_id = client[1]["dev"].id
+    fu = FollowUp(project_id=proj.id, title="动态测试工单", status="处理中")
+    s.add(fu)
+    s.flush()
+    s.add_all([
+        AuditLog(entity="follow_up", entity_id=fu.id, field="undo_of", old_value="处理中",
+                 new_value='{"undone_actor_id": "807e273b-4cd6-4130-965a-4cf74f944050"}', actor_id=dev_id),
+        AuditLog(entity="follow_up", entity_id=fu.id, field="origin_assignment_id", old_value=None,
+                 new_value="047a8170-eaa1-41ce-bc97-4fd265fa6835", actor_id=dev_id),
+        AuditLog(entity="follow_up", entity_id=fu.id, field="assignee_id", old_value=None,
+                 new_value=dev_id, actor_id=dev_id),
+        AuditLog(entity="follow_up", entity_id=fu.id, field="resolved_at", old_value=None,
+                 new_value="2026-12-22T10:01:08.356353+00:00", actor_id=dev_id),
+        AuditLog(entity="project", entity_id=proj.id, field="pm_id", old_value=None,
+                 new_value=dev_id, actor_id=dev_id),
+    ])
+    s.commit()
+    try:
+        acts = space_svc.project_activity(s, proj.id, limit=12)
+        texts = [a["text"] for a in acts]
+        joined = "\n".join(texts)
+        assert "undo_of" not in joined and "undone_actor_id" not in joined
+        assert "origin_assignment_id" not in joined
+        assert not any("047a8170-" in t for t in texts)
+        assert any("负责人" in t and "李四" in t for t in texts), texts
+        assert any("修复时间" in t and "12-22 10:01" in t for t in texts), texts
+    finally:
+        s.rollback()
