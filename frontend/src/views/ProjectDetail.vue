@@ -332,7 +332,7 @@ const followUpsError = computed(() => followUpsState.error.value)
 
 const roundsEmpty = computed(() => {
   if (roundsState.loading.value) return '加载中…'
-  return '还没有验收轮次。研发在概览 Tab 指派后提交验收，就会出现在这里。'
+  return '还没有验收轮次。指派研发后，研发在「概览」里点「提交验收」，就会出现在这里。'
 })
 const followUpsEmpty = computed(() => {
   if (followUpsState.loading.value) return '加载中…'

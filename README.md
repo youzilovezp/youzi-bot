@@ -131,6 +131,7 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
 
 **验收轮次** —— 研发交完一版就能提交验收，验收人判「通过」或「打回」。
 判打回时要登记问题清单、每个问题的责任归属与严重度。
+提交入口在项目详情的「概览」里：被指派的研发（或该项目 PM、管理员）点「提交验收」。
 
 <p align="center">
   <img src="docs/assets/shots/follow-ups.png" alt="快速跟进工单：看板视图，拖动卡片改状态" width="100%">
@@ -153,7 +154,7 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
 ### 一条闭环
 
 ```
-研发自测完成 → 提交验收 → 验收人判通过 / 判打回
+研发自测完成 → 项目详情「概览」点「提交验收」 → 验收人判通过 / 判打回
                               ↓
                         判打回（带问题清单、问题级责任归属与严重度）
                               ↓
