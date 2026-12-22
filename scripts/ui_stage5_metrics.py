@@ -95,7 +95,8 @@ def main() -> int:
     ok(cum == sorted(cum), "累积完成趋势单调不减")
     ok(st["trend"][-1]["cumulative_closed"] == st["closed"], "最后一天的累积 = 已完成数")
     names = {m["name"] for m in st["by_assignee"]}
-    ok("张三" in names, f"成员统计里有负责人（{sorted(names)}）")
+    dev_name = next(u["name"] for u in api("/api/users", "pm") if u["id"] == dev_uid)
+    ok(dev_name in names, f"成员统计里有负责人（{sorted(names)}）")
 
     print("\n### 3. 统计对所有角色可见（普通研发也能看）")
     dev_st = api("/api/metrics/tasks", "dev")
@@ -130,7 +131,7 @@ def main() -> int:
         ok("各列表未完成统计" in body, "有「各列表未完成统计」")
         ok("累积完成趋势" in body, "有「累积完成趋势」")
         ok("各成员任务统计" in body, "有「各成员任务统计」")
-        ok("张三" in body, "成员统计里有负责人名字")
+        ok(dev_name in body, "成员统计里有负责人名字")
         ok(page.locator("svg.chart").count() == 1, "趋势图 SVG 渲染出来了")
 
         # 界面上的数字必须 == 后端返回（界面不自己算另一套）
@@ -138,16 +139,17 @@ def main() -> int:
         ok(str(st["total"]) in page_txt, f"界面出现任务总数 {st['total']}")
         ok(str(st["overdue"]) in page_txt, f"界面出现已逾期 {st['overdue']}")
 
-        # 没有「缺陷管理」独立页（用户拍板删掉：它读的 /api/follow-ups 和看板是同一批）
+        # 缺陷管理是独立页（需求 1:N 缺陷）；看板承载的是快速跟进工单，两者分开
         ok(
-            page.locator('.n-menu-item-content-header:has-text("缺陷管理")').count() == 0,
-            "侧边栏不再有「缺陷管理」入口",
+            page.locator('.n-menu-item-content-header:has-text("缺陷管理")').count() == 1,
+            "侧边栏有「缺陷管理」入口",
         )
 
         # 工单弹窗里能看到所属需求与截止日期（关掉独立页后的替代落点）
         page.goto(f"{UI}/board")
         page.wait_for_timeout(2200)
-        row = page.locator(".bl-row, .bl-card").first
+        # 卡片点标题才开详情弹窗（点卡片空白处不触发）
+        row = page.locator(".bl-row, .bl-card-title").first
         if row.count():
             row.click()
             page.wait_for_timeout(1200)

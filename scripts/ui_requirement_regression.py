@@ -311,11 +311,11 @@ def main() -> int:
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
 
-        # 导航里是「看板」（工单入口已并进看板工作台，不再单列「快速跟进」）
+        # 导航里有【看板】（工单入口）【项目】【缺陷管理】（需求 1:N 缺陷）
         as_user(page, "dev", "/projects", accounts=accounts)
         nav = page.locator(".n-menu").inner_text()
         check("看板" in nav, "R4", "主导航里有「看板」")
-        check("缺陷管理" not in nav, "R4", "主导航里不再有「缺陷管理」")
+        check("缺陷管理" in nav, "R4", "主导航里有「缺陷管理」")
 
         # 表格 / 看板视图
         page.goto(f"{UI}/board?view=table")
@@ -348,9 +348,11 @@ def main() -> int:
             fid = pend[0]["id"]
             page.goto(f"{UI}/board?view=table")
             page.wait_for_timeout(1500)
+            # 表格按状态分组时状态列会隐藏（分组头已写明状态），所以按标题定位行，
+            # 不再要求行里还有一个写着「待处理」的单元格。
             row = page.locator(".bl-row").filter(
-                has=page.locator("td", has_text="待处理")
-            ).filter(has_text=pend[0]["title"][:12]).first
+                has_text=pend[0]["title"][:12]
+            ).first
             if row.count():
                 # 表格行只留撤销；处理动作在详情弹窗底部（点行打开弹窗）
                 row.click()

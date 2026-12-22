@@ -55,6 +55,7 @@ BANNED = [
 
 PAGES = [
     ("/projects", "项目"),
+    ("/defects", "缺陷管理"),
     ("/acceptance", "验收轮次"),
     ("/board", "看板"),
     ("/metrics", "度量"),

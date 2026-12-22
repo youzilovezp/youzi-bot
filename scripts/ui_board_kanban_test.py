@@ -192,6 +192,10 @@ def main():
         page.fill("#create-fu-detail", "看板页的新增路径")
         page.locator(".n-modal .n-button", has_text="建好工单").click()
         page.wait_for_timeout(2500)
+        # 建完后看板会自动打开这张工单的详情弹窗：先关掉，才能点卡片操作
+        if page.locator(".n-modal").count() and page.locator(".n-modal").first.is_visible():
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(500)
         ok(page.locator(".bl-card-title", has_text=new_title).count() >= 1,
            "从列底新增的卡片出现在看板上")
 

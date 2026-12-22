@@ -22,6 +22,7 @@ from pmtool.db import get_database_url, make_engine, make_session_factory  # noq
 DSN = get_database_url()
 from pmtool.models import (  # noqa: E402
     Blocker,
+    Defect,
     DevAssignment,
     FollowUp,
     FollowUpEvent,
@@ -105,11 +106,32 @@ def main() -> None:
     s.flush()
 
     # 需求文档（走服务：登记时自动写初始版本快照，版本历史入口有数据可看）
-    ledger_svc.add_requirement_doc(
+    doc_primary = ledger_svc.add_requirement_doc(
         s, pm, proj.id, "需求规格 v1", "https://example.com/doc",
         version="v1.0", owner_id=pm.id,
         content="第一版需求：登录、项目台账、验收轮次。",
     )
+    # 缺陷管理：需求 1:N 缺陷（挂在上面的需求文档下）
+    def_open = Defect(
+        requirement_id=doc_primary.id,
+        title="登录页小屏下横向滚动",
+        detail="宽 390 时登录按钮被挤出屏幕",
+        severity="P1",
+        status="待处理",
+        assignee_id=dev.id,
+        created_by=qa.id,
+    )
+    def_closed = Defect(
+        requirement_id=doc_primary.id,
+        title="导出 CSV 少一列",
+        detail="缺「负责人」列",
+        severity="P2",
+        status="已关闭",
+        assignee_id=dev.id,
+        created_by=pm.id,
+    )
+    s.add_all([def_open, def_closed])
+    s.flush()
     # 进展流水
     s.add(ProgressEntry(project_id=proj.id, author_id=dev.id, body="完成登录模块开发"))
     s.add(ProgressEntry(project_id=proj.id, author_id=pm.id, body="确认了验收标准"))
@@ -182,6 +204,8 @@ def main() -> None:
         },
         "project": proj.id,
         "project2": proj2.id,
+        "requirement_doc": doc_primary.id,
+        "defects": {"open": def_open.id, "closed": def_closed.id},
         "assignment": asg.id,
         "assignment2": asg2.id,
         "round_pending": r_pending.round_id,

@@ -145,7 +145,9 @@ def main() -> None:
             "连不上时提示指向服务端不可达",
         )
         anon_page.unroute("**/api/auth/mode")
-        anon_page.goto(f"{UI}/login")
+        # 走一次业务页：未登录会被送去 /login?redirect=/projects，
+        # 待会登录成功应该回到 /projects（不是默认首页 /board）。
+        anon_page.goto(f"{UI}/projects")
         anon_page.wait_for_timeout(1500)
 
         # 登录页默认走飞书，账号密码折叠在备用入口后面（v-show）：
@@ -421,10 +423,13 @@ def main() -> None:
         page.locator(".n-tabs-tab:has-text('概览')").click()
         page.wait_for_timeout(1500)
         ok(page.locator("text=当前阶段").count() >= 1, "概览显示派生阶段")
-        ok(page.locator(".stat-value").count() >= 3, "概览显示健康度数值卡")
+        ok(page.locator(".health-grid .kpi-value").count() >= 3, "概览显示健康度数值卡")
 
-        # 加里程碑
+        # 加里程碑（里程碑默认收在折叠区里，先展开）
         ms_before = len(api(f"/api/projects/{proj}/overview", pm)["milestones"])
+        if not page.locator("#ms-name").is_visible():
+            page.locator(".ov-fold-head", has_text="里程碑").click()
+            page.wait_for_timeout(300)
         page.locator("#ms-name").fill("点击验证-新里程碑")
         page.locator("#ms-date").fill("2026-12-31")
         page.locator('button:has-text("加里程碑")').click()
@@ -443,8 +448,11 @@ def main() -> None:
             m = [x for x in ov["milestones"] if x["name"] == "点击验证-新里程碑"][0]
             ok(m["status"] == "进行中", f"里程碑开始 → 进行中（实际 {m['status']}）")
 
-        # 阻塞登记
+        # 阻塞登记（阻塞项也默认折叠，先展开）
         blk_before = len(api(f"/api/projects/{proj}/overview", pm)["blockers"])
+        if not page.locator("#blk-title").is_visible():
+            page.locator(".ov-fold-head", has_text="阻塞项").click()
+            page.wait_for_timeout(300)
         page.locator("#blk-title").fill("点击验证-新阻塞")
         page.locator('[aria-label="级别"]').click()
         page.wait_for_timeout(300)
@@ -506,7 +514,7 @@ def main() -> None:
         page.locator("#doc-title").fill("")
         page.locator('button:has-text("登记文档")').click()
         page.wait_for_timeout(600)
-        ok("标题和链接都要填" in toast_text(), "缺标题时被拦并提示")
+        ok("文档标题不能为空" in page.locator(".doc-form-error").inner_text(), "缺标题时被拦并提示")
 
         print("\n### 6. 验收轮次 Tab：判打回 / 判通过（切 qa 身份）")
         switch_to(qa)
@@ -522,7 +530,7 @@ def main() -> None:
         page.locator('button:has-text("判通过")').first.click()
         page.wait_for_timeout(500)
         ok(page.locator(".n-dialog").count() == 1, "判通过弹出确认框（不是原生 confirm）")
-        ok("不能再打回这一轮" in page.locator(".n-dialog").inner_text(), "确认框说明后果")
+        ok("本轮不能再打回" in page.locator(".n-dialog").inner_text(), "确认框说明后果")
         page.locator('.n-dialog button:has-text("取消")').click()
         page.wait_for_timeout(400)
         r = [x for x in api(f"/api/projects/{proj}/rounds", pm) if x["id"] == seed["round_pending"]][0]
@@ -626,7 +634,7 @@ def main() -> None:
             for i in range(1, 11):
                 page.mouse.move(
                     bs["x"] + 30 + (bd["x"] + bd["width"] / 2 - bs["x"] - 30) * i / 10,
-                    bs["y"] + 20 + (bd["y"] + 120 - bs["y"] - 20) * i / 10,
+                    bs["y"] + 20 + (bd["y"] + bd["height"] / 2 - bs["y"] - 20) * i / 10,
                 )
                 page.wait_for_timeout(45)
             page.mouse.up()
@@ -647,7 +655,7 @@ def main() -> None:
                 for i in range(1, 11):
                     page.mouse.move(
                         bs["x"] + 30 + (bd["x"] + bd["width"] / 2 - bs["x"] - 30) * i / 10,
-                        bs["y"] + 20 + (bd["y"] + 120 - bs["y"] - 20) * i / 10,
+                        bs["y"] + 20 + (bd["y"] + bd["height"] / 2 - bs["y"] - 20) * i / 10,
                     )
                     page.wait_for_timeout(45)
                 page.mouse.up()
@@ -672,7 +680,7 @@ def main() -> None:
         pend_n = len(api("/api/rounds?filter=pending", pm))
         ok(page.locator(".vxe-body--row").count() == pend_n, f"切「待验收」行数一致（{pend_n}）")
         ok("filter=pending" in page.url, "筛选写进 URL")
-        page.locator('button:has-text("全部轮次")').click()
+        page.locator('.seg-btn', has_text="全部轮次").click()
         page.wait_for_timeout(1200)
 
         print("\n### 10. 度量页")

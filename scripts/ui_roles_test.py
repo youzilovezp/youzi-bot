@@ -352,13 +352,13 @@ def main() -> int:
             page.keyboard.press("Escape")
             page.wait_for_timeout(400)
 
-        # 发送记录：每个角色都能看（不是给少数人看的报表）
-        print("\n=== 10. 发送记录按角色 ===")
+        # 通知记录：每个角色都能看（不是给少数人看的报表）
+        print("\n=== 10. 通知记录按角色 ===")
         for who in ("dev", "pm", "qa", "lead"):
             login(page, accounts[who]["username"], accounts[who]["password"])
             page.goto(f"{UI}/notifications")
             page.wait_for_timeout(1800)
-            ok(visible(page, "text=发送记录"), f"{who} 能看发送记录")
+            ok(visible(page, "text=通知记录"), f"{who} 能看通知记录")
             ok(not visible(page, "text=我的订阅"), f"{who} 不再有订阅矩阵")
 
         # ================================================================
