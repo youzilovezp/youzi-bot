@@ -230,6 +230,16 @@ const NAV_PATHS = {
   spaces: [
     'M2.6 5.2a1 1 0 0 1 1-1h2.2l1.2 1.4h5.4a1 1 0 0 1 1 1v5.8a1 1 0 0 1-1 1H3.6a1 1 0 0 1-1-1z',
   ],
+  defects: [
+    'M5.2 5.8h5.6v4.4a2.8 2.8 0 0 1-5.6 0z',
+    'M5.2 7.6H3.4',
+    'M10.8 7.6h1.8',
+    'M5.6 5.2 4.4 4',
+    'M10.4 5.2 11.6 4',
+    'M5.8 10.4 4.8 11.6',
+    'M10.2 10.4l1 1.2',
+    'M8 3.4v2.4',
+  ],
   settings: [
     'M3 4.8h10',
     'M3 11.2h10',
@@ -301,6 +311,7 @@ const menuOptions = computed(() => {
   const business = [
     { label: '看板', key: '/board', icon: () => navIcon('board') },
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
+    { label: '缺陷管理', key: '/defects', icon: () => navIcon('defects') },
   ]
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
   // 人员 / 空间是管理员专属：其他人连菜单入口都不该看到。
@@ -325,6 +336,7 @@ const activeKey = computed(() => {
   if (p.startsWith('/board')) return '/board'
   // 项目列表与项目详情（概览 / 需求文档 / 验收轮次）都归「项目」
   if (p.startsWith('/projects')) return '/projects'
+  if (p.startsWith('/defects')) return '/defects'
   if (p.startsWith('/acceptance')) return '/acceptance'
   if (p.startsWith('/metrics')) return '/metrics'
   if (p.startsWith('/notifications')) return '/notifications'

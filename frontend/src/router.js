@@ -79,6 +79,11 @@ const routes = [
     meta: { title: '项目详情' },
   },
   {
+    path: '/defects',
+    component: () => import('./views/Defects.vue'),
+    meta: { title: '缺陷管理' },
+  },
+  {
     path: '/acceptance',
     component: () => import('./views/Acceptance.vue'),
     meta: { title: '验收轮次' },

@@ -192,7 +192,8 @@ const roundsEmpty = computed(() => {
 })
 
 function goBoard() {
-  router.push('/board')
+  // 项目与看板一对一：带上 project 参数，打开的是这个项目自己的看板
+  router.push({ path: '/board', query: { project: projectId.value } })
 }
 
 function openReject(row) {

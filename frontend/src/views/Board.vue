@@ -219,6 +219,10 @@ const spaceId = computed(() => {
   if (p && p !== 'all') {
     const owner = mySpaces.value.find((s) => (s.projects || []).some((x) => x.id === p))
     if (owner) return owner.id
+    // 项目不在我加入的空间里（比如从项目详情直接打开看板）：
+    // 用项目自己的 space_id，避免页面上的空间与项目对不上
+    const row = projects.value.find((x) => x.id === p)
+    if (row?.space_id) return row.space_id
   }
   return mySpaces.value[0]?.id || ''
 })
@@ -483,6 +487,15 @@ const projectOptions = computed(() => {
       ? [{ label: '（当前空间暂无其他项目）', value: '__empty__', disabled: true }]
       : []),
     ...list.map((p) => ({ label: p.name, value: p.id })),
+    // 链接里的项目不属于当前空间时，至少把它作为选项补上，别在框里显示 UUID
+    ...(scopeId.value !== 'all' && !list.some((p) => p.id === scopeId.value)
+      ? [
+          {
+            label: projects.value.find((p) => p.id === scopeId.value)?.name || '链接里的项目',
+            value: scopeId.value,
+          },
+        ]
+      : []),
   ]
 })
 

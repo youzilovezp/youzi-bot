@@ -149,6 +149,17 @@ export const api = {
   audit: (entity, entityId) =>
     request(`/audit?entity=${entity}&entity_id=${entityId}`),
 
+  // 缺陷管理（需求 1:N 缺陷；缺陷挂在需求文档下）
+  defects: (params = {}, opts = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    ).toString()
+    return request(`/defects${q ? `?${q}` : ''}`, opts)
+  },
+  createDefect: (body) => post('/defects', body),
+  updateDefect: (id, body) => post(`/defects/${id}/update`, body),
+  projectBoard: (id, opts = {}) => request(`/projects/${id}/board`, opts),
+
   // 看板（T5）
   /** 看板式任务统计（度量页）：总数/已完成/到期/逾期 + 趋势 + 成员 */
   taskStats: (params = {}, opts = {}) => {
