@@ -5,7 +5,7 @@
         v-model:value="sort"
         size="small"
         class="bl-sort"
-        aria-label="默认排序"
+        aria-label="排序方式"
         :options="SORT_OPTIONS"
       />
       <n-select
@@ -37,7 +37,7 @@
           字段设置
         </button>
         <div v-if="fieldsOpen" class="bl-pop" role="group" aria-label="显示字段">
-          <p class="bl-pop-title">显示的字段（任务列固定）</p>
+          <p class="bl-pop-title">显示的字段（工单列固定）</p>
           <div v-for="(f, i) in fields" :key="f.key" class="bl-pop-row">
             <label class="bl-pop-check">
               <n-checkbox
@@ -109,7 +109,12 @@
                   {{ g.key }}
                   <span class="bl-group-count">{{ g.items.length }}</span>
                 </button>
-                <button type="button" class="bl-group-add" @click="emit('add', g.key)">
+                <button
+                  v-if="nextTransitions(g.key).length"
+                  type="button"
+                  class="bl-group-add"
+                  @click="emit('add', g.key)"
+                >
                   ＋ 添加卡片
                 </button>
               </td>
@@ -179,7 +184,7 @@
     <EmptyState
       v-else
       class="bl-state"
-      title="这个看板范围内还没有任务"
+      title="当前范围内还没有工单"
       description="切到看板视图，在列底点「＋ 添加卡片」建一个。"
     />
   </div>
@@ -191,7 +196,7 @@ import EmptyState from '../EmptyState.vue'
 import UndoButton from '../UndoButton.vue'
 import { formatDateCompact } from '../../utils/format.js'
 import { notify } from '../../feedback.js'
-import { FOLLOW_UP_STATUSES } from '../../followUpState.js'
+import { FOLLOW_UP_STATUSES, nextTransitions } from '../../followUpState.js'
 
 const props = defineProps({
   /** 当前看板范围内的工单（/api/follow-ups） */
@@ -222,7 +227,7 @@ const fieldsOpen = ref(false)
 
 /** 可见字段（顺序即列顺序；task 列是锁定列，不能关也不能挪） */
 const fields = reactive([
-  { key: 'task', label: '任务', on: true, locked: true },
+  { key: 'task', label: '工单', on: true, locked: true },
   { key: 'severity', label: '严重度', on: true, locked: false },
   { key: 'source', label: '来源', on: true, locked: false },
   { key: 'assignee', label: '负责人', on: true, locked: false },

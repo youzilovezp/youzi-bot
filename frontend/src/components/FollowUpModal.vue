@@ -8,7 +8,6 @@
     :mask-closable="false"
     preset="card"
     :bordered="false"
-    :title="false"
     class="fu-modal pm-modal"
     :style="{ width: 'min(720px, 94vw)' }"
     @update:show="onUpdateShow"
@@ -194,9 +193,9 @@
           v-for="a in actions"
           :key="a.key"
           :type="a.tone === 'primary' ? 'primary' : 'default'"
-          :loading="busy"
+          :loading="busy && !isRejectAction(a)"
           :disabled="busy"
-          @click="act(a.target)"
+          @click="onAction(a)"
         >
           {{ a.label }}
         </n-button>
@@ -216,6 +215,11 @@
       :target="rejectionTarget"
       @corrected="onCorrected"
     />
+    <RejectFollowUpModal
+      v-model:show="rejectOpen"
+      :target="item"
+      @rejected="onRejected"
+    />
   </n-modal>
 </template>
 
@@ -226,9 +230,10 @@ import { errorText, notify } from '../feedback.js'
 import { currentUser } from '../auth.js'
 import { formatDateTime } from '../utils/format.js'
 import { severityHint } from '../terms.js'
-import { actionsFor, runTransition, terminalNote } from '../followUpState.js'
+import { actionsFor, isRejectAction, runTransition, terminalNote } from '../followUpState.js'
 import CorrectFollowUpModal from './CorrectFollowUpModal.vue'
 import CorrectRejectionTimeModal from './CorrectRejectionTimeModal.vue'
+import RejectFollowUpModal from './RejectFollowUpModal.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -248,6 +253,7 @@ const busy = ref(false)
 const savingDue = ref(false)
 const correctOpen = ref(false)
 const correctRejectionOpen = ref(false)
+const rejectOpen = ref(false)
 
 /** 改记录与改打回时间是管理员动作（role='lead' 或 users.is_admin，
  *  与人员 / 空间同一道判据；后端 perm.can_correct_responsibility /
@@ -463,8 +469,7 @@ watch(
   }
 )
 
-async function act(target) {
-  if (busy.value || !props.item?.id) return
+async function act(target) {  if (busy.value || !props.item?.id) return
   busy.value = true
   try {
     await runTransition(props.item.status, target, api, props.item.id)
@@ -479,6 +484,21 @@ async function act(target) {
   } finally {
     busy.value = false
   }
+}
+
+/** 打回（不通过）不直接执行：要写原因、要提醒重开次数 +1，走确认弹窗 */
+function onAction(a) {
+  if (isRejectAction(a)) {
+    rejectOpen.value = true
+    return
+  }
+  act(a.target)
+}
+
+/** 打回成功：刷新时间线并通知父级刷新列表 */
+async function onRejected() {
+  await load()
+  emit('changed')
 }
 
 function close() {

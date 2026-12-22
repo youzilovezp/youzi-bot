@@ -1,8 +1,10 @@
 <template>
   <!-- 看板卡片：白底圆角，标题 + 一行事实（负责人 / 日期 / 来源）。
        状态由所在列承载，卡上不再重复状态名。
-       动作区只在 hover / 键盘聚焦时出现：它也是拖拽之外的可达路径
-       （WCAG 2.5.7 —— 拖拽不能是唯一入口）。 -->
+       动作区常驻可见（不 hover 才浮出，触屏点不到）：它也是拖拽之外的可达路径
+       （WCAG 2.5.7 —— 拖拽不能是唯一入口）。
+       「不通过」是退回那一步（tone='default'）：单独标成 danger，且不直接执行——
+       它要写打回原因、要提醒重开次数会 +1，所以发给父级开确认弹窗。 -->
   <article
     class="bl-card"
     :class="{ 'bl-card--pending': pending }"
@@ -69,8 +71,9 @@
         :key="a.key"
         type="button"
         class="bl-card-act"
+        :class="{ 'bl-card-act--danger': isRejectAction(a) }"
         :disabled="pending"
-        @click="emit('advance', item, a.target)"
+        @click="onAction(a)"
       >
         {{ a.label }}
       </button>
@@ -84,7 +87,7 @@
 import { computed } from 'vue'
 import { formatDateCompact } from '../../utils/format.js'
 import { severityHint, REOPEN_COUNT_HELP } from '../../terms.js'
-import { actionsFor, terminalNote } from '../../followUpState.js'
+import { actionsFor, isRejectAction, terminalNote } from '../../followUpState.js'
 import UndoButton from '../UndoButton.vue'
 
 const props = defineProps({
@@ -97,7 +100,7 @@ const props = defineProps({
   /** 跨项目看板里要露出所属项目；单项目看板里它是冗余的 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'advance', 'undo'])
+const emit = defineEmits(['open', 'advance', 'reject', 'undo'])
 
 const shortCode = computed(() => {
   const code = String(props.item.code || '').trim()
@@ -114,6 +117,12 @@ const reopenCount = computed(() => Number(props.item.reopen_count || 0))
 
 /** 键盘可达的推进动作（与表格 / 弹窗共用一份状态机） */
 const actions = computed(() => actionsFor(props.item).primary)
+
+/** 打回那一步交给父级开确认弹窗（要写原因）；其余直接推进 */
+function onAction(a) {
+  if (isRejectAction(a)) emit('reject', props.item)
+  else emit('advance', props.item, a.target)
+}
 
 const cardLabel = computed(() => {
   const parts = [shortCode.value, props.item.title, props.item.status]

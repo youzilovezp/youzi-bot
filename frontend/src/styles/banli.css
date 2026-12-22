@@ -40,7 +40,7 @@
   --bl-st-ok-soft: var(--pm-status-done-bg);
   --bl-st-risk: var(--pm-tag-warning-fg);
   --bl-st-risk-soft: var(--pm-status-pending-bg);
-  --bl-st-off: #b42318;
+  --bl-st-off: var(--pm-danger-strong);
   --bl-st-off-soft: var(--bl-danger-soft);
 
   --bl-shadow-card: var(--pm-shadow-panel);
@@ -118,6 +118,13 @@
   background: var(--pm-accent);
 }
 .bl-body { padding: var(--pm-gap-16) var(--bl-gutter) var(--pm-gap-32); }
+/* 换空间 / 换项目时有在途请求：旧数据原地留着但压暗，提示它马上就不是当前范围了。
+ * 只看 `!rows.length` 才显示加载态的话，旧项目的卡片会原样留着、不变灰——
+ * 页头已经是新项目，卡片还是旧的（台账里会直接导致「按错项目报进展」）。 */
+.bl-body--stale > :not(.bl-scope-note):not(.bl-error) {
+  opacity: 0.55;
+  transition: opacity var(--pm-dur-slow) var(--pm-ease);
+}
 .bl-tools {
   display: flex;
   align-items: center;
@@ -180,6 +187,13 @@
 }
 @media (max-width: 1180px) {
   .bl-board { display: flex; overflow-x: auto; }
+}
+/* 只看一列：这一列铺满整行。
+ * 以前 shownColumns 只剩一列、grid 却还是 repeat(4, 1fr)，
+ * 单列只占 279px，右边 873px 全空——看起来像页面坏了。 */
+.bl-board--single { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1180px) {
+  .bl-board--single .bl-col { flex: 1 1 auto; }
 }
 .bl-col {
   min-width: 0;
@@ -396,6 +410,16 @@
   border-color var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease);
 }
 .bl-card-act:hover { background: var(--bl-accent-soft); border-color: var(--pm-accent); color: var(--pm-accent); }
+/* 「不通过」是退回那一步：文字与描边用错误语义色，不和「通过」长得一样 */
+.bl-card-act--danger {
+  color: var(--pm-tag-error-fg);
+  border-color: var(--pm-tag-error-border);
+}
+.bl-card-act--danger:hover {
+  background: var(--pm-tag-error-bg);
+  border-color: var(--pm-tag-error-fg);
+  color: var(--pm-tag-error-fg);
+}
 .bl-card-act:disabled { opacity: 0.5; cursor: default; }
 .bl-card-act:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 1px; }
 .bl-card-note { font-size: var(--pm-text-caption); color: var(--bl-ink-ghost); }

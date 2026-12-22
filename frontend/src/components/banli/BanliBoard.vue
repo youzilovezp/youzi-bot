@@ -11,7 +11,7 @@
       </button>
     </div>
 
-    <div class="bl-board" role="group" aria-label="看板列">
+    <div class="bl-board" :class="{ 'bl-board--single': Boolean(onlyCol) }" role="group" aria-label="看板列">
       <section v-for="col in shownColumns" :key="col" class="bl-col" :data-col="col">
         <header class="bl-col-head">
           <span class="bl-col-no" aria-hidden="true">{{ STATUSES.indexOf(col) + 1 }}</span>
@@ -23,7 +23,7 @@
             type="button"
             class="bl-col-more"
             :aria-pressed="onlyCol === col"
-          :title="onlyCol === col ? '显示全部列' : `只看「${col}」这一列（再点一次恢复全部列）`"
+            :title="onlyCol === col ? '显示全部列' : `只看「${col}」这一列（再点一次恢复全部列）`"
             :aria-label="onlyCol === col ? '显示全部列' : `只看「${col}」这一列`"
             @click="onlyCol = onlyCol === col ? null : col"
           >
@@ -57,11 +57,15 @@
             :show-project="showProject"
             @open="emit('open', $event)"
             @advance="(it, target) => emit('advance', it, target)"
+            @reject="(it) => emit('reject', it)"
             @undo="emit('undo', $event)"
           />
         </VueDraggable>
 
-        <footer class="bl-col-foot">
+        <!-- 终态列（已关闭）不给「添加卡片」：新工单不能凭空落到终态，
+             否则会自动补走一条验收链路（处理中→待确认→已关闭），把
+             「测试了几次 / 修复时长 / 返工周期」这些口径弄脏。 -->
+        <footer v-if="!isTerminal(col)" class="bl-col-foot">
           <button type="button" class="bl-add" :aria-label="`在「${col}」新增卡片`" @click="emit('add', col)">
             ＋ 添加卡片
           </button>
@@ -88,9 +92,14 @@ const props = defineProps({
   /** 跨项目看板：卡片上要露出所属项目 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'add', 'advance', 'undo'])
+const emit = defineEmits(['open', 'add', 'advance', 'reject', 'undo'])
 
 const STATUSES = FOLLOW_UP_STATUSES
+
+/** 终态列（没有下一跳）：列底不提供「添加卡片」 */
+function isTerminal(status) {
+  return nextTransitions(status).length === 0
+}
 
 /** 「只看这一列」：列头 ⋯ 打开的聚焦态 */
 const onlyCol = ref(null)

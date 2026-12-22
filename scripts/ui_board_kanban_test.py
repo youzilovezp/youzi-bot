@@ -111,6 +111,20 @@ def main():
         ok(first.locator(".bl-col-no").count() == 1, "列头有序号徽章")
         ok(first.locator(".bl-col-count").count() == 1, "列头有计数徽章")
         ok(first.locator(".bl-add").count() == 1, "列底有「＋ 添加卡片」")
+        ok(
+            page.locator('.bl-col[data-col="已关闭"] .bl-add').count() == 0,
+            "终态列（已关闭）不给「＋ 添加卡片」——新工单不能直接落成已关闭",
+        )
+
+        # 只看一列：这一列要铺满整行（以前 grid 还是 4 列，右边 3/4 空着）
+        first.locator(".bl-col-more").click()
+        page.wait_for_timeout(300)
+        ok(page.locator(".bl-board--single").count() == 1, "只看一列时看板切成单列铺满")
+        w = page.locator(".bl-col").first.bounding_box()["width"]
+        ok(w > 700, f"单列宽度铺满可视区（{w:.0f}px）")
+        page.locator(".bl-tools .bl-tool-btn").click()
+        page.wait_for_timeout(300)
+        ok(page.locator(".bl-board--single").count() == 0, "再点一次回到四列")
 
         total_cards = page.locator(".bl-card").count()
         ok(total_cards >= 3, f"看板上有卡片（{total_cards} 张）")
@@ -284,8 +298,10 @@ def main():
         page.locator(".bl-tab", has_text="概览").click()
         page.wait_for_selector(".bl-overview", timeout=10000)
         ov = page.locator(".bl-overview").inner_text()
-        for kw in ["看板名称", "任务完成率", "健康度", "工单分布"]:
+        for kw in ["项目名称", "任务完成率", "健康度", "工单分布"]:
             ok(kw in ov, f"概览里出现「{kw}」")
+        # 术语：概览展示的是项目（空间 → 项目 → 工单），不是「看板」
+        ok("看板名称" not in ov and "看板动态" not in ov, "概览不再把项目叫成「看板」")
         ok("主题色" not in ov, "参考图里被划掉的「主题色」没有搬进来")
         labels = [s.strip() for s in page.locator(".bl-overview .bl-label").all_inner_texts()]
         ok("当前阶段" not in labels and "起止时间" not in labels,

@@ -99,7 +99,7 @@
       </div>
     </header>
 
-    <div class="bl-body" :aria-busy="loading ? 'true' : undefined">
+    <div class="bl-body" :class="{ 'bl-body--stale': loading && rows.length }" :aria-busy="loading ? 'true' : undefined">
       <div
         v-if="spacesReady && !spacesList.error.value && mySpaces.length === 0 && scopeId !== 'all'"
         class="bl-hint bl-scope-note"
@@ -134,6 +134,7 @@
         @open="openDetail"
         @add="openCreate"
         @advance="advance"
+        @reject="openReject"
         @undo="openUndo"
       />
 
@@ -160,6 +161,11 @@
       @created="onCreated"
     />
     <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
+    <RejectFollowUpModal
+      v-model:show="rejectOpen"
+      :target="rejectTarget"
+      @rejected="onRejected"
+    />
   </div>
 </template>
 
@@ -177,6 +183,7 @@ import BanliTable from '../components/banli/BanliTable.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import CreateFollowUpModal from '../components/CreateFollowUpModal.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
+import RejectFollowUpModal from '../components/RejectFollowUpModal.vue'
 import { currentUser } from '../auth.js'
 
 const TABS = [
@@ -273,7 +280,15 @@ const spacesReady = computed(
 
 const rowsList = useAsyncList((signal) => {
   if (!spacesReady.value) return Promise.resolve([])
-  return api.followUps(scopeId.value === 'all' ? {} : { project_id: scopeId.value }, { signal })
+  // 范围两档，语义不混：
+  //   · 选了单个项目 → 只要这个项目的工单；
+  //   · 「本空间全部项目」→ 带 space_id，只要这个空间里项目的工单
+  //     （以前这里不带任何参数，页头写「空间 A」、数据却是全库，范围对不上）；
+  //   · 没加入任何空间时 → 才是不带参数的「全部」。
+  if (scopeId.value !== 'all') {
+    return api.followUps({ project_id: scopeId.value }, { signal })
+  }
+  return api.followUps(spaceId.value ? { space_id: spaceId.value } : {}, { signal })
 })
 const projectsList = useAsyncList((signal) => api.projects({ signal }))
 const ovList = useAsyncList((signal) =>
@@ -443,7 +458,7 @@ async function setBoardStatus(status) {
 spacesList.run()
 onMounted(reload)
 // 空间列表回来才发工单请求（见 rowsList 里的 spacesReady）
-watch([spacesReady, scopeId], reload)
+watch([spacesReady, scopeId, spaceId], reload)
 
 const spaceOptions = computed(() => {
   const opts = mySpaces.value.map((s) => ({ label: s.name, value: s.id }))
@@ -459,8 +474,11 @@ const spaceOptions = computed(() => {
 const projectOptions = computed(() => {
   const inSpace = spaceProjects.value
   const list = inSpace.length ? inSpace : projects.value
+  // 「全部」这一项的范围随空间变：选了空间就是「本空间全部项目」（请求带 space_id），
+  // 没加入任何空间时才是真正的全部。标题写的就是取数的范围，不写含糊话。
+  const allLabel = spaceId.value ? '本空间全部项目' : '全部项目'
   return [
-    { label: '全部项目', value: 'all' },
+    { label: allLabel, value: 'all' },
     ...(scopeId.value !== 'all' && list.length === 0
       ? [{ label: '（当前空间暂无其他项目）', value: '__empty__', disabled: true }]
       : []),
@@ -469,7 +487,7 @@ const projectOptions = computed(() => {
 })
 
 const scopeLabel = computed(() => {
-  if (scopeId.value === 'all') return '全部项目'
+  if (scopeId.value === 'all') return spaceId.value ? '本空间全部项目' : '全部项目'
   const hit =
     spaceProjects.value.find((p) => p.id === scopeId.value) ||
     projects.value.find((p) => p.id === scopeId.value)
@@ -492,10 +510,15 @@ const stats = computed(() => {
 
 const overviewProps = computed(() => {
   if (scopeId.value === 'all') {
-    const list = projects.value
+    // 跨项目时的项目清单也要收在空间里：spaceProjects 只有 {id,name}，
+    // 健康度字段要从 /api/projects 那份里挑，否则合出来全是 0。
+    const inSpace = spaceId.value
+      ? new Set(spaceProjects.value.map((p) => p.id))
+      : null
+    const list = inSpace ? projects.value.filter((p) => inSpace.has(p.id)) : projects.value
     return {
       stats: stats.value,
-      name: '全部项目',
+      name: spaceId.value ? '本空间全部项目' : '全部项目',
       createdAt: '',
       pmId: null,
       pmName: '',
@@ -511,7 +534,9 @@ const overviewProps = computed(() => {
       // 跨项目没有「起止时间」这个单项目口径
       startDate: null,
       endDate: null,
-      description: `跨项目看板：汇总 ${list.length} 个项目的工单。选择单个项目可查看空间、状态、负责人和起止时间。`,
+      description: inSpace
+        ? `本空间全部项目：汇总这个空间里 ${list.length} 个项目的工单。选择单个项目可查看状态、负责人和起止时间。`
+        : `跨项目看板：汇总 ${list.length} 个项目的工单。选择单个项目可查看空间、状态、负责人和起止时间。`,
       health: {
         open_high_severity: list.reduce((n, p) => n + (p.open_high_severity || 0), 0),
         overdue_milestones: list.reduce((n, p) => n + (p.overdue_milestones || 0), 0),
@@ -569,9 +594,18 @@ async function onSwitchItem(newId) {
 
 const createOpen = ref(false)
 const createTarget = ref('待处理')
+/** 允许直接建成的初始列：待处理 / 处理中 / 待确认（逐级推进可达） */
+const CREATE_TARGETS = ['待处理', '处理中', '待确认']
 
 function openCreate(status) {
-  createTarget.value = status || '待处理'
+  const target = status || '待处理'
+  // 终态列没有「添加卡片」入口（`BanliBoard` 已隐藏）；这里再挡一道：
+  // 新工单不能凭空落成已关闭——那样会补走一条验收链路，把口径弄脏。
+  if (!CREATE_TARGETS.includes(target)) {
+    notify.warning('新工单不能直接建成「已关闭」，先登记，再逐级处理与复验')
+    return
+  }
+  createTarget.value = target
   createOpen.value = true
 }
 
@@ -586,12 +620,12 @@ async function onCreated(res) {
   let item = rawRows.value.find((r) => r.id === id)
   const target = createTarget.value
   if (target && target !== '待处理' && item) {
-    // 列底「添加卡片」承诺落在那一列：沿状态机一步步走过去（待处理→处理中→待确认），
-    // 不能直达时也要把能走的几步走完，而不是停在待处理。
+    // 列底「添加卡片」承诺落在那一列：沿状态机一步步走过去（待处理→处理中→待确认）。
+    // 已关闭（终态）不在其中——新工单不能直接落成已关闭，否则会凭空走一遍
+    // 处理中→待确认→已关闭（含一次复验通过），把「测试了几次 / 修复时长」弄脏。
     const path = {
       处理中: ['处理中'],
       待确认: ['处理中', '待确认'],
-      已关闭: ['处理中', '待确认', '已关闭'],
     }[target] || []
     let cur = item
     for (const next of path) {
@@ -612,6 +646,19 @@ async function onCreated(res) {
 
 // ---- 撤销上一次移动（拖错列 / 点错按钮都退得回来） ----
 const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => reload())
+
+// ---- 打回（复验不通过）：要写原因、要提醒重开次数 +1，所以走确认弹窗 ----
+const rejectOpen = ref(false)
+const rejectTarget = ref(null)
+
+function openReject(item) {
+  rejectTarget.value = item
+  rejectOpen.value = true
+}
+
+async function onRejected() {
+  await reload()
+}
 
 // ---- 状态推进（拖拽与卡片按钮共用一条命令路径） ----
 

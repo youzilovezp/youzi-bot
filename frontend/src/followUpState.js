@@ -95,13 +95,25 @@ export function actionsFor(item) {
 }
 
 /**
+ * 这个动作是不是「打回」（要写原因、要二次确认的那一下）。
+ *
+ * 判定只看 tone：主操作是向前推进的一步，tone='default' 就是退回那一步（不通过）。
+ * 卡片、弹窗两处都用它，别各写一遍 if (label === '不通过')。
+ * @param {{tone?: string}} action
+ */
+export function isRejectAction(action) {
+  return action?.tone === 'default'
+}
+
+/**
  * 真正的命令调用。非法转移在这里就被挡住。
  * @param {string} from 当前状态
  * @param {string} to 目标状态
  * @param {object} api api 客户端
  * @param {string} id 工单 id
+ * @param {{reason?: string}} [opts] verify-fail（打回）必须带 reason
  */
-export async function runTransition(from, to, api, id) {
+export async function runTransition(from, to, api, id, opts = {}) {
   const kind = TRANSITIONS[from]?.[to]
   if (!kind) {
     throw new Error(`状态机不支持把「${from}」改成「${to}」`)
@@ -114,7 +126,8 @@ export async function runTransition(from, to, api, id) {
     case 'verify-pass':
       return api.verifyFollowUp(id, { passed: true })
     case 'verify-fail':
-      return api.verifyFollowUp(id, { passed: false })
+      // 打回必须写原因：服务端也会拦（CommandError → 400），前端先把理由带上
+      return api.verifyFollowUp(id, { passed: false, reason: opts.reason })
     default:
       throw new Error(`未知的转移类型：${kind}`)
   }

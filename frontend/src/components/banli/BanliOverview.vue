@@ -1,10 +1,13 @@
 <template>
-  <!-- 概览：板栗看板那种「看板设置」双栏排版。
-       左栏：看板名称 / 所属空间 / 状态 / 负责人（+ 添加）/ 起止时间 / 任务完成率。
-       右栏：描述 / 看板动态 / 创建于。
+  <!-- 概览：板栗看板那种「看板设置」双栏排版，字段归属改成了我们的层级：
+       空间 → 项目 → 工单。这里展示的是项目（不是「看板」）——
+       `Board.vue` 灌进来的是 p.name / p.space_name / p.pm_id / 项目动态，
+       所以标题一律叫「项目」；上一轮已把空间页的「看板」改成「项目」，不能在这里回退。
+       左栏：项目名称 / 所属空间 / 状态 / 负责人（+ 添加）/ 起止时间 / 任务完成率。
+       右栏：描述 / 项目动态 / 健康度 / 工单分布。
        参考图里被红笔划掉的「主题色」「进度目标」「关联目标」不做 ——
        那些是板栗的目标板块概念，本仓库的口径是工单，不另造一套目标。 -->
-  <section class="bl-overview" aria-label="看板概览">
+  <section class="bl-overview" aria-label="项目概览">
     <header class="bl-ov-head">
       <h3 class="bl-ov-name">{{ name }}</h3>
       <span v-if="createdAt" class="bl-ov-sub">创建于 {{ formatDateTime(createdAt) }}</span>
@@ -13,7 +16,7 @@
     <div class="bl-ov-grid">
       <div class="bl-ov-col">
         <div class="bl-field">
-          <span class="bl-label">看板名称</span>
+          <span class="bl-label">项目名称</span>
           <span class="bl-value">{{ name }}</span>
         </div>
 
@@ -23,7 +26,7 @@
             {{ spaceName || '未归属空间' }}
           </span>
           <span v-if="spaceCreatorName" class="bl-hint">
-            空间创建者：{{ spaceCreatorName }}（可关联看板负责人）
+            空间创建者：{{ spaceCreatorName }}（可关联项目负责人）
           </span>
         </div>
 
@@ -69,7 +72,7 @@
                 type="button"
                 class="bl-tool-btn bl-owner-add"
                 :disabled="ownerSaving"
-                :aria-label="`关联看板负责人（当前：${pmName || '未指定'}）`"
+                :aria-label="`关联项目负责人（当前：${pmName || '未指定'}）`"
               >
                 ＋ {{ pmName ? '更换' : '添加' }}
               </button>
@@ -125,14 +128,14 @@
         </div>
 
         <div class="bl-field">
-          <span class="bl-label">看板动态</span>
+          <span class="bl-label">项目动态</span>
           <ol v-if="activity && activity.length" class="bl-activity">
             <li v-for="a in activity" :key="a.id" class="bl-activity-row">
               <span class="bl-activity-text">{{ a.text }}</span>
               <time class="bl-activity-time tabular-nums" :datetime="a.at" :title="formatDateTime(a.at)">{{ shortTime(a.at) }}</time>
             </li>
           </ol>
-          <p v-else class="bl-hint">这个看板还没有改动记录。</p>
+          <p v-else class="bl-hint">这个项目还没有改动记录。</p>
         </div>
 
         <div v-if="health" class="bl-field">
@@ -202,7 +205,7 @@ const props = defineProps({
   canSetStatus: { type: Boolean, default: false },
   /** 关联负责人时候选人： [{id, name}] */
   users: { type: Array, default: () => [] },
-  /** 看板动态：[{id, at, text}] */
+  /** 看板动态（项目的改动流水）：[{id, at, text}] */
   activity: { type: Array, default: () => [] },
   /** null = 跨项目范围，不显示「起止时间」 */
   startDate: { type: String, default: null },
