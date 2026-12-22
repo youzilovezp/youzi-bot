@@ -22,10 +22,10 @@
     </header>
 
     <n-tabs :value="tab" class="pd-tabs" @update:value="setTab">
+      <n-tab name="board">看板</n-tab>
       <n-tab name="overview">概览</n-tab>
       <n-tab name="docs">需求文档</n-tab>
       <n-tab name="rounds">验收轮次</n-tab>
-      <n-tab name="followups">快速跟进</n-tab>
       <n-tab name="progress">进展流水</n-tab>
     </n-tabs>
 
@@ -107,10 +107,12 @@
         <TestRunsTab :project-id="projectId" :rounds="rounds" @changed="reloadRounds" />
       </div>
 
-      <div v-if="visited.followups" v-show="tab === 'followups'">
+      <!-- 这个项目的流程看板：四列 = 工单的四个状态，拖一下就是推进。
+           与 /board?project=<id> 是同一个组件、同一批数据，只是入口在项目里。 -->
+      <div v-if="visited.board" v-show="tab === 'board'">
         <div class="pd-section-head">
-          <h3 class="pm-section-title">快速跟进</h3>
-          <n-button size="small" type="primary" @click="createFollowUpOpen = true">
+          <h3 class="pm-section-title">流程看板</h3>
+          <n-button size="small" type="primary" @click="openCreate('待处理')">
             新建工单
           </n-button>
         </div>
@@ -118,87 +120,19 @@
           <span>加载失败：{{ errorText(followUpsError) }}</span>
           <n-button size="small" @click="followUpsState.run()">重试</n-button>
         </div>
-        <div class="table-panel">
-        <vxe-table
-          ref="followUpsTable"
-          show-overflow="title"
-          :data="followUps"
-          :height="followUpsHeight"
-          :empty-text="followUpsEmpty"
-          @cell-click="onFollowUpCellClick"
-        >
-          <vxe-column field="title" title="标题" min-width="220" />
-          <vxe-column field="severity" title="严重度" width="96">
-            <template #default="{ row }">
-              <span
-              class="prio-badge"
-              :class="`pm-prio--${row.severity || 'P3'}`"
-              :title="severityHint(row.severity)"
-            >
-                {{ row.severity || '—' }}
-              </span>
-            </template>
-          </vxe-column>
-          <vxe-column field="status" title="状态" width="118">
-            <template #default="{ row }">
-              <span class="stage-pill" :class="`stage-pill--${row.status}`">
-                <i class="pm-dot" aria-hidden="true" />
-                {{ row.status }}
-              </span>
-            </template>
-          </vxe-column>
-          <vxe-column field="responsibility" title="该谁负责" width="88">
-            <template #default="{ row }">{{ row.responsibility || '—' }}</template>
-          </vxe-column>
-          <vxe-column field="reopen_count" title="被退回过几次" width="132">
-            <template #default="{ row }">
-              <span class="tabular-nums">{{ row.reopen_count ?? 0 }}</span>
-            </template>
-          </vxe-column>
-          <vxe-column title="操作" width="240">
-            <template #default="{ row }">
-              <div class="action-cell">
-                <n-button
-                  v-if="row.status === '待处理'"
-                  size="small"
-                  :loading="busyFollowUpId === row.id"
-                  :disabled="busyFollowUpId === row.id"
-                  @click="startFollowUp(row)"
-                >
-                  开始处理
-                </n-button>
-                <n-button
-                  v-if="row.status === '处理中'"
-                  size="small"
-                  :loading="busyFollowUpId === row.id"
-                  :disabled="busyFollowUpId === row.id"
-                  @click="resolve(row)"
-                >
-                  提交复验
-                </n-button>
-                <template v-if="row.status === '待确认'">
-                  <n-button
-                    size="small"
-                    type="primary"
-                    :loading="busyFollowUpId === row.id"
-                    :disabled="busyFollowUpId === row.id"
-                    @click="verify(row, true)"
-                  >
-                    通过
-                  </n-button>
-                  <n-button
-                    size="small"
-                    :disabled="busyFollowUpId === row.id"
-                    @click="verify(row, false)"
-                  >
-                    不通过
-                  </n-button>
-                </template>
-              </div>
-            </template>
-          </vxe-column>
-        </vxe-table>
-        </div>
+        <p v-else-if="followUpsState.loading.value && !followUps.length" class="note">
+          正在加载看板…
+        </p>
+        <BanliBoard
+          v-else
+          :rows="followUps"
+          :pending-ids="pendingFollowUpIds"
+          :errors="followUpCardErrors"
+          @open="openBoardCard"
+          @add="openCreate"
+          @advance="advanceFollowUp"
+          @undo="openUndo"
+        />
       </div>
 
       <!-- 首次切到该 Tab 才挂载，之后一直留着（v-show）：
@@ -235,6 +169,7 @@
       :default-project-id="projectId"
       @created="onFollowUpCreated"
     />
+    <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="load" />
   </div>
 </template>
 
@@ -255,7 +190,10 @@ import TestRunsTab from './tabs/TestRunsTab.vue'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
 import CreateFollowUpModal from '../components/CreateFollowUpModal.vue'
-import { runTransition } from '../followUpState.js'
+import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
+import BanliBoard from '../components/banli/BanliBoard.vue'
+import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
+import { canTransition, runTransition } from '../followUpState.js'
 import { passConfirmText } from '../roundVerdict.js'
 
 const route = useRoute()
@@ -263,14 +201,15 @@ const router = useRouter()
 const projectId = computed(() => route.params.id)
 
 /** Tab 写 URL query（?tab=docs）：刷新 / 返回 / 分享链接都能回到同一个 Tab。
- *  没带 query 时默认落在「概览」—— 详情页的第一眼应该回答「这个项目是什么、
- *  现在什么阶段、卡在哪」，而不是一上来只看到一张轮次表。 */
+ *  没带 query 时默认落在「看板」—— 一个项目就是一块流程看板（与板栗看板
+ *  的「看板」一一对应），推开工单看细节比先看一屏度量术语直观。
+ *  老链接 ?tab=followups（上一版的「快速跟进」）归一成 board。 */
+const TAB_KEYS = ['board', 'overview', 'docs', 'rounds', 'progress']
+
 const tab = computed({
   get: () => {
-    const t = route.query.tab
-    return ['overview', 'docs', 'rounds', 'followups', 'progress'].includes(t)
-      ? t
-      : 'overview'
+    const raw = route.query.tab === 'followups' ? 'board' : route.query.tab
+    return TAB_KEYS.includes(raw) ? raw : 'board'
   },
   set: (v) => router.replace({ query: { ...route.query, tab: v } }),
 })
@@ -282,13 +221,13 @@ function setTab(v) {
 
 /** 记录哪些 Tab 已经打开过（首次打开才挂载，之后用 v-show 保留状态） */
 const visited = ref({
+  board: false,
   overview: false,
   docs: false,
   rounds: false,
-  followups: false,
   progress: false,
 })
-// 直接带 ?tab=xxx 进来时（含默认的 overview），把当前 Tab 标为已访问
+// 直接带 ?tab=xxx 进来时（含默认的 board），把当前 Tab 标为已访问
 visited.value[tab.value] = true
 
 const projectName = ref('')
@@ -298,7 +237,6 @@ const rejectModal = ref(false)
 const currentRound = ref(null)
 const assigneeOptions = ref([])
 const busyRoundId = ref(null)
-const busyFollowUpId = ref(null)
 /** 工单详情弹窗：打开哪一条 */
 const followUpModal = ref(false)
 const currentFollowUp = ref(null)
@@ -316,16 +254,11 @@ const rounds = computed(() => roundsState.data.value || [])
 const followUps = computed(() => followUpsState.data.value || [])
 // 表格高度：行少贴合内容，行多封顶 560 内滚
 const roundsHeight = computed(() => tableHeightFor(rounds.value))
-const followUpsHeight = computed(() => tableHeightFor(followUps.value))
 // 表格滚动位置：组件重建（离开页面再回来）时恢复。
 // 键要带 project_id —— 不同项目是不同的表，位置不能串。
 const { tableRef: roundsTable } = useTableScroll(
   rounds,
   computed(() => `project-detail-rounds:${projectId.value}`)
-)
-const { tableRef: followUpsTable } = useTableScroll(
-  followUps,
-  computed(() => `project-detail-followups:${projectId.value}`)
 )
 const roundsError = computed(() => roundsState.error.value)
 const followUpsError = computed(() => followUpsState.error.value)
@@ -333,10 +266,6 @@ const followUpsError = computed(() => followUpsState.error.value)
 const roundsEmpty = computed(() => {
   if (roundsState.loading.value) return '加载中…'
   return '还没有验收轮次。指派研发后，研发在「概览」里点「提交验收」，就会出现在这里。'
-})
-const followUpsEmpty = computed(() => {
-  if (followUpsState.loading.value) return '加载中…'
-  return '这个项目还没有跟进工单。可点右上角「新建工单」，验收判打回时也会自动生成。'
 })
 
 function goProjects() {
@@ -369,40 +298,51 @@ async function onPass(row) {
   }
 }
 
-async function startFollowUp(row) {
-  await runFollowUp(row, '处理中')
+// ---- 流程看板（跟 /board 同一个组件、同一批数据） ----
+
+/** 命令在途的工单 id（拖拽 / 卡片按钮防重入） */
+const pendingFollowUpIds = ref([])
+/** 工单 id → 内联错误文案（非法转移等） */
+const followUpCardErrors = ref({})
+
+/** 点卡片打开工单详情弹窗 */
+function openBoardCard(item) {
+  currentFollowUp.value = item
+  followUpModal.value = true
 }
 
-async function resolve(row) {
-  await runFollowUp(row, '待确认')
+/** 「＋ 添加卡片」：开新建弹窗，并记住是想落到哪一列 */
+const createTarget = ref('待处理')
+function openCreate(col) {
+  createTarget.value = col || '待处理'
+  createFollowUpOpen.value = true
 }
 
-async function verify(row, passed) {
-  await runFollowUp(row, passed ? '已关闭' : '处理中')
-}
-
-async function runFollowUp(row, target) {
-  if (busyFollowUpId.value) return
-  busyFollowUpId.value = row.id
+/** 拖拽 / 卡片按钮：推进状态。与看板页、弹窗走同一条命令路径。 */
+async function advanceFollowUp(item, target) {
+  if (!item || pendingFollowUpIds.value.includes(item.id)) return
+  pendingFollowUpIds.value = [...pendingFollowUpIds.value, item.id]
   try {
     // 走共享状态机（与看板、弹窗同一份转移表）
-    await runTransition(row.status, target, api, row.id)
-    notify.success(`已更新为「${target}」`)
-    load()
+    await runTransition(item.status, target, api, item.id)
+    if (followUpCardErrors.value[item.id]) {
+      const next = { ...followUpCardErrors.value }
+      delete next[item.id]
+      followUpCardErrors.value = next
+    }
+    notify.success(`${item.code || item.title} → ${target}`)
+    await load()
   } catch (e) {
     // 非法转移（如 待处理 → 已关闭）由服务端 409 拒绝，这里只提示并回滚视图
+    followUpCardErrors.value = { ...followUpCardErrors.value, [item.id]: errorText(e) }
     notify.error(e)
   } finally {
-    busyFollowUpId.value = null
+    pendingFollowUpIds.value = pendingFollowUpIds.value.filter((x) => x !== item.id)
   }
 }
 
-/** 点工单行打开详情弹窗（操作列点按钮不打开） */
-function onFollowUpCellClick({ row, column }) {
-  if (column?.title === '操作') return
-  currentFollowUp.value = row
-  followUpModal.value = true
-}
+/** 撤销上一次推进（拖错列 / 点错按钮都退得回来） */
+const { undoModal, undoTarget, openUndo } = useUndoFollowUp(() => load())
 
 /** 弹窗里执行动作后同步 currentFollowUp 并刷新本项目工单 */
 async function onFollowUpChanged(target) {
@@ -424,8 +364,16 @@ async function onFollowUpChanged(target) {
 async function onFollowUpCreated(res) {
   await followUpsState.run()
   const created = followUps.value.find((r) => r.id === res?.follow_up_id)
-  if (created) {
-    currentFollowUp.value = created
+  const target = createTarget.value
+  // 从「处理中 / 待确认」列的「＋ 添加卡片」进来：新卡片先落在待处理，
+  // 能一步到目标列就顺手推过去（与 /board 的行为一致）。
+  if (created && target && target !== '待处理') {
+    if (canTransition('待处理', target)) await advanceFollowUp(created, target)
+    else notify.info(`新卡片先落在「待处理」：「待处理」不能一步到「${target}」`)
+  }
+  const fresh = followUps.value.find((r) => r.id === res?.follow_up_id)
+  if (fresh) {
+    currentFollowUp.value = fresh
     followUpModal.value = true
   }
 }
@@ -437,7 +385,7 @@ async function load() {
 /** 判打回 / 判通过后：轮次必刷，工单在已打开过时才刷 */
 function reloadAfterVerdict() {
   roundsState.run()
-  if (visited.value.followups) followUpsState.run()
+  if (visited.value.board) followUpsState.run()
 }
 
 /** 登记测试执行后：刷新轮次（每行的「测试次数」要变） */
@@ -492,17 +440,17 @@ async function loadAssignees() {
 watch(tab, (v) => {
   visited.value[v] = true
   // 首次打开 Tab 才拉数据（避免没看过的 Tab 先打一次空请求）
-  if (v === 'followups' && !followUpsState.data.value) followUpsState.run()
+  if (v === 'board' && !followUpsState.data.value) followUpsState.run()
 })
 
 onMounted(() => {
-  // 默认落在概览时也把 tab 写进 URL（replace，不增加历史记录）：
+  // 默认落在看板时也把 tab 写进 URL（replace，不增加历史记录）：
   // 刷新 / 复制链接能回到同一个 Tab，点当前 Tab 也有 tab 参数可分享。
-  if (!route.query.tab) {
+  if (!route.query.tab || route.query.tab === 'followups') {
     router.replace({ query: { ...route.query, tab: tab.value } })
   }
   roundsState.run()
-  if (tab.value === 'followups') followUpsState.run()
+  if (tab.value === 'board') followUpsState.run()
   loadProjectName()
   loadAssignees()
 })

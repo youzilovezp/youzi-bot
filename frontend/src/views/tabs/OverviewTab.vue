@@ -2,6 +2,10 @@
   <!-- 概览 Tab：阶段（派生）+ 健康度 + 里程碑 + 阻塞 + 接手 -->
   <div v-if="data">
     <h3 class="pm-section-title">概览</h3>
+    <p class="note ov-lead">
+      这一页只回答三件事：现在什么阶段、有没有风险、谁在做。里程碑与阻塞项是给度量用的输入，
+      平时收在下面两行里，要点开才看得到。
+    </p>
 
     <div class="ov-stage">
       <span class="ov-stage-pill" :class="`stage-pill--${data.stage}`">
@@ -38,152 +42,171 @@
     </div>
     <div class="note ov-stall-note">超过 {{ STALL_DAYS }} 天没动静就算「停滞」。</div>
 
-    <h4 class="pm-sub-title">里程碑</h4>
-    <div class="inline-form">
-      <div>
-        <label class="field-label" for="ms-name">里程碑名</label>
-        <n-input
-          :input-props="{ id: 'ms-name' }"
-          v-model:value="msForm.name"
-          placeholder="如：接口联调完成"
-          style="width: 220px"
-          maxlength="200"
-        />
-      </div>
-      <div>
-        <label class="field-label" for="ms-date">计划日期</label>
-        <n-input
-          :input-props="{ id: 'ms-date' }"
-          v-model:value="msForm.planned_at"
-          placeholder="如 2026-12-31"
-          style="width: 170px"
-        />
-      </div>
-      <n-button
-        type="primary"
-        :loading="busy === 'milestone'"
-        :disabled="busy === 'milestone'"
-        @click="submitMilestone"
-      >
-        加里程碑
-      </n-button>
-    </div>
-    <div class="table-panel">
-    <vxe-table
-      show-overflow="title"
-      :data="data.milestones"
-      :height="msHeight"
-      empty-text="还没有里程碑。填上面的表单加第一个。"
-    >
-      <vxe-column field="name" title="名称" min-width="180" />
-      <vxe-column field="status" title="状态" width="110">
-        <template #default="{ row }">
-          <span class="stage-pill" :class="`stage-pill--${row.status}`">
-            <i class="pm-dot" aria-hidden="true" />
-            {{ row.status }}
-          </span>
-        </template>
-      </vxe-column>
-      <vxe-column
-        field="planned_at"
-        title="计划"
-        width="130"
-        :formatter="({ cellValue }) => formatDate(cellValue)"
-      />
-      <vxe-column
-        field="actual_at"
-        title="实际"
-        width="130"
-        :formatter="({ cellValue }) => formatDate(cellValue)"
-      />
-      <vxe-column title="操作" width="130">
-        <template #default="{ row }">
-          <div class="action-cell">
-            <n-button
-              v-if="row.status === '未开始'"
-              size="small"
-              :disabled="busyId === row.id"
-              @click="moveMilestone(row, '进行中')"
-            >
-              开始
-            </n-button>
-            <n-button
-              v-else-if="row.status === '进行中'"
-              size="small"
-              type="primary"
-              :disabled="busyId === row.id"
-              @click="moveMilestone(row, '已完成')"
-            >
-              完成
-            </n-button>
+    <!-- 里程碑与阻塞项是度量口径的输入，小白第一眼看不出来为什么要填，
+         所以默认收起来；summary 上带数量，想看/要加的都还在一手之内。 -->
+    <details class="ov-fold">
+      <summary class="ov-fold-head">
+        <span class="ov-fold-title">里程碑</span>
+        <span class="ov-fold-count tabular-nums">{{ data.milestones.length }}</span>
+        <span class="ov-fold-note">项目的重要节点；过期没完成的会算进上面的「逾期里程碑」</span>
+      </summary>
+      <div class="ov-fold-body">
+        <div class="inline-form">
+          <div>
+            <label class="field-label" for="ms-name">里程碑名</label>
+            <n-input
+              :input-props="{ id: 'ms-name' }"
+              v-model:value="msForm.name"
+              placeholder="如：接口联调完成"
+              style="width: 220px"
+              maxlength="200"
+            />
           </div>
-        </template>
-      </vxe-column>
-    </vxe-table>
-    </div>
+          <div>
+            <label class="field-label" for="ms-date">计划日期</label>
+            <n-input
+              :input-props="{ id: 'ms-date' }"
+              v-model:value="msForm.planned_at"
+              placeholder="如 2026-12-31"
+              style="width: 170px"
+            />
+          </div>
+          <n-button
+            type="primary"
+            :loading="busy === 'milestone'"
+            :disabled="busy === 'milestone'"
+            @click="submitMilestone"
+          >
+            加里程碑
+          </n-button>
+      </div>
+      <div class="table-panel">
+      <vxe-table
+        show-overflow="title"
+        :data="data.milestones"
+        :height="msHeight"
+        empty-text="还没有里程碑。填上面的表单加第一个。"
+      >
+        <vxe-column field="name" title="名称" min-width="180" />
+        <vxe-column field="status" title="状态" width="110">
+          <template #default="{ row }">
+            <span class="stage-pill" :class="`stage-pill--${row.status}`">
+              <i class="pm-dot" aria-hidden="true" />
+              {{ row.status }}
+            </span>
+          </template>
+        </vxe-column>
+        <vxe-column
+          field="planned_at"
+          title="计划"
+          width="130"
+          :formatter="({ cellValue }) => formatDate(cellValue)"
+        />
+        <vxe-column
+          field="actual_at"
+          title="实际"
+          width="130"
+          :formatter="({ cellValue }) => formatDate(cellValue)"
+        />
+        <vxe-column title="操作" width="130">
+          <template #default="{ row }">
+            <div class="action-cell">
+              <n-button
+                v-if="row.status === '未开始'"
+                size="small"
+                :disabled="busyId === row.id"
+                @click="moveMilestone(row, '进行中')"
+              >
+                开始
+              </n-button>
+              <n-button
+                v-else-if="row.status === '进行中'"
+                size="small"
+                type="primary"
+                :disabled="busyId === row.id"
+                @click="moveMilestone(row, '已完成')"
+              >
+                完成
+              </n-button>
+            </div>
+          </template>
+        </vxe-column>
+      </vxe-table>
+      </div>
+      </div>
+    </details>
 
-    <h4 class="pm-sub-title">阻塞项</h4>
-    <div class="inline-form">
-      <div style="flex: 1; min-width: 220px">
-        <label class="field-label" for="blk-title">阻塞描述</label>
-        <n-input
-          :input-props="{ id: 'blk-title' }"
-          v-model:value="blkForm.title"
-          placeholder="卡在哪里"
-          maxlength="200"
-        />
-      </div>
-      <div>
-        <span class="field-label">级别</span>
-        <n-select
-          aria-label="级别"
-          v-model:value="blkForm.level"
-          :options="levelOptions"
-          style="width: 100px"
-        />
-      </div>
-      <n-button
-        type="primary"
-        :loading="busy === 'blocker'"
-        :disabled="busy === 'blocker'"
-        @click="submitBlocker"
-      >
-        登记阻塞
-      </n-button>
-    </div>
-    <div class="table-panel">
-    <vxe-table
-      show-overflow="title"
-      :data="data.blockers"
-      :height="blkHeight"
-      empty-text="没有登记阻塞项。"
-    >
-      <vxe-column field="title" title="描述" min-width="200" />
-      <vxe-column field="level" title="级别" width="80" />
-      <vxe-column field="owner_name" title="负责人" width="110" />
-      <vxe-column
-        field="raised_at"
-        title="登记时间"
-        width="200"
-        :formatter="({ cellValue }) => formatDateTime(cellValue)"
-      />
-      <vxe-column title="操作" width="110">
-        <template #default="{ row }">
-          <div class="action-cell">
-            <n-button
-              v-if="!row.cleared_at"
-              size="small"
-              :disabled="busyId === row.id"
-              @click="clearBlocker(row)"
-            >
-              解除
-            </n-button>
-            <span v-else class="note" style="margin: 0">已解除</span>
+    <details class="ov-fold">
+      <summary class="ov-fold-head">
+        <span class="ov-fold-title">阻塞项</span>
+        <span class="ov-fold-count tabular-nums">{{ openBlockers }}</span>
+        <span class="ov-fold-note">卡住的事，登记一条让上面知道你在等什么</span>
+      </summary>
+      <div class="ov-fold-body">
+        <div class="inline-form">
+          <div style="flex: 1; min-width: 220px">
+            <label class="field-label" for="blk-title">阻塞描述</label>
+            <n-input
+              :input-props="{ id: 'blk-title' }"
+              v-model:value="blkForm.title"
+              placeholder="卡在哪里"
+              maxlength="200"
+            />
           </div>
-        </template>
-      </vxe-column>
-    </vxe-table>
-    </div>
+          <div>
+            <span class="field-label">级别</span>
+            <n-select
+              aria-label="级别"
+              v-model:value="blkForm.level"
+              :options="levelOptions"
+              style="width: 100px"
+            />
+          </div>
+          <n-button
+            type="primary"
+            :loading="busy === 'blocker'"
+            :disabled="busy === 'blocker'"
+            @click="submitBlocker"
+          >
+            登记阻塞
+          </n-button>
+      </div>
+      <div class="table-panel">
+      <vxe-table
+        show-overflow="title"
+        :data="data.blockers"
+        :height="blkHeight"
+        empty-text="没有登记阻塞项。"
+      >
+        <vxe-column field="title" title="描述" min-width="200" />
+        <vxe-column field="level" title="级别" width="80" />
+        <vxe-column field="owner_name" title="负责人" width="110" />
+        <vxe-column
+          field="raised_at"
+          title="登记时间"
+          width="200"
+          :formatter="({ cellValue }) => formatDateTime(cellValue)"
+        />
+        <vxe-column title="操作" width="110">
+          <template #default="{ row }">
+            <div class="action-cell">
+              <n-button
+                v-if="!row.cleared_at"
+                size="small"
+                :disabled="busyId === row.id"
+                @click="clearBlocker(row)"
+              >
+                解除
+              </n-button>
+              <span v-else class="note" style="margin: 0">已解除</span>
+            </div>
+          </template>
+        </vxe-column>
+      </vxe-table>
+      </div>
+      </div>
+    </details>
+
 
     <h4 class="pm-sub-title">谁在负责</h4>
     <div class="inline-form">
@@ -285,6 +308,10 @@ const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
 const data = ref(null)
+/** 还没解除的阻塞项数（summary 上的数字，已解除的不算） */
+const openBlockers = computed(
+  () => (data.value?.blockers || []).filter((b) => !b.cleared_at).length
+)
 // 表格高度：行少贴合内容，行多封顶 560 内滚
 const msHeight = computed(() => tableHeightFor(data.value?.milestones))
 const blkHeight = computed(() => tableHeightFor(data.value?.blockers))
@@ -546,6 +573,66 @@ defineExpose({ load })
 }
 .ov-stall-note {
   margin-bottom: var(--pm-gap-20);
+}
+.ov-lead {
+  margin: 0 0 var(--pm-gap-16);
+  max-width: 68ch;
+  line-height: 1.7;
+}
+/* 里程碑 / 阻塞项：默认收起的一行，展开后才是一整块表单与表格 */
+.ov-fold {
+  margin-top: var(--pm-gap-20);
+  border-top: 1px solid var(--pm-line-soft);
+}
+.ov-fold-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-8);
+  padding: var(--pm-gap-12) 0;
+  cursor: pointer;
+  list-style: none;
+}
+.ov-fold-head::-webkit-details-marker {
+  display: none;
+}
+.ov-fold-head::before {
+  content: '▸';
+  font-size: 11px;
+  color: var(--pm-ink-faint);
+  transition: transform 0.15s ease;
+}
+.ov-fold[open] .ov-fold-head::before {
+  transform: rotate(90deg);
+}
+.ov-fold-head:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.ov-fold-title {
+  font-size: var(--pm-text-title);
+  font-weight: 600;
+}
+.ov-fold-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pm-tag-default-bg);
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  color: var(--pm-ink-soft);
+}
+.ov-fold-note {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-faint);
+}
+.ov-fold-body {
+  padding-bottom: var(--pm-gap-8);
 }
 .pm-sub-title {
   margin: var(--pm-gap-24) 0 var(--pm-gap-10);
