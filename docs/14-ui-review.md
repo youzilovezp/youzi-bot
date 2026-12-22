@@ -2761,3 +2761,40 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
     10 个页面/视图的违禁词与 AI 味短语扫描 0 命中、1440 宽度横向溢出 0。
 - 更新回归脚本：`ui_stage4_correct.py`（新按钮/字段名、时间控件输入）、`ui_roles_test.py`、
   `ui_stage8b_undo.py`（错误提示含「原因」也算过）、`ui_testkit.py` 文案别名。
+
+---
+
+## 2026-12-24 新手引导（5 步聚光灯引导 + 设置里开关）
+
+### 一、它是什么
+
+- **首次登录自动弹一次**：`App.vue` 在进入业务页 500ms 后调 `maybeAutoStartOnboarding()`
+  （等首屏标题与导航渲染出来再指给用户看）。
+- **5 步，简单清晰**：欢迎（可含用户姓名）→ 左边导航（高亮侧栏）→ 当前页面（高亮页面标题 `#page-title`）
+  → 用法说明/设置入口（高亮侧栏底部 `.sider-foot`）→ 结束。每步一两句话，文案不含
+  「口径 / 派生 / 终态」等内部术语。
+- **聚光灯 + 卡片**：遮罩分四块挖出高亮区（`--pm-overlay` token，不写硬编码色值），
+  目标找不到或不可见（窄屏侧栏收起等）时自动退回居中卡片，流程照走。
+- **可访问**：卡片 `role="dialog" aria-modal="true"`、`aria-labelledby/describedby`，
+  打开与翻页后焦点落在卡片里；Tab 在卡片内循环；Esc 关闭；← → 翻页。
+- **设置里的开关**（`frontend/src/views/Settings.vue`）：所有登录用户都能看到与操作
+  （不区分管理员 / 非管理员），含 `role="switch"` 的「新手引导」开关（已开启/已关闭）
+  + 「重新播放引导」按钮。关掉后不再自动弹出（即使没看过）；打开时立刻播放一遍。
+- **状态存浏览器 localStorage**：`pmtool_onboarding_enabled`（默认开）
+  与 `pmtool_onboarding_seen`（看完或跳过一次记下），分开记是因为开关是偏好、
+  seen 是「别反复打扰」的哨兵；只在 `frontend/src/onboarding.js` 一处读写。
+
+文件：`frontend/src/onboarding.js`、`frontend/src/components/OnboardingTour.vue`、
+`frontend/src/App.vue`、`frontend/src/views/Settings.vue`、`frontend/src/naive.js`（注册 `NSwitch`）。
+
+### 二、验证
+
+- 新增 `scripts/ui_onboarding_test.py`（隔离栈 5273/5800 + 独立库，Playwright 真实 Chromium）：
+  首次登录自动弹出、5 步顺序与高亮圈框住目标、上一步/跳过/Esc/←→、
+  刷新后不再自动弹、设置页开关（非管理员与管理员各验一遍：关闭后不自动弹、
+  打开立刻播放、重新播放可用、状态持久化）、窄屏（390×844）退回居中卡片、
+  文案无术语、全程无 JS 异常。分段跑通：桌面主流程 35 项 + 管理员 6 项 + 窄屏 7 项全过。
+- `scripts/ui_copy_audit.py`（隔离栈）逐页截图与术语扫描全过；`npm run build` 通过。
+- 回归脚本统一在登录处写 `pmtool_onboarding_seen=1`（`ui_testkit.suppress_onboarding`，
+  以及各脚本自建上下文的 login 入口），避免引导盖住被测页面影响既有回归。
+- 未做：引导不跳页（只在当前页高亮已有元素）；开关状态按浏览器存，不跟账号跨设备同步。
