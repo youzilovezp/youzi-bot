@@ -238,15 +238,10 @@ def main() -> int:
         pick_in(fmodal, "新建工单所属项目", PROJ_A)
         pick_in(fmodal, "新建工单所属需求", f"需求-{TAG}")
         fmodal.locator("button", has_text="建好工单").click()
-        # 建卡成功后看板会自动打开这张新卡的详情弹窗（.fu-modal），关掉它继续后续验证
-        page.wait_for_selector(".fu-modal", state="visible", timeout=8000)
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(600)
-        if page.locator(".fu-modal:visible").count():
-            page.locator(".fu-modal:visible .n-base-close").first.click()
-            page.wait_for_selector(".fu-modal:visible", state="hidden", timeout=5000)
-            page.wait_for_timeout(400)
         page.wait_for_timeout(1600)
+        # 建好工单后不自动弹详情弹窗，卡片直接落在看板待处理列
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
+        ok(page.locator(".bl-card", has_text=f"页面白屏问题-{TAG}").count() >= 1, "新卡片直接出现在看板")
         fu_rows = api(f"/api/follow-ups?project_id={pid_a}", "admin")
         ok(any(x["title"] == f"页面白屏问题-{TAG}" and x["project_id"] == pid_a and x["requirement_title"] == f"需求-{TAG}" for x in fu_rows),
            f"看板添加的 P1 工单挂在项目 A 下（库内查到 {len(fu_rows)} 条）")
@@ -262,6 +257,7 @@ def main() -> int:
         pick_in(dmodal, "所属需求", f"需求-{TAG}")
         dmodal.locator("#defect-title").fill(f"导出崩溃缺陷-{TAG}")
         pick_in(dmodal, "缺陷严重度", "P1")
+        pick_in(dmodal, "缺陷负责人", "管理员")
         dmodal.locator(".n-button--primary-type").last.click()
         page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
         page.wait_for_timeout(900)
@@ -298,15 +294,12 @@ def main() -> int:
         print("\n### 5. 项目负责人是研发 xiaoquer 时也能维护里程碑/进展并推动阶段")
         switch_to(page, "dev", accounts=M.load_accounts())
         open_project_overview(page, PROJ_B)
-        # xiaoquer 是负责人但角色是 dev，验证他能加里程碑、写进展
+        # xiaoquer 是负责人但角色是 dev，验证他能加里程碑
         page.fill("#ms-name", f"研发B的里程碑-{TAG}")
         page.locator("button", has_text="加里程碑").click()
         page.wait_for_timeout(1200)
         ok(any(m["name"] == f"研发B的里程碑-{TAG}" for m in api(f"/api/projects/{row_b['id']}/overview", "dev")["milestones"]),
            "负责人是研发角色时也能给自己项目加里程碑")
-        page.fill("#progress-body", "研发负责人写的进展")
-        page.locator("button", has_text="记一条进展").click()
-        page.wait_for_timeout(1000)
 
         # 在「谁在负责」里界面指派自己（研发下拉只列 dev 角色）
         asg_form = page.locator(".ov-root .inline-form").filter(has=page.locator('.n-select[aria-label="研发"]')).first
@@ -314,7 +307,6 @@ def main() -> int:
         asg_form.locator("button", has_text="指派").click()
         page.wait_for_timeout(1200)
         ok(page.locator(".ov-root button", has_text="提交验收").count() == 0, "界面无「提交验收」入口")
-        ok("阶段" not in page.locator(".projects-table .vxe-header--row").inner_text(), "项目列表无「当前阶段」列")
 
         # 历史验收轮次后端接口保留：接口提交验收、判打回，验证后端闭环仍对账
         ov_b = api(f"/api/projects/{row_b['id']}/overview", "dev")

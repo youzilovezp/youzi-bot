@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""看板工作台回归（板栗看板式的 概览 / 看板 / 表格 三视图）。
+"""看板工作台回归（板栗看板式的 看板 / 表格 双视图；概览页签已移除）。
 
 覆盖：
   - 导航里有「看板」入口，点得进去
@@ -8,7 +8,7 @@
   - 点卡片标题打开详情弹窗
   - 拖拽把卡片拖到相邻列 → 服务端状态真的变了，且不出现同一张卡两份
   - 表格视图：按状态分组、字段设置开关列、紧凑模式、刷新后视图保持（URL query）
-  - 概览视图：任务完成率 / 健康度 / 工单分布；单项目带负责人、创建时间与起止时间
+  - 没有「概览」页签；老链接 ?view=overview 回落到看板视图
   - 参考图红笔划掉的东西确实没搬进来（主题色 / 侧栏三个不做的入口 / AI 写作 / 多余页签）
 """
 
@@ -98,7 +98,7 @@ def main():
         for gone in ["模板中心", "仪表盘", "看板集"]:
             ok(gone not in menu_text, f"侧栏没有参考图里被划掉的「{gone}」")
         tabs = [t.strip() for t in page.locator(".bl-tabs .bl-tab").all_inner_texts()]
-        ok(tabs == ["概览", "看板", "表格"], f"只有红框圈住的三个页签（{tabs}）")
+        ok(tabs == ["看板", "表格"], f"只有「看板 / 表格」两个页签（{tabs}）")
 
         # ---- 看板视图 ----
         page.wait_for_selector(".bl-col", timeout=15000)
@@ -192,10 +192,9 @@ def main():
         page.fill("#create-fu-detail", "看板页的新增路径")
         page.locator(".n-modal .n-button", has_text="建好工单").click()
         page.wait_for_timeout(2500)
-        # 建完后看板会自动打开这张工单的详情弹窗：先关掉，才能点卡片操作
-        if page.locator(".n-modal").count() and page.locator(".n-modal").first.is_visible():
-            page.keyboard.press("Escape")
-            page.wait_for_timeout(500)
+        # 建好工单后不再自动弹详情弹窗，新卡片直接出现在看板上
+        ok(page.locator(".fu-modal:visible").count() == 0,
+           "建好工单后不自动弹详情弹窗")
         ok(page.locator(".bl-card-title", has_text=new_title).count() >= 1,
            "从列底新增的卡片出现在看板上")
 
@@ -298,37 +297,12 @@ def main():
         ok(page.locator(".bl-tabs .bl-tab--active").inner_text().strip() == "表格",
            "刷新后仍是表格视图")
 
-        # ---- 概览视图 ----
-        page.locator(".bl-tab", has_text="概览").click()
-        page.wait_for_selector(".bl-overview", timeout=10000)
-        ov = page.locator(".bl-overview").inner_text()
-        for kw in ["项目名称", "任务完成率", "健康度", "工单分布"]:
-            ok(kw in ov, f"概览里出现「{kw}」")
-        # 术语：概览展示的是项目（空间 → 项目 → 工单），不是「看板」
-        ok("看板名称" not in ov and "看板动态" not in ov, "概览不再把项目叫成「看板」")
-        ok("主题色" not in ov, "参考图里被划掉的「主题色」没有搬进来")
-        labels = [s.strip() for s in page.locator(".bl-overview .bl-label").all_inner_texts()]
-        ok("当前阶段" not in labels and "起止时间" not in labels,
-           f"全部项目范围不显示单项目口径的字段（{labels}）")
-        ok(page.locator(".bl-dist-row").count() == 4, "工单分布有 4 行（对应四个状态）")
-
-        # 单项目范围：负责人 / 创建时间 / 起止时间都从 overview 接口来
-        proj_id = page.evaluate(
-            """async () => {
-                const r = await fetch('/api/projects', { credentials: 'include' });
-                const j = await r.json();
-                return j.length ? j[0].id : '';
-            }"""
-        )
-        ok(bool(proj_id), "拿到一个项目 id")
-        if proj_id:
-            page.goto(f"{UI}/board?view=overview&project={proj_id}", wait_until="networkidle")
-            page.wait_for_selector(".bl-overview", timeout=10000)
-            ov2 = page.locator(".bl-overview").inner_text()
-            ok("张敏" in ov2, "单项目概览显示负责人（种子项目 pm=张敏）")
-            ok("创建于" in ov2, "单项目概览显示「创建于 …」")
-            ok("~" in ov2 or "未设置起止时间" in ov2, "单项目概览显示起止时间")
-            ok("当前阶段" in ov2, "单项目概览显示当前阶段")
+        # ---- 概览视图已移除：老链接回落看板视图 ----
+        page.goto(f"{UI}/board?view=overview", wait_until="networkidle")
+        page.wait_for_selector(".bl-col", timeout=10000)
+        ok(page.locator(".bl-tabs .bl-tab--active").inner_text().strip() == "看板",
+           "?view=overview 老链接回落到看板视图")
+        ok(page.locator(".bl-overview").count() == 0, "页面不再渲染概览视图")
 
         # ---- 表格行点开详情 ----
         page.goto(f"{UI}/board?view=table", wait_until="networkidle")
@@ -350,7 +324,7 @@ def main():
         for f in FAILS:
             print(f"  ❌ {f}")
         sys.exit(1)
-    print("✅ 看板工作台（概览/看板/表格）回归通过")
+    print("✅ 看板工作台（看板/表格）回归通过")
 
 
 if __name__ == "__main__":

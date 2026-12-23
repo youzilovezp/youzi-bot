@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""看板新建卡片：日常来源创建 → 详情自动打开 → 后端落库可核对。
+"""看板新建卡片：日常来源创建 → 不弹窗直接落看板 → 后端落库可核对。
 
 用法（隔离栈）：
     bash scripts/ui_verify_isolated.sh ui_create_follow_up_test.py
@@ -39,6 +39,16 @@ def main() -> int:
         ok(page.locator(".n-modal").count() >= 1, "点「添加卡片」打开弹窗")
         ok("新建工单" in page.locator(".n-modal").inner_text(), "弹窗标题正确")
 
+        # 所属项目 / 负责人 / 所属需求三项必选
+        req_labels = [
+            t.strip() for t in page.locator(".n-modal .field-label--required").all_inner_texts()
+        ]
+        for must in ("所属项目", "负责人", "所属需求"):
+            ok(must in req_labels, f"「{must}」标为必选")
+        ok("（可选）" not in page.locator(".n-modal").inner_text(), "弹窗不再有（可选）字样")
+        assignee_text = page.locator('.n-select[aria-label="新建工单负责人"]').inner_text()
+        ok("李总" in assignee_text, f"负责人默认是当前登录人自己（{assignee_text.strip()}）")
+
         # 空标题校验
         page.locator(".n-modal button", has_text="建好工单").first.click()
         page.wait_for_timeout(300)
@@ -51,16 +61,12 @@ def main() -> int:
 
         ok("已创建工单" in toast_text(page), f"创建成功提示（{toast_text(page)}）")
         ok(
-            page.locator(".fu-modal").count() >= 1
-            and title in page.locator(".fu-modal").inner_text(),
-            "创建后自动打开新工单详情",
+            page.locator(".fu-modal:visible").count() == 0,
+            "建好工单后不自动弹详情弹窗",
         )
-        page.locator('.fu-modal button:has-text("关闭")').first.click()
-        page.wait_for_timeout(600)
         ok(
-            title in page.locator(".bl-card").first.inner_text()
-            or page.locator(".bl-card", has_text=title).count() >= 1,
-            "新卡片落在看板上",
+            page.locator(".bl-card", has_text=title).count() >= 1,
+            "新卡片直接落在看板上",
         )
 
         rows = api("/api/follow-ups", "lead") or []

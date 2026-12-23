@@ -92,9 +92,12 @@ def main() -> int:
             page.locator("#create-new-project-name").input_value().startswith("猎豹test-"),
             f"新项目名有默认预填（{page.locator('#create-new-project-name').input_value()}）",
         )
+        # 所属需求必选：新项目还没有需求，默认落到「＋ 新建需求」，需要填新需求名
+        ok(page.locator("#create-new-req-title").is_visible(), "出现新需求名称输入框（必选）")
 
         title1 = "广告新建功能404"
         page.fill("#create-fu-title", title1)
+        page.fill("#create-new-req-title", "新建功能需求")
         page.fill("#create-fu-detail", "点击新建按钮返回 404")
         # 来源选「线上」（与截图里的线上工单一致）
         modal.locator('.n-select[aria-label="新建工单来源"]').click()
@@ -103,14 +106,10 @@ def main() -> int:
         page.wait_for_timeout(250)
 
         modal.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".fu-modal", timeout=8000)
-        page.wait_for_timeout(400)
+        page.wait_for_timeout(1600)
 
         ok("已创建工单" in page.locator("body").inner_text(), "提示已创建工单")
-        ok(page.locator(".fu-modal").count() >= 1 and title1 in page.locator(".fu-modal").first.inner_text(), "自动打开新工单详情弹窗")
-        if page.locator(".fu-modal").count():
-            page.locator('.fu-modal button:has-text("关闭")').first.click()
-            page.wait_for_timeout(500)
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
 
         cards = page.locator('.bl-col[data-col="待处理"] .bl-card')
         ok(cards.count() >= 1, f"「待处理」列出现了新卡片（{cards.count()} 张）")
@@ -144,9 +143,7 @@ def main() -> int:
         page.fill("#create-fu-title", title2)
         page.locator('.n-button--primary-type', has_text="建好工单").first.click()
         page.wait_for_timeout(2500)
-        if page.locator(".fu-modal").count():
-            page.locator('.fu-modal button:has-text("关闭")').first.click()
-            page.wait_for_timeout(500)
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
         ok(page.locator('.bl-col[data-col="待处理"] .bl-card', has_text=title2).count() == 1,
            "第二张卡片也落在本空间看板")
 
@@ -157,9 +154,7 @@ def main() -> int:
         page.fill("#create-fu-title", "不应自动推进的卡片")
         page.locator('.n-button--primary-type', has_text="建好工单").first.click()
         page.wait_for_timeout(3000)
-        if page.locator(".fu-modal").count():
-            page.locator('.fu-modal button:has-text("关闭")').first.click()
-            page.wait_for_timeout(500)
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
         ok(
             page.locator('.bl-col[data-col="待处理"] .bl-card', has_text="不应自动推进的卡片").count() == 1,
             "从「处理中」列点添加，新卡片也落在「待处理」",
