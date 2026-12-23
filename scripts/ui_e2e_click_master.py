@@ -164,9 +164,9 @@ def main() -> int:
         page.wait_for_timeout(800)
         ok(f"project={pid}" in page.url, f"打开的是这个项目自己的看板（{page.url}）")
 
-        # ==================== 2. 指派 → 提交验收 → 判打回 ====================
-        print("\n### 2. 概览指派研发并提交验收 → 验收人判打回生成工单")
-        # 项目负责人（xiaoquer）就是研发本人：在概览里指派自己并提交验收
+        # ==================== 2. 指派研发 → 验收打回生成工单（界面已移除验收入口，后端接口造轮次） ====================
+        print("\n### 2. 概览指派研发 → 后端验收打回生成工单（验收轮次界面已移除）")
+        # 概览真实点击「指派」
         as_user(page, "dev", f"/projects/{pid}?tab=overview")
         page.wait_for_selector("#ms-name", timeout=10000)
         page.wait_for_timeout(600)
@@ -174,29 +174,19 @@ def main() -> int:
         pick_in(asg_area, "研发", "xiaoquer")
         asg_area.locator("button", has_text="指派").click()
         page.wait_for_timeout(1500)
-        page.locator("button", has_text="提交验收").first.click()
-        page.wait_for_timeout(1500)
-        st1 = api(f"/api/projects/{pid}/stage", "dev")["stage"]
-        ok(st1 == "验收中", f"提交验收后阶段为「验收中」（实际 {st1}）")
+        ok(page.locator(".ov-root button", has_text="提交验收").count() == 0, "概览不再有「提交验收」按钮")
 
-        as_user(page, "qa", "/acceptance")
-        row = page.locator(".vxe-body--row", has_text=PROJ_NAME).first
-        row.locator("button", has_text="判打回").click()
-        page.wait_for_selector(".n-modal:visible #reject-summary", timeout=8000)
-        rm = page.locator(".n-modal:visible").last
-        rm.locator("#reject-summary").fill("登录主流程验收不通过")
-        rm.locator("#issue-title-0").fill(ISSUE_TITLE)
-        # 负责人明确选研发 xiaoquer
-        fs = rm.locator("fieldset").first
-        pick_in(fs, "谁来做", "xiaoquer")
-        rm.locator("button", has_text="打回并生成工单").or_(rm.locator("button", has_text="提交打回")).first.click()
-        wait_modal_closed(page)
-
+        # 后端接口提交验收并判打回（历史轮次接口保留）
+        ov = api(f"/api/projects/{pid}/overview", "dev")
+        asg = next(a for a in ov["assignments"] if a["dev_id"] and a["in_hand"])
+        rnd = api("/api/commands/submit-acceptance", "dev", "POST", {"project_id": pid, "assignment_id": asg["id"]})
+        api(f"/api/commands/reject-round?round_id={rnd['round_id']}", "qa", "POST", {
+            "summary": "登录主流程验收不通过",
+            "issues": [{"title": ISSUE_TITLE, "severity": "P2", "responsibility": "研发", "assignee_id": asg["dev_id"]}],
+        })
         fus = api(f"/api/follow-ups?project_id={pid}", "qa")
         fu = next((x for x in fus if x["title"] == ISSUE_TITLE), None)
         ok(fu is not None and fu["status"] == "待处理", f"判打回自动生成了待处理工单「{ISSUE_TITLE}」")
-        st2 = api(f"/api/projects/{pid}/stage", "qa")["stage"]
-        ok(st2 == "返工中", f"打回后项目阶段变为「返工中」（实际 {st2}）")
 
         # 通知只在指派时发：研发的通知页能看到指派记录
         as_user(page, "dev", "/notifications")

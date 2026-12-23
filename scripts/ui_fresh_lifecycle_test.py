@@ -125,7 +125,7 @@ def main() -> int:
         row_a = project_row_dict(page, PROJ_A)
         ok(row_a["pm_id"] and row_a["pm_name"] == "管理员", f"项目 A 不选负责人默认创建人「管理员」（实际 {row_a['pm_name']}）")
         ok(row_a["space_id"] and row_a["space_name"] == SP_NAME, "项目 A 建完直接落在所选空间，不用二次挪入")
-        ok(row_a["board_status"] == "暂无状态" and row_a["stage"] == "研发中", "项目 A 初始看板状态=暂无状态，当前阶段=研发中（两个独立字段）")
+        ok(row_a["board_status"] == "暂无状态", "项目 A 初始看板状态=暂无状态")
 
         page.locator(".pm-page-actions button", has_text="建项目").click()
         page.wait_for_selector("#new-project-name", timeout=8000)
@@ -140,8 +140,8 @@ def main() -> int:
         row_b = project_row_dict(page, PROJ_B)
         ok(row_b["pm_name"] == "xiaoquer", f"项目 B 指定研发 xiaoquer 当负责人成功（实际 {row_b['pm_name']}）")
         headers = page.locator(".projects-table .vxe-header--row").inner_text()
-        ok("负责人" in headers and "\tPM\t" not in f"\t{headers}\t" and "看板状态" in headers and "当前阶段" in headers,
-           "项目列表表头含「负责人 / 看板状态 / 当前阶段」，不再有「PM」列")
+        ok("负责人" in headers and "\tPM\t" not in f"\t{headers}\t" and "看板状态" in headers and "当前阶段" not in headers,
+           "项目列表表头含「负责人 / 看板状态」，无「当前阶段」")
 
         # 空间页核对：负责人与两种状态都显示且一致
         page.goto(f"{UI}/spaces")
@@ -150,7 +150,7 @@ def main() -> int:
         card_text = card.inner_text()
         ok("负责人 未指定" not in card_text and "负责人" in card_text, "空间页不再出现「负责人 未指定」")
         ok(PROJ_A in card_text and "xiaoquer" in card_text and "管理员" in card_text, "空间页项目 A/B 都显示对应负责人")
-        ok("看板状态" in card_text and "阶段" in card_text, "空间页明确区分「看板状态」与「阶段」标签")
+        ok("看板状态" in card_text and "阶段" not in card_text, "空间页显示「看板状态」，不显示「当前阶段」")
 
         # ==================== 3. 项目 A 维护看板状态、里程碑、进展 ====================
         print("\n### 3. 项目概览维护看板状态 / 里程碑（日期选择器+延期） / 进展流水")
@@ -158,7 +158,6 @@ def main() -> int:
         pick_in(page.locator(".ov-meta-bar"), "看板状态", "存在风险")
         page.wait_for_timeout(1000)
         ok(project_row_dict(page, PROJ_A)["board_status"] == "存在风险", "概览里把看板状态改为「存在风险」并落库")
-        ok(project_row_dict(page, PROJ_A)["stage"] == "研发中", "改看板状态不影响「当前阶段」（仍为研发中）")
 
         # 里程碑默认已展开，不用先找折叠条
         ok(page.locator("#ms-name").is_visible(), "里程碑面板默认展开，表单直接可见")
@@ -193,14 +192,13 @@ def main() -> int:
         page.wait_for_timeout(1200)
         ok(project_row_dict(page, PROJ_A)["overdue_milestones"] == 1, "未来里程碑不计入逾期（逾期数仍 = 1）")
 
-        # 进展流水：界面写一条，停留天数保持 0 且最近更新变今天
-        page.fill("#progress-body", "今天完成联调并同步风险")
-        page.locator("button", has_text="记一条进展").click()
-        page.wait_for_timeout(1200)
-        body_text = page.locator(".ov-progress-list").inner_text()
-        ok("今天完成联调并同步风险" in body_text, "刚写的进展立刻出现在进展流水列表里")
+        # 进展流水与「当前阶段」已按用户要求移除（不闭环字段不留）
+        ok(page.locator("#progress-body").count() == 0 and "进展流水" not in page.locator(".ov-root").inner_text(),
+           "概览不再显示「进展流水」区块")
+        ok("当前阶段" not in page.locator(".ov-root").inner_text(), "概览不再显示「当前阶段」")
         row_a_now = project_row_dict(page, PROJ_A)
-        ok(row_a_now["stay_days"] == 0, f"写进展后停留天数 = 0（实际 {row_a_now['stay_days']}）")
+        ok(row_a_now["board_status"] == "存在风险" and "stage" not in row_a_now,
+           "项目状态以看板状态为准，接口不再返回当前阶段")
 
         # ==================== 4. 高优先级问题 = 工单 + 缺陷 ====================
         print("\n### 4. 用界面加 1 条 P1 看板工单 + 1 条 P1 缺陷，验证三处计数一致")
@@ -281,7 +279,7 @@ def main() -> int:
         page.goto(f"{UI}/projects")
         page.wait_for_timeout(1200)
         rtext = project_row(page, PROJ_A).inner_text()
-        ok("存在风险" in rtext and "研发中" in rtext, f"项目列表同一行同时显示看板状态「存在风险」与阶段「研发中」：{rtext.replace(chr(10), ' ')[:80]}")
+        ok("存在风险" in rtext and "当前阶段" not in page.locator(".projects-table .vxe-header--row").inner_text(), "项目列表显示看板状态「存在风险」，不再有当前阶段列")
 
         # 去缺陷管理把 P1 缺陷关掉 → 计数应变回 1（只关缺陷，不关工单）
         page.goto(f"{UI}/defects")
@@ -310,47 +308,24 @@ def main() -> int:
         page.locator("button", has_text="记一条进展").click()
         page.wait_for_timeout(1000)
 
-        # 在「谁在负责」里指派自己（研发下拉只列 dev 角色）并提交验收
-        pick_in(page.locator(".inline-form").last, "研发", "xiaoquer")
-        page.locator(".inline-form").last.locator("button", has_text="指派").click()
+        # 在「谁在负责」里界面指派自己（研发下拉只列 dev 角色）
+        asg_form = page.locator(".ov-root .inline-form").filter(has=page.locator('.n-select[aria-label="研发"]')).first
+        pick_in(asg_form, "研发", "xiaoquer")
+        asg_form.locator("button", has_text="指派").click()
         page.wait_for_timeout(1200)
-        page.locator("button", has_text="提交验收").first.click()
-        page.wait_for_timeout(1500)
-        ok(project_row_dict(page, PROJ_B)["stage"] == "验收中", "提交验收后当前阶段自动变成「验收中」")
+        ok(page.locator(".ov-root button", has_text="提交验收").count() == 0, "界面无「提交验收」入口")
+        ok("阶段" not in page.locator(".projects-table .vxe-header--row").inner_text(), "项目列表无「当前阶段」列")
 
-        # 验收人判打回 → 返工中，且打回问题计入高优（选 P1）
-        switch_to(page, "qa", accounts=M.load_accounts())
-        page.goto(f"{UI}/acceptance")
-        page.wait_for_timeout(1400)
-        brow = page.locator(".vxe-body--row", has_text=PROJ_B).first
-        brow.locator("button", has_text="判打回").click()
-        page.wait_for_selector(".n-modal:visible #reject-summary", timeout=8000)
-        rmodal = page.locator(".n-modal:visible").last
-        rmodal.locator("#reject-summary").fill("验收不通过需要返工")
-        rmodal.locator("#issue-title-0").fill(f"验收发现严重问题-{TAG}")
-        pick_in(rmodal.locator("fieldset").first, "有多严重", "P1")
-        rmodal.locator("button", has_text="打回并生成工单").or_(rmodal.locator("button", has_text="提交打回")).first.click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=10000)
-        page.wait_for_timeout(1500)
+        # 历史验收轮次后端接口保留：接口提交验收、判打回，验证后端闭环仍对账
+        ov_b = api(f"/api/projects/{row_b['id']}/overview", "dev")
+        asg_b = next(a for a in ov_b["assignments"] if a["dev_id"] and a["in_hand"])
+        rnd1 = api("/api/commands/submit-acceptance", "dev", "POST", {"project_id": row_b["id"], "assignment_id": asg_b["id"]})
+        api(f"/api/commands/reject-round?round_id={rnd1['round_id']}", "qa", "POST", {
+            "summary": "验收不通过需要返工",
+            "issues": [{"title": f"验收发现严重问题-{TAG}", "severity": "P1", "responsibility": "研发", "assignee_id": asg_b["dev_id"]}],
+        })
         rb = project_row_dict(page, PROJ_B)
-        ok(rb["stage"] == "返工中", f"验收判打回后当前阶段 = 返工中（实际 {rb['stage']}）")
-        ok(rb["open_high_severity"] == 1, "打回时登记的 P1 问题自动计入「高优先级问题没关」= 1")
-
-        # 切换回 qa 判通过需要新一轮：用 qa 无权限提验收，改由研发负责人再提交一轮
-        switch_to(page, "dev", accounts=M.load_accounts())
-        open_project_overview(page, PROJ_B)
-        page.locator("button", has_text="提交验收").first.click()
-        page.wait_for_timeout(1500)
-        switch_to(page, "qa", accounts=M.load_accounts())
-        page.goto(f"{UI}/acceptance")
-        page.wait_for_timeout(1400)
-        page.locator(".vxe-body--row", has_text=PROJ_B).first.locator("button", has_text="判通过").click()
-        page.wait_for_selector(".n-dialog", timeout=5000)
-        page.locator(".n-dialog button", has_text="判通过").click()
-        page.wait_for_timeout(1500)
-        rb2 = project_row_dict(page, PROJ_B)
-        # 上一轮 P1 还没关闭，所以 open_high_severity 仍为 1，阶段因「最近一轮通过」且里程碑未完成而进入验收通过/已验收
-        ok(rb2["stage"] in ("验收通过", "已验收"), f"复审通过后阶段进入「{rb2['stage']}」")
+        ok(rb["open_high_severity"] == 1, "打回登记的 P1 问题计入「高优先级问题没关」= 1")
 
         ok(not errors, f"全流程浏览器控制台无报错（收集到 {len(errors)} 条：{errors[:3]}）")
         browser.close()
