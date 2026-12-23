@@ -290,8 +290,8 @@ def main() -> int:
         page.wait_for_timeout(600)
         pick_in(dm, "所属需求", REQ_A)
         dm.locator("#defect-title").fill(dtitle)
-        # 负责人必选：不选会被客户端校验拦住
-        pick_in(dm, "缺陷负责人", "李四")
+        # 负责人必选：不选会被客户端校验拦住（零业务种子下只有默认账号，研发叫 xiaoquer）
+        pick_in(dm, "缺陷负责人", "xiaoquer")
         dm.locator(".n-button--primary-type").click()
         page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
         page.wait_for_timeout(900)
