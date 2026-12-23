@@ -1,8 +1,8 @@
 <template>
-  <!-- 看板工作台：一个看板范围 + 三个视图（概览 / 看板 / 表格）。
+  <!-- 看板工作台：一个看板范围 + 两个视图（看板 / 表格）。
        视图读的是同一批工单；视图、筛选与范围都在 URL query 里（可分享、可后退）。
-       （2026-12-24 用户按截图红框：第四页「统计」页签已移除；
-       老链接 ?view=stats 不认，回落到默认的看板视图。）
+       2026-12-23 用户要求：看板的「概览」页签移除（只保留看板与表格）；
+       老链接 ?view=overview / ?view=stats 不认，回落到默认的看板视图。
 
        2026-12-24（用户要求）：顶部原来那个「全部项目」范围下拉、刷新按钮和面包屑
        都删了，范围改成筛选条上的【空间】【项目】【负责人】三类过滤，默认落在
@@ -36,7 +36,7 @@
 
       <div class="bl-filters" role="search" aria-label="看板筛选">
         <button
-          v-if="myWork && showWorkFilters"
+          v-if="myWork"
           type="button"
           class="bl-tool-btn bl-mine"
           :class="{ 'bl-tool-btn--on': myScope === 'mine' }"
@@ -48,7 +48,6 @@
           <span class="tabular-nums">{{ myWork.count }}</span>
         </button>
         <n-input
-          v-if="showWorkFilters"
           v-model:value="filters.q"
           size="small"
           clearable
@@ -75,9 +74,8 @@
           aria-label="按项目筛选"
           :options="projectOptions"
         />
-        <span v-if="showWorkFilters" class="bl-filter-label">负责人</span>
+        <span class="bl-filter-label">负责人</span>
         <n-select
-          v-if="showWorkFilters"
           v-model:value="filters.assignee"
           size="small"
           clearable
@@ -87,7 +85,7 @@
           aria-label="按负责人筛选"
           :options="assigneeOptions"
         />
-        <span v-if="showWorkFilters" class="bl-count" aria-live="polite">
+        <span class="bl-count" aria-live="polite">
           <template v-if="hasFilter">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</template>
           <template v-else>共 {{ rawRows.length }} 张</template>
         </span>
@@ -125,15 +123,6 @@
       <p v-else-if="loading && !rows.length" class="bl-state" role="status">
         正在加载看板…
       </p>
-
-      <BanliOverview
-        v-else-if="view === 'overview'"
-        v-bind="overviewProps"
-        :status-saving="overviewSaving.status"
-        :owner-saving="overviewSaving.owner"
-        @set-owner="setOwner"
-        @set-status="setBoardStatus"
-      />
 
       <BanliBoard
         v-else-if="view === 'board'"
@@ -193,8 +182,7 @@ import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
-import { FOLLOW_UP_STATUSES, runTransition } from '../followUpState.js'
-import BanliOverview from '../components/banli/BanliOverview.vue'
+import { runTransition } from '../followUpState.js'
 import BanliBoard from '../components/banli/BanliBoard.vue'
 import BanliTable from '../components/banli/BanliTable.vue'
 import FollowUpModal from '../components/FollowUpModal.vue'
@@ -204,7 +192,6 @@ import RejectFollowUpModal from '../components/RejectFollowUpModal.vue'
 import { currentUser } from '../auth.js'
 
 const TABS = [
-  { key: 'overview', label: '概览' },
   { key: 'board', label: '看板' },
   { key: 'table', label: '表格' },
 ]
@@ -216,9 +203,6 @@ const router = useRouter()
 const view = computed(() =>
   TABS.some((t) => t.key === route.query.view) ? route.query.view : 'board',
 )
-// 卡片级筛选（关键词 / 负责人 / 我的工作）只在看板与表格显示：
-// 概览按整个范围取数，不显示「筛选后 X 张」以免误解。
-const showWorkFilters = computed(() => view.value === 'board' || view.value === 'table')
 
 // ---- 空间 / 项目：筛选条上的两类过滤，默认落在「我所属第一个空间的第一个项目」 ----
 // 口径（用户定的）：
@@ -312,9 +296,6 @@ const rowsList = useAsyncList((signal) => {
   return api.followUps(spaceId.value ? { space_id: spaceId.value } : {}, { signal })
 })
 const projectsList = useAsyncList((signal) => api.projects({ signal }))
-const ovList = useAsyncList((signal) =>
-  scopeId.value === 'all' ? Promise.resolve(null) : api.projectOverview(scopeId.value, { signal }),
-)
 
 // 项目 1:1 表格：选了具体项目时读它的配对表格（table_id 持久化配置），
 // 行直接取同一批 rows（看板与表格同源，卡片与表格行按 id 一一对应）。
@@ -336,11 +317,6 @@ async function saveTableConfig(cfg) {
 
 const rawRows = computed(() => rowsList.data.value || [])
 const projects = computed(() => projectsList.data.value || [])
-const overview = computed(() => ovList.data.value)
-
-/** 关联负责人时的候选人（启用的人都能当看板负责人） */
-const userList = useAsyncList((signal) => api.adminUsers({ signal }))
-const users = computed(() => userList.data.value || [])
 
 // ---- 筛选（关键词 / 负责人）：视图共用，状态落在 URL query 上。
 // 看板与表格不再是两套筛选，刷一下、发个链接，看到的是同一批卡片。
@@ -454,7 +430,6 @@ const error = computed(
   () =>
     rowsList.error.value ||
     projectsList.error.value ||
-    ovList.error.value ||
     spacesList.error.value ||
     null,
 )
@@ -464,41 +439,8 @@ function reload() {
   return Promise.all([
     rowsList.run(),
     projectsList.run(),
-    ovList.run(),
     tableState.run(),
-    userList.run(),
   ])
-}
-
-// ---- 看板概览上的两处可写设置：负责人关联、状态四档 ----
-// 权限不在前端判：按钮显不显示看 permissions，真点下去后端还会再判一次（403）。
-const overviewSaving = reactive({ owner: false, status: false })
-async function setOwner(pmId) {
-  if (overviewSaving.owner) return
-  overviewSaving.owner = true
-  try {
-    await api.setBoardOwner(scopeId.value, pmId)
-    notify.success('已关联负责人')
-    await reload()
-  } catch (e) {
-    notify.error(e)
-  } finally {
-    overviewSaving.owner = false
-  }
-}
-
-async function setBoardStatus(status) {
-  if (overviewSaving.status) return
-  overviewSaving.status = true
-  try {
-    await api.setBoardStatus(scopeId.value, status)
-    notify.success(`看板状态 → ${status}`)
-    await reload()
-  } catch (e) {
-    notify.error(e)
-  } finally {
-    overviewSaving.status = false
-  }
 }
 
 spacesList.run()
@@ -516,7 +458,7 @@ const spaceOptions = computed(() => {
 })
 
 // 项目选项 = 当前空间里的项目（一个空间都没有时就露出全部项目，至少能用）；
-// 「全部项目」留着，跨项目对比（概览）还得靠它。
+// 「全部项目」留着，跨项目查看/处理卡片还得靠它。
 const projectOptions = computed(() => {
   const inSpace = spaceProjects.value
   const list = inSpace.length ? inSpace : projects.value
@@ -539,86 +481,6 @@ const projectOptions = computed(() => {
         ]
       : []),
   ]
-})
-
-const scopeLabel = computed(() => {
-  if (scopeId.value === 'all') return spaceId.value ? '本空间全部项目' : '全部项目'
-  const hit =
-    spaceProjects.value.find((p) => p.id === scopeId.value) ||
-    projects.value.find((p) => p.id === scopeId.value)
-  return hit?.name || '项目'
-})
-
-// ---- 概览视图的数据（单项目读 overview 接口；全部项目是项目列表求和） ----
-
-const stats = computed(() => {
-  const byStatus = Object.fromEntries(FOLLOW_UP_STATUSES.map((s) => [s, 0]))
-  for (const r of rawRows.value) {
-    if (byStatus[r.status] != null) byStatus[r.status] += 1
-  }
-  return {
-    total: rawRows.value.length,
-    closed: byStatus['已关闭'] || 0,
-    byStatus,
-  }
-})
-
-const overviewProps = computed(() => {
-  if (scopeId.value === 'all') {
-    // 跨项目时的项目清单也要收在空间里：spaceProjects 只有 {id,name}，
-    // 健康度字段要从 /api/projects 那份里挑，否则合出来全是 0。
-    const inSpace = spaceId.value
-      ? new Set(spaceProjects.value.map((p) => p.id))
-      : null
-    const list = inSpace ? projects.value.filter((p) => inSpace.has(p.id)) : projects.value
-    return {
-      stats: stats.value,
-      name: spaceId.value ? '本空间全部项目' : '全部项目',
-      createdAt: '',
-      pmId: null,
-      pmName: '',
-      spaceName: '',
-      spaceCreatorName: '',
-      boardStatus: '暂无状态',
-      // 跨项目不是一张看板本身：空间、状态、负责人只属于单张看板
-      canSetOwner: false,
-      canSetStatus: false,
-      users: [],
-      activity: [],
-      // 跨项目没有「起止时间」这个单项目口径
-      startDate: null,
-      endDate: null,
-      description: inSpace
-        ? `本空间全部项目：汇总这个空间里 ${list.length} 个项目的工单。选择单个项目可查看状态、负责人和起止时间。`
-        : `跨项目看板：汇总 ${list.length} 个项目的工单。选择单个项目可查看空间、状态、负责人和起止时间。`,
-      health: {
-        open_high_severity: list.reduce((n, p) => n + (p.open_high_severity || 0), 0),
-        overdue_milestones: list.reduce((n, p) => n + (p.overdue_milestones || 0), 0),
-        stay_days: null,
-      },
-    }
-  }
-  const ov = overview.value
-  const p = ov?.project || {}
-  const perms = ov?.permissions || {}
-  return {
-    stats: stats.value,
-    name: p.name || scopeLabel.value,
-    createdAt: p.created_at || '',
-    pmId: p.pm_id || null,
-    pmName: p.pm_name || '',
-    spaceName: p.space_name || '',
-    spaceCreatorName: ov?.space?.creator_name || '',
-    boardStatus: p.board_status || '暂无状态',
-    canSetOwner: Boolean(perms.can_set_owner),
-    canSetStatus: Boolean(perms.can_set_status),
-    users: users.value.map((u) => ({ id: u.id, name: u.name })),
-    activity: ov?.activity || [],
-    startDate: p.start_date || '',
-    endDate: p.end_date || '',
-    description: p.description || '',
-    health: ov?.health || null,
-  }
 })
 
 // ---- 详情弹窗 ----
@@ -674,34 +536,14 @@ const currentSpaceEmpty = computed(
 async function onCreated(res) {
   const id = res?.follow_up_id || res?.id
 
-  // 新建即停在初始「待处理」：只刷新空间/项目/工单数据并打开详情，不调用任何状态推进接口。
+  // 建好工单后留在看板：不自动弹详情弹窗，也不自动推进状态；
+  // 只刷新数据让新卡片出现在「待处理」列。
   await spacesList.run()
   await projectsList.run()
-  await Promise.all([rowsList.run(), ovList.run()])
-
-  let item = rawRows.value.find((r) => r.id === id)
-  if (!item && id) {
-    // 当前筛选（关键词/负责人/需求）把新卡滤掉时清掉筛选再拉一次，保证用户建完能看到它
-    filters.q = ''
-    filters.assignee = null
-    await rowsList.run()
-    item = rawRows.value.find((r) => r.id === id)
-  }
-  if (item) {
-    openDetail(item)
-    return
-  }
-  if (id) {
-    // 极端情况下（例如按需求筛选且新卡不属于该需求）也打开详情弹窗，至少给出明确反馈
-    detailRow.value = {
-      id,
-      code: res?.code || '',
-      title: res?.title || '',
-      status: '待处理',
-      assignee_id: currentUser.value?.user_id || null,
-      project_id: res?.project_id || null,
-    }
-    detailOpen.value = true
+  await rowsList.run()
+  if (id && !rawRows.value.some((r) => r.id === id)) {
+    // 当前的关键词 / 负责人 / 我的工作 / 需求筛选把新卡挡掉了：清掉筛选让用户能看到它
+    clearFilters()
   }
 }
 

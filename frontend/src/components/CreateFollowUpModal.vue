@@ -52,17 +52,17 @@
 
       <div class="field-grid">
         <div>
-          <span class="field-label field-label--optional">所属项目</span>
+          <span class="field-label field-label--required">所属项目</span>
           <n-select
             aria-label="新建工单所属项目"
             v-model:value="form.project_id"
             :options="projectOptions"
             :loading="loadingOptions"
             filterable
-            clearable
-            placeholder="不关联项目"
+            placeholder="请选择所属项目"
+            @update:value="onProjectPicked"
           />
-          <!-- 当前空间没有项目时直接提示：这里不选项目，工单不会出现在本空间看板里 -->
+          <!-- 当前空间没有项目时直接提示：所属项目必选，空空间需先建项目 -->
           <p
             v-if="spaceId && !inSpaceProjects.length && canCreateProject"
             class="space-hint"
@@ -76,38 +76,36 @@
             「{{ spaceName }}」里还没有项目，请联系 PM 或管理员先建项目；现在建单不会出现在本空间。
           </p>
           <p
-            v-else-if="spaceId && (form.project_id === NO_PROJECT_VALUE || !form.project_id)"
+            v-else-if="spaceId && !form.project_id"
             class="space-hint"
           >
-            不选项目的工单不会出现在「{{ spaceName }}」空间里。
+            请选择所属项目，否则工单不会出现在「{{ spaceName }}」空间里。
           </p>
         </div>
         <div>
-          <span class="field-label field-label--optional">负责人</span>
+          <span class="field-label field-label--required">负责人</span>
           <n-select
             aria-label="新建工单负责人"
             v-model:value="form.assignee_id"
             :options="userOptions"
             :loading="loadingOptions"
             filterable
-            clearable
-            placeholder="不选则指派给自己"
+            placeholder="请选择负责人"
           />
         </div>
       </div>
 
       <!-- 卡片定位 = 需求下的任务：关联到项目下的需求；需求文档由需求自动带出 -->
       <div class="field-row">
-        <span class="field-label field-label--optional">所属需求</span>
+        <span class="field-label field-label--required">所属需求</span>
         <n-select
           aria-label="新建工单所属需求"
           v-model:value="form.requirement_id"
           :options="requirementOptions"
           :loading="reqLoading"
-          :disabled="!form.project_id || form.project_id === NO_PROJECT_VALUE"
-          clearable
+          :disabled="!form.project_id"
           filterable
-          placeholder="选择这条任务属于哪条需求"
+          placeholder="请选择所属需求"
           @update:value="(v) => { form.requirement_id = v; if (v === NEW_REQ_VALUE) newReqDocUrl = '' }"
         />
         <p v-if="currentRequirementDoc" class="req-doc-tip">
@@ -204,7 +202,6 @@ const severityOptions = [
 
 /** 特殊选项：在当前空间里先建一个项目，再把工单挂进去 */
 const NEW_PROJECT_VALUE = '__new_project__'
-const NO_PROJECT_VALUE = '__no_project__'
 const NEW_REQ_VALUE = '__new_requirement__'
 
 const form = reactive({
@@ -247,14 +244,17 @@ const projectOptions = computed(() => {
     if (canCreateProject.value) {
       opts.push({ label: '＋ 在当前空间新建项目', value: NEW_PROJECT_VALUE })
     }
-    opts.push({ label: '不关联项目（不属于本空间）', value: NO_PROJECT_VALUE })
     return opts
   }
   return allProjects.value.map((p) => ({ label: p.name, value: p.id }))
 })
 
 const requirementOptions = computed(() => {
-  if (!form.project_id || form.project_id === NO_PROJECT_VALUE || form.project_id === NEW_PROJECT_VALUE) return []
+  if (!form.project_id) return []
+  if (form.project_id === NEW_PROJECT_VALUE) {
+    // 新建项目还没有任何需求：只能先新建一条需求
+    return [{ label: '＋ 新建需求', value: NEW_REQ_VALUE }]
+  }
   const opts = requirements.value.map((r) => ({
     label: r.doc_title ? `${r.title}（${r.doc_title}）` : r.title,
     value: r.id,
@@ -269,7 +269,7 @@ const currentRequirementDoc = computed(() => {
 
 async function loadProjectRequirements(projectId) {
   requirements.value = []
-  if (!projectId || projectId === NO_PROJECT_VALUE || projectId === NEW_PROJECT_VALUE) return
+  if (!projectId || projectId === NEW_PROJECT_VALUE) return
   reqLoading.value = true
   try {
     const rs = await api.projectRequirements(projectId)
@@ -281,20 +281,35 @@ async function loadProjectRequirements(projectId) {
   }
 }
 
-watch(
-  () => form.project_id,
-  (pid) => {
-    // 换项目时重置需求选择；初始化时保留 defaultRequirementId
-    form.requirement_id = ''
-    newReqTitle.value = ''
-    newReqDocUrl.value = ''
-    loadProjectRequirements(pid).then(() => {
-      if (props.defaultRequirementId && requirements.value.some((r) => r.id === props.defaultRequirementId)) {
-        form.requirement_id = props.defaultRequirementId
-      }
-    })
+/** 项目变了（或首次打开）：重置需求选择，并默认带出第一条已有需求 / 「＋ 新建需求」 */
+async function syncProjectRequirements(projectId, preferredId = '') {
+  form.requirement_id = ''
+  newReqTitle.value = ''
+  newReqDocUrl.value = ''
+  if (!projectId) {
+    requirements.value = []
+    return
   }
-)
+  if (projectId === NEW_PROJECT_VALUE) {
+    requirements.value = []
+    form.requirement_id = NEW_REQ_VALUE
+    return
+  }
+  await loadProjectRequirements(projectId)
+  if (preferredId && requirements.value.some((r) => r.id === preferredId)) {
+    form.requirement_id = preferredId
+  } else if (requirements.value.length) {
+    form.requirement_id = requirements.value[0].id
+  } else {
+    form.requirement_id = NEW_REQ_VALUE
+  }
+}
+
+function onProjectPicked(pid) {
+  form.project_id = pid || ''
+  formError.value = ''
+  syncProjectRequirements(form.project_id)
+}
 
 const creatingNewProject = computed(() => form.project_id === NEW_PROJECT_VALUE)
 
@@ -302,6 +317,7 @@ const hasContent = computed(() => Boolean(
   form.title.trim() ||
   form.detail.trim() ||
   form.project_id ||
+  form.requirement_id ||
   form.assignee_id ||
   form.source !== '日常' ||
   form.severity !== 'P2'
@@ -321,17 +337,18 @@ function reset() {
     } else if (canCreateProject.value) {
       form.project_id = NEW_PROJECT_VALUE
     } else {
-      form.project_id = NO_PROJECT_VALUE
+      form.project_id = ''
     }
   } else {
     form.project_id = ''
   }
   newProjectName.value = props.spaceName ? `${props.spaceName}项目` : '新项目'
-  form.requirement_id = props.defaultRequirementId || ''
   newReqTitle.value = ''
   newReqDocUrl.value = ''
-  form.assignee_id = ''
+  // 负责人必选：默认就是当前登录人自己
+  form.assignee_id = currentUser.value?.user_id || currentUser.value?.id || ''
   formError.value = ''
+  syncProjectRequirements(form.project_id, props.defaultRequirementId)
 }
 
 async function loadOptions() {
@@ -344,8 +361,20 @@ async function loadOptions() {
       label: `${u.name}（${ROLE_LABELS[u.role] || u.role}）`,
       value: u.id,
     }))
+    if (!form.assignee_id) {
+      form.assignee_id = currentUser.value?.user_id || currentUser.value?.id || ''
+    }
+    // 首屏可能还没拿到空间里的项目（如看板范围是「全部项目」）：
+    // 候选项回来后补一个默认项目（当前项目 → 项目列表第一个），必选不至于空着
+    if (!form.project_id) {
+      const fallback = props.defaultProjectId || allProjects.value[0]?.id || ''
+      if (fallback) {
+        form.project_id = fallback
+        syncProjectRequirements(fallback, props.defaultRequirementId)
+      }
+    }
   } catch (e) {
-    // 候选拉不到不挡建单：项目和负责人都是可选项
+    // 候选拉不到不挡建单，提交时会提示必选缺失
     console.warn('新建工单候选加载失败', e)
   } finally {
     loadingOptions.value = false
@@ -374,8 +403,19 @@ async function submit() {
     formError.value = '标题不能为空'
     return
   }
-  let projectId =
-    form.project_id && form.project_id !== NO_PROJECT_VALUE ? form.project_id : undefined
+  if (!form.project_id) {
+    formError.value = '请选择所属项目'
+    return
+  }
+  if (!form.assignee_id) {
+    formError.value = '请选择负责人'
+    return
+  }
+  if (!form.requirement_id) {
+    formError.value = '请选择所属需求'
+    return
+  }
+  let projectId = form.project_id
 
   submitting.value = true
   try {
