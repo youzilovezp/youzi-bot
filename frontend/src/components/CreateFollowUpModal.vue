@@ -1,6 +1,8 @@
 <template>
   <!-- 新建快速跟进工单（日常 / 线上 / 客户来源）。
-       验收打回的问题由验收页「判打回」自动生成，不在这里建。 -->
+       验收打回的问题由验收页「判打回」自动生成，不在这里建。
+       在看板「本空间全部项目」下点「添加卡片」时，默认把工单挂进当前空间的项目；
+       空间还没有项目时可直接在这里新建项目（落进当前空间），不再出现「存进库里却不在本空间显示」的情况。 -->
   <n-modal
     :show="show"
     :mask-closable="false"
@@ -14,6 +16,7 @@
   >
       <p class="note">
         登记日常、线上或客户反馈的问题；验收打回产生的问题会自动生成。
+        <template v-if="spaceName">当前范围：{{ spaceName }}。</template>
       </p>
 
       <div class="field-row">
@@ -59,6 +62,25 @@
             clearable
             placeholder="不关联项目"
           />
+          <!-- 当前空间没有项目时直接提示：这里不选项目，工单不会出现在本空间看板里 -->
+          <p
+            v-if="spaceId && !inSpaceProjects.length && canCreateProject"
+            class="space-hint"
+          >
+            「{{ spaceName }}」里还没有项目，直接在当前空间新建一个项目再挂卡片。
+          </p>
+          <p
+            v-else-if="spaceId && !inSpaceProjects.length"
+            class="space-hint"
+          >
+            「{{ spaceName }}」里还没有项目，请联系 PM 或管理员先建项目；现在建单不会出现在本空间。
+          </p>
+          <p
+            v-else-if="spaceId && (form.project_id === NO_PROJECT_VALUE || !form.project_id)"
+            class="space-hint"
+          >
+            不选项目的工单不会出现在「{{ spaceName }}」空间里。
+          </p>
         </div>
         <div>
           <span class="field-label field-label--optional">负责人</span>
@@ -72,6 +94,18 @@
             placeholder="不选则指派给自己"
           />
         </div>
+      </div>
+
+      <!-- 选择「新建项目」时显示：项目建在当前空间里，卡片挂到新项目下 -->
+      <div v-if="creatingNewProject" class="field-row new-project-row">
+        <label class="field-label field-label--required" for="create-new-project-name">
+          新项目名（建在「{{ spaceName }}」下）
+        </label>
+        <n-input
+          :input-props="{ id: 'create-new-project-name', maxlength: 200, 'aria-required': 'true' }"
+          v-model:value="newProjectName"
+          placeholder="输入项目名"
+        />
       </div>
 
       <div class="field-row">
@@ -93,7 +127,7 @@
           :disabled="submitting"
           @click="submit"
         >
-          建好工单
+          {{ submitting && creatingNewProject ? '正在建项目…' : '建好工单' }}
         </n-button>
       </div>
     </template>
@@ -103,12 +137,18 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
+import { currentUser } from '../auth.js'
 import { errorText, notify } from '../feedback.js'
 import { ROLE_LABELS } from '../terms.js'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
   defaultProjectId: { type: String, default: '' },
+  /** 当前看板选中的空间（「本空间全部项目」时就是空间范围本身） */
+  spaceId: { type: String, default: '' },
+  spaceName: { type: String, default: '' },
+  /** 当前空间里的项目 [{ id, name }] */
+  spaceProjects: { type: Array, default: () => [] },
 })
 const emit = defineEmits(['update:show', 'created'])
 
@@ -124,6 +164,10 @@ const severityOptions = [
   { label: 'P3 · 轻微', value: 'P3' },
 ]
 
+/** 特殊选项：在当前空间里先建一个项目，再把工单挂进去 */
+const NEW_PROJECT_VALUE = '__new_project__'
+const NO_PROJECT_VALUE = '__no_project__'
+
 const form = reactive({
   title: '',
   detail: '',
@@ -132,11 +176,40 @@ const form = reactive({
   project_id: '',
   assignee_id: '',
 })
-const projectOptions = ref([])
+const allProjects = ref([])
 const userOptions = ref([])
 const loadingOptions = ref(false)
 const submitting = ref(false)
 const formError = ref('')
+const newProjectName = ref('')
+
+/** 当前空间里的项目（优先用父组件实时传入的 spaceProjects，保证刚建的项目立即可见） */
+const inSpaceProjects = computed(() => props.spaceProjects || [])
+
+/** 能不能建项目：与后端 POST /api/projects 规则一致（PM 或 管理员） */
+const canCreateProject = computed(() => {
+  const role = currentUser.value?.role
+  return role === 'pm' || role === 'lead' || Boolean(currentUser.value?.is_admin)
+})
+
+const projectOptions = computed(() => {
+  if (props.spaceId) {
+    const opts = inSpaceProjects.value.map((p) => ({ label: p.name, value: p.id }))
+    // 链接里指定了 defaultProjectId、但不在当前空间时补上，避免显示 UUID
+    if (props.defaultProjectId && !opts.some((o) => o.value === props.defaultProjectId)) {
+      const found = allProjects.value.find((p) => p.id === props.defaultProjectId)
+      if (found) opts.push({ label: `${found.name}（其他空间）`, value: found.id })
+    }
+    if (canCreateProject.value) {
+      opts.push({ label: '＋ 在当前空间新建项目', value: NEW_PROJECT_VALUE })
+    }
+    opts.push({ label: '不关联项目（不属于本空间）', value: NO_PROJECT_VALUE })
+    return opts
+  }
+  return allProjects.value.map((p) => ({ label: p.name, value: p.id }))
+})
+
+const creatingNewProject = computed(() => form.project_id === NEW_PROJECT_VALUE)
 
 const hasContent = computed(() => Boolean(
   form.title.trim() ||
@@ -152,20 +225,31 @@ function reset() {
   form.detail = ''
   form.source = '日常'
   form.severity = 'P2'
-  form.project_id = props.defaultProjectId || ''
+  // 默认挂项目：当前项目 → 当前空间的第一个项目；空间没项目时能建项目就新建一个
+  if (props.defaultProjectId) {
+    form.project_id = props.defaultProjectId
+  } else if (props.spaceId) {
+    if (inSpaceProjects.value.length) {
+      form.project_id = inSpaceProjects.value[0].id
+    } else if (canCreateProject.value) {
+      form.project_id = NEW_PROJECT_VALUE
+    } else {
+      form.project_id = NO_PROJECT_VALUE
+    }
+  } else {
+    form.project_id = ''
+  }
+  newProjectName.value = props.spaceName ? `${props.spaceName}项目` : '新项目'
   form.assignee_id = ''
   formError.value = ''
 }
 
 async function loadOptions() {
-  if (projectOptions.value.length || userOptions.value.length) return
   loadingOptions.value = true
   try {
+    // 每次都刷新项目：刚建的项目不能在下次打开弹窗时看不到
     const [projects, users] = await Promise.all([api.projects(), api.users()])
-    projectOptions.value = (projects || []).map((p) => ({
-      label: p.name,
-      value: p.id,
-    }))
+    allProjects.value = projects || []
     userOptions.value = (users || []).map((u) => ({
       label: `${u.name}（${ROLE_LABELS[u.role] || u.role}）`,
       value: u.id,
@@ -200,18 +284,34 @@ async function submit() {
     formError.value = '标题不能为空'
     return
   }
+  let projectId =
+    form.project_id && form.project_id !== NO_PROJECT_VALUE ? form.project_id : undefined
+
   submitting.value = true
   try {
+    if (creatingNewProject.value) {
+      const pname = newProjectName.value.trim()
+      if (!pname) {
+        formError.value = '请输入新项目名'
+        submitting.value = false
+        return
+      }
+      const proj = await api.createProject({
+        name: pname,
+        space_id: props.spaceId || undefined,
+      })
+      projectId = proj.id
+    }
     const res = await api.createFollowUp({
       title,
       detail: form.detail.trim() || undefined,
       source: form.source,
       severity: form.severity,
-      project_id: form.project_id || undefined,
+      project_id: projectId,
       assignee_id: form.assignee_id || undefined,
     })
     notify.success(`已创建工单 ${res.code || ''}`.trim())
-    emit('created', res)
+    emit('created', { ...res, project_id: projectId || null })
     emit('update:show', false)
   } catch (e) {
     formError.value = errorText(e)
@@ -230,6 +330,18 @@ async function submit() {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--pm-gap-12);
   margin: var(--pm-gap-10) 0;
+}
+.space-hint {
+  margin: var(--pm-gap-6) 0 0;
+  font-size: var(--pm-text-caption);
+  line-height: 1.5;
+  color: var(--pm-warning);
+}
+.new-project-row {
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius);
+  background: var(--pm-canvas);
 }
 @media (max-width: 560px) {
   .field-grid {

@@ -158,6 +158,9 @@
     <CreateFollowUpModal
       v-model:show="createOpen"
       :default-project-id="createProjectId"
+      :space-id="createSpaceId"
+      :space-name="currentSpaceName"
+      :space-projects="spaceProjects"
       @created="onCreated"
     />
     <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
@@ -623,19 +626,40 @@ function openCreate(status) {
 }
 
 const createProjectId = computed(() => (scopeId.value === 'all' ? '' : scopeId.value))
+/** 当前看板的空间范围（「本空间全部项目」或选中具体项目所在的空间） */
+const createSpaceId = computed(() => spaceId.value || '')
+const currentSpaceName = computed(() => {
+  const sp = mySpaces.value.find((s) => s.id === createSpaceId.value)
+  return sp?.name || ''
+})
 
 async function onCreated(res) {
-  await reload()
-  // 接口返回 { follow_up_id, code, status }，不是完整工单对象；
-  // 以前直接 openDetail(res) 导致自动弹出的详情窗标题空白、处理记录加载失败。
-  // 先从刚拉回的列表里按 follow_up_id 找到完整行，再打开详情。
   const id = res?.follow_up_id || res?.id
+  const createdProjectId = res?.project_id || ''
+
+  // 如果新建项目前空间里没有项目，URL 上 scopeId 还是 'all'：
+  // 保持「本空间全部项目」即可看到新卡片（rowsList 会按 space_id 重新拉）。
+  // 先刷空间与项目列表（新建的项目会影响 spaceProjects 与概览），再刷工单。
+  await spacesList.run()
+  await projectsList.run()
+  await Promise.all([rowsList.run(), ovList.run()])
+
+  // 接口返回 { follow_up_id, code, status }；从刚拉回的列表里按 id 找完整行。
+  // 兜底：若当前筛选（关键词/负责人）把它滤掉了，直接拉这条工单对应的列表兜底，
+  // 保证详情弹窗一定能打开，而不是像没建上一样什么反馈都没有。
   let item = rawRows.value.find((r) => r.id === id)
   const target = createTarget.value
+  if (!item && target && target !== '待处理') {
+    item = {
+      id,
+      code: res?.code || '',
+      status: '待处理',
+      assignee_id: currentUser.value?.user_id || null,
+      project_id: createdProjectId || null,
+    }
+  }
   if (target && target !== '待处理' && item) {
     // 列底「添加卡片」承诺落在那一列：沿状态机一步步走过去（待处理→处理中→待确认）。
-    // 已关闭（终态）不在其中——新工单不能直接落成已关闭，否则会凭空走一遍
-    // 处理中→待确认→已关闭（含一次复验通过），把「测试了几次 / 修复时长」弄脏。
     const path = {
       处理中: ['处理中'],
       待确认: ['处理中', '待确认'],
@@ -651,10 +675,21 @@ async function onCreated(res) {
         break
       }
     }
-    await reload()
-    item = rawRows.value.find((r) => r.id === id) || item
+    await rowsList.run()
+    item = rawRows.value.find((r) => r.id === id) || { ...cur, status: target }
   }
-  if (item) openDetail(item)
+  if (item) {
+    openDetail(item)
+    return
+  }
+  if (id) {
+    // 有 id 但不在当前筛选结果里：至少给出明确提示并清掉当前卡片筛选
+    filters.q = ''
+    filters.assignee = null
+    await rowsList.run()
+    item = rawRows.value.find((r) => r.id === id)
+    if (item) openDetail(item)
+  }
 }
 
 // ---- 撤销上一次移动（拖错列 / 点错按钮都退得回来） ----

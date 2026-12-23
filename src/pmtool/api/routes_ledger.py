@@ -64,6 +64,7 @@ class CreateProjectIn(BaseModel):
     pm_id: str | None = None
     start_date: date | None = None
     end_date: date | None = None
+    space_id: str | None = None
 
 
 class AssignDevIn(BaseModel):
@@ -119,6 +120,7 @@ def api_create_project(body: CreateProjectIn, session: SessionDep, user: UserDep
             pm_id=body.pm_id,
             start_date=body.start_date,
             end_date=body.end_date,
+            space_id=body.space_id,
         )
     except perm.PermissionDenied as e:
         raise HTTPException(status_code=403, detail=str(e)) from e

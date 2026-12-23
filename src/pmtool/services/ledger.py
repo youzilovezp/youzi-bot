@@ -29,6 +29,7 @@ from pmtool.models import (
     Project,
     RequirementDoc,
     RequirementDocVersion,
+    Space,
     User,
 )
 from pmtool.services import audit as audit_svc
@@ -90,12 +91,23 @@ def create_project(
     pm_id: str | None = None,
     start_date: date | None = None,
     end_date: date | None = None,
+    space_id: str | None = None,
 ) -> ProjectResult:
-    """建项目。只有 PM / lead 能建（矩阵 1.1「维护项目台账」）。"""
+    """建项目。只有 PM / lead 能建（矩阵 1.1「维护项目台账」）。
+
+    space_id 可选：从看板的「添加卡片 → 新建项目」建项目时直接落到当前空间，
+    不用分两步建完再挪（权限仍按建项目规则，不因传了 space_id 放宽）。
+    """
     if actor.role not in ("pm", "lead"):
         raise perm.PermissionDenied(
             "只有 PM 和管理员能建项目"
         )
+
+    space = None
+    if space_id:
+        space = session.get(Space, space_id)
+        if space is None:
+            raise LedgerError(f"空间不存在: {space_id}")
 
     name = (name or "").strip()
     if not name:
@@ -118,6 +130,7 @@ def create_project(
         pm_id=owner_id,
         start_date=start_date,
         end_date=end_date,
+        space_id=space.id if space else None,
     )
     session.add(proj)
     session.flush()
@@ -129,6 +142,7 @@ def create_project(
         {
             "name": (None, proj.name),
             "pm_id": (None, proj.pm_id),
+            "space_id": (None, space.name if space else None),
         },
         actor.id,
     )
