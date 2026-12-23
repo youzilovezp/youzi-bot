@@ -88,6 +88,10 @@ docker compose ps           # 三个容器都要 healthy
 打开 http://localhost:18080 ，用 **`admin` / `admin`** 登录（角色 `lead`，迁移自动创建）。
 **首次登录请立刻改掉。**
 
+新库首次启动会自动写入一套**示例数据**（空间「示例空间」、项目「官网改版（示例）」、
+看板四列卡片、两条带需求文档的需求、三条缺陷），打开就能看懂每个页面是干什么的；
+已有业务数据时不会写，`PMTOOL_SEED_SAMPLE=0` 可关。
+
 ### 登录方式
 
 **飞书 OAuth 是默认登录方式**，扫一次飞书即可；账号密码作为备用
@@ -419,6 +423,9 @@ python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断�
 python3 scripts/ui_roles_test.py           # 多角色权限（每个角色各走一遍）
 python3 scripts/ui_onboarding_test.py      # 新手引导：自动弹出 / 开关 / 重播 / 窄屏回退
 python3 scripts/ui_defects_test.py         # 缺陷管理：层级筛选 / 登记 / 编辑 / 项目 1:1 看板
+
+# 默认示例数据（首次启动自动写入的那份）：用同一个种子跑浏览器回归
+PMTOOL_SEED_SCRIPT=seed_sample_data.py bash scripts/ui_verify_isolated.sh ui_sample_data_test.py
 
 # 零业务数据回归：不用种子预造任何项目/需求/里程碑/工单/缺陷/轮次，全部用浏览器界面从空库建起
 PMTOOL_SEED_SCRIPT=ui_zero_seed.py bash scripts/ui_verify_isolated.sh ui_fresh_lifecycle_test.py

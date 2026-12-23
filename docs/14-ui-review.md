@@ -3345,3 +3345,28 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - `vite build` 通过
 
 遗留：`BanliStats.vue` 与 `banli-views.css` 中概览专用样式（`.bl-overview` 等）是之前移除「统计」页签与本轮移除「概览」后留下的死代码，未在本轮清理（`Spaces.vue` 仍在用 `.bl-ov-name` / `.bl-field` / `.bl-label` / `.bl-owner-face` / `.bl-hint`，清理时需保留这些共享类）。
+
+---
+
+## 首次部署默认示例数据（2026-12-23）
+
+用户要求：初始化默认的示例数据（空间、项目、看板、需求、缺陷、表格），方便第一次使用的用户能看懂。
+
+- **`services/sample_data.py`**：`seed_sample_data(session)` 在空库时走正式服务写入一套可读示例 ——
+  空间「示例空间」（4 个默认账号都是成员）、项目「官网改版（示例）」（负责人 sunhuaxiu、看板状态「正常进度」、
+  1:1 看板与 1:1 表格自动配好、指派 xiaoquer 主责）、2 条需求（各带需求文档 1:1：「首页改版」「登录与注册」）、
+  3 条缺陷（待处理/处理中/已关闭各一）、4 张看板卡片（待处理/处理中/待确认/已关闭四列各一）、
+  2 个里程碑（需求评审已完成 / 首次上线未开始）。
+  已有任何业务数据（空间/项目/需求/工单/缺陷）时返回 None 不写；缺默认账号也不写。
+- **启动接入**：`python -m pmtool` 的 `main()` 里首次启动自动调一次（`PMTOOL_SEED_SAMPLE=0` 可关；写不进不挡启动）。
+  docker compose 后端启动命令是 `alembic upgrade head && python -m pmtool`，新库首次起就带示例。
+  测试/隔离验证起 API 走 uvicorn 或 create_app 不经过 main()，不受影响。
+- **手动/回归种子**：`scripts/seed_sample_data.py`（同一份实现，写种子 JSON 带默认账号）。
+- **证据**：
+  - 后端 `tests/test_t41_sample_data.py` 3 例（空库全量写入 / 已有数据跳过 / 缺默认账号跳过）；
+    全量 `pytest tests` **585 passed / 1 skipped**。
+  - 新增 `scripts/ui_sample_data_test.py`（真实浏览器，隔离栈 `PMTOOL_SEED_SCRIPT=seed_sample_data.py`）：**26 / 0**。
+  - 全量 UI 回归 `ui_full_regression.py`：**108 / 0**；主流程端到端真实点击 `ui_e2e_click_master.py`（零业务种子）：**30 / 0**；
+    `ui_board_kanban_test.py` 47/0、`ui_defects_test.py` 47/0、`ui_create_follow_up_test.py` 18/0、
+    `ui_board_add_card_space_test.py` 24/0、`ui_fresh_lifecycle_test.py` 33/0、`ui_roles_test.py` 123/0。
+- **顺带修复**：`ui_e2e_click_master.py` 里「缺陷负责人」写死旧种子的「李四」，零种子下只有默认账号 → 改成 `xiaoquer`。
