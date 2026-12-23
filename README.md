@@ -130,7 +130,7 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
   <img src="docs/assets/shots/projects.png" alt="项目列表：每个项目卡在哪、风险是什么" width="100%">
 </p>
 
-**项目列表** —— 一屏看清每个项目卡在哪。超期里程碑、高优先级问题没关、停留天数，都是自动算的，不用人填。
+**项目列表** —— 一屏看清每个项目卡在哪：负责人（不选时默认创建人自己，不限角色）、看板状态（人工四档表态）、当前阶段（随验收轮次自动变化）分开显示。高优先级问题没关（该项目未关的 P0/P1 工单 + P0/P1 缺陷）、逾期里程碑、停留天数都是自动算的，维护入口在项目详情「概览」（里程碑面板默认展开，进展流水可直接写一条）。详见 `docs/11-caliber-v1.md` §5。
 
 <p align="center">
   <img src="docs/assets/shots/acceptance.png" alt="验收轮次：待验收 / 全部轮次，判通过或判打回" width="100%">
@@ -175,7 +175,7 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
 每条缺陷挂在一条需求（项目登记的需求文档）下，项目与需求一对多、需求与缺陷一对多；
 项目与看板一对一（`GET /api/projects/{id}/board`，项目详情「打开看板」直接打开这个项目的看板）。
 缺陷只保留核心字段：所属需求 / 标题 / 详情 / 严重度 / 状态 / 负责人 / 创建时间；
-它和看板的快速跟进工单是两套数据，互不混用。
+它和看板的快速跟进工单在存储与流转上是两套数据，互不混用；但在项目健康度的「高优先级问题没关」里，两者的未关闭 P0/P1 会合并计数（口径版本 `project_health_v2`）。
 
 ---
 
@@ -419,6 +419,9 @@ python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断�
 python3 scripts/ui_roles_test.py           # 多角色权限（每个角色各走一遍）
 python3 scripts/ui_onboarding_test.py      # 新手引导：自动弹出 / 开关 / 重播 / 窄屏回退
 python3 scripts/ui_defects_test.py         # 缺陷管理：层级筛选 / 登记 / 编辑 / 项目 1:1 看板
+
+# 零业务数据回归：不用种子预造任何项目/需求/里程碑/工单/缺陷/轮次，全部用浏览器界面从空库建起
+PMTOOL_SEED_SCRIPT=ui_zero_seed.py bash scripts/ui_verify_isolated.sh ui_fresh_lifecycle_test.py
 ```
 
 回归脚本会消耗种子数据，**每次跑之前必须重建数据库**（各脚本里的 `reset_db()` 会做这件事）。

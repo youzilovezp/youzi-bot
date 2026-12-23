@@ -3002,3 +3002,58 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
   后端全量 `pytest tests -q` **574 passed / 1 skipped**（在包含并行改动的工作树上跑通）。
 - 新增 `scripts/ui_board_table_1to1_test.py`（真实浏览器，隔离栈）：**14 / 14 通过**。
 - 全量 UI 回归 `scripts/ui_full_regression.py`：**118 / 118 通过**；`ui_board_kanban_test.py`：**57 / 57**。
+
+---
+
+## 项目负责人默认值、两种状态区分与健康度口径整改（2026-12-23）
+
+起因：用户拿三张截图指出看板/项目页状态不一致、PM 与负责人叫法不一致、负责人不选变成「—」、
+高优先级问题/逾期里程碑/停留天数全是 0 且不知道去哪维护，并批评既有回归「没有系统做功能测试」。
+核实后确认批评成立：旧种子（`ui_full_seed.py`）直接用 SQLAlchemy 预造了项目、逾期里程碑、
+进展流水和验收轮次，UI 回归只是在改已经存在的数据，从未验证「空库从零用界面建项目并推动指标」的链路。
+
+### 一、改了什么
+
+1. **PM 改「负责人」，不选默认自己，不限角色**：
+   - `services/ledger.py::create_project`：`owner_id = pm_id or actor.id`（原先是 `pm_id or (actor.id if role == 'pm' else None)`，
+     所以管理员不选就落 NULL）；去掉 `owner.role != 'pm'` 的角色限制，改为校验成员存在且在职未停用。
+   - 台账维护权限（里程碑 / 进展流水 / 需求文档 / 阻塞项）与里程碑状态流转（`progress.py`）改为
+     「项目负责人（`pm_id == actor.id`，不限角色）或管理员」，避免研发当负责人却维护不了自己项目。
+   - `spaces.py::set_board_owner` 传空时也回落当前操作人自己，不再清成 NULL。
+   - 迁移 `a7b8c9d0e1f2` 回填存量 `pm_id IS NULL`（先取建项目审计创建人，再取空间创建者，再取管理员）。
+   - 前端 `Projects.vue`：列名、筛选项、筛选 chip、弹窗全部改「负责人」；负责人下拉列出全部启用成员；
+     建项目弹窗补上「所属空间」下拉，选完建完直接在空间里可见（之前项目页建完 space_id 为空，空间页显示 0 个项目）。
+2. **区分「看板状态」与「当前阶段」**：
+   - 项目列表新增「看板状态」列（`board_status`，配 `.bl-status` 配色），与「当前阶段」（`stage`，轮次派生）并列，带表头说明。
+   - 空间页 `Spaces.vue` 同时显示看板状态（可就地修改）与当前阶段（药丸，注明自动计算），负责人也可在空间页就地改。
+   - 项目详情「概览」`OverviewTab.vue` 顶部新增看板状态下拉与项目负责人选择（按权限显隐），
+     并写清「当前阶段」随验收自动变化的规则；看板概览 `BanliOverview.vue` 的「状态」改名「看板状态」。
+3. **三列健康度有界面可维护、口径统一**：
+   - 新建 `services/project_health.py` 作为唯一计算入口（口径版本 `project_health_v2`）：
+     高优先级问题没关 = 项目下未关闭未作废的 P0/P1 `follow_ups` + 该项目需求下未关闭的 P0/P1 `defects`；
+     逾期里程碑与停留天数规则不变。列表（`project_list.py`）与概览（`routes_ledger.py`）统一调它，不再各写一份。
+   - 概览里程碑面板默认展开；计划日期换成 `n-date-picker`；补齐「延期 / 恢复」按钮（此前状态机支持但界面没按钮）。
+   - 概览新增「进展流水」表单与历史列表（此前后端有 `POST /api/projects/{id}/progress` 接口，前端全仓零调用，用户无法写进展）。
+
+### 二、测试证据（含真·从零业务链路）
+
+- 后端单测：新增 `tests/test_t36_owner_and_health.py`（5 例，覆盖默认负责人、非 PM 负责人台账维护、
+  看板状态与阶段独立、工单+缺陷合并计数在列表/概览/关闭缺陷后的一致性、独立临时库上验证迁移回填），
+  `tests/test_t9_ledger_api.py` 原「指定研发当负责人报 400」改为验证新契约。
+  全量 `pytest tests`：**574 passed / 1 skipped**。
+- **新增零业务数据回归**：`scripts/ui_zero_seed.py`（只检查迁移自带 4 个账号并断言 0 项目/0 缺陷/0 轮次，绝不插业务数据）
+  + `scripts/ui_fresh_lifecycle_test.py`（Playwright 真实浏览器，全部用界面操作从零建空间、建项目、改状态、
+  加逾期/未来里程碑、写进展、建需求文档、看板加 P1 工单、缺陷页登记并关闭 P1 缺陷、指派研发提交验收 →
+  判打回变「返工中」→ 再提验收判通过），**31 / 31 通过，浏览器控制台 0 报错**。
+- 既有回归（均走隔离栈，不碰开发库）：
+  `ui_full_regression.py` **118/0**、`ui_defects_test.py` **46/0**、`ui_roles_test.py` **123/0**、
+  `ui_submit_acceptance_test.py` **10/0**、`ui_accept_assignee_test.py` 全过、`ui_copy_audit.py` 通过。
+- `pmtool_dev` 开发库已迁移到 `a7b8c9d0e1f2`：「销售线索系统」空负责人回填为创建人「管理员」，「广告管理系统」负责人仍为 `sunhuaxiu`。
+
+### 三、遗留与缺口（诚实清单）
+
+- `projects.pm_id` 数据库列名未改（避免大范围字段迁移），接口仍叫 `pm_id` / `pm_name`，仅界面统一为「负责人」。
+- 「高优先级问题没关」合并统计未关 P0/P1 工单与缺陷，但快速跟进工单与缺陷在存储、详情弹窗和流转状态机上仍是两套；
+  没有挂项目（`project_id IS NULL`）的工单仍不计入任何项目（属于预期行为，建卡时默认挂当前项目）。
+- 在当前 pi bash 的 seatbelt 沙箱内，Chromium 默认多进程模式报 `MachPortRendezvousServer` 权限错，且 `--single-process`
+  不支持单实例多 context；跑既有浏览器回归时用了 `/tmp` 下的临时垫片（把每个 context 映射为独立单进程浏览器实例，不入仓库）。
