@@ -81,7 +81,7 @@ const routes = [
   {
     path: '/defects',
     component: () => import('./views/Defects.vue'),
-    meta: { title: '缺陷管理' },
+    meta: { title: '缺陷' },
   },
   {
     path: '/acceptance',

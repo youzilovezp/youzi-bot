@@ -5,7 +5,7 @@
   <div>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
-        <h2 id="page-title">缺陷管理</h2>
+        <h2 id="page-title">缺陷</h2>
         <p class="pm-page-sub">
           每条缺陷挂在一条需求下，需求属于项目，项目属于空间；按层级筛选和跟进。
         </p>

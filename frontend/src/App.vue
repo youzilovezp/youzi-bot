@@ -316,7 +316,7 @@ const menuOptions = computed(() => {
   const business = [
     { label: '看板', key: '/board', icon: () => navIcon('board') },
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
-    { label: '缺陷管理', key: '/defects', icon: () => navIcon('defects') },
+    { label: '缺陷', key: '/defects', icon: () => navIcon('defects') },
   ]
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
   // 人员 / 空间是管理员专属：其他人连菜单入口都不该看到。
