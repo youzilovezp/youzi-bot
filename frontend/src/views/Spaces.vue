@@ -164,20 +164,6 @@
                     {{ p.name }}
                   </router-link>
                   <div class="bl-space-board-meta">
-                    <span class="bl-hint" title="负责人手工标注的进度表态">看板状态</span>
-                    <n-select
-                      v-if="p.can_set_status"
-                      size="small"
-                      class="bl-space-status-select"
-                      :value="p.board_status"
-                      :options="boardStatusOptions"
-                      aria-label="看板状态（人工维护）"
-                      :disabled="acting"
-                      @update:value="(s) => changeBoardStatus(p, s)"
-                    />
-                    <span v-else class="bl-status" :class="boardStatusClass(p.board_status)">
-                      {{ p.board_status }}
-                    </span>
                     <span class="bl-hint">负责人</span>
                     <n-select
                       v-if="p.can_set_owner"
@@ -227,7 +213,6 @@ import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { roleName as roleLabel } from '../terms.js'
-import { BOARD_STATUSES, boardStatusClass } from '../boardStatus.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import EmptyState from '../components/EmptyState.vue'
 
@@ -371,13 +356,6 @@ function moveProject(p, spaceId) {
   )
 }
 
-const boardStatusOptions = BOARD_STATUSES.map((s) => ({ label: s, value: s }))
-
-function changeBoardStatus(p, status) {
-  if (!p?.id || !status || status === p.board_status) return
-  run(`board-status:${p.id}`, () => api.setBoardStatus(p.id, status), `看板状态已改为「${status}」`)
-}
-
 function ownerSelectOptions(p) {
   const opts = users.value
     .filter((u) => u.active !== false)
@@ -423,9 +401,6 @@ function projectOptions(sp) {
   flex-wrap: wrap;
   gap: var(--pm-gap-6, 6px);
   min-width: 0;
-}
-.bl-space-status-select {
-  width: 118px;
 }
 .bl-space-owner-select {
   width: 136px;
