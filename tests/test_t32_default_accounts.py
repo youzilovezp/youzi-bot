@@ -130,3 +130,81 @@ def test_default_accounts_can_login_and_admin_flag(fresh_deploy_engine):
         me = client.get("/api/auth/me").json()
         assert me["role"] == role
         assert me["is_admin"] is (username == "admin")
+
+
+def test_sunhuaxiu_has_default_feishu_open_id(fresh_deploy_engine):
+    """首次部署后孙华袖的飞书 open_id 默认已绑定（人员页直接显示「已绑定」）。"""
+    rows = _default_users(fresh_deploy_engine)
+    assert rows["sunhuaxiu"].feishu_open_id == "ou_6d68f4dfa2431c75d3322242f2ca81db"
+    # 其他三个默认账号不预绑飞书
+    for username in ("admin", "zhaoyuchun", "xiaoquer"):
+        assert not rows[username].feishu_open_id
+
+
+def test_migration_does_not_overwrite_existing_binding_or_collide(engine):
+    """老库跑迁移：已绑其他 open_id 不覆盖；默认 open_id 被别人占用时不撞唯一约束。"""
+    s = make_session_factory(engine)()
+    prefix = f"t37_{uuid.uuid4().hex[:8]}"
+    try:
+        # 测试库的 conftest 已跑过 head 迁移，sunhuaxiu 默认已带该 open_id：
+        # 先把它的绑定清掉（本用例在事务里执行、结束 rollback，不污染共享测试库），
+        # 再模拟「另一个用户占用了这个 open_id」的场景。
+        s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE username = 'sunhuaxiu'"))
+        s.flush()
+        u1 = User(name="已有绑定", username=f"{prefix}_s1", role="pm", feishu_open_id=f"ou_existing_{prefix}")
+        u2 = User(name="占用者", username=f"{prefix}_s2", role="pm", feishu_open_id="ou_6d68f4dfa2431c75d3322242f2ca81db")
+        u3 = User(name="空绑定", username=f"{prefix}_s3", role="pm", feishu_open_id=None)
+        s.add_all([u1, u2, u3])
+        s.flush()
+
+        # 用迁移里的同一个 UPDATE 逻辑（直接执行迁移的 SQL 分支）模拟升级
+        import types
+        from alembic import command
+        from alembic.config import Config
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "m_b8c9",
+            os.path.join(ROOT, "alembic", "versions", "b8c9d0e1f2a3_sunhuaxiu_feishu_open_id.py"),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        # 把临时账号之一改名成 sunhuaxiu 前先清掉原有的 sunhuaxiu（测试库内隔离，最后回滚）
+        s.execute(text("UPDATE users SET username = :tmp WHERE username = 'sunhuaxiu'"), {"tmp": f"{prefix}_orig"})
+        # 1) u3 空绑定 + 默认 open_id 被 u2 占用 → 不写、不抛错
+        s.execute(text("UPDATE users SET username = 'sunhuaxiu' WHERE id = :id"), {"id": u3.id})
+        s.flush()
+
+        import types
+        mod.op = types.SimpleNamespace(get_bind=lambda: s.connection(), execute=lambda *a, **kw: None)
+        mod.upgrade()
+        s.flush()
+        s.refresh(u3)
+        assert u3.feishu_open_id is None, "open_id 被别人占用时不强写、不撞唯一约束"
+
+        # 2) 释放占用，再跑迁移 → 空绑定成功写入
+        u2.feishu_open_id = f"ou_moved_{prefix}"
+        s.flush()
+        mod.upgrade()
+        s.flush()
+        s.refresh(u3)
+        assert u3.feishu_open_id == mod.SUNHUAIXIU_OPEN_ID
+
+        # 3) 手动改成别的 open_id 后再跑迁移 → 不覆盖
+        u3.feishu_open_id = f"ou_custom_{prefix}"
+        s.flush()
+        mod.upgrade()
+        s.flush()
+        s.refresh(u3)
+        assert u3.feishu_open_id == f"ou_custom_{prefix}"
+
+        # 4) 原本已绑的 u1 在恢复原名后也不受影响
+        u1.feishu_open_id = f"ou_keep_{prefix}"
+        s.flush()
+        mod.upgrade()
+        s.flush()
+        s.refresh(u1)
+        assert u1.feishu_open_id == f"ou_keep_{prefix}"
+    finally:
+        s.rollback()
+        s.close()

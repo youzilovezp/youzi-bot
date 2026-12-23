@@ -68,11 +68,11 @@ cd frontend && npm install && npm run dev   # 5173
 | 账号 | 密码 | 角色 |
 |---|---|---|
 | `admin` | `admin` | lead（管理员） |
-| `sunhuaxiu` | `admin` | pm（产品） |
+| `sunhuaxiu` | `admin` | pm（产品；默认已绑定飞书 open_id `ou_6d68f4dfa2431c75d3322242f2ca81db`，迁移 `b8c9d0e1f2a3`） |
 | `zhaoyuchun` | `admin` | qa（测试） |
 | `xiaoquer` | `admin` | dev（研发） |
 
-除 `admin` 外其余三人不是管理员（`is_admin=false`）；首次登录后请改密码。
+除 `admin` 外其余三人不是管理员（`is_admin=false`）；首次登录后请改密码。`sunhuaxiu` 的飞书 open_id 由迁移默认写入（仅当该账号尚未绑定、且该 open_id 未被其他用户占用时写入，不覆盖已有绑定）。
 
 上面这张表是**新库部署**的初始化数据。回归脚本的种子 `scripts/ui_full_seed.py`
 另外会建 `zhangmin` / `lisi` / `wangwu` / `wangfang` / `lizong` 等**开发测试账号**，
