@@ -164,6 +164,7 @@
                     {{ p.name }}
                   </router-link>
                   <div class="bl-space-board-meta">
+                    <span class="bl-hint" title="负责人手工标注的进度表态">看板状态</span>
                     <n-select
                       v-if="p.can_set_status"
                       size="small"
@@ -177,11 +178,10 @@
                     <span v-else class="bl-status" :class="boardStatusClass(p.board_status)">
                       {{ p.board_status }}
                     </span>
-                    <span class="bl-hint" title="负责人手工标注的进度表态">看板状态</span>
+                    <span class="bl-hint" title="按验收轮次自动计算，不可手工修改">阶段</span>
                     <span class="stage-pill" :class="`stage-pill--${p.stage}`" title="按验收轮次自动计算，不可手工修改">
                       <i class="pm-dot" aria-hidden="true" />{{ p.stage || '研发中' }}
                     </span>
-                    <span class="bl-hint" title="按验收轮次自动计算">阶段</span>
                     <span class="bl-hint">负责人</span>
                     <n-select
                       v-if="p.can_set_owner"
