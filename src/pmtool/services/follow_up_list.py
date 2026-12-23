@@ -8,6 +8,8 @@ from sqlalchemy.orm import Session
 from pmtool.models import (
     FollowUp,
     Project,
+    Requirement,
+    RequirementDoc,
     Rejection,
     TestRound,
     User,
@@ -59,21 +61,20 @@ def list_follow_ups(
                 session.query(TestRound).filter(TestRound.id.in_(round_ids)).all()
             )
             round_map = {r.id: r for r in round_rows}
-    # 所属需求：项目登记的需求文档（取最新一版）。缺陷管理页要能一眼看出
-    # 这条缺陷是哪个需求的缺口，而不是只有一串 project_id。
-    from pmtool.models import RequirementDoc
+    # 所属需求：卡片挂在需求（requirements）上，需求文档从需求关联的 doc_id 自动带出。
+    from pmtool.models import Requirement, RequirementDoc
 
-    req_map: dict[str, RequirementDoc] = {}
-    proj_ids = sorted({f.project_id for f in rows if f.project_id})
-    if proj_ids:
-        docs = (
-            session.query(RequirementDoc)
-            .filter(RequirementDoc.project_id.in_(proj_ids))
-            .order_by(RequirementDoc.updated_at)
-            .all()
-        )
-        for d in docs:
-            req_map[d.project_id] = d  # 按 updated_at 升序遍历，最后留下的最新
+    req_map: dict[str, Requirement] = {}
+    req_ids = sorted({f.requirement_id for f in rows if f.requirement_id})
+    if req_ids:
+        for r in session.query(Requirement).filter(Requirement.id.in_(req_ids)).all():
+            req_map[r.id] = r
+    doc_map: dict[str, RequirementDoc] = {}
+    doc_ids = sorted({r.doc_id for r in req_map.values() if r.doc_id})
+    if doc_ids:
+        for d in session.query(RequirementDoc).filter(RequirementDoc.id.in_(doc_ids)).all():
+            doc_map[d.id] = d
+
     # 撤销信息：看板移动要可逆，界面要知道能不能撤、能撤到哪
     from pmtool.services import commands_undo as undo_svc
 
@@ -118,12 +119,23 @@ def list_follow_ups(
                 "verified_at": f.verified_at.isoformat() if f.verified_at else None,
                 # 截止日期：度量页数「到期 / 逾期」的输入，弹窗里可改
                 "due_at": f.due_at.isoformat() if f.due_at else None,
-                # 所属需求（项目最新需求文档），缺陷管理页的「所属需求」列
-                "requirement_id": (
-                    req_map[f.project_id].id if f.project_id in req_map else None
-                ),
+                # 所属需求（卡片是需求下的任务）+ 需求关联的需求文档（自动带出）
+                "requirement_id": f.requirement_id if f.requirement_id in req_map else None,
                 "requirement_title": (
-                    req_map[f.project_id].title if f.project_id in req_map else None
+                    req_map[f.requirement_id].title if f.requirement_id in req_map else None
+                ),
+                "requirement_doc_id": (
+                    req_map[f.requirement_id].doc_id if f.requirement_id in req_map else None
+                ),
+                "doc_title": (
+                    doc_map[req_map[f.requirement_id].doc_id].title
+                    if (f.requirement_id in req_map and req_map[f.requirement_id].doc_id in doc_map)
+                    else None
+                ),
+                "doc_url": (
+                    doc_map[req_map[f.requirement_id].doc_id].url
+                    if (f.requirement_id in req_map and req_map[f.requirement_id].doc_id in doc_map)
+                    else None
                 ),
                 # 派生值（不落库）
                 "reopen_count": audit_svc.reopen_count(session, f.id),

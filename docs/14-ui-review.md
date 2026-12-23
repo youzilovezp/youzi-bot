@@ -3150,3 +3150,44 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 | `ui_due_date_test.py`（截止日期与逾期） | **14 / 14** |
 | `ui_workflow_e2e_test.py`（纯 HTTP 接口闭环对账） | 全部通过（42 项 OK） |
 | `npm run build`（前端生产构建） | 通过 |
+
+---
+
+## 2026-12-23 独立「需求」实体：需求 ≠ 需求文档，卡片 = 需求下的任务
+
+### 一、定位（按用户拍板）
+
+```
+空间 1:N 项目 1:N 需求（requirements：需求名 + 可选关联一篇需求文档 + 状态）
+                         ├── 1:N 任务卡片（follow_ups.requirement_id，看板上的卡片就是需求下的任务）
+                         └── 1:N 缺陷（defects.requirement_id）
+需求 1:N 关联需求文档（requirement_docs：链接或上传文件）── 需求文档由需求自动带出，不在卡片/缺陷里手动选文档
+```
+
+### 二、为什么之前不对
+
+- 之前没有「需求」表，把 `requirement_docs`（需求文档）当成需求用：新建项目还没传文档时，缺陷里的「所属需求」就是「无数据」；
+- 卡片只挂项目，详情里的「所属需求」是拿「项目最新一篇需求文档」冒充的，项目有多篇文档时也是错的。
+
+### 三、落地改动
+
+- **后端**：
+  - 新表 `requirements`（项目 / 需求名 / 可选 `doc_id` → `requirement_docs.id` / 状态 进行中·已完成），接口
+    `GET/POST /api/projects/{id}/requirements`、`POST /api/requirements/{id}/update`；
+  - `follow_ups` 加 `requirement_id`（FK `ON DELETE SET NULL`，删需求保留卡片）；`create-follow-up` 接受 `requirement_id`，
+    校验需求属于该项目，只传需求时自动补该项目 `project_id`；
+  - `defects.requirement_id` 外键从 `requirement_docs` 改为 `requirements`；列表返回 `requirement_title` 与自动带出的 `doc_title / doc_url`；
+  - 项目健康度（`project_health.py`）里缺陷计数 join 改为 `Requirement`；
+  - 迁移 `d0e1f2a3b4c5`：建表 → 把存量需求文档逐篇转成需求（`doc_id` 指回文档）→ 把存量缺陷 `requirement_id` 改写为新需求 id → 无条件替换外键。
+- **前端**：
+  - 项目详情新增「需求」Tab（概览 / 需求 / 需求文档 / 验收轮次）：新建/编辑需求、关联需求文档（可选）、显示任务数/缺陷数、「看任务」跳转看板并按该需求筛选；
+  - 新建工单弹窗新增「所属需求」（选项目后列出需求，支持就地「＋ 新建需求」），选中需求后实时提示关联的需求文档；
+  - 工单详情显示「所属需求」（链到需求 Tab）与「需求文档」（直接可点的链接/文件）；
+  - 缺陷管理登记/编辑弹窗「所属需求」读真实需求，支持就地新建需求；项目还没有需求时自动选中「＋ 新建需求」，不再面对「无数据」；列表拆「需求」与「需求文档」两列。
+
+### 四、验证
+
+- 后端 `pytest tests -q`（隔离测试库）：**579 passed / 1 skipped**（新增 `tests/test_t37_requirement_model.py` 2 例；同步旧用例 t32/t33/t36 的模型与清理顺序）。
+- 隔离栈真实浏览器回归：`ui_defects_test.py` **46/46**、`ui_e2e_click_master.py` **32/32**、`ui_full_regression.py` **118/118**、`ui_fresh_lifecycle_test.py` **32/32**。
+- 开发库已执行迁移，`5173 / 18000` 已重启到最新代码；在真实 `5173` 上用「没有任何需求文档的项目」实测：
+  选项目 → 自动出现「新建需求」→ 填需求名建出缺陷 → 给需求关联文档 → 新建卡片选该需求 → 卡片详情同时显示所属需求与自动带出的需求文档链接（临时数据已清理）。

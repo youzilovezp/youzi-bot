@@ -58,6 +58,7 @@ def main() -> int:
     set_accounts(accounts)
     proj_id = seed["project"]
     doc_primary = seed["requirement_doc"]
+    req_primary_id = seed.get("requirement")
 
     # ---- 准备层级数据：建空间并把项目放进去；给项目加第二条需求 ----
     space = api("/api/spaces", "admin", "POST", {"name": "缺陷测试空间"})
@@ -68,6 +69,14 @@ def main() -> int:
         "POST",
         {"title": "导出功能需求", "url": "https://example.com/export", "version": "v1.0"},
     )
+    # 新建真实「需求」并关联这篇需求文档：需求与需求文档分开
+    req_export = api(
+        f"/api/projects/{proj_id}/requirements",
+        "pm",
+        "POST",
+        {"title": "导出模块", "doc_id": doc2["id"]},
+    )
+    req_id = req_export["id"]
     projects = api("/api/projects", "pm")
     proj = next(p for p in projects if p["id"] == proj_id)
     proj_name = proj["name"]
@@ -114,7 +123,12 @@ def main() -> int:
         ok(nodes >= 2, f"按空间筛选后仍有缺陷（{nodes} 条）")
         pick(page, "按项目筛选", proj_name)
         ok(page.locator(".vxe-body--row").count() >= 2, "按项目筛选后仍有缺陷")
-        pick(page, "按需求筛选", "导出功能需求")
+        # 先建一条无缺陷的需求「支付模块」，用来验证筛选到 0 条的空态
+        api(f"/api/projects/{proj_id}/requirements", "pm", "POST", {"title": "支付模块"})
+        page.reload()
+        page.wait_for_timeout(1500)
+        pick(page, "按项目筛选", proj_name)
+        pick(page, "按需求筛选", "支付模块")
         ok(page.locator(".vxe-body--row").count() == 0, "选了没有缺陷的需求 → 当前筛选下 0 条")
         ok("当前筛选下没有缺陷" in page.locator("body").inner_text(), "空态说明是「当前筛选下没有缺陷」")
         page.locator("button", has_text="清除筛选").click()
@@ -139,9 +153,9 @@ def main() -> int:
         modal.locator('.n-select[aria-label="所属需求"]').click()
         page.wait_for_timeout(300)
         opts = page.locator(".n-base-select-option:visible").all_inner_texts()
-        ok(any("需求规格 v1" in t for t in opts), f"需求下拉列出项目第一条需求（{opts}）")
-        ok(any("导出功能需求" in t for t in opts), "需求下拉列出项目第二条需求")
-        page.locator(".n-base-select-option:visible", has_text="导出功能需求").first.click()
+        ok(any("登录与权限需求" in t for t in opts), f"需求下拉列出项目第一条需求（{opts}）")
+        ok(any("导出模块" in t for t in opts), "需求下拉列出项目第二条需求（导出模块）")
+        page.locator(".n-base-select-option:visible", has_text="导出模块").first.click()
         page.wait_for_timeout(250)
 
         title_new = "导出按钮点了没反应"
@@ -161,9 +175,9 @@ def main() -> int:
         ok("已登记缺陷" in page.locator("body").inner_text(), "登记成功后有提示")
         rows = "\n".join(row_texts(page))
         ok(title_new in rows, "新缺陷出现在列表里")
-        ok("导出功能需求" in rows, "新缺陷显示挂在「导出功能需求」下")
+        ok("导出模块" in rows, "新缺陷显示挂在「导出模块」需求下")
 
-        saved = api(f"/api/defects?requirement_id={doc2['id']}", "pm")
+        saved = api(f"/api/defects?requirement_id={req_id}", "pm")
         ok(len(saved) == 1, f"接口确认：第二条需求下有 1 条缺陷（{len(saved)}）")
         d = saved[0]
         ok(d["title"] == title_new, "落库标题一致")
@@ -180,12 +194,12 @@ def main() -> int:
             "/api/defects",
             "qa",
             "POST",
-            {"requirement_id": doc2["id"], "title": title_second, "severity": "P2"},
+            {"requirement_id": req_id, "title": title_second, "severity": "P2"},
         )
         page.locator(".pm-page-actions button", has_text="刷新").click()
         page.wait_for_timeout(900)
         pick(page, "按项目筛选", proj_name)
-        pick(page, "按需求筛选", "导出功能需求")
+        pick(page, "按需求筛选", "导出模块")
         page.wait_for_timeout(500)
         texts = row_texts(page)
         ok(len(texts) == 2, f"同一条需求下有 2 条缺陷（{len(texts)} 条）")
@@ -221,7 +235,7 @@ def main() -> int:
         ok("处理中" in row, "列表里状态变成处理中")
         ok("P0" in row, "列表里严重度变成 P0")
         ok("王芳" in row, "列表里负责人变成王芳")
-        after = api(f"/api/defects?requirement_id={doc2['id']}", "pm")
+        after = api(f"/api/defects?requirement_id={req_id}", "pm")
         hit = next(x for x in after if x["id"] == defect_id)
         ok(hit["status"] == "处理中" and hit["severity"] == "P0", "接口确认状态与严重度已更新")
         ok(hit["assignee_name"] == "王芳", "接口确认负责人已更新")

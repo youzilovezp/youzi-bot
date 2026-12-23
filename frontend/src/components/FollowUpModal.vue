@@ -69,20 +69,34 @@
         <dt>所属项目</dt>
         <dd>{{ projectName || item?.project_name || item?.project_id || '—' }}</dd>
       </div>
-      <!-- 所属需求：后端 GET /follow-ups 按项目反查最新一版需求文档给的。
-           没有独立「缺陷管理」页之后，这里就是需求与工单之间的唯一连结点。 -->
+      <!-- 所属需求：卡片是需求下的任务，关联到需求（requirement_id） -->
       <div class="fu-field">
         <dt>所属需求</dt>
         <dd>
           <router-link
             v-if="item?.requirement_id"
             class="fu-link"
-            :to="{ path: `/projects/${item.project_id}`, query: { tab: 'docs' } }"
-            :title="item.requirement_title || '看需求文档'"
+            :to="{ path: `/projects/${item.project_id}`, query: { tab: 'requirements' } }"
+            :title="item.requirement_title || '看所属需求'"
           >
-            {{ item.requirement_title || '需求文档' }}
+            {{ item.requirement_title || '需求' }}
           </router-link>
-          <span v-else>未登记需求</span>
+          <span v-else>未关联需求</span>
+        </dd>
+      </div>
+      <div class="fu-field">
+        <dt>需求文档</dt>
+        <dd>
+          <a
+            v-if="item?.doc_title"
+            class="fu-link"
+            :href="item.doc_url || '#'"
+            :target="item.doc_url && !item.doc_url.startsWith('/') ? '_blank' : undefined"
+            rel="noopener"
+          >
+            {{ item.doc_title }}
+          </a>
+          <span v-else>未关联</span>
         </dd>
       </div>
       <div class="fu-field">

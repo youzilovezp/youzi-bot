@@ -91,6 +91,7 @@
           <template v-if="hasFilter">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</template>
           <template v-else>共 {{ rawRows.length }} 张</template>
         </span>
+        <span v-if="requirementFilterLabel" class="bl-hint">按需求筛选：{{ requirementFilterLabel }}</span>
         <button v-if="hasFilter" type="button" class="bl-tool-btn bl-tool-btn--on" @click="clearFilters">
           清空筛选
         </button>
@@ -173,6 +174,7 @@
       :space-id="createSpaceId"
       :space-name="currentSpaceName"
       :space-projects="spaceProjects"
+      :default-requirement-id="defaultRequirementId"
       @created="onCreated"
     />
     <UndoFollowUpModal v-model:show="undoModal" :target="undoTarget" @undone="reload" />
@@ -370,7 +372,7 @@ watch(
 )
 
 const hasFilter = computed(
-  () => FILTER_KEYS.some((k) => filters[k]) || myScope.value === 'mine',
+  () => FILTER_KEYS.some((k) => filters[k]) || myScope.value === 'mine' || Boolean(defaultRequirementId.value),
 )
 
 // ---- 「我的工作」：打开看板第一眼要看到的那几张 ----
@@ -416,7 +418,7 @@ function toggleMine() {
 function clearFilters() {
   filters.q = ''
   filters.assignee = null
-  router.replace({ query: { ...route.query, mine: undefined } })
+  router.replace({ query: { ...route.query, mine: undefined, requirement: undefined } })
 }
 
 function uniqueOptions(key) {
@@ -442,6 +444,7 @@ const rows = computed(() => {
     }
     if (kw && !`${r.code || ''} ${r.title || ''}`.toLowerCase().includes(kw)) return false
     if (filters.assignee && r.assignee_name !== filters.assignee) return false
+    if (defaultRequirementId.value && r.requirement_id !== defaultRequirementId.value) return false
     return true
   })
 })
@@ -662,6 +665,12 @@ function openCreate(status) {
 }
 
 const createProjectId = computed(() => (scopeId.value === 'all' ? '' : scopeId.value))
+const defaultRequirementId = computed(() => String(route.query.requirement || ''))
+const requirementFilterLabel = computed(() => {
+  if (!defaultRequirementId.value) return ''
+  const hit = rawRows.value.find((r) => r.requirement_id === defaultRequirementId.value)
+  return hit?.requirement_title || ''
+})
 /** 当前看板的空间范围（「本空间全部项目」或选中具体项目所在的空间） */
 const createSpaceId = computed(() => spaceId.value || '')
 const currentSpaceName = computed(() => {

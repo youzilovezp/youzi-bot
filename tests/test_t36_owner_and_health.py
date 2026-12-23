@@ -30,7 +30,7 @@ os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
-from pmtool.models import Defect, FollowUp, Project, RequirementDoc, Space, User  # noqa: E402
+from pmtool.models import Defect, FollowUp, Project, Requirement, RequirementDoc, Space, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 from conftest import attach_tokens, auth_headers  # noqa: E402
 
@@ -69,6 +69,13 @@ def client(engine):
                     text("SELECT id FROM projects WHERE pm_id = ANY(:ids)"), {"ids": uids}
                 ).all()
             ]
+            req_ids = [
+                r[0]
+                for r in conn.execute(
+                    text("SELECT id FROM requirements WHERE project_id = ANY(:ids)"),
+                    {"ids": pids or [""]},
+                ).all()
+            ]
             rids = [
                 r[0]
                 for r in conn.execute(
@@ -76,20 +83,23 @@ def client(engine):
                     {"ids": pids or [""]},
                 ).all()
             ]
-            if rids:
-                conn.execute(text("DELETE FROM defects WHERE requirement_id = ANY(:ids)"), {"ids": rids})
+            if req_ids:
+                conn.execute(text("DELETE FROM defects WHERE requirement_id = ANY(:ids)"), {"ids": req_ids})
             if pids:
                 for t in (
                     "follow_ups",
                     "milestones",
                     "progress_entries",
-                    "requirement_docs",
+                    "requirements",
                     "test_rounds",
                     "dev_assignments",
                     "blockers",
                     "boards",
                 ):
                     conn.execute(text(f"DELETE FROM {t} WHERE project_id = ANY(:ids)"), {"ids": pids})
+                if rids:
+                    conn.execute(text("DELETE FROM requirement_doc_versions WHERE doc_id = ANY(:ids)"), {"ids": rids})
+                conn.execute(text("DELETE FROM requirement_docs WHERE project_id = ANY(:ids)"), {"ids": pids})
                 conn.execute(text("DELETE FROM projects WHERE id = ANY(:ids)"), {"ids": pids})
             conn.execute(
                 text(
@@ -221,12 +231,17 @@ def test_open_high_severity_combines_followups_and_defects_consistently(client):
     other_doc = RequirementDoc(project_id=other_pid, title="别的需求", url="https://example.com/3")
     session.add_all([doc1, doc2, other_doc])
     session.flush()
+    rq1 = Requirement(project_id=pid, title="需求1", doc_id=doc1.id)
+    rq2 = Requirement(project_id=pid, title="需求2", doc_id=doc2.id)
+    rq3 = Requirement(project_id=other_pid, title="别的需求", doc_id=other_doc.id)
+    session.add_all([rq1, rq2, rq3])
+    session.flush()
     session.add_all([
-        Defect(requirement_id=doc1.id, title="D1", severity="P0", status="待处理"),
-        Defect(requirement_id=doc2.id, title="D2", severity="P1", status="处理中"),
-        Defect(requirement_id=doc1.id, title="D3 P2", severity="P2", status="待处理"),
-        Defect(requirement_id=doc1.id, title="D4 已关", severity="P1", status="已关闭"),
-        Defect(requirement_id=other_doc.id, title="别的项目 P0", severity="P0", status="待处理"),
+        Defect(requirement_id=rq1.id, title="D1", severity="P0", status="待处理"),
+        Defect(requirement_id=rq2.id, title="D2", severity="P1", status="处理中"),
+        Defect(requirement_id=rq1.id, title="D3 P2", severity="P2", status="待处理"),
+        Defect(requirement_id=rq1.id, title="D4 已关", severity="P1", status="已关闭"),
+        Defect(requirement_id=rq3.id, title="别的项目 P0", severity="P0", status="待处理"),
     ])
     session.commit()
 

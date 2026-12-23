@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 from pmtool.models import (
     Defect,
     Project,
+    Requirement,
     RequirementDoc,
     Space,
     User,
@@ -72,13 +73,15 @@ def _payload(
     session: Session,
     d: Defect,
     *,
+    reqs: dict[str, Requirement],
     docs: dict[str, RequirementDoc],
     projects: dict[str, Project],
     spaces: dict[str, Space],
     users: dict[str, str],
 ) -> dict:
-    doc = docs.get(d.requirement_id)
-    project = projects.get(doc.project_id) if doc else None
+    req = reqs.get(d.requirement_id)
+    doc = docs.get(req.doc_id) if req and req.doc_id else None
+    project = projects.get(req.project_id) if req else None
     space = spaces.get(project.space_id) if project and project.space_id else None
     return {
         "id": d.id,
@@ -87,8 +90,11 @@ def _payload(
         "severity": d.severity,
         "status": d.status,
         "requirement_id": d.requirement_id,
-        "requirement_title": doc.title if doc else None,
-        "project_id": doc.project_id if doc else None,
+        "requirement_title": req.title if req else None,
+        "doc_id": doc.id if doc else None,
+        "doc_title": doc.title if doc else None,
+        "doc_url": doc.url if doc else None,
+        "project_id": req.project_id if req else None,
         "project_name": project.name if project else None,
         "space_id": project.space_id if project else None,
         "space_name": space.name if space else None,
@@ -101,7 +107,16 @@ def _payload(
 
 
 def _many_payload(session: Session, defects: list[Defect]) -> list[dict]:
-    doc_ids = {d.requirement_id for d in defects}
+    req_ids = {d.requirement_id for d in defects}
+    reqs: dict[str, Requirement] = {}
+    if req_ids:
+        reqs = {
+            r.id: r
+            for r in session.execute(
+                select(Requirement).where(Requirement.id.in_(req_ids))
+            ).scalars()
+        }
+    doc_ids = {r.doc_id for r in reqs.values() if r.doc_id}
     docs: dict[str, RequirementDoc] = {}
     if doc_ids:
         docs = {
@@ -110,14 +125,14 @@ def _many_payload(session: Session, defects: list[Defect]) -> list[dict]:
                 select(RequirementDoc).where(RequirementDoc.id.in_(doc_ids))
             ).scalars()
         }
-    project_ids = {doc.project_id for doc in docs.values()}
+    project_ids = {r.project_id for r in reqs.values()}
     projects, spaces = _project_maps(session, project_ids)
     user_ids = {d.assignee_id for d in defects if d.assignee_id}
     user_ids |= {d.created_by for d in defects if d.created_by}
     users = _user_name_map(session, user_ids)
     return [
         _payload(
-            session, d, docs=docs, projects=projects, spaces=spaces, users=users
+            session, d, reqs=reqs, docs=docs, projects=projects, spaces=spaces, users=users
         )
         for d in defects
     ]
@@ -135,13 +150,13 @@ def list_defects(
     """缺陷列表：可按空间 / 项目 / 需求 / 状态 / 严重度过滤。"""
     stmt = (
         select(Defect)
-        .join(RequirementDoc, RequirementDoc.id == Defect.requirement_id)
-        .join(Project, Project.id == RequirementDoc.project_id)
+        .join(Requirement, Requirement.id == Defect.requirement_id)
+        .join(Project, Project.id == Requirement.project_id)
     )
     if space_id:
         stmt = stmt.where(Project.space_id == space_id)
     if project_id:
-        stmt = stmt.where(RequirementDoc.project_id == project_id)
+        stmt = stmt.where(Requirement.project_id == project_id)
     if requirement_id:
         stmt = stmt.where(Defect.requirement_id == requirement_id)
     if status:
@@ -154,11 +169,11 @@ def list_defects(
     return _many_payload(session, list(rows))
 
 
-def _require_doc(session: Session, requirement_id: str) -> RequirementDoc:
-    doc = session.get(RequirementDoc, requirement_id)
-    if doc is None:
+def _require_req(session: Session, requirement_id: str) -> Requirement:
+    req = session.get(Requirement, requirement_id)
+    if req is None:
         raise DefectNotFound(f"所属需求不存在: {requirement_id}")
-    return doc
+    return req
 
 
 def _normalize_title(title: str | None) -> str:
@@ -215,9 +230,9 @@ def create_defect(
     assignee_id: str | None = None,
 ) -> dict:
     """登记一条缺陷（登录成员都可）。"""
-    doc = _require_doc(session, requirement_id)
+    req = _require_req(session, requirement_id)
     d = Defect(
-        requirement_id=doc.id,
+        requirement_id=req.id,
         title=_normalize_title(title),
         detail=_normalize_detail(detail),
         severity=_validate_severity(severity),
@@ -254,7 +269,7 @@ def update_defect(
         "assignee_id": d.assignee_id,
     }
     if "requirement_id" in changes and changes["requirement_id"] is not None:
-        d.requirement_id = _require_doc(session, changes["requirement_id"]).id
+        d.requirement_id = _require_req(session, changes["requirement_id"]).id
     if "title" in changes and changes["title"] is not None:
         d.title = _normalize_title(changes["title"])
     if "detail" in changes:

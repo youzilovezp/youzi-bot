@@ -25,7 +25,7 @@ from pmtool.models import (
     Milestone,
     ProgressEntry,
     Project,
-    RequirementDoc,
+    Requirement,
     TestRound,
 )
 
@@ -48,9 +48,9 @@ def open_high_severity_count(session: Session, project_id: str) -> int:
     )
     open_defects = (
         session.query(Defect)
-        .join(RequirementDoc, Defect.requirement_id == RequirementDoc.id)
+        .join(Requirement, Defect.requirement_id == Requirement.id)
         .filter(
-            RequirementDoc.project_id == project_id,
+            Requirement.project_id == project_id,
             Defect.severity.in_(("P0", "P1")),
             Defect.status != "已关闭",
         )

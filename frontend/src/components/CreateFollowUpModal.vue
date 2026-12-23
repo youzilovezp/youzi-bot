@@ -96,6 +96,47 @@
         </div>
       </div>
 
+      <!-- 卡片定位 = 需求下的任务：关联到项目下的需求；需求文档由需求自动带出 -->
+      <div class="field-row">
+        <span class="field-label field-label--optional">所属需求</span>
+        <n-select
+          aria-label="新建工单所属需求"
+          v-model:value="form.requirement_id"
+          :options="requirementOptions"
+          :loading="reqLoading"
+          :disabled="!form.project_id || form.project_id === NO_PROJECT_VALUE"
+          clearable
+          filterable
+          placeholder="选择这条任务属于哪条需求"
+          @update:value="(v) => { form.requirement_id = v; if (v === NEW_REQ_VALUE) newReqDocId = null }"
+        />
+        <p v-if="currentRequirementDoc" class="req-doc-tip">
+          需求文档：<span class="req-doc-name">{{ currentRequirementDoc }}</span>
+        </p>
+        <p v-else-if="form.project_id && form.requirement_id && form.requirement_id !== NEW_REQ_VALUE" class="note req-doc-tip">
+          这条需求还没关联需求文档。
+        </p>
+      </div>
+
+      <div v-if="form.requirement_id === NEW_REQ_VALUE" class="field-row new-project-row">
+        <label class="field-label field-label--required" for="create-new-req-title">新需求名称</label>
+        <n-input
+          :input-props="{ id: 'create-new-req-title', maxlength: 200 }"
+          v-model:value="newReqTitle"
+          placeholder="输入需求名称"
+        />
+        <template v-if="projectDocs.length">
+          <span class="field-label field-label--optional" style="margin-top: 8px">关联需求文档（可选）</span>
+          <n-select
+            aria-label="新需求关联文档"
+            v-model:value="newReqDocId"
+            :options="docOptions"
+            clearable
+            placeholder="可不关联文档"
+          />
+        </template>
+      </div>
+
       <!-- 选择「新建项目」时显示：项目建在当前空间里，卡片挂到新项目下 -->
       <div v-if="creatingNewProject" class="field-row new-project-row">
         <label class="field-label field-label--required" for="create-new-project-name">
@@ -144,6 +185,7 @@ import { ROLE_LABELS } from '../terms.js'
 const props = defineProps({
   show: { type: Boolean, default: false },
   defaultProjectId: { type: String, default: '' },
+  defaultRequirementId: { type: String, default: '' },
   /** 当前看板选中的空间（「本空间全部项目」时就是空间范围本身） */
   spaceId: { type: String, default: '' },
   spaceName: { type: String, default: '' },
@@ -167,6 +209,7 @@ const severityOptions = [
 /** 特殊选项：在当前空间里先建一个项目，再把工单挂进去 */
 const NEW_PROJECT_VALUE = '__new_project__'
 const NO_PROJECT_VALUE = '__no_project__'
+const NEW_REQ_VALUE = '__new_requirement__'
 
 const form = reactive({
   title: '',
@@ -174,8 +217,14 @@ const form = reactive({
   source: '日常',
   severity: 'P2',
   project_id: '',
+  requirement_id: '',
   assignee_id: '',
 })
+const requirements = ref([])
+const projectDocs = ref([])
+const reqLoading = ref(false)
+const newReqTitle = ref('')
+const newReqDocId = ref(null)
 const allProjects = ref([])
 const userOptions = ref([])
 const loadingOptions = ref(false)
@@ -209,6 +258,60 @@ const projectOptions = computed(() => {
   return allProjects.value.map((p) => ({ label: p.name, value: p.id }))
 })
 
+const requirementOptions = computed(() => {
+  if (!form.project_id || form.project_id === NO_PROJECT_VALUE || form.project_id === NEW_PROJECT_VALUE) return []
+  const opts = requirements.value.map((r) => ({
+    label: r.doc_title ? `${r.title}（${r.doc_title}）` : r.title,
+    value: r.id,
+  }))
+  opts.push({ label: '＋ 新建需求', value: NEW_REQ_VALUE })
+  return opts
+})
+const docOptions = computed(() =>
+  projectDocs.value.map((d) => ({
+    label: d.version ? `${d.title}（${d.version}）` : d.title,
+    value: d.id,
+  }))
+)
+const currentRequirementDoc = computed(() => {
+  const r = requirements.value.find((x) => x.id === form.requirement_id)
+  return r?.doc_title || ''
+})
+
+async function loadProjectRequirements(projectId) {
+  requirements.value = []
+  projectDocs.value = []
+  if (!projectId || projectId === NO_PROJECT_VALUE || projectId === NEW_PROJECT_VALUE) return
+  reqLoading.value = true
+  try {
+    const [rs, ds] = await Promise.all([
+      api.projectRequirements(projectId),
+      api.projectDocs(projectId).catch(() => []),
+    ])
+    requirements.value = rs || []
+    projectDocs.value = ds || []
+  } catch {
+    requirements.value = []
+  } finally {
+    reqLoading.value = false
+  }
+}
+
+watch(
+  () => form.project_id,
+  (pid) => {
+    // 换项目时重置需求选择；初始化时保留 defaultRequirementId
+    form.requirement_id = ''
+    newReqTitle.value = ''
+    newReqDocId.value = null
+    loadProjectRequirements(pid).then(() => {
+      if (props.defaultRequirementId && requirements.value.some((r) => r.id === props.defaultRequirementId)) {
+        form.requirement_id = props.defaultRequirementId
+      }
+    })
+  }
+)
+
 const creatingNewProject = computed(() => form.project_id === NEW_PROJECT_VALUE)
 
 const hasContent = computed(() => Boolean(
@@ -240,6 +343,9 @@ function reset() {
     form.project_id = ''
   }
   newProjectName.value = props.spaceName ? `${props.spaceName}项目` : '新项目'
+  form.requirement_id = props.defaultRequirementId || ''
+  newReqTitle.value = ''
+  newReqDocId.value = null
   form.assignee_id = ''
   formError.value = ''
 }
@@ -302,12 +408,28 @@ async function submit() {
       })
       projectId = proj.id
     }
+    let requirementId = form.requirement_id || undefined
+    if (requirementId === NEW_REQ_VALUE) {
+      const rtitle = newReqTitle.value.trim()
+      if (!rtitle) {
+        formError.value = '请输入新需求名称'
+        submitting.value = false
+        return
+      }
+      // 新建项目刚建好时没有需求列表请求，直接拿 projectId 建需求
+      const createdReq = await api.createRequirement(projectId, {
+        title: rtitle,
+        doc_id: newReqDocId.value || null,
+      })
+      requirementId = createdReq.id
+    }
     const res = await api.createFollowUp({
       title,
       detail: form.detail.trim() || undefined,
       source: form.source,
       severity: form.severity,
       project_id: projectId,
+      requirement_id: requirementId,
       assignee_id: form.assignee_id || undefined,
     })
     notify.success(`已创建工单 ${res.code || ''}`.trim())
@@ -347,5 +469,13 @@ async function submit() {
   .field-grid {
     grid-template-columns: 1fr;
   }
+}
+.req-doc-tip {
+  margin: var(--pm-gap-6) 0 0;
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-ghost);
+}
+.req-doc-name {
+  color: var(--pm-accent);
 }
 </style>

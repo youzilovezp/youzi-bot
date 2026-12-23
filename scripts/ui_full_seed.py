@@ -29,6 +29,7 @@ from pmtool.models import (  # noqa: E402
     Milestone,
     ProgressEntry,
     Project,
+    Requirement,
     Rejection,
     TestRound,
     User,
@@ -111,9 +112,19 @@ def main() -> None:
         version="v1.0", owner_id=pm.id,
         content="第一版需求：登录、项目台账、验收轮次。",
     )
-    # 缺陷管理：需求 1:N 缺陷（挂在上面的需求文档下）
+    # 需求实体（关联需求文档）：卡片与缺陷挂在需求下
+    req_primary = Requirement(
+        project_id=proj.id,
+        title="登录与权限需求",
+        doc_id=doc_primary.id,
+        status="进行中",
+        created_by=pm.id,
+    )
+    s.add(req_primary)
+    s.flush()
+    # 缺陷管理：需求 1:N 缺陷（挂在需求下）
     def_open = Defect(
-        requirement_id=doc_primary.id,
+        requirement_id=req_primary.id,
         title="登录页小屏下横向滚动",
         detail="宽 390 时登录按钮被挤出屏幕",
         severity="P1",
@@ -122,7 +133,7 @@ def main() -> None:
         created_by=qa.id,
     )
     def_closed = Defect(
-        requirement_id=doc_primary.id,
+        requirement_id=req_primary.id,
         title="导出 CSV 少一列",
         detail="缺「负责人」列",
         severity="P2",
@@ -205,6 +216,7 @@ def main() -> None:
         "project": proj.id,
         "project2": proj2.id,
         "requirement_doc": doc_primary.id,
+        "requirement": req_primary.id,
         "defects": {"open": def_open.id, "closed": def_closed.id},
         "assignment": asg.id,
         "assignment2": asg2.id,

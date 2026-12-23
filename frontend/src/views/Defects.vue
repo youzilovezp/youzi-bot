@@ -126,12 +126,27 @@
               <router-link
                 v-if="row.requirement_id"
                 class="defect-link"
-                :to="{ path: `/projects/${row.project_id}`, query: { tab: 'docs' } }"
-                :title="row.requirement_title || '查看需求文档'"
+                :to="{ path: `/projects/${row.project_id}`, query: { tab: 'requirements' } }"
+                :title="row.requirement_title || '查看所属需求'"
               >
-                {{ row.requirement_title || '需求文档' }}
+                {{ row.requirement_title || '需求' }}
               </router-link>
               <span v-else>—</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="doc_title" title="需求文档" min-width="150">
+            <template #default="{ row }">
+              <a
+                v-if="row.doc_title"
+                class="defect-link"
+                :href="row.doc_url || '#'"
+                :target="row.doc_url && !row.doc_url.startsWith('/') ? '_blank' : undefined"
+                rel="noopener"
+                @click.stop
+              >
+                {{ row.doc_title }}
+              </a>
+              <span v-else class="note">未关联</span>
             </template>
           </vxe-column>
           <vxe-column field="severity" title="严重度" width="84">
@@ -283,7 +298,7 @@ async function loadFilterDocs(pid) {
   if (!pid) return
   filterDocsLoading.value = true
   try {
-    filterDocs.value = (await api.projectDocs(pid)) || []
+    filterDocs.value = (await api.projectRequirements(pid)) || []
   } catch {
     filterDocs.value = []
   } finally {

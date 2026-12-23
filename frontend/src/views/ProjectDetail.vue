@@ -25,6 +25,7 @@
 
     <n-tabs :value="tab" class="pd-tabs" @update:value="setTab">
       <n-tab name="overview">概览</n-tab>
+      <n-tab name="requirements">需求</n-tab>
       <n-tab name="docs">需求文档</n-tab>
       <n-tab name="rounds">验收轮次</n-tab>
     </n-tabs>
@@ -99,6 +100,10 @@
         <OverviewTab :project-id="projectId" @changed="load" />
       </div>
 
+      <div v-if="visited.requirements" v-show="tab === 'requirements'">
+        <RequirementsTab :project-id="projectId" />
+      </div>
+
       <div v-if="visited.docs" v-show="tab === 'docs'">
         <DocsTab :project-id="projectId" />
       </div>
@@ -126,6 +131,7 @@ import { formatDateTime } from '../utils/format.js'
 import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import OverviewTab from './tabs/OverviewTab.vue'
+import RequirementsTab from './tabs/RequirementsTab.vue'
 import DocsTab from './tabs/DocsTab.vue'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 import { passConfirmText } from '../roundVerdict.js'
@@ -138,7 +144,7 @@ const projectId = computed(() => route.params.id)
  *  没带 query 时默认落在「概览」。
  *  这个页面只管「项目的资料与度量」（概览 / 需求文档 / 验收轮次）；
  *  干活的看板是另一个页面 /board，侧栏只有那一个入口，不再在这里重复。 */
-const TAB_KEYS = ['overview', 'docs', 'rounds']
+const TAB_KEYS = ['overview', 'requirements', 'docs', 'rounds']
 
 const tab = computed({
   get: () => {
@@ -159,6 +165,7 @@ function setTab(v) {
 /** 记录哪些 Tab 已经打开过（首次打开才挂载，之后用 v-show 保留状态） */
 const visited = ref({
   overview: false,
+  requirements: false,
   docs: false,
   rounds: false,
 })

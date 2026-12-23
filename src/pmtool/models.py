@@ -231,6 +231,43 @@ class Board(Base):
 
 
 # ---------------------------------------------------------------------------
+# requirement（需求：项目 1:N 需求；需求下的任务卡片与缺陷都挂在需求上）
+# ---------------------------------------------------------------------------
+class Requirement(Base):
+    """需求：项目里要做的一件事（需求名）。
+
+    需求与需求文档是两回事：
+    - 需求 = 要做的事（本表），一条需求下可以有任务卡片（follow_ups）和缺陷（defects）；
+    - 需求文档（requirement_docs）= 这个需求的资料（飞书链接/上传文件），
+      需求用 doc_id 可选关联一份文档；有了需求卡片/缺陷自动就能带出需求文档。
+    """
+
+    __tablename__ = "requirements"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    doc_id: Mapped[str | None] = mapped_column(
+        ForeignKey("requirement_docs.id", ondelete="SET NULL")
+    )
+    # 进行中 / 已完成（轻量状态，不做复杂流程）
+    status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="进行中", server_default=text("'进行中'")
+    )
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("status IN ('进行中','已完成')", name="ck_requirement_status"),
+        Index("ix_requirements_project", "project_id"),
+    )
+
+
+# ---------------------------------------------------------------------------
 # requirement_doc
 # ---------------------------------------------------------------------------
 class RequirementDoc(Base):
@@ -453,7 +490,7 @@ class Defect(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     requirement_id: Mapped[str] = mapped_column(
-        ForeignKey("requirement_docs.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("requirements.id", ondelete="CASCADE"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text)
@@ -500,6 +537,10 @@ class FollowUp(Base):
     # 验收打回 / 日常 / 线上 / 客户
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="日常")
     project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"))
+    # 看板上的卡片 = 需求下的任务：关联到需求（requirement_id），需求文档由需求自动带出
+    requirement_id: Mapped[str | None] = mapped_column(
+        ForeignKey("requirements.id", ondelete="SET NULL")
+    )
     rejection_id: Mapped[str | None] = mapped_column(ForeignKey("rejections.id"))
     severity: Mapped[str] = mapped_column(String(8), nullable=False, default="P2")
     priority: Mapped[str] = mapped_column(String(8), nullable=False, default="P2")
@@ -543,6 +584,7 @@ class FollowUp(Base):
             name="ck_follow_up_responsibility",
         ),
         Index("ix_follow_ups_project", "project_id"),
+        Index("ix_follow_ups_requirement", "requirement_id"),
         Index("ix_follow_ups_rejection", "rejection_id"),
         Index("ix_follow_ups_assignee", "assignee_id"),
         # 短码全局唯一：同一前缀下序号不得重复

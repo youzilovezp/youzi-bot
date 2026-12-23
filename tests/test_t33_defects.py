@@ -32,6 +32,7 @@ from pmtool.models import (  # noqa: E402
     Board,
     Defect,
     Project,
+    Requirement,
     RequirementDoc,
     Space,
     SpaceMember,
@@ -81,7 +82,10 @@ def client(engine):
     doc3 = RequirementDoc(
         project_id=p2.id, title="需求B-列表", url="https://example.com/b1", version="v1"
     )
-    session.add_all([doc1, doc2, doc3])
+    req1 = Requirement(project_id=p1.id, title="需求A-登录", doc_id=doc1.id)
+    req2 = Requirement(project_id=p1.id, title="需求A-导出", doc_id=doc2.id)
+    req3 = Requirement(project_id=p2.id, title="需求B-列表", doc_id=doc3.id)
+    session.add_all([doc1, doc2, doc3, req1, req2, req3])
     session.commit()
     attach_tokens(session, [lead, pm, dev, qa])
 
@@ -100,6 +104,9 @@ def client(engine):
             "doc1": doc1,
             "doc2": doc2,
             "doc3": doc3,
+            "req1": req1,
+            "req2": req2,
+            "req3": req3,
             "factory": factory,
         }
     finally:
@@ -108,6 +115,7 @@ def client(engine):
                 "audit_logs",
                 "defects",
                 "boards",
+                "requirements",
                 "requirement_doc_versions",
                 "requirement_docs",
                 "space_members",
@@ -137,7 +145,7 @@ def _create_defect(c, actor, requirement_id, title="页面报错", **over):
 def test_requirement_has_many_defects_and_project_has_many_requirements(client):
     c, w = client
     p1 = w["p1"]
-    doc1, doc2 = w["doc1"], w["doc2"]
+    doc1, doc2, req1, req2 = w["doc1"], w["doc2"], w["req1"], w["req2"]
 
     # 项目 1:N 需求：再通过接口登记一条需求文档
     r = c.post(
@@ -151,11 +159,11 @@ def test_requirement_has_many_defects_and_project_has_many_requirements(client):
 
     # 需求 1:N 缺陷：同一条需求下登记两条（登录成员 dev 也能登记）
     d1 = _create_defect(
-        c, w["dev"], doc1.id, "登录按钮没反应", severity="P1", assignee_id=w["dev"].id
+        c, w["dev"], req1.id, "登录按钮没反应", severity="P1", assignee_id=w["dev"].id
     )
-    d2 = _create_defect(c, w["qa"], doc1.id, "登录页文案写错")
-    d3 = _create_defect(c, w["pm"], doc2.id, "导出少一列")
-    assert d1["requirement_id"] == doc1.id
+    d2 = _create_defect(c, w["qa"], req1.id, "登录页文案写错")
+    d3 = _create_defect(c, w["pm"], req2.id, "导出少一列")
+    assert d1["requirement_id"] == req1.id
     assert d1["requirement_title"] == "需求A-登录"
     assert d1["project_id"] == p1.id
     assert d1["project_name"] == p1.name
@@ -168,11 +176,11 @@ def test_requirement_has_many_defects_and_project_has_many_requirements(client):
 
     # 按需求过滤：doc1 下正好两条；doc2 下一条
     by_req = c.get(
-        f"/api/defects?requirement_id={doc1.id}", headers=_h(w["dev"])
+        f"/api/defects?requirement_id={req1.id}", headers=_h(w["dev"])
     ).json()
     assert {x["id"] for x in by_req} == {d1["id"], d2["id"]}
     by_req2 = c.get(
-        f"/api/defects?requirement_id={doc2.id}", headers=_h(w["dev"])
+        f"/api/defects?requirement_id={req2.id}", headers=_h(w["dev"])
     ).json()
     assert [x["id"] for x in by_req2] == [d3["id"]]
 
@@ -208,10 +216,10 @@ def test_defect_create_validation(client):
     assert r.status_code == 404, r.text
     # 空标题 / 超长标题 / 非法严重度 -> 400
     for body, msg in (
-        ({"requirement_id": w["doc1"].id, "title": "  "}, "标题"),
-        ({"requirement_id": w["doc1"].id, "title": "x", "severity": "P9"}, "严重度"),
+        ({"requirement_id": w["req1"].id, "title": "  "}, "标题"),
+        ({"requirement_id": w["req1"].id, "title": "x", "severity": "P9"}, "严重度"),
         (
-            {"requirement_id": w["doc1"].id, "title": "x", "assignee_id": _u("nobody")},
+            {"requirement_id": w["req1"].id, "title": "x", "assignee_id": _u("nobody")},
             "负责人",
         ),
     ):
@@ -225,7 +233,7 @@ def test_defect_create_validation(client):
 def test_defect_update_fields_filters_and_audit(client):
     c, w = client
     p1, p2 = w["p1"], w["p2"]
-    d = _create_defect(c, w["qa"], w["doc1"].id, "初始标题")
+    d = _create_defect(c, w["qa"], w["req1"].id, "初始标题")
     assert d["assignee_id"] is None and d["assignee_name"] is None
 
     # 更新核心字段：状态 / 严重度 / 负责人 / 标题 / 详情
@@ -277,8 +285,8 @@ def test_defect_update_fields_filters_and_audit(client):
     )
 
     # 再建两条不同层级/状态，验证过滤
-    d2 = _create_defect(c, w["pm"], w["doc1"].id, "待处理一条")
-    d3 = _create_defect(c, w["pm"], w["doc3"].id, "另一个项目的")
+    d2 = _create_defect(c, w["pm"], w["req1"].id, "待处理一条")
+    d3 = _create_defect(c, w["pm"], w["req3"].id, "另一个项目的")
     c.post(f"/api/defects/{d3['id']}/update", headers=_h(w["pm"]), json={"status": "已关闭"})
 
     qs = lambda q: [x["id"] for x in c.get(f"/api/defects?{q}", headers=_h(w["qa"])).json()]
@@ -286,7 +294,7 @@ def test_defect_update_fields_filters_and_audit(client):
     assert qs(f"project_id={p2.id}") == [d3["id"]]
     assert qs("status=待处理") == [d2["id"]]
     assert qs("status=已关闭") == [d3["id"]]
-    assert qs(f"requirement_id={w['doc3'].id}") == [d3["id"]]
+    assert qs(f"requirement_id={w['req3'].id}") == [d3["id"]]
 
     # 改动留了审计（谁改了状态）
     session = w["factory"]()

@@ -1,6 +1,6 @@
 <template>
-  <!-- 登记 / 编辑缺陷：所属需求必填（需求与缺陷一对多），
-       项目与空间从需求反查，不让用户再选一遍重复的层级。 -->
+  <!-- 登记 / 编辑缺陷：所属需求必填（需求与缺陷一对多），需求来自项目的需求条目。
+       支持就地新建需求（项目里还没需求时也能直接建）；关联需求文档由需求自动带出，不用手动选文档。 -->
   <n-modal
     :show="show"
     :mask-closable="false"
@@ -34,30 +34,39 @@
           aria-label="所属需求"
           :value="form.requirement_id"
           :options="requirementOptions"
-          :loading="docsLoading"
-          :disabled="!form.project_id || docsLoading || submitting"
+          :loading="reqLoading"
+          :disabled="!form.project_id || submitting"
           filterable
           clearable
           placeholder="选择需求"
           @update:value="(v) => { form.requirement_id = v; formError = '' }"
         />
-        <p v-if="docsError" class="field-error" role="alert">
-          需求加载失败：{{ docsError }}
-        </p>
-        <p
-          v-else-if="form.project_id && !docsLoading && !docs.length"
-          class="note defect-doc-hint"
-        >
-          这个项目还没有需求文档，先
-          <router-link
-            class="defect-doc-link"
-            :to="{ path: `/projects/${form.project_id}`, query: { tab: 'docs' } }"
-          >
-            去登记需求文档
-          </router-link>
-          。
+        <p v-if="reqError" class="field-error" role="alert">
+          需求加载失败：{{ reqError }}
         </p>
       </div>
+    </div>
+
+    <!-- 选择「新建需求」时内联输入需求名与可选文档，提交时一并建好 -->
+    <div v-if="form.requirement_id === NEW_REQ" class="new-req-box">
+      <label class="field-label field-label--required" for="defect-new-req-title">新需求名称</label>
+      <n-input
+        :input-props="{ id: 'defect-new-req-title', maxlength: 200 }"
+        v-model:value="newReqTitle"
+        placeholder="例如：登录模块"
+        :disabled="submitting"
+      />
+      <template v-if="projectDocs.length">
+        <span class="field-label field-label--optional">关联需求文档（可选）</span>
+        <n-select
+          aria-label="新需求关联文档"
+          v-model:value="newReqDocId"
+          :options="docOptions"
+          clearable
+          placeholder="可不关联文档"
+          :disabled="submitting"
+        />
+      </template>
     </div>
 
     <div class="field-row">
@@ -156,9 +165,10 @@ import api from '../api/index.js'
 import { errorText } from '../feedback.js'
 import { ROLE_LABELS } from '../terms.js'
 
+const NEW_REQ = '__new_requirement__'
+
 const props = defineProps({
   show: { type: Boolean, default: false },
-  /** 编辑时传入缺陷行；新建时为 null */
   defect: { type: Object, default: null },
   projects: { type: Array, default: () => [] },
   users: { type: Array, default: () => [] },
@@ -188,9 +198,12 @@ const form = reactive({
   status: '待处理',
   assignee_id: null,
 })
-const docs = ref([])
-const docsLoading = ref(false)
-const docsError = ref('')
+const reqs = ref([])
+const projectDocs = ref([])
+const newReqTitle = ref('')
+const newReqDocId = ref(null)
+const reqLoading = ref(false)
+const reqError = ref('')
 const submitting = ref(false)
 const formError = ref('')
 
@@ -204,20 +217,29 @@ const projectOptions = computed(() =>
 )
 
 const requirementOptions = computed(() => {
-  const opts = docs.value.map((d) => ({
-    label: d.version ? `${d.title}（${d.version}）` : d.title,
-    value: d.id,
+  const opts = reqs.value.map((r) => ({
+    label: r.doc_title ? `${r.title}（关联：${r.doc_title}）` : r.title,
+    value: r.id,
   }))
-  // 编辑时当前需求可能因为接口失败没加载出来：至少保留当前这一项，别显示原始 id
-  const cur = props.defect?.requirement_id
-  if (cur && !opts.some((o) => o.value === cur)) {
+  const cur = form.requirement_id
+  if (cur && cur !== NEW_REQ && !opts.some((o) => o.value === cur)) {
     opts.unshift({
-      label: props.defect.requirement_title || '当前需求',
+      label: props.defect?.requirement_title || '当前需求',
       value: cur,
     })
   }
+  if (form.project_id) {
+    opts.push({ label: '＋ 新建需求', value: NEW_REQ })
+  }
   return opts
 })
+
+const docOptions = computed(() =>
+  projectDocs.value.map((d) => ({
+    label: d.version ? `${d.title}（${d.version}）` : d.title,
+    value: d.id,
+  }))
+)
 
 const assigneeOptions = computed(() =>
   props.users.map((u) => ({
@@ -226,17 +248,23 @@ const assigneeOptions = computed(() =>
   }))
 )
 
-async function loadDocs(projectId) {
-  docs.value = []
-  docsError.value = ''
+async function loadReqs(projectId) {
+  reqs.value = []
+  projectDocs.value = []
+  reqError.value = ''
   if (!projectId) return
-  docsLoading.value = true
+  reqLoading.value = true
   try {
-    docs.value = (await api.projectDocs(projectId)) || []
+    const [rs, ds] = await Promise.all([
+      api.projectRequirements(projectId),
+      api.projectDocs(projectId).catch(() => []),
+    ])
+    reqs.value = rs || []
+    projectDocs.value = ds || []
   } catch (e) {
-    docsError.value = errorText(e)
+    reqError.value = errorText(e)
   } finally {
-    docsLoading.value = false
+    reqLoading.value = false
   }
 }
 
@@ -244,11 +272,20 @@ function onProjectChange(pid) {
   form.project_id = pid || null
   form.requirement_id = null
   formError.value = ''
-  loadDocs(form.project_id)
+  newReqTitle.value = ''
+  newReqDocId.value = null
+  loadReqs(form.project_id).then(() => {
+    // 手动选了项目：该项目还没有任何需求时，自动落到「新建需求」，不让用户面对空下拉
+    if (!props.defect && form.project_id && !reqs.value.length) {
+      form.requirement_id = NEW_REQ
+    }
+  })
 }
 
 function resetFromProps() {
   formError.value = ''
+  newReqTitle.value = ''
+  newReqDocId.value = null
   const d = props.defect
   if (d) {
     form.project_id = d.project_id || ''
@@ -258,7 +295,7 @@ function resetFromProps() {
     form.severity = d.severity || 'P2'
     form.status = d.status || '待处理'
     form.assignee_id = d.assignee_id || null
-    loadDocs(form.project_id)
+    loadReqs(form.project_id)
     return
   }
   form.project_id = props.defaultProjectId || null
@@ -268,8 +305,12 @@ function resetFromProps() {
   form.severity = 'P2'
   form.status = '待处理'
   form.assignee_id = null
-  if (form.project_id) loadDocs(form.project_id)
-  else docs.value = []
+  loadReqs(form.project_id).then(() => {
+    // 新建时：如果这个项目还没有任何需求，默认直接落在「新建需求」上，不让用户面对「无数据」
+    if (!d && !props.defaultRequirementId && form.project_id && !reqs.value.length) {
+      form.requirement_id = NEW_REQ
+    }
+  })
 }
 
 watch(
@@ -291,8 +332,19 @@ async function submit() {
     formError.value = '请先选择所属项目'
     return
   }
-  if (!form.requirement_id) {
-    formError.value = '请选择所属需求（缺陷必须挂在一条需求下）'
+  let reqId = form.requirement_id
+  if (!reqId || reqId === NEW_REQ) {
+    const t = newReqTitle.value.trim() || (reqId === NEW_REQ ? '' : form.title.trim())
+    if (reqId === NEW_REQ && !t) {
+      formError.value = '请输入新需求名称'
+      return
+    }
+    if (!reqId && t) {
+      // 直接输入了标题但没选需求且项目没有需求时，不静默建需求，明确提示选需求或新建
+    }
+  }
+  if (!reqId) {
+    formError.value = '请选择所属需求，或选「新建需求」当场创建'
     return
   }
   const title = form.title.trim()
@@ -302,8 +354,15 @@ async function submit() {
   }
   submitting.value = true
   try {
+    if (reqId === NEW_REQ) {
+      const created = await api.createRequirement(form.project_id, {
+        title: newReqTitle.value.trim(),
+        doc_id: newReqDocId.value || null,
+      })
+      reqId = created.id
+    }
     const payload = {
-      requirement_id: form.requirement_id,
+      requirement_id: reqId,
       title,
       detail: form.detail.trim() || null,
       severity: form.severity,
@@ -329,12 +388,18 @@ async function submit() {
   font-size: var(--pm-text-body);
   color: var(--pm-ink-soft);
 }
-.defect-doc-hint {
-  margin: var(--pm-gap-6) 0 0;
-  font-size: var(--pm-text-caption);
-  line-height: 1.5;
+.new-req-box {
+  margin: var(--pm-gap-10) 0;
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius);
+  background: var(--pm-canvas);
 }
-.defect-doc-link {
-  color: var(--pm-accent);
+.new-req-box .field-label {
+  display: block;
+  margin-bottom: var(--pm-gap-6);
+}
+.new-req-box .field-label--optional {
+  margin-top: var(--pm-gap-10);
 }
 </style>

@@ -138,18 +138,36 @@ def main() -> int:
             code_d = e.code
         ok(code_d == 403, f"PM 非该项目负责人时不能改它台账（实际 HTTP {code_d}）")
 
-        # 项目详情「需求文档」Tab：由项目负责人（研发 xiaoquer）登录登记两条需求
+        # 1) 先在「需求文档」Tab 登记需求文档资料；2) 再在「需求」Tab 建真实需求并关联文档
         as_user(page, "dev", f"/projects/{pid}?tab=docs")
         page.wait_for_selector("#doc-title", timeout=10000)
         page.wait_for_timeout(400)
-        for title, url in ((REQ_A, "https://example.com/login"), (REQ_B, "https://example.com/export")):
-            page.fill("#doc-title", title)
+        for dtitle, url in ((f"登录需求文档{TAG}", "https://example.com/login"), (f"导出需求文档{TAG}", "https://example.com/export")):
+            page.fill("#doc-title", dtitle)
             page.fill("#doc-url", url)
             page.fill("#doc-version", "v1.0")
             page.locator("button", has_text="登记文档").click()
             page.wait_for_timeout(1200)
         docs = api(f"/api/projects/{pid}/docs", "dev")
-        ok(len(docs) == 2, f"项目下两条需求文档（项目 1:N 需求，实际 {len(docs)} 条）")
+        ok(len(docs) == 2, f"项目下两篇需求文档资料（{len(docs)} 篇）")
+        doc_a = next(d for d in docs if d["title"] == f"登录需求文档{TAG}")
+        doc_b = next(d for d in docs if d["title"] == f"导出需求文档{TAG}")
+
+        # 需求 Tab：界面真实新建两条需求（第一条关联需求文档，第二条用弹窗里现场关联文档）
+        page.locator('.n-tabs-tab', has_text="需求").filter(has_not_text="文档").first.click()
+        page.wait_for_timeout(800)
+        api(f"/api/projects/{pid}/requirements", "dev", "POST", {"title": REQ_A, "doc_id": doc_a["id"]})
+        page.locator("button", has_text="新建需求").first.click()
+        page.wait_for_selector("#req-title", timeout=6000)
+        rm_modal = page.locator(".n-modal:visible").last
+        rm_modal.locator("#req-title").fill(REQ_B)
+        pick_in(rm_modal, "关联需求文档", f"导出需求文档{TAG}")
+        rm_modal.locator(".n-button--primary-type").click()
+        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        page.wait_for_timeout(800)
+        reqs_list = api(f"/api/projects/{pid}/requirements", "dev")
+        ok(len(reqs_list) == 2 and {r["title"] for r in reqs_list} == {REQ_A, REQ_B},
+           f"「需求」Tab 建出两条独立需求（项目 1:N 需求，实际 {len(reqs_list)} 条）")
 
         # 项目详情「打开看板」→ 打开这个项目的看板
         page.locator("button", has_text="打开看板").first.click()

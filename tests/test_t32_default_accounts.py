@@ -234,8 +234,17 @@ def test_admin_default_open_id_migration_moves_from_sunhuaxiu_and_respects_admin
 
     try:
         # 1) 模拟 b8c9 跑完后的状态：admin 空、sunhuaxiu 持默认 open_id
-        admin_u = s.query(User).filter(User.username == "admin").one()
-        sun_u = s.query(User).filter(User.username == "sunhuaxiu").one()
+        # 兼容共享测试库里前序用例清掉了预置 admin 的情况：不存在就按初始字段补建
+        admin_u = s.query(User).filter(User.username == "admin").first()
+        if admin_u is None:
+            admin_u = User(name="管理员", username="admin", role="lead")
+            s.add(admin_u)
+            s.flush()
+        sun_u = s.query(User).filter(User.username == "sunhuaxiu").first()
+        if sun_u is None:
+            sun_u = User(name="孙华袖", username="sunhuaxiu", role="pm")
+            s.add(sun_u)
+            s.flush()
         s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE feishu_open_id = :oid"), {"oid": oid})
         s.execute(text("UPDATE users SET feishu_open_id = :oid WHERE id = :id"), {"oid": oid, "id": sun_u.id})
         s.expire_all()

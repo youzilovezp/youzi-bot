@@ -217,6 +217,20 @@ def main() -> int:
         docs = api(f"/api/projects/{pid_a}/docs", "admin")
         ok(len(docs) == 1, "需求文档通过界面登记成功（供缺陷归属与验收版本快照）")
 
+        # 在「需求」Tab 新建一条真实需求并关联刚传的文档：需求与需求文档分开
+        page.goto(f"{UI}/projects/{pid_a}?tab=requirements")
+        page.locator("button", has_text="新建需求").first.wait_for(state="visible", timeout=10000)
+        page.wait_for_timeout(400)
+        page.locator("button", has_text="新建需求").first.click()
+        page.wait_for_selector("#req-title", timeout=8000)
+        req_modal = page.locator(".n-modal:visible").last
+        req_modal.locator("#req-title").fill(f"需求-{TAG}")
+        pick_in(req_modal, "关联需求文档", f"需求文档-{TAG}")
+        req_modal.locator(".n-button--primary-type").click()
+        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        page.wait_for_timeout(600)
+        ok(len(api(f"/api/projects/{pid_a}/requirements", "admin")) == 1, "需求 Tab 新建需求并关联需求文档成功")
+
         # 看板加卡片：选项目 A、严重度 P1
         page.goto(f"{UI}/board?space={row_a_now['space_id']}")
         page.wait_for_timeout(1500)
@@ -226,6 +240,7 @@ def main() -> int:
         fmodal.locator("#create-fu-title").fill(f"页面白屏问题-{TAG}")
         pick_in(fmodal, "新建工单严重度", "P1")
         pick_in(fmodal, "新建工单所属项目", PROJ_A)
+        pick_in(fmodal, "新建工单所属需求", f"需求-{TAG}")
         fmodal.locator("button", has_text="建好工单").click()
         # 建卡成功后看板会自动打开这张新卡的详情弹窗（.fu-modal），关掉它继续后续验证
         page.wait_for_selector(".fu-modal", state="visible", timeout=8000)
@@ -237,7 +252,7 @@ def main() -> int:
             page.wait_for_timeout(400)
         page.wait_for_timeout(1600)
         fu_rows = api(f"/api/follow-ups?project_id={pid_a}", "admin")
-        ok(any(x["title"] == f"页面白屏问题-{TAG}" and x["project_id"] == pid_a for x in fu_rows),
+        ok(any(x["title"] == f"页面白屏问题-{TAG}" and x["project_id"] == pid_a and x["requirement_title"] == f"需求-{TAG}" for x in fu_rows),
            f"看板添加的 P1 工单挂在项目 A 下（库内查到 {len(fu_rows)} 条）")
 
         # 缺陷页登记 P1 缺陷
@@ -248,7 +263,7 @@ def main() -> int:
         dmodal = page.locator(".n-modal:visible").last
         pick_in(dmodal, "所属项目", PROJ_A)
         page.wait_for_timeout(500)
-        pick_in(dmodal, "所属需求", f"需求文档-{TAG}")
+        pick_in(dmodal, "所属需求", f"需求-{TAG}")
         dmodal.locator("#defect-title").fill(f"导出崩溃缺陷-{TAG}")
         pick_in(dmodal, "缺陷严重度", "P1")
         dmodal.locator(".n-button--primary-type").last.click()

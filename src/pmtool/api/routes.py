@@ -136,6 +136,7 @@ class CreateFollowUpIn(BaseModel):
     source: str = "日常"
     severity: str = "P2"
     project_id: str | None = None
+    requirement_id: str | None = None
     assignee_id: str | None = None
 
 
@@ -196,6 +197,7 @@ def api_create_follow_up(body: CreateFollowUpIn, session: SessionDep, user: User
             source=body.source,
             severity=body.severity,
             project_id=body.project_id,
+            requirement_id=body.requirement_id,
             assignee_id=body.assignee_id,
         )
     except cmd.NotFound as e:

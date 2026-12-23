@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from pmtool.models import FollowUp, Project, User
+from pmtool.models import FollowUp, Project, Requirement, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import follow_up_codes as codes_svc
 from pmtool.services import notify as notify_svc
@@ -45,6 +45,7 @@ def create_follow_up(
     severity: str = "P2",
     project_id: str | None = None,
     assignee_id: str | None = None,
+    requirement_id: str | None = None,
 ) -> CreateFollowUpResult:
     """新建一张快速跟进工单（登录成员都可登记日常问题）。"""
     title = (title or "").strip()
@@ -67,6 +68,17 @@ def create_follow_up(
     else:
         project_id = None
 
+    # 卡片定位 = 需求下的任务：关联了需求则需求必须属于该项目的真实需求；
+    # 给了 requirement_id 没给 project_id 时，由需求反查补上项目，避免卡片又落空间外。
+    if requirement_id:
+        req = session.get(Requirement, requirement_id)
+        if req is None:
+            raise CommandError("所属需求不存在")
+        if project_id and req.project_id != project_id:
+            raise CommandError("所选需求不属于该项目，请选这个项目下的需求")
+        if not project_id:
+            project_id = req.project_id
+
     if assignee_id:
         if session.get(User, assignee_id) is None:
             raise CommandError("负责人不存在")
@@ -88,6 +100,7 @@ def create_follow_up(
         detail=detail_text,
         source=source,
         project_id=project_id,
+        requirement_id=requirement_id or None,
         severity=severity,
         priority=severity,
         status="待处理",
