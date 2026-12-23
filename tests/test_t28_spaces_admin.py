@@ -461,6 +461,6 @@ def test_activity_hides_internal_fields_and_translates_values(client, db):
         assert "origin_assignment_id" not in joined
         assert not any("047a8170-" in t for t in texts)
         assert any("负责人" in t and "李四" in t for t in texts), texts
-        assert any("修复时间" in t and "12-22 10:01" in t for t in texts), texts
+        assert any("修复时间" in t and "12-22 18:01" in t for t in texts), texts
     finally:
         s.rollback()

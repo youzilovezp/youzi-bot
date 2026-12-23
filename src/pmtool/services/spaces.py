@@ -77,8 +77,25 @@ _UUID_RE = re.compile(
 )
 
 
+def _human_time_local(raw: str) -> str | None:
+    """把审计里的 ISO 时间（多为 UTC）转成业务本地时区（Asia/Shanghai）的 `MM-DD HH:mm`。
+
+    之前在 Python 里直接 strftime(dt) 没做时区换算，导致正文里的「修复时间 06:15」
+    与右侧本地操作时间「14:15」相差 8 小时（06:15 UTC 就是北京 14:15）。
+    """
+    from zoneinfo import ZoneInfo
+
+    try:
+        dt = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=ZoneInfo("UTC"))
+    return dt.astimezone(ZoneInfo("Asia/Shanghai")).strftime("%m-%d %H:%M")
+
+
 def _human_value(session: Session, field: str, raw: str | None) -> str | None:
-    """把审计值翻成人话：UUID 翻人名，ISO 时间格式化，长文本截断。"""
+    """把审计值翻成人话：UUID 翻人名，ISO 时间转本地，长文本截断。"""
     if raw is None or raw == "":
         return None
     s = str(raw)
@@ -91,11 +108,9 @@ def _human_value(session: Session, field: str, raw: str | None) -> str | None:
         # 非白名单字段里混入的纯 id 不值得占一行动态
         return None
     if field in TIME_FIELDS:
-        try:
-            dt = datetime.fromisoformat(s)
-            return dt.strftime("%m-%d %H:%M")
-        except ValueError:
-            pass
+        fmt = _human_time_local(s)
+        if fmt:
+            return fmt
     if s.startswith("{") or s.startswith("["):
         return None
     return s if len(s) <= 36 else f"{s[:34]}…"
@@ -536,66 +551,180 @@ def set_board_status(session: Session, actor: User, project_id: str, status: str
 # ---------------------------------------------------------------------------
 # 看板动态（概览右栏）
 # ---------------------------------------------------------------------------
-def project_activity(session: Session, project_id: str, limit: int = 12) -> list[dict]:
-    """这个看板最近的改动：项目本身 + 它下面工单的审计记录。
+# 显示优先级：先看状态/阶段，再看负责人/标题等关键字段
+_ACTIVITY_FIELD_ORDER = [
+    "status",
+    "result",
+    "board_status",
+    "assignee_id",
+    "pm_id",
+    "name",
+    "title",
+    "severity",
+]
 
-    只读 audit_logs，不新造「动态」表 —— 所有能改看板与工单的入口本来就写了
-    审计，另开一张表只会两边对不上。
+
+def _summarize_activity_group(
+    session: Session, entity: str, logs: list[AuditLog]
+) -> tuple[str, str]:
+    """把「同一人对同一对象的同一次操作」归纳成一句话。返回 (正文不含操作人, 类型)。
+
+    正文不含操作人与工单号前缀，由调用方拼装，前端可把操作人和工单号分样式显示。
     """
-    fu_ids = session.execute(
-        select(FollowUp.id).where(FollowUp.project_id == project_id)
-    ).scalars().all()
-    fu_codes = dict(
-        session.execute(
-            select(FollowUp.id, FollowUp.code).where(FollowUp.project_id == project_id)
-        ).all()
+    by_field: dict[str, AuditLog] = {}
+    for lg in logs:  # logs 已按 id 倒序，同字段保留最后一次
+        by_field.setdefault(lg.field, lg)
+
+    status_log = by_field.get("status")
+    is_create = (
+        status_log is not None
+        and not (status_log.old_value or "")
+        and bool(status_log.new_value)
     )
+    if entity == "follow_up" and is_create:
+        bits = []
+        sev = by_field.get("severity")
+        if sev is not None and sev.new_value:
+            bits.append(str(sev.new_value))
+        if status_log.new_value:
+            bits.append(str(status_log.new_value))
+        tail = f"（{' · '.join(bits)}）" if bits else ""
+        return f"新建了工单{tail}", "create"
+
+    # 项目改名首次写入（name 从空 → 项目名）
+    if entity == "project":
+        name_log = by_field.get("name")
+        if name_log is not None and not (name_log.old_value or "") and name_log.new_value:
+            return f"创建了项目「{name_log.new_value}」", "create"
+
+    # 状态变化同时写的时间字段合并进备注，不单独刷屏
+    time_notes: list[str] = []
+    for tf, tlabel in (("resolved_at", "修复时间"), ("verified_at", "验证时间")):
+        tl = by_field.pop(tf, None)
+        if tl is None:
+            continue
+        tv = _human_value(session, tf, tl.new_value)
+        if not tv:
+            continue
+        if status_log is not None:
+            time_notes.append(f"{tlabel} {tv}")
+        else:
+            phrases_time_only = f"{tlabel}设为 {tv}"
+            time_notes.append(phrases_time_only)
+
+    phrases: list[str] = []
+    ordered = sorted(
+        by_field.keys(),
+        key=lambda f: (
+            _ACTIVITY_FIELD_ORDER.index(f) if f in _ACTIVITY_FIELD_ORDER else 99
+        ),
+    )
+    for f in ordered:
+        lg = by_field[f]
+        label = FIELD_LABELS.get(f)
+        if not label:
+            continue
+        if f == "board_status":
+            label = "看板状态"
+        old = _human_value(session, f, lg.old_value)
+        new = _human_value(session, f, lg.new_value)
+        if lg.old_value not in (None, "") and old is None and new is None:
+            continue
+        if old is not None and new is not None:
+            phrases.append(f"将{label}从「{old}」改为「{new}」")
+        elif new is None and old is not None:
+            phrases.append(f"清空了{label}")
+        elif old is None and new is not None:
+            phrases.append(f"{label}设为「{new}」")
+
+    if not phrases and not time_notes:
+        return "", "other"
+    if not phrases:
+        body = "；".join(time_notes)
+        return body, "change"
+    body = "；".join(phrases)
+    if time_notes and status_log is not None:
+        body += "（" + "，".join(time_notes) + "）"
+    elif time_notes:
+        body += "；" + "；".join(time_notes)
+    return body, "change"
+
+
+def project_activity(session: Session, project_id: str, limit: int = 12) -> list[dict]:
+    """这个项目的最近动态：来自 audit_logs，按「同一对象 + 同一人 + 同一时刻（1.5 秒内）」合并。
+
+    只读审计表、不新造动态表；把一次操作产生的多个字段合并成一句话，
+    工单动态带上工单标题与编号（code）方便扫读。
+    """
+    fu_rows = session.execute(
+        select(FollowUp.id, FollowUp.code, FollowUp.title).where(
+            FollowUp.project_id == project_id
+        )
+    ).all()
+    fu_codes = {fid: (code, title) for fid, code, title in fu_rows}
     cond = [
         (AuditLog.entity == "project") & (AuditLog.entity_id == project_id),
     ]
-    if fu_ids:
-        cond.append((AuditLog.entity == "follow_up") & (AuditLog.entity_id.in_(fu_ids)))
+    if fu_codes:
+        cond.append(
+            (AuditLog.entity == "follow_up") & (AuditLog.entity_id.in_(list(fu_codes)))
+        )
 
     rows = session.execute(
         select(AuditLog)
         .where(or_(*cond))
         .order_by(AuditLog.at.desc(), AuditLog.id.desc())
-        # 多捞一些再按「人能看懂的字段」过滤：内部字段（外键 id / undo_of 等）不展示
-        .limit(max(limit * 8, 120))
+        .limit(max(limit * 20, 200))
     ).scalars().all()
 
-    out: list[dict] = []
+    # 先按「相邻连续、同一人对同一对象、间隔 ≤ 1.5 秒」归批：不跨人/跨对象合并
+    groups: list[list[AuditLog]] = []
     for log in rows:
         if log.field not in FIELD_LABELS:
             continue
-        actor = _uname(session, log.actor_id) or "系统"
-        label = FIELD_LABELS[log.field]
-        old = _human_value(session, log.field, log.old_value)
-        new = _human_value(session, log.field, log.new_value)
-        if log.old_value not in (None, "") and old is None and new is None:
+        if groups:
+            last_g = groups[-1]
+            g0 = last_g[-1]
+            if (
+                g0.entity == log.entity
+                and g0.entity_id == log.entity_id
+                and g0.actor_id == log.actor_id
+                and g0.at
+                and log.at
+                and abs((g0.at - log.at).total_seconds()) <= 1.5
+            ):
+                last_g.append(log)
+                continue
+        groups.append([log])
+
+    out: list[dict] = []
+    for g in groups:
+        g.sort(key=lambda x: x.id, reverse=True)
+        head = g[0]
+        actor = _uname(session, head.actor_id) or "系统"
+        body, kind = _summarize_activity_group(session, head.entity, g)
+        if not body:
             continue
-        if old is None and new is not None:
-            change = f"设置了{label}「{new}」"
-        elif new is None and old is not None:
-            change = f"清空了{label}（原「{old}」）"
-        elif old is not None and new is not None:
-            change = f"把{label}从「{old}」改成「{new}」"
-        else:
-            change = f"更新了{label}"
-        if log.entity == "follow_up":
-            code = fu_codes.get(log.entity_id) or ""
-            text = f"{actor} {change}（工单 {code}）" if code else f"{actor} {change}"
-        else:
-            text = f"{actor} {change}"
+        code = fu_codes.get(head.entity_id, ("", ""))[0] if head.entity == "follow_up" else ""
+        title = fu_codes.get(head.entity_id, ("", ""))[1] if head.entity == "follow_up" else ""
+        target_label = f"{code} {title}".strip() if head.entity == "follow_up" else ""
+        text = f"{actor} {body}"
+        if target_label:
+            text = f"{actor} 在工单 {code} 中{body}" if kind != "create" else f"{actor} {body}：{code}"
         out.append(
             {
-                "id": log.id,
-                "at": log.at.isoformat() if log.at else None,
+                "id": head.id,
+                "at": head.at.isoformat() if head.at else None,
                 "actor_name": actor,
-                "entity": log.entity,
-                "field": log.field,
-                "old_value": log.old_value,
-                "new_value": log.new_value,
+                "entity": head.entity,
+                "field": head.field,
+                "old_value": head.old_value,
+                "new_value": head.new_value,
+                "kind": kind,
+                "target_code": code,
+                "target_title": title,
+                "target_label": target_label,
+                "body": body,
                 "text": text,
             }
         )

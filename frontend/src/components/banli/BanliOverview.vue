@@ -128,11 +128,22 @@
         </div>
 
         <div class="bl-field">
-          <span class="bl-label">项目动态</span>
+          <div class="bl-activity-head">
+            <span class="bl-label">项目动态</span>
+            <span v-if="activity && activity.length" class="bl-hint">项目设置与旗下工单的关键改动</span>
+          </div>
           <ol v-if="activity && activity.length" class="bl-activity">
             <li v-for="a in activity" :key="a.id" class="bl-activity-row">
-              <span class="bl-activity-text">{{ a.text }}</span>
-              <time class="bl-activity-time tabular-nums" :datetime="a.at" :title="formatDateTime(a.at)">{{ shortTime(a.at) }}</time>
+              <div class="bl-activity-main">
+                <span v-if="a.target_code" class="bl-activity-tag" :title="a.target_title || ''">{{ a.target_code }}</span>
+                <span v-else class="bl-activity-tag bl-activity-tag--project">项目</span>
+                <span class="bl-activity-body">{{ a.body || a.text }}</span>
+              </div>
+              <div class="bl-activity-sub">
+                <span class="bl-activity-actor">{{ a.actor_name }}</span>
+                <span class="bl-activity-dot" aria-hidden="true">·</span>
+                <time class="bl-activity-time tabular-nums" :datetime="a.at" :title="formatDateTime(a.at)">{{ shortTime(a.at) }}</time>
+              </div>
             </li>
           </ol>
           <p v-else class="bl-hint">这个项目还没有改动记录。</p>

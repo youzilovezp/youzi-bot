@@ -278,26 +278,71 @@
   font-weight: 600;
   flex: none;
 }
+.bl-activity-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-8);
+}
 .bl-activity {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-8);
-  max-height: 15rem;
-  overflow-y: auto;
 }
 .bl-activity-row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--pm-gap-12);
-  font-size: var(--pm-text-sm);
-  color: var(--bl-ink-soft);
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pm-line);
 }
-.bl-activity-text { word-break: break-word; min-width: 0; }
-.bl-activity-time { flex: none; font-size: var(--pm-text-caption); color: var(--bl-ink-ghost); }
+.bl-activity-row:last-child { border-bottom: 0; }
+.bl-activity-row:first-child { padding-top: 6px; }
+.bl-activity-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  line-height: 1.5;
+}
+.bl-activity-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--pm-accent-subtle);
+  color: var(--pm-accent);
+  font-size: var(--pm-text-micro);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.bl-activity-tag--project {
+  background: var(--pm-tag-default-bg);
+  color: var(--pm-ink-soft);
+}
+.bl-activity-body {
+  font-size: var(--pm-text-body);
+  font-weight: 500;
+  color: var(--pm-ink);
+  word-break: break-word;
+  min-width: 0;
+}
+.bl-activity-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-soft);
+}
+.bl-activity-actor { font-weight: 500; }
+.bl-activity-dot { color: var(--pm-ink-faint); }
+.bl-activity-time { color: var(--pm-ink-soft); font-variant-numeric: tabular-nums; }
 /* ------------------------------------------------------------------ 状态 */
 .bl-state { padding: var(--pm-gap-20) 0; margin: 0; color: var(--bl-ink-ghost); }
 .bl-error {
