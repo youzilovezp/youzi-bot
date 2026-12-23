@@ -156,6 +156,10 @@ def main() -> int:
         title_new = "导出按钮点了没反应"
         page.fill("#defect-title", title_new)
         page.fill("#defect-detail", "点导出无响应，控制台报错 500")
+        # 负责人必选：没选负责人直接提交 → 客户端校验拦住
+        modal.locator(".n-button--primary-type").click()
+        page.wait_for_timeout(300)
+        ok("请选择负责人" in modal.inner_text(), "未选负责人时提示「请选择负责人」")
         modal.locator('.n-select[aria-label="缺陷严重度"]').click()
         page.wait_for_timeout(250)
         page.locator(".n-base-select-option:visible", has_text="P1").first.click()

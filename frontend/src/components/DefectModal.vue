@@ -100,14 +100,13 @@
         />
       </div>
       <div v-else>
-        <span class="field-label field-label--optional">负责人</span>
+        <span class="field-label field-label--required">负责人</span>
         <n-select
           aria-label="缺陷负责人"
           v-model:value="form.assignee_id"
           :options="assigneeOptions"
           filterable
-          clearable
-          placeholder="不选则未指派"
+          placeholder="请选择负责人"
           :disabled="submitting"
         />
       </div>
@@ -334,6 +333,10 @@ async function submit() {
   const title = form.title.trim()
   if (!title) {
     formError.value = '标题不能为空'
+    return
+  }
+  if (!isEdit.value && !form.assignee_id) {
+    formError.value = '请选择负责人'
     return
   }
   submitting.value = true
