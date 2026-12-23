@@ -226,7 +226,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import api from '../api/index.js'
-import { errorText, notify } from '../feedback.js'
+import { errorText, notify, confirm } from '../feedback.js'
 import { currentUser } from '../auth.js'
 import { formatDateTime } from '../utils/format.js'
 import { severityHint } from '../terms.js'
@@ -315,13 +315,34 @@ const overdueNow = computed(() => {
   return dueTs.value < Date.now()
 })
 
+/** 今天 0 点（本地时区），用来判断选的日期是不是过去的日子 */
+function startOfTodayTs() {
+  const now = new Date()
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+}
+
 async function saveDue(ts) {
   if (!props.item?.id || savingDue.value) return
+  if (ts != null && ts < startOfTodayTs()) {
+    const label = formatDateTime(new Date(ts).toISOString()).slice(0, 10)
+    const ok = await confirm({
+      title: '截止日期选在了过去',
+      content: `你选的是 ${label}，早于今天。设成过去的日期后这张工单会立刻算「已逾期」，确定吗？`,
+      positiveText: '确定设过去日期',
+      negativeText: '重新选',
+      type: 'warning',
+    })
+    if (!ok) return
+  }
   savingDue.value = true
   try {
-    const iso = ts == null ? null : new Date(ts).toISOString()
+    // 统一存当天本地 23:59:59 对应的 UTC 时间：截止日是「这一天过完才算逾期」，
+    // 而不是存 00:00 UTC（北京时间当天早上 08:00 就逾期，整天的活都变逾期）。
+    const d = new Date(ts)
+    const endOfDayLocal = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59)
+    const iso = ts == null ? null : endOfDayLocal.toISOString()
     await api.setFollowUpDue(props.item.id, iso)
-    notify.success(iso ? '截止日期已更新' : '截止日期已清掉')
+    notify.success(iso ? `截止日期已设为 ${formatDateTime(iso).slice(0, 10)}` : '截止日期已清掉')
     emit('changed')
   } catch (e) {
     notify.error(e)
@@ -575,9 +596,17 @@ function onUpdateShow(v) {
 .fu-due {
   display: inline-flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: var(--pm-gap-8);
+  min-width: 0;
+}
+.fu-due .n-date-picker {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .fu-due-overdue {
+  flex: none;
+  white-space: nowrap;
   font-size: var(--pm-text-caption);
   color: var(--pm-danger-strong);
   font-weight: 600;

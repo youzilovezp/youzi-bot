@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""截止日期与逾期判定回归（复现：选今天也显示逾期 / 日历英文 / 徽标竖排）。
+
+复现场景：
+  1. 之前选「今天」当截止日期存的是 00:00，到了中午就已经算逾期 →「一直显示逾期」；
+  2. 日期选择器是英文（Dec 2026 / Su Mo Tu），用户容易误点过去日期；
+  3. 选过去日期不确认直接存库；「已逾期」三个字被挤成竖排两行。
+
+用法（隔离栈）：
+    bash scripts/ui_verify_isolated.sh ui_due_date_test.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+from ui_testkit import (  # noqa: E402
+    UI,
+    api,
+    as_user,
+    failed,
+    load_accounts,
+    ok,
+    passed,
+    set_accounts,
+    suppress_onboarding,
+)
+
+
+def open_first_detail(page, project_id: str) -> None:
+    page.goto(f"{UI}/board?project={project_id}&view=board")
+    page.wait_for_timeout(2000)
+    page.locator(".bl-card .bl-card-title").first.click()
+    page.wait_for_selector(".fu-modal", timeout=8000)
+    page.wait_for_timeout(800)
+
+
+def pick_day(page, day: int) -> None:
+    """在打开的日期面板里点当月某一天（按 aria-label / td 文本精确匹配本月格子）。"""
+    # naive-ui 日期格子：非相邻月的天不带 --outside 类
+    cells = page.locator(
+        ".n-date-panel-dates .n-date-panel-date:not(.n-date-panel-date--outside)"
+    )
+    for i in range(cells.count()):
+        txt = (cells.nth(i).inner_text() or "").strip()
+        if txt == str(day):
+            cells.nth(i).click()
+            return
+    raise RuntimeError(f"日期面板里找不到 {day} 号")
+
+
+def main() -> int:
+    accounts = load_accounts()
+    set_accounts(accounts)
+    suffix = str(int(time.time()))[-6:]
+
+    pid = api("/api/projects", "pm", "POST", {"name": f"截止日期回归项目-{suffix}"})["id"]
+    fu = api(
+        "/api/commands/create-follow-up",
+        "pm",
+        "POST",
+        {"title": "测试截止日", "project_id": pid},
+    )["follow_up_id"]
+
+    now = datetime.now()
+    today_day = now.day
+    past_day = today_day - 2 if today_day > 2 else None
+
+    with sync_playwright() as p:
+        b = p.chromium.launch(headless=True)
+        ctx = b.new_context(viewport={"width": 1440, "height": 900})
+        page = ctx.new_page()
+        suppress_onboarding(page)
+        errs: list[str] = []
+        page.on(
+            "console",
+            lambda m: errs.append(m.text[:160])
+            if m.type == "error" and "401" not in m.text
+            else None,
+        )
+        page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
+
+        as_user(page, "pm", f"/board?project={pid}&view=board", accounts=accounts)
+        open_first_detail(page, pid)
+
+        # ---- 1. 日历是中文 ----
+        print("\n### 1. 截止日期面板是中文，不是英文")
+        page.locator(".fu-due .n-date-picker").click()
+        page.wait_for_timeout(600)
+        panel = page.locator(".n-date-panel").first
+        ptext = panel.inner_text()
+        ok("年" in ptext and "月" in ptext, f"日历标题是中文年月（{ptext.splitlines()[0] if ptext else ''}）")
+        ok("Clear" not in ptext and "Now" not in ptext and "Dec " not in ptext, "日历里没有 Clear/Now/Dec 英文")
+
+        # ---- 2. 选「今天」→ 不应立即逾期，存当天 23:59 ----
+        print("\n### 2. 选「今天」当截止日期，今天一整天都不算逾期")
+        pick_day(page, today_day)
+        page.wait_for_timeout(1500)
+        row = next(r for r in api(f"/api/follow-ups?project_id={pid}", "pm") if r["id"] == fu)
+        ok(row["due_at"] is not None, "截止日期已落库")
+        due_utc = datetime.fromisoformat(row["due_at"].replace("Z", "+00:00"))
+        now_utc = datetime.now(timezone.utc)
+        ok(due_utc > now_utc + timedelta(hours=2), f"落库截止时间是当天末尾而不是 0 点（{due_utc.isoformat()}）")
+        # 直接重新打开一次详情（模拟用户关掉后重新点开），避免 Escape 连弹窗一起关掉
+        open_first_detail(page, pid)
+        due_box_text = page.locator(".fu-due").inner_text()
+        ok("已逾期" not in due_box_text, "今天设置的截止日期不显示「已逾期」标记")
+        shown_val = page.locator('.fu-due input[aria-label="截止日期"], .fu-due .n-date-picker input').first.input_value()
+        ok(shown_val.startswith(now.strftime("%Y-%m")), f"日期框显示的是 {now.strftime('%Y-%m')} 当月日期（{shown_val}）")
+
+        # 后端度量页「已逾期」口径也一致（不同步出现页面说不逾期、度量说逾期）
+        st = api("/api/metrics/tasks?days=7", "pm")
+        ok(st["overdue"] == 0, f"度量页已逾期数也为 0（{st['overdue']}）")
+
+        # ---- 3. 徽标不竖排（把 due 设到昨天，服务端写，然后看样式） ----
+        print("\n### 3. 选过去的日期要二次确认，且「已逾期」不折成竖排")
+        open_first_detail(page, pid)
+        if past_day is not None:
+            page.locator(".fu-due .n-date-picker").click()
+            page.wait_for_timeout(500)
+            pick_day(page, past_day)
+            page.wait_for_timeout(600)
+            # 弹出了确认框（naive-ui n-dialog）
+            ok(page.locator(".n-dialog").count() >= 1, "选了过去的日期弹出二次确认框")
+            # 点「重新选」→ 不改库
+            page.locator(".n-dialog button", has_text="重新选").first.click()
+            page.wait_for_timeout(600)
+            row2 = next(r for r in api(f"/api/follow-ups?project_id={pid}", "pm") if r["id"] == fu)
+            ok(row2["due_at"] == row["due_at"], "点「重新选」后数据库里的截止日期没变")
+
+            # 再选一次并点「确定设过去日期」
+            page.locator(".fu-due .n-date-picker").click()
+            page.wait_for_timeout(500)
+            pick_day(page, past_day)
+            page.wait_for_timeout(600)
+            page.locator(".n-dialog button", has_text="确定设过去日期").first.click()
+            page.wait_for_timeout(1800)
+            row3 = next(r for r in api(f"/api/follow-ups?project_id={pid}", "pm") if r["id"] == fu)
+            ok(row3["due_at"] != row["due_at"], "确认后过去日期已保存")
+
+            badge = page.locator(".fu-due-overdue")
+            ok(badge.count() == 1, "出现「已逾期」提示")
+            bb = badge.first.bounding_box()
+            ok(bb is not None and bb["height"] <= 24, f"「已逾期」单行显示不竖排（高度 {bb['height'] if bb else -1}px）")
+
+        # ---- 4. 空空间明确提示（避免误以为卡片没了） ----
+        sp = api("/api/spaces", "admin", "POST", {"name": f"空空间-{suffix}"})
+        page.goto(f"{UI}/board?space={sp['id']}")
+        page.wait_for_timeout(2000)
+        note = page.locator(".bl-empty-space-note")
+        ok(note.count() == 1 and "还没有项目" in note.inner_text(), "空空间上方明确说明「里还没有项目」而不是像卡片丢了")
+
+        ok(not errs, f"页面无 JS 异常（{errs[:3]}）")
+        ctx.close()
+        b.close()
+
+    print("\n" + "=" * 60)
+    print(f"通过 {len(passed)} / 失败 {len(failed)}")
+    for f in failed:
+        print(f"  - {f}")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

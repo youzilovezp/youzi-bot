@@ -324,6 +324,7 @@
 .bl-head-top { justify-content: space-between; }
 .bl-head-top > div { min-width: 0; }
 .bl-scope-note { margin: 0 0 var(--pm-gap-12); }
+.bl-empty-space-note { padding: var(--pm-gap-8) var(--pm-gap-12); background: var(--pm-accent-subtle); border-radius: var(--pm-radius); color: var(--pm-ink-soft); font-size: var(--pm-text-sm); }
 .bl-error-text { flex: 1; min-width: 0; }
 .bl-inline-ctl {
   display: flex;

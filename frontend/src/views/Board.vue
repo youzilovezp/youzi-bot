@@ -107,6 +107,15 @@
         尚未加入空间，当前显示全部项目。加入空间请联系管理员。
       </div>
 
+      <!-- 当前空间下还没有项目：明确告诉用户这不是「卡片没了」，只是空间是空的 -->
+      <div
+        v-else-if="spacesReady && !spacesList.error.value && currentSpaceEmpty"
+        class="bl-hint bl-scope-note bl-empty-space-note"
+        role="status"
+      >
+        <span>空间「{{ currentSpaceName }}」里还没有项目，所以这里看不到卡片。其他项目下的工单在左上角「空间」切过去就能看到。</span>
+      </div>
+
       <div v-if="error" class="bl-error" role="alert">
         <span class="bl-error-text">加载失败：{{ errorText(error) }}</span>
         <n-button size="small" @click="reload">重试</n-button>
@@ -659,6 +668,10 @@ const currentSpaceName = computed(() => {
   const sp = mySpaces.value.find((s) => s.id === createSpaceId.value)
   return sp?.name || ''
 })
+/** 选了一个具体空间、但这个空间里一个项目都没有 */
+const currentSpaceEmpty = computed(
+  () => Boolean(spaceId.value) && spaceId.value !== 'all' && spaceProjects.value.length === 0,
+)
 
 async function onCreated(res) {
   const id = res?.follow_up_id || res?.id

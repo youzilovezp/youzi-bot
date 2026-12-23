@@ -1,5 +1,9 @@
 <template>
-  <n-config-provider :theme-overrides="themeOverrides">
+  <n-config-provider
+    :theme-overrides="themeOverrides"
+    :locale="zhCN"
+    :date-locale="dateZhCN"
+  >
     <n-message-provider>
       <n-dialog-provider>
         <!-- 把 provider 句柄绑到 feedback.js，任何地方 import 即用 -->
@@ -191,6 +195,7 @@
 import { computed, defineComponent, h, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog } from 'naive-ui'
+import { zhCN, dateZhCN } from 'naive-ui'
 import { bindFeedback, notify } from './feedback.js'
 import { currentUser, clearUser } from './auth.js'
 import api from './api/index.js'
