@@ -583,7 +583,6 @@ const overviewProps = computed(() => {
       // 跨项目不是一张看板本身：空间、状态、负责人只属于单张看板
       canSetOwner: false,
       canSetStatus: false,
-      stage: '',
       users: [],
       activity: [],
       // 跨项目没有「起止时间」这个单项目口径
@@ -613,7 +612,6 @@ const overviewProps = computed(() => {
     boardStatus: p.board_status || '暂无状态',
     canSetOwner: Boolean(perms.can_set_owner),
     canSetStatus: Boolean(perms.can_set_status),
-    stage: ov?.stage || '',
     users: users.value.map((u) => ({ id: u.id, name: u.name })),
     activity: ov?.activity || [],
     startDate: p.start_date || '',

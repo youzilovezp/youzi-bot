@@ -29,6 +29,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
 from ui_full_sections import Ctx, check_metrics, check_settings  # noqa: E402
+import ui_testkit as M  # noqa: E402
 from ui_testkit import (  # noqa: E402
     API, UI, api, as_user as _as_user, failed, ok, passed,
     set_accounts, suppress_onboarding, switch_to as _switch_to, toast_text as _toast_text,
@@ -410,7 +411,7 @@ def main() -> None:
             page.wait_for_selector(".n-tabs-tab", timeout=15000)
         except Exception:
             pass
-        for tab in ["概览", "需求", "验收轮次"]:
+        for tab in ["概览", "需求"]:
             item = page.locator(f".n-tabs-tab:has-text('{tab}')")
             ok(item.count() == 1, f"Tab「{tab}」存在")
             if item.count() == 0:
@@ -418,12 +419,23 @@ def main() -> None:
             item.click()
             page.wait_for_timeout(900)
             ok(page.url.find("tab=") >= 0, f"切到「{tab}」后 URL 带 tab 参数")
+        ok(page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0,
+           "项目详情不再显示「验收轮次」Tab（已按用户要求移除）")
+        page.goto(f"{UI}/projects/{proj}?tab=rounds")
+        page.wait_for_timeout(1000)
+        ok("tab=overview" in page.url and page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0,
+           "老链接 ?tab=rounds 归一到概览且不显示验收轮次")
 
         print("\n### 4. 概览 Tab：里程碑 / 阻塞 / 指派")
         page.locator(".n-tabs-tab:has-text('概览')").click()
         page.wait_for_timeout(1500)
-        ok(page.locator("text=当前阶段").count() >= 1, "概览显示派生阶段")
+        ok("当前阶段" not in page.locator(".ov-root").inner_text(), "概览不再显示「当前阶段」（不闭环字段已移除）")
+        ok(page.locator(".ov-meta-bar").count() == 1 and "看板状态" in page.locator(".ov-meta-bar").inner_text(), "概览保留可闭环的「看板状态」维护")
         ok(page.locator(".health-grid .kpi-value").count() >= 3, "概览显示健康度数值卡")
+        ok(page.locator("#progress-body").count() == 0 and "进展流水" not in page.locator(".ov-root").inner_text(),
+           "概览不再显示「进展流水」区块（已按用户要求移除）")
+        ok(page.locator(".ov-root button", has_text="提交验收").count() == 0,
+           "概览不再有「提交验收」按钮")
 
         # 加里程碑（里程碑默认收在折叠区里，先展开）
         ms_before = len(api(f"/api/projects/{proj}/overview", pm)["milestones"])
@@ -526,47 +538,17 @@ def main() -> None:
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
 
-        print("\n### 6. 验收轮次 Tab：判打回 / 判通过（切 qa 身份）")
-        switch_to(qa)
-        page.locator(".n-tabs-tab:has-text('验收轮次')").click()
-        page.wait_for_timeout(1500)
-        rows = page.locator(".vxe-body--row").count()
-        ok(rows >= 2, f"验收轮次表有行（{rows}）")
-        # 「待验收」那行有判打回/判通过
-        ok(page.locator('button:has-text("判打回")').count() >= 1, "有待验收行，出现「判打回」")
-        ok(page.locator('button:has-text("判通过")').count() >= 1, "有待验收行，出现「判通过」")
-
-        # 判通过（走确认框）
-        page.locator('button:has-text("判通过")').first.click()
-        page.wait_for_timeout(500)
-        ok(page.locator(".n-dialog").count() == 1, "判通过弹出确认框（不是原生 confirm）")
-        ok("本轮不能再打回" in page.locator(".n-dialog").inner_text(), "确认框说明后果")
-        page.locator('.n-dialog button:has-text("取消")').click()
-        page.wait_for_timeout(400)
-        r = [x for x in api(f"/api/projects/{proj}/rounds", pm) if x["id"] == seed["round_pending"]][0]
-        ok(r["result"] == "待验收", "点取消后状态不变")
-
-        # 判打回：完整走一遍
-        page.locator('button:has-text("判打回")').first.click()
-        page.wait_for_timeout(700)
-        ok(page.locator(".n-modal").count() == 1, "判打回弹窗打开")
-        ok("本操作会通知" in page.locator(".n-modal").inner_text(), "弹窗写明通知对象")
-        page.locator("#reject-summary").fill("点击验证-打回理由")
-        page.locator('#issue-title-0').fill("点击验证-问题一")
-        page.locator('.n-modal button:has-text("+ 加一条问题")').click()
-        page.wait_for_timeout(400)
-        ok(page.locator(".n-modal fieldset").count() == 2, "加一条问题后有 2 条")
-        page.locator('#issue-title-1').fill("点击验证-问题二")
-        # 删一条再补回来，验证删除
-        page.locator('.n-modal button:has-text("删掉这条")').last.click()
-        page.wait_for_timeout(300)
-        ok(page.locator(".n-modal fieldset").count() == 1, "删掉一条后剩 1 条")
-        page.locator('.n-modal button:has-text("+ 加一条问题")').click()
-        page.wait_for_timeout(300)
-        page.locator('#issue-title-1').fill("点击验证-问题二")
-        page.locator('.n-modal button:has-text("打回并生成工单"), .n-modal button:has-text("提交打回")').click()
-        page.wait_for_timeout(2000)
-        ok(page.locator(".n-modal").count() == 0, "提交后弹窗关闭")
+        print("\n### 6. 验收轮次界面已移除：老链接跳回看板 + 后端轮次接口仍可对账")
+        ok(page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0, "验收轮次 Tab 不存在")
+        ok(len(api(f"/api/projects/{proj}/rounds", pm)) >= 1, "后端轮次记录仍可查（保留历史口径与对账）")
+        M.set_accounts(accounts)
+        rej_res = M.api(f"/api/commands/reject-round?round_id={seed['round_pending']}", "qa", "POST", {
+            "summary": "点击验证-打回理由",
+            "issues": [
+                {"title": "点击验证-问题一", "severity": "P1", "responsibility": "研发"},
+                {"title": "点击验证-问题二", "severity": "P2", "responsibility": "研发"},
+            ],
+        })
         r = [x for x in api(f"/api/projects/{proj}/rounds", pm) if x["id"] == seed["round_pending"]][0]
         ok(r["result"] == "打回", f"轮次 state 变打回（实际 {r['result']}）")
         fus = api(f"/api/follow-ups?project_id={proj}", pm)
@@ -677,21 +659,11 @@ def main() -> None:
         action_btn = page.locator(".bl-card .bl-card-act")
         ok(action_btn.count() >= 1, "看板卡片直出主操作按钮（键盘替代路径）")
 
-        print("\n### 9. 验收页（独立入口）")
+        print("\n### 9. 独立验收页已移除：/acceptance 老链接跳回看板")
         page.goto(f"{UI}/acceptance?filter=all")
         page.wait_for_timeout(1500)
-        all_n = len(api("/api/rounds?filter=all", pm))
-        ok(page.locator(".vxe-body--row").count() == all_n, f"验收页 all 行数一致（{all_n}）")
-        page.locator('button:has-text("刷新")').click()
-        page.wait_for_timeout(900)
-        ok(page.locator(".vxe-body--row").count() == all_n, "刷新后行数不变")
-        page.locator('button:has-text("待验收")').click()
-        page.wait_for_timeout(1200)
-        pend_n = len(api("/api/rounds?filter=pending", pm))
-        ok(page.locator(".vxe-body--row").count() == pend_n, f"切「待验收」行数一致（{pend_n}）")
-        ok("filter=pending" in page.url, "筛选写进 URL")
-        page.locator('.seg-btn', has_text="全部轮次").click()
-        page.wait_for_timeout(1200)
+        ok(page.url.split("?")[0].endswith("/board"), f"/acceptance 跳转回看板（{page.url}）")
+        ok(page.locator(".n-menu").get_by_text("验收", exact=True).count() == 0, "侧栏没有验收轮次入口")
 
         print("\n### 10. 度量页")
         check_metrics(Ctx(

@@ -84,9 +84,12 @@ const routes = [
     meta: { title: '缺陷' },
   },
   {
+    // 「验收轮次」页已移除（用户 2026-12-23 要求）：老书签/链接回看板，不带 filter query
     path: '/acceptance',
-    component: () => import('./views/Acceptance.vue'),
-    meta: { title: '验收轮次' },
+    redirect: (to) => {
+      const { filter: _drop, ...rest } = to.query
+      return { path: '/board', query: rest }
+    },
   },
   // 工单页已并进「看板」工作台：老链接与书签（含 ?view=table&q=…）继续可用，
   // query 原样带过去，不丢筛选与视图。

@@ -299,8 +299,8 @@ def test_overview_returns_stage_and_health(client):
     r = c.get(f"/api/projects/{pid}/overview", headers=_h(w["pm"]))
     assert r.status_code == 200, r.text
     body = r.json()
-    # 阶段是派生值（没有任何轮次 → 研发中）
-    assert body["stage"] == "研发中"
+    assert body["project"]["board_status"] == "暂无状态"
+    assert "stage" not in body
     assert len(body["milestones"]) == 1
     assert body["health"]["overdue_milestones"] == 1
     assert body["health"]["open_high_severity"] == 0

@@ -280,7 +280,8 @@ def test_api_projects_includes_health_columns(client):
     assert row["name"] == "列表健康度项目"
     assert row["pm_id"] == w["pm"].id
     assert row["pm_name"] == "张敏"
-    assert row["stage"]  # 派生阶段
+    assert row["board_status"]
+    assert "stage" not in row
     # 派生健康度：1 条未关 P0/P1、1 个逾期里程碑（已完成与未来的不算）
     assert row["open_high_severity"] == 1
     assert row["overdue_milestones"] == 1

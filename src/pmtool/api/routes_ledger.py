@@ -9,7 +9,7 @@
     routes_ledger.py → 台账维护（非业绩字段；**不碰** responsibility /
                        rejected_at / verified_at，也不写 project.status）
 
-项目阶段仍由轮次派生（GET /api/projects/{id}/stage），这里只读不写。
+项目状态以「看板状态」（projects.board_status，负责人维护）为准。
 """
 
 from __future__ import annotations
@@ -203,7 +203,6 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
         # 看板动态：项目与它下面工单的审计记录（最新的在前）
         "activity": space_svc.project_activity(session, project_id),
         # 阶段永远派生（docs/01 3.1），不落库、不能手工改
-        "stage": progress_svc.derive_project_stage(session, project_id),
         "milestones": [
             {
                 "id": m.id,

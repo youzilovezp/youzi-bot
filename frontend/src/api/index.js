@@ -130,8 +130,6 @@ export const api = {
   login: (username, password) =>
     post('/auth/login', { username, password }),
 
-  // 项目阶段（派生只读）
-  projectStage: (id) => request(`/projects/${id}/stage`),
   milestone: (id, target) => post(`/commands/milestone/${id}`, { target }),
 
   // 读接口都接一个可选的 signal：切筛选/离开页面时取消上一笔（见 useAsyncList）

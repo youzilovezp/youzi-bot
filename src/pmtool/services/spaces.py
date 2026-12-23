@@ -177,15 +177,12 @@ def assert_can_set_status(session: Session, actor: User, project: Project) -> No
 # 序列化
 # ---------------------------------------------------------------------------
 def _project_row(session: Session, p: Project, actor: User) -> dict:
-    from pmtool.services import progress as progress_svc
-
     return {
         "id": p.id,
         "name": p.name,
         "pm_id": p.pm_id,
         "pm_name": _uname(session, p.pm_id),
         "board_status": p.board_status or BOARD_STATUSES[0],
-        "stage": progress_svc.derive_project_stage(session, p.id),
         "can_set_owner": can_set_board_owner(session, actor, p),
         "can_set_status": can_set_board_status(session, actor, p),
     }

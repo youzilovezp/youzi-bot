@@ -189,7 +189,7 @@ def test_列表行包含全部派生列(ctx):
         "name",
         "pm_id",
         "pm_name",
-        "stage",
+        "board_status",
         "open_high_severity",
         "overdue_milestones",
         "stay_days",
@@ -197,7 +197,8 @@ def test_列表行包含全部派生列(ctx):
     ):
         assert key in row, f"缺列 {key}"
     assert row["pm_name"] == "张敏"
-    assert row["stage"], "阶段是派生值，不该为空"
+    assert row["board_status"], "看板状态不该为空"
+    assert "stage" not in row, "「当前阶段」已移除（不闭环字段不留）"
 
 
 def test_无信号项目停留天数与计数(ctx):

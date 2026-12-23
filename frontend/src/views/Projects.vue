@@ -41,7 +41,7 @@
       >
         <span class="kpi-label">全部项目</span>
         <span class="kpi-value">{{ allRows.length }}</span>
-        <span class="kpi-sub">含已验收的</span>
+        <span class="kpi-sub">当前全部在库项目</span>
       </button>
       <button
         type="button"
@@ -59,30 +59,17 @@
       <button
         type="button"
         class="kpi kpi--button"
-        :class="{ 'kpi--selected': isKpiActive('active') }"
-        :aria-pressed="isKpiActive('active')"
-        @click="applyKpi('active')"
+        :class="{ 'kpi--selected': boardStatusFilter === '偏离进度' }"
+        :aria-pressed="boardStatusFilter === '偏离进度'"
+        @click="toggleBoardStatus('偏离进度')"
       >
-        <span class="kpi-label">在做的</span>
-        <span class="kpi-value">{{ summary.active }}</span>
-        <span class="kpi-sub">还没验收通过</span>
-      </button>
-      <button
-        type="button"
-        class="kpi kpi--button"
-        :class="{ 'kpi--selected': isKpiActive('accepting') }"
-        :aria-pressed="isKpiActive('accepting')"
-        @click="applyKpi('accepting')"
-      >
-        <span class="kpi-label">等验收</span>
-        <span class="kpi-value">{{ summary.accepting }}</span>
-        <span class="kpi-sub">在等验收结论</span>
+        <span class="kpi-label">偏离进度</span>
+        <span class="kpi-value">{{ summary.offTrack }}</span>
+        <span class="kpi-sub">看板状态为偏离进度</span>
       </button>
     </div>
 
-    <!-- 筛选条：项目名称（模糊）/ 负责人 / 空间（下拉）。
-         阶段与风险不再做成下拉：顶部 KPI 卡是它们的快捷入口（等验收 → stage=验收中，
-         有风险的 → risk=any），条件仍然写 URL、仍然有 chip 可撤。 -->
+    <!-- 筛选条：项目名称 / 负责人 / 空间；顶部 KPI 卡是快捷筛选（偏离进度 → status=偏离进度）。 -->
     <div class="filters pm-toolbar filter-card" role="search" aria-label="项目筛选">
       <div class="filter-item">
         <span class="field-label">项目名称</span>
@@ -184,22 +171,11 @@
         </vxe-column>
         <vxe-column field="board_status" title="看板状态" width="108">
           <template #header>
-            <span title="负责人手工标注的进度表态（暂无状态 / 正常进度 / 存在风险 / 偏离进度），与右侧按验收轮次自动算出的当前阶段不同">看板状态</span>
+            <span title="项目负责人维护的进度状态：暂无状态 / 正常进度 / 存在风险 / 偏离进度">看板状态</span>
           </template>
           <template #default="{ row }">
             <span class="bl-status" :class="boardStatusClass(row.board_status)">
               {{ row.board_status || '暂无状态' }}
-            </span>
-          </template>
-        </vxe-column>
-        <vxe-column field="stage" title="当前阶段" width="108">
-          <template #header>
-            <span title="按验收轮次与里程碑自动算出：没提交过验收为研发中，提交后进入验收中 / 返工中 / 已验收">当前阶段</span>
-          </template>
-          <template #default="{ row }">
-            <span class="stage-pill" :class="`stage-pill--${row.stage}`">
-              <i class="pm-dot" aria-hidden="true" />
-              {{ row.stage || '—' }}
             </span>
           </template>
         </vxe-column>
@@ -387,7 +363,7 @@
             filterable
             clearable
           />
-          <p class="field-hint">不选就默认是你自己。「看板状态」由负责人在项目概览手工维护，「当前阶段」随验收自动变化。</p>
+          <p class="field-hint">不选就默认是你自己。项目状态在项目概览、空间页或看板概览里修改。</p>
         </div>
         <div class="field-row">
           <span class="field-label field-label--optional">所属空间</span>
@@ -471,9 +447,9 @@ const spaceFilter = computed({
   get: () => route.query.space || null,
   set: (v) => setQuery({ space: v || undefined }),
 })
-const stageFilter = computed({
-  get: () => route.query.stage || null,
-  set: (v) => setQuery({ stage: v || undefined }),
+const boardStatusFilter = computed({
+  get: () => route.query.status || null,
+  set: (v) => setQuery({ status: v || undefined }),
 })
 const pmFilter = computed({
   get: () => route.query.pm || null,
@@ -482,11 +458,6 @@ const pmFilter = computed({
 const riskFilter = computed({
   get: () => route.query.risk || 'all',
   set: (v) => setQuery({ risk: v && v !== 'all' ? v : undefined }),
-})
-/** 在办项目快捷筛选（KPI 卡「在办项目」点击入口）。 */
-const activeOnly = computed({
-  get: () => route.query.active === '1',
-  set: (v) => setQuery({ active: v ? '1' : undefined }),
 })
 /**
  * 「只看我接手的项目」。
@@ -568,9 +539,7 @@ const rows = computed(() => {
     const q = (nameFilter.value || '').trim().toLowerCase()
     if (q && !(r.name || '').toLowerCase().includes(q)) return false
     if (spaceFilter.value && r.space_name !== spaceFilter.value) return false
-    if (stageFilter.value && r.stage !== stageFilter.value) return false
     if (pmFilter.value && r.pm_id !== pmFilter.value) return false
-    if (activeOnly.value && ['验收通过', '已验收'].includes(r.stage)) return false
     // 「只看我接手的」：后端给每行带了 i_take_it（当前负责人是不是我）。
     if (mineOnly.value && !r.i_take_it) return false
     if (riskFilter.value === 'high' && !(r.open_high_severity > 0)) return false
@@ -625,10 +594,9 @@ const hasActiveFilters = computed(
     Boolean(
       nameFilter.value ||
         spaceFilter.value ||
-        stageFilter.value ||
+        boardStatusFilter.value ||
         pmFilter.value ||
         riskFilter.value !== 'all' ||
-        activeOnly.value ||
         mineOnly.value
     )
 )
@@ -637,8 +605,6 @@ const hasActiveFilters = computed(
 function isKpiActive(kind) {
   if (kind === 'all') return !hasActiveFilters.value
   if (kind === 'risk') return riskFilter.value === 'any'
-  if (kind === 'active') return activeOnly.value
-  if (kind === 'accepting') return stageFilter.value === '验收中'
   return false
 }
 
@@ -653,25 +619,20 @@ function applyKpi(kind) {
   }
   if (kind === 'risk') {
     setQuery({ risk: riskFilter.value === 'any' ? undefined : 'any' })
-    return
   }
-  if (kind === 'active') {
-    setQuery({ active: activeOnly.value ? undefined : '1' })
-    return
-  }
-  if (kind === 'accepting') {
-    setQuery({ stage: stageFilter.value === '验收中' ? undefined : '验收中' })
-  }
+}
+
+function toggleBoardStatus(status) {
+  boardStatusFilter.value = boardStatusFilter.value === status ? null : status
 }
 
 function clearFilters() {
   setQuery({
     q: undefined,
     space: undefined,
-    stage: undefined,
+    status: undefined,
     pm: undefined,
     risk: undefined,
-    active: undefined,
     mine: undefined,
   })
 }
@@ -699,11 +660,11 @@ const activeFilterChips = computed(() => {
       remove: () => setQuery({ mine: undefined }),
     })
   }
-  if (stageFilter.value) {
+  if (boardStatusFilter.value) {
     chips.push({
-      key: 'stage',
-      label: `阶段：${stageFilter.value}`,
-      remove: () => setQuery({ stage: undefined }),
+      key: 'status',
+      label: `看板状态：${boardStatusFilter.value}`,
+      remove: () => setQuery({ status: undefined }),
     })
   }
   if (pmFilter.value) {
@@ -724,13 +685,6 @@ const activeFilterChips = computed(() => {
       remove: () => setQuery({ risk: undefined }),
     })
   }
-  if (activeOnly.value) {
-    chips.push({
-      key: 'active',
-      label: '只看在办项目',
-      remove: () => setQuery({ active: undefined }),
-    })
-  }
   return chips
 })
 
@@ -747,8 +701,7 @@ const summary = computed(() => {
         r.overdue_milestones > 0 ||
         isStalled(r.stay_days)
     ).length,
-    active: list.filter((r) => !['验收通过', '已验收'].includes(r.stage)).length,
-    accepting: list.filter((r) => r.stage === '验收中').length,
+    offTrack: list.filter((r) => r.board_status === '偏离进度').length,
   }
 })
 

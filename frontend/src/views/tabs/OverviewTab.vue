@@ -1,16 +1,8 @@
 <template>
-  <!-- 概览 Tab：阶段 + 健康度 + 里程碑 + 阻塞 + 接手 -->
+  <!-- 概览 Tab：看板状态 + 健康度 + 里程碑 + 阻塞 + 接手 -->
   <div v-if="data" class="ov-root">
     <div class="ov-lead note">
-      项目阶段、健康度、里程碑、阻塞项与研发接手。
-    </div>
-
-    <div class="ov-stage">
-      <span class="ov-stage-pill" :class="`stage-pill--${data.stage}`">
-        <i class="pm-dot" aria-hidden="true" />
-        当前阶段：{{ data.stage }}
-      </span>
-      <span class="note">按验收轮次自动计算：提交验收后进入验收中，打回变返工中，通过后按里程碑完成情况更新</span>
+      项目健康度、里程碑、阻塞项与研发接手；看板状态在上方维护。
     </div>
 
     <div class="ov-meta-bar">
@@ -73,7 +65,6 @@
         <span class="kpi-sub">多久没动了</span>
       </div>
     </div>
-    <div class="note ov-stall-note">超过 {{ STALL_DAYS }} 天没写进展、也没提交验收就算「停滞」（写一条进展流水即可刷新）。</div>
 
     <!-- 里程碑与阻塞项是度量口径的输入，小白第一眼看不出来为什么要填，
          所以默认收起来；summary 上带数量，想看/要加的都还在一手之内。 -->
@@ -272,34 +263,6 @@
     </details>
 
 
-    <h4 class="pm-sub-title">进展流水</h4>
-    <p class="note ov-progress-hint">写一条进展会刷新「最近更新」与「停留天数」；进展流水只增不改。</p>
-    <div v-if="canMaintain" class="inline-form ov-progress-form">
-      <n-input
-        :input-props="{ id: 'progress-body' }"
-        v-model:value="progressBody"
-        placeholder="如：完成接口联调，明天提测"
-        maxlength="500"
-        class="ov-progress-input"
-        @keyup.enter="submitProgress"
-      />
-      <n-button
-        type="primary"
-        :loading="busy === 'progress'"
-        :disabled="busy === 'progress'"
-        @click="submitProgress"
-      >
-        记一条进展
-      </n-button>
-    </div>
-    <ul v-if="progressRows.length" class="ov-progress-list">
-      <li v-for="p in progressRows" :key="p.id" class="ov-progress-row">
-        <span class="ov-progress-meta">{{ p.author_name || '成员' }} · {{ formatDateTime(p.created_at) }}</span>
-        <span class="ov-progress-body">{{ p.body }}</span>
-      </li>
-    </ul>
-    <p v-else class="note ov-progress-empty">还没有进展记录。</p>
-
     <h4 class="pm-sub-title">谁在负责</h4>
     <div class="inline-form">
       <div>
@@ -335,7 +298,7 @@
       show-overflow="title"
       :data="data.assignments"
       :height="asgHeight"
-      empty-text="还没有指派。选一个人点「指派」，接手后他才能提交验收。"
+      empty-text="还没有指派。选一个人点「指派」，把他加进这个项目的负责人。"
     >
       <vxe-column field="dev_name" title="研发" width="120" />
       <vxe-column field="role" title="担任" width="90" />
@@ -354,15 +317,6 @@
       <vxe-column title="操作" width="190">
         <template #default="{ row }">
           <div class="action-cell">
-            <n-button
-              v-if="row.in_hand && canSubmit(row)"
-              size="small"
-              type="primary"
-              :disabled="busyId === row.id"
-              @click="submitAcceptance(row)"
-            >
-              提交验收
-            </n-button>
             <n-button
               v-if="row.in_hand"
               size="small"
@@ -417,8 +371,6 @@ const roleOptions = ['主责', '协作'].map((v) => ({ label: v, value: v }))
 const msForm = reactive({ name: '', planned_at: null })
 const blkForm = reactive({ title: '', level: '中' })
 const asgForm = reactive({ dev_id: null, role: '主责' })
-const progressBody = ref('')
-const progressRows = ref([])
 const userOptionsAll = ref([])
 // 里程碑是健康度（逾期数）的直接输入，默认展开，让人一眼看到去哪维护
 const msOpen = ref(true)
@@ -453,13 +405,9 @@ let seq = 0
 async function load() {
   const mine = ++seq
   try {
-    const [res, progress] = await Promise.all([
-      api.projectOverview(props.projectId),
-      api.projectProgress(props.projectId).catch(() => []),
-    ])
+    const res = await api.projectOverview(props.projectId)
     if (mine !== seq) return
     data.value = res
-    progressRows.value = Array.isArray(progress) ? progress : []
     loadError.value = null
   } catch (e) {
     if (mine !== seq) return
@@ -492,23 +440,6 @@ async function changeOwner(uid) {
     'owner',
     () => api.setBoardOwner(props.projectId, uid || null),
     '负责人已更新'
-  )
-  emit('changed')
-}
-
-async function submitProgress() {
-  const text = progressBody.value.trim()
-  if (!text) {
-    notify.warning('先写点进展内容')
-    return
-  }
-  await runWrite(
-    'progress',
-    async () => {
-      await api.addProgress(props.projectId, { body: text })
-      progressBody.value = ''
-    },
-    '进展已记录'
   )
   emit('changed')
 }
@@ -631,55 +562,10 @@ async function endAsg(row) {
   await runRowWrite(row, () => api.endAssignment(row.id), '接手已结束')
 }
 
-/** 谁能提交验收：与后端 assert_can_submit 一致（本项目研发 / 本项目 PM / 管理员） */
-function canSubmit(row) {
-  const u = currentUser.value
-  if (!u || !row.in_hand) return false
-  const role = u.role
-  const uid = u.user_id || u.id
-  if (role === 'lead') return true
-  if (role === 'pm') return data.value?.project?.pm_id === uid
-  if (role === 'dev') return row.dev_id === uid
-  return false
-}
-
-/** 取最新一份需求文档的版本号，随这一轮一起记下来 */
-async function latestDocVersion() {
-  try {
-    const docs = await api.projectDocs(props.projectId)
-    const row = docs.find((d) => d.version)
-    return row?.version || null
-  } catch {
-    // 文档版本只是快照，拉不到不挡提交
-    return null
-  }
-}
-
-async function submitAcceptance(row) {
-  if (busy.value || busyId.value) return
-  const docVersion = await latestDocVersion()
-  busyId.value = row.id
-  try {
-    const res = await api.submitAcceptance({
-      project_id: props.projectId,
-      assignment_id: row.id,
-      doc_version: docVersion,
-    })
-    notify.success(`已提交第 ${res.round_no} 轮验收，等验收人判结论`)
-    await load()
-    emit('changed')
-  } catch (e) {
-    notify.error(e)
-  } finally {
-    busyId.value = null
-  }
-}
-
 watch(
   () => props.projectId,
   () => {
     data.value = null
-    progressRows.value = []
     load()
     loadDevs()
     loadUsers()
@@ -849,42 +735,6 @@ defineExpose({ load })
 }
 .ov-meta-text {
   font-weight: 500;
-}
-.ov-progress-hint {
-  margin: 0 0 var(--pm-gap-8);
-}
-.ov-progress-form {
-  margin-bottom: var(--pm-gap-10);
-}
-.ov-progress-input {
-  flex: 1;
-  min-width: 16rem;
-}
-.ov-progress-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-6, 6px);
-}
-.ov-progress-row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--pm-gap-12);
-  padding: 8px 12px;
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius);
-  background: var(--pm-ground);
-}
-.ov-progress-meta {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
-  white-space: nowrap;
-}
-.ov-progress-empty {
-  margin: 0;
 }
 .ov-ms-date { width: 11rem; max-width: 100%; }
 .ov-blk-title-wrap { flex: 1; min-width: 14rem; }

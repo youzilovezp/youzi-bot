@@ -33,7 +33,7 @@
         <div class="bl-field">
           <span class="bl-label" id="bl-status-label">看板状态</span>
           <!-- 四档手工表态：暂无状态 / 正常进度 / 存在风险 / 偏离进度。
-               它**不是**项目阶段（阶段由轮次派生、不可手写），两者互不覆盖。 -->
+               项目唯一的进度状态字段，负责人手工维护。 -->
           <div class="bl-inline-ctl">
             <select
               v-if="canSetStatus"
@@ -48,7 +48,7 @@
             </select>
             <span v-else class="bl-status" :class="statusClass">{{ boardStatus }}</span>
           </div>
-          <span v-if="canSetStatus" class="bl-hint">人工表态，与下方按验收自动算出的「当前阶段」分开记</span>
+          
         </div>
 
         <div class="bl-field">
@@ -81,15 +81,6 @@
           <span v-if="!canSetOwner" class="bl-hint">由管理员或空间创建者关联</span>
         </div>
 
-        <div v-if="stage" class="bl-field">
-          <span class="bl-label">当前阶段</span>
-          <span class="bl-value">
-            <span class="stage-pill" :class="`stage-pill--${stage}`">
-              <i class="pm-dot" aria-hidden="true" />
-              {{ stage }}
-            </span>
-          </span>
-        </div>
 
         <div v-if="startDate != null || endDate != null" class="bl-field">
           <span class="bl-label">起止时间</span>
@@ -226,8 +217,6 @@ const props = defineProps({
   health: { type: Object, default: null },
   /** {total, closed, byStatus: {状态: 数量}} */
   stats: { type: Object, default: () => ({ total: 0, closed: 0, byStatus: {} }) },
-  /** 单项目派生阶段（全部项目范围为空串，不显示这一栏） */
-  stage: { type: String, default: '' },
   /** 状态 / 负责人保存中：禁用控件防连点 */
   statusSaving: { type: Boolean, default: false },
   ownerSaving: { type: Boolean, default: false },

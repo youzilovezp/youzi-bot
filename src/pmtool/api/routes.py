@@ -516,16 +516,6 @@ def api_rounds(
 # ---------------------------------------------------------------------------
 # 项目阶段派生（只读）+ 里程碑命令
 # ---------------------------------------------------------------------------
-@router.get("/projects/{project_id}/stage")
-def api_project_stage(project_id: str, session: SessionDep, user: UserDep):
-    """项目阶段（派生只读，不落库、不允许手工改）。"""
-    from pmtool.services import progress as progress_svc
-
-    if session.get(Project, project_id) is None:
-        raise HTTPException(status_code=404, detail="项目不存在")
-    return {"project_id": project_id, "stage": progress_svc.derive_project_stage(session, project_id)}
-
-
 class MilestoneTransitionIn(BaseModel):
     target: str
 

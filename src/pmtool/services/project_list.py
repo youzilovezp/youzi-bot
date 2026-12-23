@@ -1,7 +1,6 @@
 """项目列表的派生摘要：健康度信号列（docs/06-ui-reference 3.1）。
 
 健康度数值统一走 services/project_health.py（与概览页同一份实现）：
-    - 阶段：services/progress.derive_project_stage
     - 未关高优先级问题：P0/P1 未关闭工单 + 该项目需求下的 P0/P1 未关闭缺陷
     - 逾期里程碑：未完成且 planned_at 早于今天
     - 停留天数：距最近一次轮次提交 / 进展更新 / 建项目
@@ -62,7 +61,6 @@ def project_summary(
         "board_id": project.board.id if project.board else None,
         "table_id": table_id,
         "board_status": project.board_status or "暂无状态",
-        "stage": progress_svc.derive_project_stage(session, project.id),
         "open_high_severity": health["open_high_severity"],
         "overdue_milestones": health["overdue_milestones"],
         "stay_days": health["stay_days"],

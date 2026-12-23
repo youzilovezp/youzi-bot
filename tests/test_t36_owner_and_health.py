@@ -5,8 +5,8 @@
    契约：任何建项目的人不选负责人时都默认自己；负责人不限角色（dev/qa/pm/lead 均可）；
    负责人不是 pm 角色时，也能维护自己负责项目的里程碑与进展（按项目归属授权，不看角色名）。
 2. 「暂无状态」与「研发中」两个数字看起来打架：
-   契约：board_status（看板状态，人工四档）与 stage（当前阶段，轮次派生）是两个独立字段，
-   空间接口与项目列表同时返回两者，改一个不会误改另一个。
+   契约：board_status（看板状态，人工四档）在项目列表与空间接口返回并可改；
+   不能闭环的「当前阶段」已移除（不再返回 stage）。
 3. 「高优先级问题没关」原来只算 FollowUp，不算缺陷管理里的 Defect，且列表与概览各写一份计算。
    契约：统一由 project_health 计算 = 该项目未关闭未作废的 P0/P1 FollowUp + 该项目需求下未关闭的 P0/P1 Defect；
    不关联项目的工单不计入任何项目；列表接口与概览接口数值完全一致。
@@ -123,9 +123,8 @@ def test_lead_create_project_without_pm_defaults_to_self(client):
         if p["id"] == r.json()["id"]
     )
     assert row["pm_name"] == "管理员"
-    # 默认字段：看板状态「暂无状态」、当前阶段「研发中」，两个字段都在
     assert row["board_status"] == "暂无状态"
-    assert row["stage"] == "研发中"
+    assert "stage" not in row
 
 
 def test_create_project_with_non_pm_owner_can_maintain_own_project(client):
@@ -182,7 +181,6 @@ def test_create_project_with_non_pm_owner_can_maintain_own_project(client):
         p for sp in spaces if sp["id"] == w["space"].id for p in sp["projects"] if p["id"] == pid
     )
     assert sp_proj["board_status"] == "正常进度"
-    assert sp_proj["stage"] == "研发中"  # 还没提交验收，阶段仍是研发中
 
 
 def test_board_owner_null_defaults_to_actor(client):
