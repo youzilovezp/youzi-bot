@@ -410,7 +410,7 @@ def main() -> None:
             page.wait_for_selector(".n-tabs-tab", timeout=15000)
         except Exception:
             pass
-        for tab in ["概览", "需求文档", "验收轮次"]:
+        for tab in ["概览", "需求", "验收轮次"]:
             item = page.locator(f".n-tabs-tab:has-text('{tab}')")
             ok(item.count() == 1, f"Tab「{tab}」存在")
             if item.count() == 0:
@@ -500,26 +500,31 @@ def main() -> None:
             a = [x for x in ov["assignments"] if x["dev_name"] == "王五"][0]
             ok(a["ended_at"] is not None, "结束接手后 ended_at 有值")
 
-        print("\n### 5. 需求文档 Tab：登记 + 打开")
-        page.locator(".n-tabs-tab:has-text('需求文档')").click()
+        print("\n### 5. 需求 Tab：需求与需求文档一对一维护")
+        page.locator(".n-tabs-tab:has-text('需求')").first.click()
         page.wait_for_timeout(1300)
-        docs_before = len(api(f"/api/projects/{proj}/docs", pm))
-        page.locator("#doc-title").fill("点击验证-新文档")
-        page.locator("#doc-url").fill("https://example.com/new-doc")
-        page.locator("#doc-version").fill("v2.0")
-        page.locator('button:has-text("登记文档")').click()
-        page.wait_for_timeout(1500)
-        docs_after = len(api(f"/api/projects/{proj}/docs", pm))
-        ok(docs_after == docs_before + 1, f"登记文档落库（{docs_before} → {docs_after}）")
-        ok(page.locator("a:has-text('打开原文')").count() >= 1, "有「打开原文」链接")
-        link = page.locator("a:has-text('打开原文')").first
-        ok(link.get_attribute("target") == "_blank", "链接新窗口打开")
-        ok(link.get_attribute("rel") == "noopener", "链接带 noopener")
-        # 空校验
-        page.locator("#doc-title").fill("")
-        page.locator('button:has-text("登记文档")').click()
-        page.wait_for_timeout(600)
-        ok("文档标题不能为空" in page.locator(".doc-form-error").inner_text(), "缺标题时被拦并提示")
+        page.locator("button", has_text="新建需求").first.click()
+        page.wait_for_selector("#req-title", timeout=8000)
+        modal = page.locator(".n-modal:visible").last
+        modal.locator("#req-title").fill("点击验证-新需求")
+        modal.locator('input[aria-label="需求文档链接"]').fill("https://example.com/new-doc")
+        modal.locator('input[aria-label="需求文档版本"]').fill("v2.0")
+        modal.locator(".n-button--primary-type").click()
+        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        page.wait_for_timeout(1200)
+        reqs_now = api(f"/api/projects/{proj}/requirements", pm)
+        req_new = next((r for r in reqs_now if r["title"] == "点击验证-新需求"), None)
+        ok(req_new is not None and req_new["doc_url"] == "https://example.com/new-doc", "在需求里直接建出需求与它的一对一文档")
+        if req_new and req_new.get("doc_id"):
+            docs_now = api(f"/api/projects/{proj}/docs", pm)
+            ok(any(d["id"] == req_new["doc_id"] for d in docs_now), "专属文档落库且归这条需求")
+        row_new = page.locator(".vxe-body--row", has_text="点击验证-新需求").first
+        row_new.locator("button", has_text="版本").click()
+        page.wait_for_selector(".docv-modal", state="visible", timeout=6000)
+        modal_v = page.locator(".docv-modal")
+        ok("v2.0" in modal_v.inner_text(), "版本历史弹窗打开且看到初始版本 v2.0")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(400)
 
         print("\n### 6. 验收轮次 Tab：判打回 / 判通过（切 qa 身份）")
         switch_to(qa)

@@ -234,12 +234,12 @@ class Board(Base):
 # requirement（需求：项目 1:N 需求；需求下的任务卡片与缺陷都挂在需求上）
 # ---------------------------------------------------------------------------
 class Requirement(Base):
-    """需求：项目里要做的一件事（需求名）。
+    """需求：项目里要做的一件事，与它的需求文档严格一对一（1:1）。
 
-    需求与需求文档是两回事：
-    - 需求 = 要做的事（本表），一条需求下可以有任务卡片（follow_ups）和缺陷（defects）；
-    - 需求文档（requirement_docs）= 这个需求的资料（飞书链接/上传文件），
-      需求用 doc_id 可选关联一份文档；有了需求卡片/缺陷自动就能带出需求文档。
+    - 需求是主实体：挂在项目下（空间 1:N 项目 1:N 需求），下挂任务卡片（follow_ups）与缺陷（defects）；
+    - 需求文档（requirement_docs）是这条需求自带的资料字段：
+      `requirements.doc_id` 有 UNIQUE 约束，一份文档只能属于一条需求，一条需求最多一份文档（也可暂未填文档）；
+      删掉需求时级联删掉它专属的那份文档与版本快照（ON DELETE CASCADE），不留游离文档。
     """
 
     __tablename__ = "requirements"
@@ -250,7 +250,7 @@ class Requirement(Base):
     )
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     doc_id: Mapped[str | None] = mapped_column(
-        ForeignKey("requirement_docs.id", ondelete="SET NULL")
+        ForeignKey("requirement_docs.id", ondelete="CASCADE"), unique=True
     )
     # 进行中 / 已完成（轻量状态，不做复杂流程）
     status: Mapped[str] = mapped_column(

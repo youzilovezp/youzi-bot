@@ -26,6 +26,7 @@ from pmtool.models import (  # noqa: E402
     FollowUp,
     Milestone,
     Project,
+    Requirement,
     RequirementDoc,
     TestRound,
     User,
@@ -80,13 +81,23 @@ def main() -> None:
             status="未开始",
         )
     )
+    doc = RequirementDoc(
+        project_id=proj.id,
+        title="需求规格 v1",
+        url="https://example.feishu.cn/docx/demo",
+        version="v1.0",
+        owner_id=pm.id,
+    )
+    s.add(doc)
+    s.flush()
+    # 需求与需求文档 1:1：同步建一条专属需求指向它
     s.add(
-        RequirementDoc(
+        Requirement(
             project_id=proj.id,
-            title="需求规格 v1",
-            url="https://example.feishu.cn/docx/demo",
-            version="v1.0",
-            owner_id=pm.id,
+            title=doc.title,
+            doc_id=doc.id,
+            status="进行中",
+            created_by=pm.id,
         )
     )
     s.flush()

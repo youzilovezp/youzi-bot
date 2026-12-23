@@ -39,19 +39,24 @@ def main() -> int:
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
 
-        print("\n### 1. 登记文档 → 生成初始版本快照")
-        as_user(page, "pm", f"/projects/{project_id}?tab=docs")
+        print("\n### 1. 在需求里填文档 → 生成初始版本快照")
+        as_user(page, "pm", f"/projects/{project_id}?tab=requirements")
         page.wait_for_timeout(1200)
-        title = "版本验证-需求文档"
-        page.locator("#doc-title").fill(title)
-        page.locator("#doc-url").fill("https://example.com/ver-doc")
-        page.locator("#doc-version").fill("v1.0")
-        page.locator('button:has-text("登记文档")').click()
-        page.wait_for_timeout(1300)
-        ok(title in page.locator("body").inner_text(), "登记文档成功并出现在列表")
+        title = "版本验证需求"
+        doc_url = "https://example.com/ver-doc"
+        page.locator('button:has-text("新建需求")').first.click()
+        page.wait_for_selector("#req-title", timeout=8000)
+        modal = page.locator(".n-modal:visible").last
+        modal.locator("#req-title").fill(title)
+        modal.locator('input[aria-label="需求文档链接"]').fill(doc_url)
+        modal.locator('input[aria-label="需求文档版本"]').fill("v1.0")
+        modal.locator('.n-button--primary-type').click()
+        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        page.wait_for_timeout(1200)
+        ok(title in page.locator(".table-panel").inner_text(), "需求与其专属文档出现在需求列表")
 
         row = page.locator(".vxe-body--row").filter(has_text=title).first
-        row.locator('button:has-text("版本历史")').click()
+        row.locator('button:has-text("版本")').click()
         page.wait_for_timeout(900)
         ok(page.locator(".docv-modal").count() >= 1, "版本历史弹窗打开")
         modal = page.locator(".docv-modal")
@@ -88,6 +93,7 @@ def main() -> int:
         docs = api(f"/api/projects/{project_id}/docs", "pm")
         doc = next((d for d in docs if d["title"] == title), None)
         ok(doc is not None, "文档落库")
+        ok(doc and doc.get("title") == title, "文档标题与需求同名（一对一）")
         ok(doc and doc.get("version") == "v1.1", f"文档当前版本更新为 v1.1（{doc and doc.get('version')}）")
         if doc:
             vers = api(f"/api/projects/{project_id}/docs/{doc['id']}/versions", "pm")

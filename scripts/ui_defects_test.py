@@ -63,18 +63,12 @@ def main() -> int:
     # ---- 准备层级数据：建空间并把项目放进去；给项目加第二条需求 ----
     space = api("/api/spaces", "admin", "POST", {"name": "缺陷测试空间"})
     api(f"/api/projects/{proj_id}/space", "admin", "POST", {"space_id": space["id"]})
-    doc2 = api(
-        f"/api/projects/{proj_id}/docs",
-        "pm",
-        "POST",
-        {"title": "导出功能需求", "url": "https://example.com/export", "version": "v1.0"},
-    )
-    # 新建真实「需求」并关联这篇需求文档：需求与需求文档分开
+    # 1:1：直接新建带自己专属文档的需求（不再先建文档再抢绑）
     req_export = api(
         f"/api/projects/{proj_id}/requirements",
         "pm",
         "POST",
-        {"title": "导出模块", "doc_id": doc2["id"]},
+        {"title": "导出模块", "doc_url": "https://example.com/export", "doc_version": "v1.0"},
     )
     req_id = req_export["id"]
     projects = api("/api/projects", "pm")
@@ -110,7 +104,7 @@ def main() -> int:
         joined = "\n".join(rows)
         ok("登录页小屏下横向滚动" in joined, "列表里有种子缺陷（登录页小屏下横向滚动）")
         ok("导出 CSV 少一列" in joined, "列表里有种子缺陷（导出 CSV 少一列）")
-        ok("需求规格 v1" in joined, "每行显示所属需求（需求规格 v1）")
+        ok("登录与权限需求" in joined, "每行显示所属需求（登录与权限需求）")
         ok(proj_name in joined, f"每行显示所属项目（{proj_name}）")
         ok("缺陷测试空间" in joined, "每行显示所属空间（缺陷测试空间）")
         ok("待处理" in joined and "已关闭" in joined, "状态列显示待处理 / 已关闭")
@@ -153,7 +147,8 @@ def main() -> int:
         modal.locator('.n-select[aria-label="所属需求"]').click()
         page.wait_for_timeout(300)
         opts = page.locator(".n-base-select-option:visible").all_inner_texts()
-        ok(any("登录与权限需求" in t for t in opts), f"需求下拉列出项目第一条需求（{opts}）")
+        opts_joined = "\n".join(opts)
+        ok("登录与权限需求" in opts_joined, f"需求下拉列出项目第一条需求（{opts}）")
         ok(any("导出模块" in t for t in opts), "需求下拉列出项目第二条需求（导出模块）")
         page.locator(".n-base-select-option:visible", has_text="导出模块").first.click()
         page.wait_for_timeout(250)

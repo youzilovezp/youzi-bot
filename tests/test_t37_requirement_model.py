@@ -87,33 +87,36 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
     req1 = r1.json()
     assert req1["title"] == "登录模块" and req1["doc_id"] is None
 
-    # 2. 项目登记一篇需求文档后，建第二条需求并关联这篇文档
-    doc = c.post(
-        f"/api/projects/{pid}/docs",
-        headers=_h(pm),
-        json={"title": "登录需求文档 v1", "url": "https://example.com/login", "version": "v1.0"},
-    ).json()
+    # 2. 需求与需求文档一对一（1:1）：在第二条需求里直接填它自己的文档链接
     r2 = c.post(
         f"/api/projects/{pid}/requirements",
         headers=_h(pm),
-        json={"title": "扫码登录", "doc_id": doc["id"]},
+        json={
+            "title": "扫码登录",
+            "doc_url": "https://example.com/login",
+            "doc_version": "v1.0",
+        },
     )
     assert r2.status_code == 201, r2.text
     req2 = r2.json()
-    assert req2["doc_title"] == "登录需求文档 v1"
+    assert req2["doc_title"] == "扫码登录" and req2["doc_version"] == "v1.0"
 
-    # 不能关联别的项目的需求文档
-    doc_other = c.post(
-        f"/api/projects/{pid2}/docs",
-        headers=_h(pm),
-        json={"title": "别的项目文档", "url": "https://example.com/other"},
-    ).json()
+    # 别的项目的文档不能挂进来（传一个不存在的 doc_id → 400）
     bad_doc = c.post(
         f"/api/projects/{pid}/requirements",
         headers=_h(pm),
-        json={"title": "串项目需求", "doc_id": doc_other["id"]},
+        json={"title": "串项目需求", "doc_id": "no-such-doc"},
     )
     assert bad_doc.status_code == 400, bad_doc.text
+
+    # 同一份文档不能被第二条需求重复绑定（严格 1:1）：
+    # 即便走兼容的 doc_id 通道，也会因 UNIQUE 或校验被拒
+    dup = c.post(
+        f"/api/projects/{pid}/requirements",
+        headers=_h(pm),
+        json={"title": "抢别人文档的需求", "doc_id": req2["doc_id"]},
+    )
+    assert dup.status_code == 400, dup.text
 
     # 3. 看板卡片 = 需求下的任务：挂需求 requirement_id（没传 project_id 也能由需求反查项目）
     t1 = c.post(
@@ -136,7 +139,7 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
     assert fu_row["requirement_id"] == req2["id"]
     assert fu_row["requirement_title"] == "扫码登录"
     # 需求文档自动带出（不是全项目最新一篇文档）
-    assert fu_row["doc_title"] == "登录需求文档 v1"
+    assert fu_row["doc_title"] == "扫码登录"
     assert fu_row["doc_url"] == "https://example.com/login"
 
     # 4. 缺陷挂真实需求，需求文档同样自动带出
@@ -157,7 +160,7 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
         json={"requirement_id": req2["id"], "title": "扫码无响应"},
     ).json()
     assert d2["requirement_title"] == "扫码登录"
-    assert d2["doc_title"] == "登录需求文档 v1"
+    assert d2["doc_title"] == "扫码登录"
 
     # 5. 需求列表回写任务数 / 缺陷数
     reqs = c.get(f"/api/projects/{pid}/requirements", headers=_h(pm)).json()

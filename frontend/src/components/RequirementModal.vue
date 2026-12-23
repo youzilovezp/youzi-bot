@@ -1,5 +1,6 @@
 <template>
-  <!-- 新建 / 编辑需求：需求名必填，需求文档可选关联 -->
+  <!-- 新建 / 编辑需求：需求名称 + 需求自带的文档（链接或上传文件，可选）+ 状态。
+       需求与需求文档一对一：在这里填写的文档专属于这条需求，不再从文档池里选。 -->
   <n-modal
     :show="show"
     :mask-closable="false"
@@ -8,7 +9,7 @@
     :bordered="false"
     :title="isEdit ? '编辑需求' : '新建需求'"
     class="pm-modal"
-    :style="{ width: 'min(520px, 94vw)' }"
+    :style="{ width: 'min(560px, 94vw)' }"
     @update:show="onUpdateShow"
   >
     <div class="field-row">
@@ -21,26 +22,73 @@
         @update:value="formError = ''"
       />
     </div>
+
     <div class="field-row">
-      <span class="field-label field-label--optional">关联需求文档</span>
-      <n-select
-        aria-label="关联需求文档"
-        v-model:value="form.doc_id"
-        :options="docOptions"
-        clearable
-        filterable
-        placeholder="可不关联，之后在「需求文档」里维护"
-      />
-      <p class="note req-doc-hint">只列本项目已登记的需求文档；不关联也能先建需求。</p>
+      <span class="field-label">需求文档（可选，与需求一对一）</span>
+      <div class="req-doc-mode segmented" role="group" aria-label="文档方式">
+        <button
+          type="button"
+          :class="{ active: mode === 'link' }"
+          @click="switchMode('link')"
+        >
+          贴链接
+        </button>
+        <button
+          type="button"
+          :class="{ active: mode === 'upload' }"
+          @click="switchMode('upload')"
+        >
+          上传文件
+        </button>
+      </div>
+
+      <template v-if="mode === 'link'">
+        <n-input
+          aria-label="需求文档链接"
+          v-model:value="form.doc_url"
+          placeholder="粘贴飞书/文档链接（不填则暂不关联文档）"
+          clearable
+          class="req-doc-input"
+          @update:value="formError = ''"
+        />
+        <p v-if="isEdit && originalDocUrl && !form.doc_url" class="note req-doc-hint">
+          留空保存将移除这条需求当前的需求文档。
+        </p>
+      </template>
+      <template v-else>
+        <div class="req-file-row">
+          <input
+            ref="fileInput"
+            type="file"
+            class="req-file-input"
+            aria-label="需求文档文件"
+            @change="onPickFile"
+          />
+          <span class="note">{{ pickedFileName || (originalFileName ? `当前：${originalFileName}（重新选择即替换）` : '未选择文件（可不传）') }}</span>
+        </div>
+      </template>
+
+      <div class="req-version-row">
+        <span class="field-label field-label--optional">版本号</span>
+        <n-input
+          aria-label="需求文档版本"
+          v-model:value="form.doc_version"
+          placeholder="如 v1.0（填链接或换版本时会记入版本历史）"
+          clearable
+          class="req-version-input"
+        />
+      </div>
     </div>
+
     <div v-if="isEdit" class="field-row">
-      <span class="field-label field-label--optional">需求状态</span>
+      <span class="field-label">需求状态</span>
       <n-select
         aria-label="需求状态"
         v-model:value="form.status"
         :options="statusOptions"
       />
     </div>
+
     <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
     <template #footer>
       <div class="field-actions">
@@ -69,34 +117,45 @@ const statusOptions = [
   { label: '进行中', value: '进行中' },
   { label: '已完成', value: '已完成' },
 ]
-const form = reactive({ title: '', doc_id: null, status: '进行中' })
-const docs = ref([])
+const form = reactive({ title: '', doc_url: '', doc_version: '', status: '进行中' })
+const mode = ref('link')
+const pickedFile = ref(null)
+const pickedFileName = ref('')
+const fileInput = ref(null)
 const formError = ref('')
 const submitting = ref(false)
 
 const isEdit = computed(() => Boolean(props.requirement?.id))
-const docOptions = computed(() =>
-  docs.value.map((d) => ({
-    label: d.version ? `${d.title}（${d.version}）` : d.title,
-    value: d.id,
-  }))
-)
+const originalDocUrl = computed(() => props.requirement?.doc_url || '')
+const originalFileName = computed(() => props.requirement?.doc_file_name || '')
 
 watch(
   () => props.show,
-  async (open) => {
+  (open) => {
     if (!open) return
+    const r = props.requirement
     formError.value = ''
-    form.title = props.requirement?.title || ''
-    form.doc_id = props.requirement?.doc_id || null
-    form.status = props.requirement?.status || '进行中'
-    try {
-      docs.value = (await api.projectDocs(props.projectId)) || []
-    } catch {
-      docs.value = []
-    }
+    form.title = r?.title || ''
+    form.doc_url = r?.doc_url && !r.doc_url.startsWith('/api/') ? r.doc_url : ''
+    form.doc_version = r?.doc_version || ''
+    form.status = r?.status || '进行中'
+    mode.value = r?.doc_file_name ? 'upload' : 'link'
+    pickedFile.value = null
+    pickedFileName.value = ''
+    if (fileInput.value) fileInput.value.value = ''
   }
 )
+
+function switchMode(next) {
+  mode.value = next
+  formError.value = ''
+}
+
+function onPickFile(e) {
+  const f = e.target?.files?.[0] || null
+  pickedFile.value = f
+  pickedFileName.value = f ? f.name : ''
+}
 
 function onUpdateShow(v) {
   if (!v && submitting.value) return
@@ -112,16 +171,37 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const saved = isEdit.value
-      ? await api.updateRequirement(props.requirement.id, {
+    let saved
+    if (isEdit.value) {
+      saved = await api.updateRequirement(props.requirement.id, {
+        title: form.title.trim(),
+        status: form.status,
+        // 上传模式下没选新文件就不动文档链接，由 upload 分支处理替换
+        ...(mode.value === 'link'
+          ? { doc_url: form.doc_url.trim(), doc_version: form.doc_version.trim() }
+          : { doc_version: form.doc_version.trim() }),
+      })
+      if (mode.value === 'upload' && pickedFile.value) {
+        const fd = new FormData()
+        if (form.doc_version.trim()) fd.append('doc_version', form.doc_version.trim())
+        fd.append('file', pickedFile.value)
+        saved = await api.uploadRequirementDoc(props.requirement.id, fd)
+      }
+    } else {
+      if (mode.value === 'upload' && pickedFile.value) {
+        const fd = new FormData()
+        fd.append('title', form.title.trim())
+        if (form.doc_version.trim()) fd.append('doc_version', form.doc_version.trim())
+        fd.append('file', pickedFile.value)
+        saved = await api.createRequirementWithFile(props.projectId, fd)
+      } else {
+        saved = await api.createRequirement(props.projectId, {
           title: form.title.trim(),
-          doc_id: form.doc_id || null,
-          status: form.status,
+          doc_url: form.doc_url.trim() || null,
+          doc_version: form.doc_version.trim() || null,
         })
-      : await api.createRequirement(props.projectId, {
-          title: form.title.trim(),
-          doc_id: form.doc_id || null,
-        })
+      }
+    }
     emit('saved', saved)
     emit('update:show', false)
   } catch (e) {
@@ -136,8 +216,46 @@ async function submit() {
 .field-row {
   margin: var(--pm-gap-10) 0;
 }
+.req-doc-mode {
+  display: inline-flex;
+  margin-bottom: var(--pm-gap-8);
+}
+.req-doc-mode button {
+  border: 1px solid var(--pm-line);
+  background: var(--pm-surface);
+  padding: 4px 12px;
+  font-size: var(--pm-text-caption);
+  cursor: pointer;
+}
+.req-doc-mode button.active {
+  border-color: var(--pm-accent);
+  color: var(--pm-accent);
+  background: var(--pm-accent-subtle);
+}
+.req-doc-input {
+  margin-bottom: var(--pm-gap-8);
+}
+.req-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-10);
+  flex-wrap: wrap;
+  margin-bottom: var(--pm-gap-8);
+}
+.req-version-row {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+}
+.req-version-row .field-label {
+  margin: 0;
+  white-space: nowrap;
+}
+.req-version-input {
+  max-width: 260px;
+}
 .req-doc-hint {
-  margin: var(--pm-gap-6) 0 0;
+  margin: 0;
   font-size: var(--pm-text-caption);
 }
 </style>

@@ -26,7 +26,6 @@
     <n-tabs :value="tab" class="pd-tabs" @update:value="setTab">
       <n-tab name="overview">概览</n-tab>
       <n-tab name="requirements">需求</n-tab>
-      <n-tab name="docs">需求文档</n-tab>
       <n-tab name="rounds">验收轮次</n-tab>
     </n-tabs>
 
@@ -104,10 +103,6 @@
         <RequirementsTab :project-id="projectId" />
       </div>
 
-      <div v-if="visited.docs" v-show="tab === 'docs'">
-        <DocsTab :project-id="projectId" />
-      </div>
-
     </div>
 
     <RejectRoundModal
@@ -132,7 +127,6 @@ import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import OverviewTab from './tabs/OverviewTab.vue'
 import RequirementsTab from './tabs/RequirementsTab.vue'
-import DocsTab from './tabs/DocsTab.vue'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 import { passConfirmText } from '../roundVerdict.js'
 
@@ -144,13 +138,18 @@ const projectId = computed(() => route.params.id)
  *  没带 query 时默认落在「概览」。
  *  这个页面只管「项目的资料与度量」（概览 / 需求文档 / 验收轮次）；
  *  干活的看板是另一个页面 /board，侧栏只有那一个入口，不再在这里重复。 */
-const TAB_KEYS = ['overview', 'requirements', 'docs', 'rounds']
+const TAB_KEYS = ['overview', 'requirements', 'rounds']
 
 const tab = computed({
   get: () => {
-    // 老链接：?tab=followups（快速跟进表格）/ ?tab=board（上一版的看板 tab）
-    // 看板现在是独立页面，这两个都归一成默认的「概览」。
-    const legacy = { followups: 'overview', board: 'overview' }
+    // 老链接：?tab=followups / ?tab=board → 概览；
+    // ?tab=docs（旧的「需求文档」Tab）→ 需求 Tab（文档已作为需求的一对一字段维护在「需求」里）。
+    const legacy = {
+      followups: 'overview',
+      board: 'overview',
+      docs: 'requirements',
+      requirement_docs: 'requirements',
+    }
     const raw = legacy[route.query.tab] || route.query.tab
     return TAB_KEYS.includes(raw) ? raw : 'overview'
   },
@@ -166,7 +165,6 @@ function setTab(v) {
 const visited = ref({
   overview: false,
   requirements: false,
-  docs: false,
   rounds: false,
 })
 // 直接带 ?tab=xxx 进来时，把当前 Tab 标为已访问

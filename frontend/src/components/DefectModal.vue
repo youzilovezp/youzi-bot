@@ -47,7 +47,7 @@
       </div>
     </div>
 
-    <!-- 选择「新建需求」时内联输入需求名与可选文档，提交时一并建好 -->
+    <!-- 选择「新建需求」时内联输入需求名与可选文档链接，提交时一并建好（1:1） -->
     <div v-if="form.requirement_id === NEW_REQ" class="new-req-box">
       <label class="field-label field-label--required" for="defect-new-req-title">新需求名称</label>
       <n-input
@@ -56,17 +56,13 @@
         placeholder="例如：登录模块"
         :disabled="submitting"
       />
-      <template v-if="projectDocs.length">
-        <span class="field-label field-label--optional">关联需求文档（可选）</span>
-        <n-select
-          aria-label="新需求关联文档"
-          v-model:value="newReqDocId"
-          :options="docOptions"
-          clearable
-          placeholder="可不关联文档"
-          :disabled="submitting"
-        />
-      </template>
+      <span class="field-label field-label--optional" style="margin-top: 8px">需求文档链接（可选）</span>
+      <n-input
+        aria-label="新需求文档链接"
+        v-model:value="newReqDocUrl"
+        placeholder="粘贴需求文档链接（可不填）"
+        :disabled="submitting"
+      />
     </div>
 
     <div class="field-row">
@@ -199,9 +195,8 @@ const form = reactive({
   assignee_id: null,
 })
 const reqs = ref([])
-const projectDocs = ref([])
 const newReqTitle = ref('')
-const newReqDocId = ref(null)
+const newReqDocUrl = ref('')
 const reqLoading = ref(false)
 const reqError = ref('')
 const submitting = ref(false)
@@ -234,12 +229,6 @@ const requirementOptions = computed(() => {
   return opts
 })
 
-const docOptions = computed(() =>
-  projectDocs.value.map((d) => ({
-    label: d.version ? `${d.title}（${d.version}）` : d.title,
-    value: d.id,
-  }))
-)
 
 const assigneeOptions = computed(() =>
   props.users.map((u) => ({
@@ -250,17 +239,12 @@ const assigneeOptions = computed(() =>
 
 async function loadReqs(projectId) {
   reqs.value = []
-  projectDocs.value = []
   reqError.value = ''
   if (!projectId) return
   reqLoading.value = true
   try {
-    const [rs, ds] = await Promise.all([
-      api.projectRequirements(projectId),
-      api.projectDocs(projectId).catch(() => []),
-    ])
+    const rs = await api.projectRequirements(projectId)
     reqs.value = rs || []
-    projectDocs.value = ds || []
   } catch (e) {
     reqError.value = errorText(e)
   } finally {
@@ -273,7 +257,7 @@ function onProjectChange(pid) {
   form.requirement_id = null
   formError.value = ''
   newReqTitle.value = ''
-  newReqDocId.value = null
+  newReqDocUrl.value = ''
   loadReqs(form.project_id).then(() => {
     // 手动选了项目：该项目还没有任何需求时，自动落到「新建需求」，不让用户面对空下拉
     if (!props.defect && form.project_id && !reqs.value.length) {
@@ -285,7 +269,7 @@ function onProjectChange(pid) {
 function resetFromProps() {
   formError.value = ''
   newReqTitle.value = ''
-  newReqDocId.value = null
+  newReqDocUrl.value = ''
   const d = props.defect
   if (d) {
     form.project_id = d.project_id || ''
@@ -357,7 +341,7 @@ async function submit() {
     if (reqId === NEW_REQ) {
       const created = await api.createRequirement(form.project_id, {
         title: newReqTitle.value.trim(),
-        doc_id: newReqDocId.value || null,
+        doc_url: newReqDocUrl.value.trim() || null,
       })
       reqId = created.id
     }

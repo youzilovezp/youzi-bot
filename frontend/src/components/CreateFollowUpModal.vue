@@ -108,7 +108,7 @@
           clearable
           filterable
           placeholder="选择这条任务属于哪条需求"
-          @update:value="(v) => { form.requirement_id = v; if (v === NEW_REQ_VALUE) newReqDocId = null }"
+          @update:value="(v) => { form.requirement_id = v; if (v === NEW_REQ_VALUE) newReqDocUrl = '' }"
         />
         <p v-if="currentRequirementDoc" class="req-doc-tip">
           需求文档：<span class="req-doc-name">{{ currentRequirementDoc }}</span>
@@ -125,16 +125,12 @@
           v-model:value="newReqTitle"
           placeholder="输入需求名称"
         />
-        <template v-if="projectDocs.length">
-          <span class="field-label field-label--optional" style="margin-top: 8px">关联需求文档（可选）</span>
-          <n-select
-            aria-label="新需求关联文档"
-            v-model:value="newReqDocId"
-            :options="docOptions"
-            clearable
-            placeholder="可不关联文档"
-          />
-        </template>
+        <span class="field-label field-label--optional" style="margin-top: 8px">需求文档链接（可选）</span>
+        <n-input
+          aria-label="新需求文档链接"
+          v-model:value="newReqDocUrl"
+          placeholder="粘贴需求文档链接（可不填）"
+        />
       </div>
 
       <!-- 选择「新建项目」时显示：项目建在当前空间里，卡片挂到新项目下 -->
@@ -221,10 +217,9 @@ const form = reactive({
   assignee_id: '',
 })
 const requirements = ref([])
-const projectDocs = ref([])
 const reqLoading = ref(false)
 const newReqTitle = ref('')
-const newReqDocId = ref(null)
+const newReqDocUrl = ref('')
 const allProjects = ref([])
 const userOptions = ref([])
 const loadingOptions = ref(false)
@@ -267,12 +262,6 @@ const requirementOptions = computed(() => {
   opts.push({ label: '＋ 新建需求', value: NEW_REQ_VALUE })
   return opts
 })
-const docOptions = computed(() =>
-  projectDocs.value.map((d) => ({
-    label: d.version ? `${d.title}（${d.version}）` : d.title,
-    value: d.id,
-  }))
-)
 const currentRequirementDoc = computed(() => {
   const r = requirements.value.find((x) => x.id === form.requirement_id)
   return r?.doc_title || ''
@@ -280,16 +269,11 @@ const currentRequirementDoc = computed(() => {
 
 async function loadProjectRequirements(projectId) {
   requirements.value = []
-  projectDocs.value = []
   if (!projectId || projectId === NO_PROJECT_VALUE || projectId === NEW_PROJECT_VALUE) return
   reqLoading.value = true
   try {
-    const [rs, ds] = await Promise.all([
-      api.projectRequirements(projectId),
-      api.projectDocs(projectId).catch(() => []),
-    ])
+    const rs = await api.projectRequirements(projectId)
     requirements.value = rs || []
-    projectDocs.value = ds || []
   } catch {
     requirements.value = []
   } finally {
@@ -303,7 +287,7 @@ watch(
     // 换项目时重置需求选择；初始化时保留 defaultRequirementId
     form.requirement_id = ''
     newReqTitle.value = ''
-    newReqDocId.value = null
+    newReqDocUrl.value = ''
     loadProjectRequirements(pid).then(() => {
       if (props.defaultRequirementId && requirements.value.some((r) => r.id === props.defaultRequirementId)) {
         form.requirement_id = props.defaultRequirementId
@@ -345,7 +329,7 @@ function reset() {
   newProjectName.value = props.spaceName ? `${props.spaceName}项目` : '新项目'
   form.requirement_id = props.defaultRequirementId || ''
   newReqTitle.value = ''
-  newReqDocId.value = null
+  newReqDocUrl.value = ''
   form.assignee_id = ''
   formError.value = ''
 }
@@ -419,7 +403,7 @@ async function submit() {
       // 新建项目刚建好时没有需求列表请求，直接拿 projectId 建需求
       const createdReq = await api.createRequirement(projectId, {
         title: rtitle,
-        doc_id: newReqDocId.value || null,
+        doc_url: newReqDocUrl.value.trim() || null,
       })
       requirementId = createdReq.id
     }

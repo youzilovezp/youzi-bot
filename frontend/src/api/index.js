@@ -197,6 +197,10 @@ export const api = {
   projectRequirements: (id, opts = {}) => request(`/projects/${id}/requirements`, opts),
   createRequirement: (id, body) => post(`/projects/${id}/requirements`, body),
   updateRequirement: (id, body) => post(`/requirements/${id}/update`, body),
+  uploadRequirementDoc: (id, formData) => postForm(`/requirements/${id}/upload`, formData),
+  createRequirementWithFile: (projectId, formData) =>
+    postForm(`/projects/${projectId}/requirements/upload`, formData),
+  deleteRequirement: (id) => post(`/requirements/${id}/delete`, {}),
   addDoc: (id, body) => post(`/projects/${id}/docs`, body),
   uploadDoc: (id, formData) => postForm(`/projects/${id}/docs/upload`, formData),
   docVersions: (projectId, docId, opts = {}) =>

@@ -102,10 +102,12 @@ def main() -> int:
     check(bool(ov.get("project", {}).get("name")), "R1", "项目详情有项目名（项目是什么）")
     check(bool(ov.get("stage")), "R1", f"项目详情有阶段（现在进展是什么）：{ov.get('stage')}")
 
-    # 「需求文档在哪」：需求文档 Tab 有文档与外链
+    # 「需求文档在哪」：需求行直接展示它的一对一文档链接
+    reqs = api(f"/api/projects/{proj}/requirements", "pm")
     docs = api(f"/api/projects/{proj}/docs", "pm")
-    check(len(docs) >= 1, "R1", f"需求文档 Tab 有文档（{len(docs)} 条）")
+    check(len(docs) >= 1, "R1", f"项目需求文档有数据（{len(docs)} 条）")
     check(bool(docs and docs[0].get("url")), "R1", "需求文档带外链（需求文档在哪）")
+    check(any(r.get("doc_url") for r in reqs), "R1", "需求列表直接带各自的需求文档（1:1）")
 
     # 「测试出现什么问题」：判打回后问题落成工单
     # 「研发谁接手」：接手记录在册

@@ -27,6 +27,7 @@ from pmtool.models import (
     Milestone,
     ProgressEntry,
     Project,
+    Requirement,
     RequirementDoc,
     RequirementDocVersion,
     Space,
@@ -299,6 +300,54 @@ def add_milestone(
     return ms
 
 
+def _bind_doc_to_requirement(
+    session: Session,
+    doc: RequirementDoc,
+    actor_id: str,
+    bind_requirement_id: str | None = None,
+) -> Requirement:
+    """保证需求文档 1:1 归属于一条需求（不会留下游离的需求文档）。
+
+    - 指定了 bind_requirement_id：校验同项目且尚未绑文档，把 doc 挂上去；
+    - 未指定：优先挂同项目同名且尚未绑文档的需求；没有再自动新建一条需求承载它。
+    """
+    if bind_requirement_id:
+        req = session.get(Requirement, bind_requirement_id)
+        if req is None or req.project_id != doc.project_id:
+            raise LedgerError("所属需求不存在或不属于该项目")
+        if req.doc_id and req.doc_id != doc.id:
+            raise LedgerError(f"需求「{req.title}」已经有一份需求文档（需求与需求文档一对一）")
+        req.doc_id = doc.id
+        session.flush()
+        return req
+
+    candidates = (
+        session.query(Requirement)
+        .filter(Requirement.project_id == doc.project_id, Requirement.title == doc.title)
+        .order_by(Requirement.created_at, Requirement.id)
+        .all()
+    )
+    free = next((r for r in candidates if not r.doc_id), None)
+    if free is not None:
+        free.doc_id = doc.id
+        session.flush()
+        return free
+
+    req = Requirement(
+        project_id=doc.project_id,
+        title=doc.title,
+        doc_id=doc.id,
+        status="进行中",
+        created_by=actor_id,
+    )
+    session.add(req)
+    session.flush()
+    audit_svc.record_changes(
+        session, "requirement", req.id, {"title": (None, req.title), "status": (None, req.status)}, actor_id
+    )
+    return req
+
+
 def add_requirement_doc(
     session: Session,
     actor: User,
@@ -308,6 +357,7 @@ def add_requirement_doc(
     version: str | None = None,
     owner_id: str | None = None,
     content: str | None = None,
+    bind_requirement_id: str | None = None,
 ) -> RequirementDoc:
     """登记需求文档索引（正文在外部系统，这里只存 url + version + 版本快照）。
 
@@ -358,6 +408,7 @@ def add_requirement_doc(
         {"title": (None, doc.title), "url": (None, doc.url), "version": (None, doc.version)},
         actor.id,
     )
+    _bind_doc_to_requirement(session, doc, actor.id, bind_requirement_id)
     return doc
 
 
@@ -371,6 +422,7 @@ def add_requirement_doc_file(
     content: bytes,
     version: str | None = None,
     owner_id: str | None = None,
+    bind_requirement_id: str | None = None,
 ) -> RequirementDoc:
     """登记一份上传上来的需求文档（另一种是贴链接，走 add_requirement_doc）。
 
@@ -433,6 +485,7 @@ def add_requirement_doc_file(
         },
         actor.id,
     )
+    _bind_doc_to_requirement(session, doc, actor.id, bind_requirement_id)
     return doc
 
 

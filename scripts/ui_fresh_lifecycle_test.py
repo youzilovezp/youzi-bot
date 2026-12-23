@@ -204,32 +204,30 @@ def main() -> int:
 
         # ==================== 4. 高优先级问题 = 工单 + 缺陷 ====================
         print("\n### 4. 用界面加 1 条 P1 看板工单 + 1 条 P1 缺陷，验证三处计数一致")
-        # 先给项目 A 登记一条需求文档（缺陷必须挂在需求下）
+        # 1:1：直接在「需求」Tab 里新建需求并填它自己的需求文档（不再有单独的「需求文档」Tab）
         pid_a = row_a_now["id"]
-        page.goto(f"{UI}/projects/{pid_a}?tab=docs")
-        page.wait_for_selector("#doc-title", timeout=10000)
-        page.wait_for_timeout(400)
-        page.fill("#doc-title", f"需求文档-{TAG}")
-        page.fill("#doc-url", "https://example.com/spec-" + TAG)
-        page.fill("#doc-version", "v1.0")
-        page.locator("button", has_text="登记文档").click()
-        page.wait_for_timeout(1400)
-        docs = api(f"/api/projects/{pid_a}/docs", "admin")
-        ok(len(docs) == 1, "需求文档通过界面登记成功（供缺陷归属与验收版本快照）")
-
-        # 在「需求」Tab 新建一条真实需求并关联刚传的文档：需求与需求文档分开
         page.goto(f"{UI}/projects/{pid_a}?tab=requirements")
         page.locator("button", has_text="新建需求").first.wait_for(state="visible", timeout=10000)
-        page.wait_for_timeout(400)
+        tab_labels = page.locator(".pd-tabs .n-tabs-tab").all_inner_texts()
+        ok(not any(t.strip() == "需求文档" for t in tab_labels), f"项目详情只有「需求」Tab、不再有单独的「需求文档」Tab（{tab_labels}）")
         page.locator("button", has_text="新建需求").first.click()
         page.wait_for_selector("#req-title", timeout=8000)
         req_modal = page.locator(".n-modal:visible").last
         req_modal.locator("#req-title").fill(f"需求-{TAG}")
-        pick_in(req_modal, "关联需求文档", f"需求文档-{TAG}")
+        req_modal.locator('input[aria-label="需求文档链接"]').fill(f"https://example.com/spec-{TAG}")
+        req_modal.locator('input[aria-label="需求文档版本"]').fill("v1.0")
         req_modal.locator(".n-button--primary-type").click()
         page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
-        page.wait_for_timeout(600)
-        ok(len(api(f"/api/projects/{pid_a}/requirements", "admin")) == 1, "需求 Tab 新建需求并关联需求文档成功")
+        page.wait_for_timeout(800)
+        reqs_a = api(f"/api/projects/{pid_a}/requirements", "admin")
+        ok(len(reqs_a) == 1 and reqs_a[0]["doc_url"] == f"https://example.com/spec-{TAG}", "需求与其专属需求文档一对一建好并落库")
+
+        # 版本历史弹窗从需求行直接打开（原来在需求文档 Tab）
+        page.locator(".vxe-body--row", has_text=f"需求-{TAG}").locator("button", has_text="版本").click()
+        page.wait_for_selector(".docv-modal", state="visible", timeout=6000)
+        ok("v1.0" in page.locator(".docv-modal").inner_text(), "需求行「版本」按钮打开版本历史并看到 v1.0")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(500)
 
         # 看板加卡片：选项目 A、严重度 P1
         page.goto(f"{UI}/board?space={row_a_now['space_id']}")

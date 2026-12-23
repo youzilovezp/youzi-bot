@@ -106,22 +106,21 @@ def main() -> None:
     s.add_all([blk_open, blk_done])
     s.flush()
 
-    # 需求文档（走服务：登记时自动写初始版本快照，版本历史入口有数据可看）
-    doc_primary = ledger_svc.add_requirement_doc(
-        s, pm, proj.id, "需求规格 v1", "https://example.com/doc",
-        version="v1.0", owner_id=pm.id,
-        content="第一版需求：登录、项目台账、验收轮次。",
-    )
-    # 需求实体（关联需求文档）：卡片与缺陷挂在需求下
+    # 需求实体（需求与需求文档 1:1）：先建需求，再把它的专属需求文档生成在这条需求名下
     req_primary = Requirement(
         project_id=proj.id,
         title="登录与权限需求",
-        doc_id=doc_primary.id,
         status="进行中",
         created_by=pm.id,
     )
     s.add(req_primary)
     s.flush()
+    doc_primary = ledger_svc.add_requirement_doc(
+        s, pm, proj.id, req_primary.title, "https://example.com/doc",
+        version="v1.0", owner_id=pm.id,
+        content="第一版需求：登录、项目台账、验收轮次。",
+        bind_requirement_id=req_primary.id,
+    )
     # 缺陷管理：需求 1:N 缺陷（挂在需求下）
     def_open = Defect(
         requirement_id=req_primary.id,
