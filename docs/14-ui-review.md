@@ -3307,3 +3307,41 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - `Spaces.vue` 去掉该下拉及其 `boardStatusOptions` / `changeBoardStatus` / 相关样式；「负责人」指派与挪进/移出空间保留。
 - 回归脚本：`scripts/ui_fresh_lifecycle_test.py` 的空间页断言改为「不出现看板状态」，其余概览/列表断言不动。
 - 验证：vite 构建通过；真实浏览器（playwright，admin）打开 `/spaces` 已无看板状态字段与下拉，负责人下拉仍可用。
+
+---
+
+## 新建工单三项必选、建好工单不弹窗、看板移除「概览」页签（2026-12-23）
+
+用户两项要求（带截图）：
+1. 新建工单弹窗里的「所属项目」「负责人」「所属需求」改成必选；「建好工单」之后不要自动弹详情弹窗。
+2. 看板直接移除「概览」页签。
+
+### 一、新建工单弹窗（`CreateFollowUpModal.vue`）
+
+- 三个字段的标签从 `.field-label--optional` 改为 `--required`，去掉 `clearable` 与「不关联项目（不属于本空间）」选项；提交前逐项校验并就地提示：标题 → 所属项目 → 负责人 → 所属需求。
+- 负责人默认预选当前登录人自己（`currentUser.user_id/id`）；`loadOptions()` 回来若还没选负责人也补成自己。
+- 所属需求：项目选定后自动带出该项目的第一条需求，没有需求时默认落到「＋ 新建需求」并展开新需求名必填；新建项目时需求下拉直接给「＋ 新建需求」。
+- 首屏 `spaceProjects` 可能还空着（例如「全部项目」范围）：`loadOptions()` 回来若 `project_id` 还空，自动回落到 `defaultProjectId` 或项目列表第一个并同步拉需求，必选校验不会卡住提交。
+
+### 二、建好工单不弹窗（`Board.vue` `onCreated`）
+
+-  `onCreated` 不再 `openDetail(item)`：创建成功后只刷新空间/项目/工单数据，卡片直接出现在「待处理」列；若当前筛选（关键词 / 负责人 / 我的工作 / 需求）把新卡挡住了，自动 `clearFilters()` 让用户能看到。
+- 与上一条（添加卡片不自动推进状态）合起来：新增任务 = 新建 + 落在待处理，没有任何后续弹窗与自动流转。
+
+### 三、看板移除「概览」页签（`Board.vue`）
+
+- 页签只剩「看板 / 表格」；`?view=overview`、`?view=stats` 等老链接回落到看板视图。
+- 删除只服务于概览视图的代码：`BanliOverview.vue`（删除文件）、`ovList` / `overviewProps` / `stats` / `scopeLabel` / `userList` / `setOwner` / `setBoardStatus` / `overviewSaving` / `showWorkFilters`。
+- 项目信息、健康度、看板状态仍在项目详情页「概览」维护，不受影响。
+- 新手引导文案同步为「看板 / 表格 两个视图」。
+
+### 四、验证
+
+- `ui_board_kanban_test.py`：47/0（两页签断言、?view=overview 回落看板、建卡不弹窗）
+- `ui_create_follow_up_test.py`：18/0（三必选标签、负责人默认自己、建卡不弹窗、卡片直落看板）
+- `ui_board_add_card_space_test.py`：24/0（空空间新建项目需填新需求名；建卡不弹窗）
+- `ui_fresh_lifecycle_test.py`（零业务种子）：33/0
+- `ui_full_regression.py`：108/0；`ui_defects_test.py`：47/0；`ui_copy_audit.py` 通过
+- `vite build` 通过
+
+遗留：`BanliStats.vue` 与 `banli-views.css` 中概览专用样式（`.bl-overview` 等）是之前移除「统计」页签与本轮移除「概览」后留下的死代码，未在本轮清理（`Spaces.vue` 仍在用 `.bl-ov-name` / `.bl-field` / `.bl-label` / `.bl-owner-face` / `.bl-hint`，清理时需保留这些共享类）。
