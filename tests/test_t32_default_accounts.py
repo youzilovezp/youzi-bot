@@ -132,12 +132,12 @@ def test_default_accounts_can_login_and_admin_flag(fresh_deploy_engine):
         assert me["is_admin"] is (username == "admin")
 
 
-def test_sunhuaxiu_has_default_feishu_open_id(fresh_deploy_engine):
-    """首次部署后孙华袖的飞书 open_id 默认已绑定（人员页直接显示「已绑定」）。"""
+def test_admin_has_default_feishu_open_id(fresh_deploy_engine):
+    """首次部署后 admin 默认绑定该飞书 open_id（初始化默认挂管理员，不挂 sunhuaxiu）。"""
     rows = _default_users(fresh_deploy_engine)
-    assert rows["sunhuaxiu"].feishu_open_id == "ou_6d68f4dfa2431c75d3322242f2ca81db"
+    assert rows["admin"].feishu_open_id == "ou_6d68f4dfa2431c75d3322242f2ca81db"
     # 其他三个默认账号不预绑飞书
-    for username in ("admin", "zhaoyuchun", "xiaoquer"):
+    for username in ("sunhuaxiu", "zhaoyuchun", "xiaoquer"):
         assert not rows[username].feishu_open_id
 
 
@@ -146,10 +146,10 @@ def test_migration_does_not_overwrite_existing_binding_or_collide(engine):
     s = make_session_factory(engine)()
     prefix = f"t37_{uuid.uuid4().hex[:8]}"
     try:
-        # 测试库的 conftest 已跑过 head 迁移，sunhuaxiu 默认已带该 open_id：
-        # 先把它的绑定清掉（本用例在事务里执行、结束 rollback，不污染共享测试库），
+        # 测试库的 conftest 已跑过 head 迁移，默认 open_id 已在 admin 名下：
+        # 先把默认 open_id 从现有持有者身上清掉（事务结束 rollback，不污染共享测试库），
         # 再模拟「另一个用户占用了这个 open_id」的场景。
-        s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE username = 'sunhuaxiu'"))
+        s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE feishu_open_id = :oid"), {"oid": "ou_6d68f4dfa2431c75d3322242f2ca81db"})
         s.flush()
         u1 = User(name="已有绑定", username=f"{prefix}_s1", role="pm", feishu_open_id=f"ou_existing_{prefix}")
         u2 = User(name="占用者", username=f"{prefix}_s2", role="pm", feishu_open_id="ou_6d68f4dfa2431c75d3322242f2ca81db")
@@ -205,6 +205,71 @@ def test_migration_does_not_overwrite_existing_binding_or_collide(engine):
         s.flush()
         s.refresh(u1)
         assert u1.feishu_open_id == f"ou_keep_{prefix}"
+    finally:
+        s.rollback()
+        s.close()
+
+
+def test_admin_default_open_id_migration_moves_from_sunhuaxiu_and_respects_admin(engine):
+    """新迁移 c9d0e1f2a3b4：
+    1. 老库升级前默认 open_id 在 sunhuaxiu 名下、admin 为空 → 挪给 admin；
+    2. admin 已手工绑了别的 open_id → 不覆盖 admin，也不清 sunhuaxiu；
+    3. 默认 open_id 被第三方账号占用 → 不抢占、不撞唯一约束。
+    """
+    import importlib.util
+    import types
+
+    s = make_session_factory(engine)()
+    prefix = f"t38_{uuid.uuid4().hex[:8]}"
+    oid = "ou_6d68f4dfa2431c75d3322242f2ca81db"
+    spec = importlib.util.spec_from_file_location(
+        "m_c9d0",
+        os.path.join(ROOT, "alembic", "versions", "c9d0e1f2a3b4_admin_feishu_open_id.py"),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.op = types.SimpleNamespace(
+        get_bind=lambda: s.connection(), execute=lambda *a, **kw: None
+    )
+
+    try:
+        # 1) 模拟 b8c9 跑完后的状态：admin 空、sunhuaxiu 持默认 open_id
+        admin_u = s.query(User).filter(User.username == "admin").one()
+        sun_u = s.query(User).filter(User.username == "sunhuaxiu").one()
+        s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE feishu_open_id = :oid"), {"oid": oid})
+        s.execute(text("UPDATE users SET feishu_open_id = :oid WHERE id = :id"), {"oid": oid, "id": sun_u.id})
+        s.expire_all()
+        s.flush()
+        mod.upgrade()
+        s.flush()
+        s.refresh(admin_u)
+        s.refresh(sun_u)
+        assert admin_u.feishu_open_id == oid
+        assert sun_u.feishu_open_id is None
+
+        # 2) admin 已手工绑别的值 → 不覆盖
+        s.execute(text("UPDATE users SET feishu_open_id = :o WHERE id = :id"), {"o": f"ou_admin_custom_{prefix}", "id": admin_u.id})
+        s.execute(text("UPDATE users SET feishu_open_id = :o WHERE id = :id"), {"o": f"ou_sun_keep_{prefix}", "id": sun_u.id})
+        s.expire_all()
+        s.flush()
+        mod.upgrade()
+        s.flush()
+        s.refresh(admin_u)
+        s.refresh(sun_u)
+        assert admin_u.feishu_open_id == f"ou_admin_custom_{prefix}"
+        assert sun_u.feishu_open_id == f"ou_sun_keep_{prefix}"
+
+        # 3) 第三方占用默认 open_id，admin 空 → 不强写
+        s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE feishu_open_id = :oid"), {"oid": oid})
+        s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE id = :id"), {"id": admin_u.id})
+        s.expire_all()
+        third = User(name="第三方", username=f"{prefix}_third", role="dev", feishu_open_id=oid)
+        s.add(third)
+        s.flush()
+        mod.upgrade()
+        s.flush()
+        s.refresh(admin_u)
+        assert admin_u.feishu_open_id is None
     finally:
         s.rollback()
         s.close()
