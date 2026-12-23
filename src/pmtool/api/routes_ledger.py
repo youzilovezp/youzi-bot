@@ -225,8 +225,9 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
             "end_date": proj.end_date.isoformat() if proj.end_date else None,
             # 看板概览的「创建于」行：列表接口不返回它，概览自己带上
             "created_at": proj.created_at.isoformat() if proj.created_at else None,
-            # 项目与看板一对一：这块项目只有这一块看板
+            # 三对一对一：项目 ↔ 看板 ↔ 表格 各有唯一 id
             "board_id": board_row.id,
+            "table_id": board_row.table_id,
             # 看板归属空间与状态（板栗看板概览的两栏设置项）
             "space_id": board.space_id,
             "space_name": board.space_name,

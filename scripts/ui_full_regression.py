@@ -431,7 +431,12 @@ def main() -> None:
             page.locator(".ov-fold-head", has_text="里程碑").click()
             page.wait_for_timeout(300)
         page.locator("#ms-name").fill("点击验证-新里程碑")
-        page.locator("#ms-date").fill("2026-12-31")
+        # 计划日期若是日期选择器（n-date-picker），往里层的 input 填值后回车
+        ms_date = page.locator(".ov-ms-date input, input.ov-ms-date").first
+        ms_date.fill("2026-12-31")
+        ms_date.press("Enter")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
         page.locator('button:has-text("加里程碑")').click()
         page.wait_for_timeout(1500)
         ms_after = len(api(f"/api/projects/{proj}/overview", pm)["milestones"])

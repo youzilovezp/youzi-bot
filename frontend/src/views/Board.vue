@@ -140,11 +140,14 @@
 
       <BanliTable
         v-else
-        :rows="rows"
+        :rows="tableRows"
         :show-project="scopeId === 'all'"
+        :table-config="tableConfig"
+        :table-id="tableId"
         @open="openDetail"
         @add="openCreate"
         @undo="openUndo"
+        @config-change="saveTableConfig"
       />
     </div>
 
@@ -302,6 +305,24 @@ const ovList = useAsyncList((signal) =>
   scopeId.value === 'all' ? Promise.resolve(null) : api.projectOverview(scopeId.value, { signal }),
 )
 
+// 项目 1:1 表格：选了具体项目时读它的配对表格（table_id 持久化配置），
+// 行直接取同一批 rows（看板与表格同源，卡片与表格行按 id 一一对应）。
+const tableState = useAsyncList((signal) =>
+  scopeId.value === 'all' ? Promise.resolve(null) : api.projectTable(scopeId.value, { signal }),
+)
+const tableConfig = computed(() => tableState.data.value)
+const tableId = computed(() => tableState.data.value?.id || '')
+const tableRows = computed(() => rows.value)
+
+async function saveTableConfig(cfg) {
+  if (!tableId.value || scopeId.value === 'all') return
+  try {
+    await api.updateProjectTable(scopeId.value, cfg)
+  } catch (e) {
+    notify.error(e)
+  }
+}
+
 const rawRows = computed(() => rowsList.data.value || [])
 const projects = computed(() => projectsList.data.value || [])
 const overview = computed(() => ovList.data.value)
@@ -428,7 +449,13 @@ const error = computed(
 
 function reload() {
   // 返回 Promise：新建 / 纠错后要在数据落地之后再按 id 找行（否则 await 立刻返回、列表还是旧的）
-  return Promise.all([rowsList.run(), projectsList.run(), ovList.run(), userList.run()])
+  return Promise.all([
+    rowsList.run(),
+    projectsList.run(),
+    ovList.run(),
+    tableState.run(),
+    userList.run(),
+  ])
 }
 
 // ---- 看板概览上的两处可写设置：负责人关联、状态四档 ----

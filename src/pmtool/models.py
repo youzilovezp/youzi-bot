@@ -161,14 +161,54 @@ class Project(Base):
 
 
 # ---------------------------------------------------------------------------
+# board_table（表格：项目 1:1 表格、看板 1:1 表格，由 boards.table_id 唯一约束保证）
+# ---------------------------------------------------------------------------
+class BoardTable(Base):
+    """表格：与看板一对一配对的表格实体。
+
+    存表格自己的视图配置（分组 / 排序 / 紧凑模式 / 列显隐），
+    与 boards.table_id（UNIQUE）配对：一块看板只有一张表格，
+    一个项目也只有这一张表格（因为 boards.project_id 同时 UNIQUE）。
+    表格里的行就是这张看板上的工单（按 id 一一对应）。
+    """
+
+    __tablename__ = "board_tables"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    group_by: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="status", server_default=text("'status'")
+    )
+    sort_by: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="default", server_default=text("'default'")
+    )
+    compact: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # 列显隐/顺序快照：JSON 文本 [{key, on}]，None 用前端默认列
+    fields: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "group_by IN ('status', 'none')", name="ck_board_table_group_by"
+        ),
+    )
+
+
+# ---------------------------------------------------------------------------
 # board（项目 1:1 看板）
 # ---------------------------------------------------------------------------
 class Board(Base):
-    """看板：一个项目一块（project_id 唯一约束保证一对一）。
+    """看板：与项目一对一、与表格一对一。
 
-    看板本身不存额外字段 —— 名字、状态、负责人都在项目上（projects.name /
-    board_status / pm_id）。这张表只把「一个项目只有一块看板」变成数据库约束，
-    也给看板页一个稳定的 id（历史数据由迁移回填）。
+    - project_id UNIQUE → 项目 1:1 看板（一个项目只有这一块看板）
+    - table_id   UNIQUE → 看板 1:1 表格（一块看板只配这一张表格）
+    两个唯一约束合起来：不同项目映射到不同 table_id，因此 项目 1:1 表格 也成立。
     """
 
     __tablename__ = "boards"
@@ -177,11 +217,15 @@ class Board(Base):
     project_id: Mapped[str] = mapped_column(
         ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
     )
+    table_id: Mapped[str | None] = mapped_column(
+        ForeignKey("board_tables.id", ondelete="CASCADE"), unique=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
     project: Mapped["Project"] = relationship(back_populates="board")
+    table: Mapped["BoardTable | None"] = relationship(foreign_keys=[table_id])
 
     __table_args__ = (UniqueConstraint("project_id", name="uq_boards_project"),)
 
@@ -708,3 +752,7 @@ def _ensure_project_board(session, flush_context, instances) -> None:
     for obj in list(session.new):
         if isinstance(obj, Project) and obj.board is None:
             obj.board = Board()
+    # 新建看板还没配表格时，一并配上它唯一的那张表格（看板 1:1 表格）
+    for obj in list(session.new):
+        if isinstance(obj, Board) and obj.table is None and not obj.table_id:
+            obj.table = BoardTable()

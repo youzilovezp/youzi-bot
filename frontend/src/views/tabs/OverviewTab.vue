@@ -61,12 +61,15 @@
             />
           </div>
           <div>
-            <label class="field-label" for="ms-date">计划日期</label>
-            <n-input
-              :input-props="{ id: 'ms-date' }"
-              v-model:value="msForm.planned_at"
-              placeholder="YYYY-MM-DD"
+            <span class="field-label">计划日期</span>
+            <n-date-picker
+              v-model:formatted-value="msForm.planned_at"
+              type="date"
+              value-format="yyyy-MM-dd"
+              placeholder="选择计划日期"
               class="ov-ms-date"
+              clearable
+              aria-label="里程碑计划日期"
             />
           </div>
           <n-button
@@ -394,12 +397,17 @@ async function submitMilestone() {
   await runWrite(
     'milestone',
     async () => {
+      const rawDate = msForm.planned_at
+      const plannedAt =
+        typeof rawDate === 'number'
+          ? new Date(rawDate).toISOString().slice(0, 10)
+          : rawDate || null
       await api.addMilestone(props.projectId, {
         name: msForm.name.trim(),
-        planned_at: msForm.planned_at || null,
+        planned_at: plannedAt,
       })
       msForm.name = ''
-      msForm.planned_at = ''
+      msForm.planned_at = null
     },
     '里程碑已添加'
   )

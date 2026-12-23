@@ -104,6 +104,7 @@ def project_summary(
     last = _last_activity(session, project.id, project.created_at)
     stay_days = (datetime.now(last.tzinfo) - last).days if last else None
     space = session.get(Space, project.space_id) if project.space_id else None
+    table_id = project.board.table_id if (project.board and project.board.table_id) else None
     return {
         "id": project.id,
         "name": project.name,
@@ -112,8 +113,9 @@ def project_summary(
         # 所属空间与看板状态（板栗看板概览设置里的两项）
         "space_id": project.space_id,
         "space_name": space.name if space else None,
-        # 项目与看板一对一：board_id 是这块项目的唯一看板
+        # 三对一对一：project_id ↔ board_id ↔ table_id 一一对应
         "board_id": project.board.id if project.board else None,
+        "table_id": table_id,
         "board_status": project.board_status or "暂无状态",
         "stage": progress_svc.derive_project_stage(session, project.id),
         "open_high_severity": open_high,

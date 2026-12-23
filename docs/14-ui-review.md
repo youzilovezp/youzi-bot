@@ -2956,3 +2956,49 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
   线上来源添加卡片」：默认新建项目、建卡后「待处理」列出卡片、计数不再是 0、落库项目/空间对得上、刷新后仍在；
   空间已有项目默认挂该项目；「处理中」列添加落在处理中；研发在空空间不给「新建项目」选项且提示清楚。
 - `scripts/ui_create_follow_up_test.py` 13/13、`scripts/ui_board_kanban_test.py` 57/57、`scripts/ui_full_regression.py` 118/118 全过。
+
+---
+
+## 2026-12-24 看板与表格三对一对一（项目 ↔ 看板 ↔ 表格）
+
+用户口径：「看板、表格 一对一的关系，项目、看板一对一，项目、表格 一对一」。
+
+### 一、约束怎么落（数据库硬保证）
+
+- `boards.project_id` **UNIQUE** → 项目 1:1 看板（一个项目只有这一块看板）；
+- `boards.table_id` **UNIQUE**（FK → `board_tables.id`）→ 看板 1:1 表格（一块看板只配这一张表格）；
+- 两个唯一约束同时成立 ⇒ 不同项目的 `table_id` 不可能相同（同一 `table_id` 在 `boards` 里最多一行），
+  所以 **项目 1:1 表格** 严格成立——不能靠应用层自觉，改库/并发写也绕不过。
+- 新表 `board_tables` 存表格自己的持久化配置：分组方式（status/none）、排序方式、紧凑模式、列显隐。
+- 新建项目在 `before_flush` 钩子自动配一块看板 + 一张配对表格；读接口对老数据缺看板/缺表格幂等补齐。
+- 迁移 `f2b3c4d5e6f7_add_board_table_one_to_one.py`：建表、加列、加 FK 与唯一约束、给已有看板/项目回填
+  一对一的表格（临时库手工造 `b_old_1`/`b_old_2` 验证过，各配一张独立 `table_id`）。
+
+### 二、表格里的内容 = 看板上的卡片（按 id 一一对应）
+
+- 抽出 `services/follow_up_list.py` 作为 `/api/follow-ups` 与 `/api/projects/{id}/table` 共用的取数实现，
+  避免两套查询漂移。
+- 接口：
+  - `GET /api/projects/{id}/board` 返回 `board_id` 与配对的 `table_id`；
+  - `GET /api/projects/{id}/table` 返回 `table_id`、配置、行（`rows` / `row_ids`，与看板同一批工单）；
+  - `POST /api/projects/{id}/table/update` 保存这张配对表格的视图配置（不改工单数据）。
+- 概览与项目列表同时返回 `board_id` / `table_id`。
+- 前端 `BanliTable.vue`：选中具体项目时加载这张配对表格的配置并应用；用户改分组/排序/紧凑模式/列显隐时
+  防抖 400ms 保存到同一个 `table_id`（刷新后保留）。行数据直接取当前看板同一批 `rows`，卡片与行按 id 一一对应。
+
+### 三、顺手修的一个真实 bug（并行改动引入）
+
+- `OverviewTab.vue` 里程碑「计划日期」改用 `n-date-picker` 后用了 `v-model:value` + `value-format`：
+  naive-ui 的 `v-model:value` 在 `value-format` 下仍给时间戳（或带时分的字符串），导致提交 422
+  「planned_at: Datetimes provided to dates should have zero time」，加里程碑失败。
+  改为 `v-model:formatted-value`（`yyyy-MM-dd`）并兜底把数字时间戳格式化成 `YYYY-MM-DD`；
+  同时去掉无效的 `label for="ms-date"`（改用带 `aria-label` 的控件标签，避免 label 配对检查失败）。
+- `scripts/ui_full_regression.py` 对应改为向日期选择器内层 input 填日期并回车。
+
+### 四、验证
+
+- 新增 `tests/test_t35_board_table_1to1.py` 2 例：三对唯一约束的负数测试（第二块看板撞 `uq_boards_project`、
+  两块看板共用同一 `table_id` 撞唯一约束）+ 看板与表格行集合按 id 完全一致 + 推进一张后两边同时变 + 配置持久化；
+  后端全量 `pytest tests -q` **574 passed / 1 skipped**（在包含并行改动的工作树上跑通）。
+- 新增 `scripts/ui_board_table_1to1_test.py`（真实浏览器，隔离栈）：**14 / 14 通过**。
+- 全量 UI 回归 `scripts/ui_full_regression.py`：**118 / 118 通过**；`ui_board_kanban_test.py`：**57 / 57**。

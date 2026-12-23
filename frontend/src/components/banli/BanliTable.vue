@@ -203,8 +203,12 @@ const props = defineProps({
   rows: { type: Array, default: () => [] },
   /** 跨项目看板：默认把「项目」列打开 */
   showProject: { type: Boolean, default: false },
+  /** 项目 1:1 配对的表格配置（来自 GET /api/projects/{id}/table） */
+  tableConfig: { type: Object, default: null },
+  /** 表格 id：带上时用户改视图配置会持久化到这个项目唯一的表格 */
+  tableId: { type: String, default: '' },
 })
-const emit = defineEmits(['open', 'add', 'undo'])
+const emit = defineEmits(['open', 'add', 'undo', 'config-change'])
 
 const SORT_OPTIONS = [
   { label: '默认排序', value: 'default' },
@@ -224,6 +228,12 @@ const group = ref('status')
 const compact = ref(false)
 const collapsed = reactive(new Set())
 const fieldsOpen = ref(false)
+
+/** 初始值：优先用这张配对表格已存的配置 */
+const initialCfg = props.tableConfig || {}
+if (initialCfg.sort_by) sort.value = initialCfg.sort_by
+if (initialCfg.group_by) group.value = initialCfg.group_by
+if (typeof initialCfg.compact === 'boolean') compact.value = initialCfg.compact
 
 /** 可见字段（顺序即列顺序；task 列是锁定列，不能关也不能挪） */
 const fields = reactive([
@@ -245,6 +255,49 @@ watch(
   },
   { immediate: true },
 )
+
+// 应用这张配对表格已存的列配置（换项目时跟着新项目的表格走）
+watch(
+  () => [props.tableId, props.tableConfig],
+  () => {
+    const cfg = props.tableConfig
+    if (!cfg) return
+    sort.value = cfg.sort_by || 'default'
+    group.value = cfg.group_by || 'status'
+    compact.value = Boolean(cfg.compact)
+    if (Array.isArray(cfg.fields) && cfg.fields.length) {
+      const byKey = new Map(fields.map((f) => [f.key, f]))
+      const ordered = []
+      for (const item of cfg.fields) {
+        const f = byKey.get(item.key)
+        if (!f) continue
+        if (!f.locked && typeof item.on === 'boolean') f.on = item.on
+        ordered.push(f)
+        byKey.delete(f.key)
+      }
+      for (const f of byKey.values()) ordered.push(f)
+      // 保持 locked 的「工单」列在最前
+      ordered.sort((a, b) => Number(b.locked) - Number(a.locked))
+      fields.splice(0, fields.length, ...ordered)
+    }
+  },
+  { immediate: true }
+)
+
+let saveTimer = 0
+watch([sort, group, compact, fields], () => {
+  if (!props.tableId) return
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    emit('config-change', {
+      group_by: group.value,
+      sort_by: sort.value,
+      compact: compact.value,
+      fields: fields.map((f) => ({ key: f.key, on: f.on })),
+    })
+  }, 400)
+})
+onUnmounted(() => clearTimeout(saveTimer))
 
 const visibleFields = computed(() =>
   fields.filter(

@@ -159,6 +159,8 @@ export const api = {
   createDefect: (body) => post('/defects', body),
   updateDefect: (id, body) => post(`/defects/${id}/update`, body),
   projectBoard: (id, opts = {}) => request(`/projects/${id}/board`, opts),
+  projectTable: (id, opts = {}) => request(`/projects/${id}/table`, opts),
+  updateProjectTable: (id, body) => post(`/projects/${id}/table/update`, body),
 
   // 看板（T5）
   /** 看板式任务统计（度量页）：总数/已完成/到期/逾期 + 趋势 + 成员 */

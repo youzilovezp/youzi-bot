@@ -100,8 +100,52 @@ def api_update_defect(
 
 @router.get("/projects/{project_id}/board")
 def api_project_board(project_id: str, session: SessionDep, user: UserDep):
-    """项目的看板（项目与看板一对一：一个项目恰好一块看板）。"""
+    """项目的看板（项目 1:1 看板；同时带配对的 table_id）。"""
     project = session.get(Project, project_id)
     if project is None:
         raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
     return board_svc.board_payload(session, project)
+
+
+@router.get("/projects/{project_id}/table")
+def api_project_table(project_id: str, session: SessionDep, user: UserDep):
+    """项目唯一的那张表格（项目 1:1 表格、与看板 1:1 配对）。
+
+    返回表格配置（分组 / 排序 / 紧凑模式 / 列显隐）以及表格里的行
+    （与看板同一批工单、按 id 一一对应）。
+    """
+    from pmtool.services import follow_up_list as fu_list_svc
+
+    project = session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+    info = board_svc.table_payload(session, project)
+    rows = fu_list_svc.list_follow_ups(session, user, project_id=project.id)
+    return {
+        **info,
+        "rows": rows,
+        # 每张卡片在表格里恰好对应一行（一一对应的事实可以直接核对）
+        "row_ids": [r["id"] for r in rows],
+    }
+
+
+class TableConfigIn(BaseModel):
+    group_by: str | None = None
+    sort_by: str | None = None
+    compact: bool | None = None
+    fields: list | None = None
+
+
+@router.post("/projects/{project_id}/table/update")
+def api_update_project_table(
+    project_id: str, body: TableConfigIn, session: SessionDep, user: UserDep
+):
+    """保存项目唯一那张表格的视图配置（不改工单数据）。"""
+    project = session.get(Project, project_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail=f"项目不存在: {project_id}")
+    changes = body.model_dump(exclude_unset=True)
+    try:
+        return board_svc.update_table_config(session, project, changes)
+    except board_svc.BoardError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
