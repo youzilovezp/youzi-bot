@@ -311,11 +311,11 @@ def main() -> int:
         page.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errs.append(f"pageerror: {e}"))
 
-        # 导航里有【看板】（工单入口）【项目】【缺陷管理】（需求 1:N 缺陷）
+        # 导航里有【看板】（工单入口）【项目】【缺陷】（需求 1:N 缺陷）
         as_user(page, "dev", "/projects", accounts=accounts)
         nav = page.locator(".n-menu").inner_text()
         check("看板" in nav, "R4", "主导航里有「看板」")
-        check("缺陷管理" in nav, "R4", "主导航里有「缺陷管理」")
+        check("缺陷" in nav and "缺陷管理" not in nav, "R4", "主导航里有「缺陷」入口（原「缺陷管理」改名）")
 
         # 表格 / 看板视图
         page.goto(f"{UI}/board?view=table")

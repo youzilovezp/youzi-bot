@@ -90,12 +90,12 @@ def main() -> int:
         print("\n### 1. 缺陷管理入口与缺陷列表")
         as_user(page, "pm", "/defects")
         page.wait_for_selector(".vxe-body--row", timeout=15000)
-        ok(page.locator("#page-title").inner_text().strip() == "缺陷管理", "页面标题是「缺陷管理」")
+        ok(page.locator("#page-title").inner_text().strip() == "缺陷", "页面标题是「缺陷」")
         nav_text = page.locator(".n-menu").inner_text()
-        ok("缺陷管理" in nav_text, "侧栏导航里有「缺陷管理」")
+        ok("缺陷" in nav_text and "缺陷管理" not in nav_text, "侧栏导航里是「缺陷」（不再叫「缺陷管理」）")
         ok(
-            page.locator("#app-sider .n-menu-item-content--selected", has_text="缺陷管理").count() == 1,
-            "侧栏高亮「缺陷管理」",
+            page.locator("#app-sider .n-menu-item-content--selected", has_text="缺陷").count() == 1,
+            "侧栏高亮「缺陷」",
         )
         rows = row_texts(page)
         joined = "\n".join(rows)

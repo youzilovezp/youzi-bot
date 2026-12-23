@@ -139,10 +139,10 @@ def main() -> int:
         ok(str(st["total"]) in page_txt, f"界面出现任务总数 {st['total']}")
         ok(str(st["overdue"]) in page_txt, f"界面出现已逾期 {st['overdue']}")
 
-        # 缺陷管理是独立页（需求 1:N 缺陷）；看板承载的是快速跟进工单，两者分开
+        # 缺陷页是独立入口（菜单名叫「缺陷」，需求 1:N 缺陷）；看板承载的是快速跟进工单，两者分开
         ok(
-            page.locator('.n-menu-item-content-header:has-text("缺陷管理")').count() == 1,
-            "侧边栏有「缺陷管理」入口",
+            page.locator('.n-menu-item-content-header:has-text("缺陷")').count() == 1,
+            "侧边栏有「缺陷」入口",
         )
 
         # 工单弹窗里能看到所属需求与截止日期（关掉独立页后的替代落点）
