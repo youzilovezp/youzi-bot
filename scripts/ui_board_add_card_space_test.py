@@ -150,19 +150,23 @@ def main() -> int:
         ok(page.locator('.bl-col[data-col="待处理"] .bl-card', has_text=title2).count() == 1,
            "第二张卡片也落在本空间看板")
 
-        # ---- 3. 处理中列添加卡片：落在「处理中」 ----
-        print("\n### 3. 在「处理中」列添加卡片")
+        # ---- 3. 处理中列点添加：建完停在「待处理」，不自动走下一阶段 ----
+        print("\n### 3. 在「处理中」列点「添加卡片」也不自动推进状态")
         page.locator('.bl-col[data-col="处理中"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
-        page.fill("#create-fu-title", "直接处理中的卡片")
+        page.fill("#create-fu-title", "不应自动推进的卡片")
         page.locator('.n-button--primary-type', has_text="建好工单").first.click()
         page.wait_for_timeout(3000)
         if page.locator(".fu-modal").count():
             page.locator('.fu-modal button:has-text("关闭")').first.click()
             page.wait_for_timeout(500)
         ok(
-            page.locator('.bl-col[data-col="处理中"] .bl-card', has_text="直接处理中的卡片").count() == 1,
-            "「处理中」列添加的卡片真的落在处理中",
+            page.locator('.bl-col[data-col="待处理"] .bl-card', has_text="不应自动推进的卡片").count() == 1,
+            "从「处理中」列点添加，新卡片也落在「待处理」",
+        )
+        ok(
+            page.locator('.bl-col[data-col="处理中"] .bl-card', has_text="不应自动推进的卡片").count() == 0,
+            "新卡片不会自动进入「处理中」",
         )
 
         # ---- 4. 非管理员（研发）在空空间：不假装能建项目，给明确提示 ----

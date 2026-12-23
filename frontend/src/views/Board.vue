@@ -193,7 +193,7 @@ import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useUndoFollowUp } from '../composables/useUndoFollowUp.js'
-import { FOLLOW_UP_STATUSES, canTransition, runTransition } from '../followUpState.js'
+import { FOLLOW_UP_STATUSES, runTransition } from '../followUpState.js'
 import BanliOverview from '../components/banli/BanliOverview.vue'
 import BanliBoard from '../components/banli/BanliBoard.vue'
 import BanliTable from '../components/banli/BanliTable.vue'
@@ -646,19 +646,10 @@ async function onSwitchItem(newId) {
 // ---- 新建卡片 ----
 
 const createOpen = ref(false)
-const createTarget = ref('待处理')
-/** 允许直接建成的初始列：待处理 / 处理中 / 待确认（逐级推进可达） */
-const CREATE_TARGETS = ['待处理', '处理中', '待确认']
 
-function openCreate(status) {
-  const target = status || '待处理'
-  // 终态列没有「添加卡片」入口（`BanliBoard` 已隐藏）；这里再挡一道：
-  // 新工单不能凭空落成已关闭——那样会补走一条验收链路，把口径弄脏。
-  if (!CREATE_TARGETS.includes(target)) {
-    notify.warning('新工单不能直接建成「已关闭」，先登记，再逐级处理与复验')
-    return
-  }
-  createTarget.value = target
+function openCreate() {
+  // 点「添加卡片」只负责新建任务（初始状态「待处理」），建完不自动推进到任何下一阶段；
+  // 后续开始处理 / 提交复验由用户点卡片或弹窗里的对应按钮触发。
   createOpen.value = true
 }
 
@@ -682,60 +673,35 @@ const currentSpaceEmpty = computed(
 
 async function onCreated(res) {
   const id = res?.follow_up_id || res?.id
-  const createdProjectId = res?.project_id || ''
 
-  // 如果新建项目前空间里没有项目，URL 上 scopeId 还是 'all'：
-  // 保持「本空间全部项目」即可看到新卡片（rowsList 会按 space_id 重新拉）。
-  // 先刷空间与项目列表（新建的项目会影响 spaceProjects 与概览），再刷工单。
+  // 新建即停在初始「待处理」：只刷新空间/项目/工单数据并打开详情，不调用任何状态推进接口。
   await spacesList.run()
   await projectsList.run()
   await Promise.all([rowsList.run(), ovList.run()])
 
-  // 接口返回 { follow_up_id, code, status }；从刚拉回的列表里按 id 找完整行。
-  // 兜底：若当前筛选（关键词/负责人）把它滤掉了，直接拉这条工单对应的列表兜底，
-  // 保证详情弹窗一定能打开，而不是像没建上一样什么反馈都没有。
   let item = rawRows.value.find((r) => r.id === id)
-  const target = createTarget.value
-  if (!item && target && target !== '待处理') {
-    item = {
-      id,
-      code: res?.code || '',
-      status: '待处理',
-      assignee_id: currentUser.value?.user_id || null,
-      project_id: createdProjectId || null,
-    }
-  }
-  if (target && target !== '待处理' && item) {
-    // 列底「添加卡片」承诺落在那一列：沿状态机一步步走过去（待处理→处理中→待确认）。
-    const path = {
-      处理中: ['处理中'],
-      待确认: ['处理中', '待确认'],
-    }[target] || []
-    let cur = item
-    for (const next of path) {
-      if (!canTransition(cur.status, next)) break
-      try {
-        await runTransition(cur.status, next, api, cur.id)
-        cur = { ...cur, status: next }
-      } catch (e) {
-        notify.error(e)
-        break
-      }
-    }
+  if (!item && id) {
+    // 当前筛选（关键词/负责人/需求）把新卡滤掉时清掉筛选再拉一次，保证用户建完能看到它
+    filters.q = ''
+    filters.assignee = null
     await rowsList.run()
-    item = rawRows.value.find((r) => r.id === id) || { ...cur, status: target }
+    item = rawRows.value.find((r) => r.id === id)
   }
   if (item) {
     openDetail(item)
     return
   }
   if (id) {
-    // 有 id 但不在当前筛选结果里：至少给出明确提示并清掉当前卡片筛选
-    filters.q = ''
-    filters.assignee = null
-    await rowsList.run()
-    item = rawRows.value.find((r) => r.id === id)
-    if (item) openDetail(item)
+    // 极端情况下（例如按需求筛选且新卡不属于该需求）也打开详情弹窗，至少给出明确反馈
+    detailRow.value = {
+      id,
+      code: res?.code || '',
+      title: res?.title || '',
+      status: '待处理',
+      assignee_id: currentUser.value?.user_id || null,
+      project_id: res?.project_id || null,
+    }
+    detailOpen.value = true
   }
 }
 
