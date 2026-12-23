@@ -64,6 +64,9 @@ def main() -> int:
     accounts = seed["accounts"]
     set_accounts(accounts)
     dev_uid = seed["dev"]
+    # 种子研发的真实姓名（旧脚本写死「张三」，现种子叫「李四」，按库里的名字核对）
+    users_all = api("/api/users", "pm")
+    dev_name = next(u["name"] for u in users_all if u["id"] == dev_uid)
 
     print("\n### 1. 订阅矩阵的接口已经删掉")
     st, _ = raw("/api/notification/event-types", "pm")
@@ -104,19 +107,19 @@ def main() -> int:
     ok(len(assigned) == 1, f"工单指派落 1 条 follow_up.assigned（实际 {len(assigned)}）")
     if assigned:
         names = assigned[0].get("recipient_names") or []
-        ok(names == ["张三"], f"通知谁 = 被指派的本人（实际 {names}）")
+        ok(names == [dev_name], f"通知谁 = 被指派的本人（实际 {names}）")
 
     print("\n### 3. 流程事件不再发通知（提交验收 / 打回）")
     # 打回会产生新工单并指派给研发 → 只该有 follow_up.assigned，不该有 round.*
-    asg = api(f"/api/projects/{proj}/assignments", "pm")[0]
+    ov = api(f"/api/projects/{proj}/overview", "pm")
+    asg = next(a for a in ov["assignments"] if a["dev_id"] == dev_uid and a["in_hand"])
     rnd = api(
         "/api/commands/submit-acceptance", "dev", "POST",
         {"project_id": proj, "assignment_id": asg["id"]},
     )
     rej = api(
-        "/api/commands/reject-round", "qa", "POST",
+        f"/api/commands/reject-round?round_id={rnd['round_id']}", "qa", "POST",
         {
-            "round_id": rnd["round_id"],
             "summary": "通知验证-打回",
             "reason_category": "功能缺陷",
             "issues": [
@@ -172,11 +175,11 @@ def main() -> int:
         page.wait_for_timeout(2500)
         body = page.locator("body").inner_text()
 
-        ok("发送记录" in body, "通知页标题是发送记录")
-        ok("所有成员都能看" in body, "页面写明这份记录全员可见")
+        ok("通知" in body and "我的通知记录" in body, "通知页标题是「通知」，卡片是「我的通知记录」")
+        ok("只在指派给某人时发送" in body, "页面说明只在指派给某人时发送")
         for gone in ("只发给我", "按角色发", "不发给我", "订阅"):
             ok(gone not in body, f"页面上没有「{gone}」")
-        ok("张三" in body, "记录里能看到通知谁（被指派人姓名）")
+        ok(dev_name in body, f"记录里能看到被指派人姓名（{dev_name}）")
         ok("指派" in body, "记录里看得到事件是「指派」")
 
         bad = [e for e in errs if "401" not in e]

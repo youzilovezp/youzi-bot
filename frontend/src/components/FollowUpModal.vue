@@ -490,6 +490,15 @@ watch(
   }
 )
 
+// 弹窗开着时切换到另一张工单（item 变化）也要重拉时间线：
+// 只 watch show 的话，换单后时间线还停在上一张工单的处理记录上。
+watch(
+  () => props.item?.id,
+  (id, oldId) => {
+    if (props.show && id && id !== oldId) load()
+  }
+)
+
 async function act(target) {  if (busy.value || !props.item?.id) return
   busy.value = true
   try {

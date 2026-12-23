@@ -3087,3 +3087,66 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 
 - 新增 `scripts/ui_due_date_test.py`（隔离栈真实 Chromium）：**14 / 14 通过** —— 日历中文（含「年/月」无 Clear/Now/Dec）、选今天落库时间为当天 23:59 且不显示已逾期、度量页已逾期数也为 0、选过去日期弹二次确认且「重新选」不改库、确认后保存且「已逾期」高度 ≤ 24px（单行）、空空间出现明确提示、无 JS 异常。
 - 后端全量 `pytest tests -q`：**574 passed / 1 skipped**；`npm run build` 通过。
+
+---
+
+## 2026-12-23 全功能回归（真实点击 + 全量脚本套件）
+
+全部在隔离库（`pmtool_verify_iso_<端口>`）与隔离端口上跑，**不碰开发库 `pmtool_dev`**。
+
+### 一、新增端到端主流程真实点击脚本
+
+`scripts/ui_e2e_click_master.py`（配合零业务种子 `ui_zero_seed.py`，0 个项目起步，所有数据在浏览器里点出来）：
+
+- 管理员建空间并拉入 PM/研发/验收 → PM 建项目（选空间、指定负责人）→
+  权限边界核对（PM 不是该项目负责人时改台账接口返回 403）→ 项目负责人登记两条需求（项目 1:N 需求）→
+  项目详情「打开看板」验证项目 1:1 看板；
+- 指派研发 → 提交验收（阶段「验收中」）→ 验收人判打回自动生成工单（阶段「返工中」）→
+  研发通知页看到指派通知；
+- 打回工单完整闭环（真实点击按钮）：开始处理（处理中）→ 提交复验（待确认）→ 验收人点「不通过」
+  **空原因提交被拦截** → 填原因「确认打回」→ 回到处理中且被打回次数 = 1 → 再提交复验 →
+  详情弹窗处理记录里能看到原因 → 验收人「通过」→ 已关闭；
+- 缺陷管理：需求下登记缺陷 → 编辑改状态为已关闭 → 落库一致；
+- 看板/表格 1:1：卡片 id 集合 == 表格行 id 集合；截止日期设为今天不显示「已逾期」；
+- 度量页总数/已完成与接口一致；设置页新手引导重播与关闭；管理员人员页建账号 → 新账号用新密码真实登录。
+- 结果：**31 / 31 通过**。
+
+### 二、本轮发现并修复
+
+1. **产品小缺陷**（`frontend/src/components/FollowUpModal.vue`）：
+   弹窗开着时切换到另一张工单（`item.id` 变化）时，`watch` 只监听了 `props.show`，
+   时间线不会重新拉取，会停留在上一张工单的处理记录上。补 `watch(() => props.item?.id)` 重拉。
+2. **回归脚本断言漂移**（`scripts/ui_stage3_notify.py`）：
+   早期脚本写死「张三」「发送记录」「所有成员都能看」「/projects/{id}/assignments」走 GET、
+   `reject-round` 把 `round_id` 放 body（现为 query 参数）。同步为当前真实设计（李四按种子实查姓名、
+   「我的通知记录」、从 `/overview` 读 assignments、`round_id` 走 query），修复后 **20 / 20 通过**。
+3. 排查中确认的一条业务规则（非 bug，由并行会话已加的 `test_t36_owner_and_health.py` 锁定）：
+   「负责人」已改为不限角色，谁被设为 `pm_id` 谁维护该项目台账（需求/里程碑/指派），
+   创建它的 PM 若未选自己当负责人，改台账会被后端 403 拦截。端到端脚本已将这条边界也作为断言锁住。
+
+### 三、全量回归汇总（全部隔离栈、真实点击）
+
+| 脚本 | 结果 |
+|---|---|
+| `pytest tests -q`（后端全量，独立测试库） | **574 passed / 1 skipped** |
+| `ui_fresh_lifecycle_test.py`（零业务种子从零点击全流程） | **31 / 31** |
+| `ui_e2e_click_master.py`（本轮新增端到端主流程闭环） | **31 / 31** |
+| `ui_full_regression.py`（全功能回归） | **118 / 118** |
+| `ui_roles_test.py`（多角色权限闭环） | **123 / 123** |
+| `ui_requirement_regression.py`（需求与口径回归） | **66 / 66** |
+| `ui_board_kanban_test.py`（看板三视图/拖拽/字段设置） | **57 / 57** |
+| `ui_stage1_users.py`（人员管理） | **34 / 34** |
+| `ui_stage3_notify.py`（指派通知） | **20 / 20** |
+| `ui_stage4_correct.py`（纠错与审计） | **30 / 30** |
+| `ui_stage5_metrics.py`（度量页任务统计） | **29 / 29** |
+| `ui_stage8b_undo.py`（看板移动撤销） | **18 / 18** |
+| `ui_defects_test.py`（缺陷管理） | **46 / 46** |
+| `ui_create_follow_up_test.py`（新建工单） | **13 / 13** |
+| `ui_submit_acceptance_test.py`（提交验收） | **10 / 10** |
+| `ui_accept_assignee_test.py`（打回负责人不限角色） | 全部通过（17 项断言） |
+| `ui_board_add_card_space_test.py`（空空间添加卡片） | **20 / 20** |
+| `ui_board_table_1to1_test.py`（看板/表格 1:1） | **14 / 14** |
+| `ui_onboarding_test.py`（新手引导） | **47 / 47** |
+| `ui_due_date_test.py`（截止日期与逾期） | **14 / 14** |
+| `ui_workflow_e2e_test.py`（纯 HTTP 接口闭环对账） | 全部通过（42 项 OK） |
+| `npm run build`（前端生产构建） | 通过 |
