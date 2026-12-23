@@ -173,16 +173,29 @@
             </span>
           </template>
         </vxe-column>
-        <vxe-column field="pm_name" title="PM" width="96">
+        <vxe-column field="pm_name" title="负责人" width="128">
           <template #default="{ row }">
-            <span v-if="row.pm_name" class="cell-person">
+            <span v-if="row.pm_name" class="cell-person" :title="row.pm_name">
               <span class="cell-avatar" aria-hidden="true">{{ projectInitial(row.pm_name) }}</span>
               <span class="cell-main">{{ row.pm_name }}</span>
             </span>
-            <span v-else class="note">—</span>
+            <span v-else class="note">未指定</span>
+          </template>
+        </vxe-column>
+        <vxe-column field="board_status" title="看板状态" width="108">
+          <template #header>
+            <span title="负责人手工标注的进度表态（暂无状态 / 正常进度 / 存在风险 / 偏离进度），与右侧按验收轮次自动算出的当前阶段不同">看板状态</span>
+          </template>
+          <template #default="{ row }">
+            <span class="bl-status" :class="boardStatusClass(row.board_status)">
+              {{ row.board_status || '暂无状态' }}
+            </span>
           </template>
         </vxe-column>
         <vxe-column field="stage" title="当前阶段" width="108">
+          <template #header>
+            <span title="按验收轮次与里程碑自动算出：没提交过验收为研发中，提交后进入验收中 / 返工中 / 已验收">当前阶段</span>
+          </template>
           <template #default="{ row }">
             <span class="stage-pill" :class="`stage-pill--${row.stage}`">
               <i class="pm-dot" aria-hidden="true" />
@@ -364,14 +377,27 @@
             placeholder="一句话说明项目目标"
           />
         </div>
-        <div v-if="isLead" class="field-row">
-          <span class="field-label field-label--optional">负责的 PM</span>
+        <div class="field-row">
+          <span class="field-label field-label--optional">负责人</span>
           <n-select
-            aria-label="指定 PM"
+            aria-label="指定负责人"
             v-model:value="form.pm_id"
             :options="pmSelectOptions"
-            placeholder="不选就是你自己"
+            :placeholder="`不选默认你自己（${me?.name || '当前账号'}）`"
+            filterable
             clearable
+          />
+          <p class="field-hint">不选就默认是你自己。「看板状态」由负责人在项目概览手工维护，「当前阶段」随验收自动变化。</p>
+        </div>
+        <div class="field-row">
+          <span class="field-label field-label--optional">所属空间</span>
+          <n-select
+            aria-label="所属空间"
+            v-model:value="form.space_id"
+            :options="mySpaceOptions"
+            placeholder="选择所属空间（不选则不归空间）"
+            clearable
+            filterable
           />
         </div>
       <template #footer>
@@ -398,6 +424,7 @@ import api from '../api/index.js'
 import EmptyState from '../components/EmptyState.vue'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
+import { boardStatusClass } from '../boardStatus.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
@@ -494,7 +521,11 @@ const pmList = ref([])
 const createModal = ref(false)
 const submitting = ref(false)
 const formError = ref('')
-const form = reactive({ name: '', description: '', pm_id: null })
+const form = reactive({ name: '', description: '', pm_id: null, space_id: null })
+const mySpaceList = ref([])
+const mySpaceOptions = computed(() =>
+  mySpaceList.value.map((s) => ({ label: s.name, value: s.id }))
+)
 
 const isLead = computed(() => me.value && me.value.role === 'lead')
 /** 只有 PM / lead 能建项目（后端会再校验一次；这里只是不给按钮） */
@@ -503,8 +534,8 @@ const canCreate = computed(
 )
 
 /**
- * 负责人选项：pmList 只对 lead 拉（建项目用），普通成员靠项目行上的
- * pm_id / pm_name 凑 —— 筛选是所有人用的，不能只有管理员点得开。
+ * 负责人选项：优先用全量启用成员（建项目、筛选都用它），
+ * 再把项目行上的负责人补进来兜底，防止接口还没回来时筛选下拉是空的。
  */
 const pmOptions = computed(() => {
   const seen = new Map()
@@ -512,7 +543,7 @@ const pmOptions = computed(() => {
   for (const r of allRows.value) if (r.pm_id) seen.set(r.pm_id, r.pm_name || r.pm_id)
   return [...seen].map(([value, label]) => ({ label, value }))
 })
-/** 建项目时的负责人下拉：只能选 PM 角色（pmList 就是 api.users('pm')）。 */
+/** 建项目时的负责人下拉：任何启用成员都可以当负责人（不限 pm 角色）。 */
 const pmSelectOptions = computed(() =>
   pmList.value.map((u) => ({ label: u.name, value: u.id }))
 )
@@ -681,7 +712,7 @@ const activeFilterChips = computed(() => {
       allRows.value.find((r) => r.pm_id === pmFilter.value)
     chips.push({
       key: 'pm',
-      label: `PM：${pm?.name || pm?.pm_name || pmFilter.value}`,
+      label: `负责人：${pm?.name || pm?.pm_name || pmFilter.value}`,
       remove: () => setQuery({ pm: undefined }),
     })
   }
@@ -704,7 +735,7 @@ const activeFilterChips = computed(() => {
 })
 
 const createHasContent = computed(
-  () => Boolean(form.name.trim() || form.description.trim() || form.pm_id)
+  () => Boolean(form.name.trim() || form.description.trim() || form.pm_id || form.space_id)
 )
 
 const summary = computed(() => {
@@ -800,10 +831,8 @@ watch(rows, () => nextTick(syncSortAria))
 async function loadMe() {
   try {
     me.value = await api.me()
-    if (isLead.value) {
-      const pms = await api.users('pm')
-      pmList.value = pms
-    }
+    pmList.value = await api.users()
+    mySpaceList.value = await api.mySpaces()
   } catch {
     me.value = null
   }
@@ -813,13 +842,13 @@ async function openCreate() {
   form.name = ''
   form.description = ''
   form.pm_id = null
+  form.space_id = null
   formError.value = ''
-  if (isLead.value && !pmList.value.length) {
-    try {
-      pmList.value = await api.users('pm')
-    } catch (e) {
-      notify.error(e)
-    }
+  try {
+    if (!pmList.value.length) pmList.value = await api.users()
+    mySpaceList.value = await api.mySpaces()
+  } catch (e) {
+    notify.error(e)
   }
   createModal.value = true
 }
@@ -845,7 +874,8 @@ async function submitCreate() {
     await api.createProject({
       name: form.name.trim(),
       description: form.description || null,
-      pm_id: isLead.value ? form.pm_id || null : null,
+      pm_id: form.pm_id || null,
+      space_id: form.space_id || null,
     })
     createModal.value = false
     notify.success('项目已创建')

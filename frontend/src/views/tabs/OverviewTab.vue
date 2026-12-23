@@ -10,7 +10,42 @@
         <i class="pm-dot" aria-hidden="true" />
         当前阶段：{{ data.stage }}
       </span>
-      <span class="note">阶段按验收轮次自动计算</span>
+      <span class="note">按验收轮次自动计算：提交验收后进入验收中，打回变返工中，通过后按里程碑完成情况更新</span>
+    </div>
+
+    <div class="ov-meta-bar">
+      <div class="ov-meta-item">
+        <span class="field-label">看板状态（人工表态）</span>
+        <n-select
+          v-if="canSetStatus"
+          size="small"
+          class="ov-status-select"
+          :value="data.project.board_status"
+          :options="boardStatusOptions"
+          aria-label="看板状态"
+          :disabled="busy === 'boardStatus'"
+          @update:value="changeBoardStatus"
+        />
+        <span v-else class="bl-status" :class="boardStatusClass(data.project.board_status)">
+          {{ data.project.board_status || '暂无状态' }}
+        </span>
+      </div>
+      <div class="ov-meta-item">
+        <span class="field-label">项目负责人</span>
+        <n-select
+          v-if="canSetOwner"
+          size="small"
+          class="ov-owner-select"
+          :value="data.project.pm_id"
+          :options="ownerOptions"
+          aria-label="项目负责人"
+          placeholder="默认是你自己"
+          filterable
+          :disabled="busy === 'owner'"
+          @update:value="changeOwner"
+        />
+        <span v-else class="ov-meta-text">{{ data.project.pm_name || '未指定' }}</span>
+      </div>
     </div>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
@@ -20,7 +55,7 @@
         <span class="kpi-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
           {{ data.health.open_high_severity }}
         </span>
-        <span class="kpi-sub">P0 / P1 还没关掉</span>
+        <span class="kpi-sub">未关的 P0 / P1 工单与缺陷</span>
       </div>
       <div class="kpi">
         <span class="kpi-label">逾期里程碑</span>
@@ -38,7 +73,7 @@
         <span class="kpi-sub">多久没动了</span>
       </div>
     </div>
-    <div class="note ov-stall-note">超过 {{ STALL_DAYS }} 天没动静就算「停滞」。</div>
+    <div class="note ov-stall-note">超过 {{ STALL_DAYS }} 天没写进展、也没提交验收就算「停滞」（写一条进展流水即可刷新）。</div>
 
     <!-- 里程碑与阻塞项是度量口径的输入，小白第一眼看不出来为什么要填，
          所以默认收起来；summary 上带数量，想看/要加的都还在一手之内。 -->
@@ -109,26 +144,54 @@
           width="130"
           :formatter="({ cellValue }) => formatDate(cellValue)"
         />
-        <vxe-column title="操作" width="130">
+        <vxe-column title="操作" width="176">
           <template #default="{ row }">
             <div class="action-cell">
-              <n-button
-                v-if="row.status === '未开始'"
-                size="small"
-                :disabled="busyId === row.id"
-                @click="moveMilestone(row, '进行中')"
-              >
-                开始
-              </n-button>
-              <n-button
-                v-else-if="row.status === '进行中'"
-                size="small"
-                type="primary"
-                :disabled="busyId === row.id"
-                @click="moveMilestone(row, '已完成')"
-              >
-                完成
-              </n-button>
+              <template v-if="canMaintain">
+                <n-button
+                  v-if="row.status === '未开始'"
+                  size="small"
+                  :disabled="busyId === row.id"
+                  @click="moveMilestone(row, '进行中')"
+                >
+                  开始
+                </n-button>
+                <template v-else-if="row.status === '进行中'">
+                  <n-button
+                    size="small"
+                    type="primary"
+                    :disabled="busyId === row.id"
+                    @click="moveMilestone(row, '已完成')"
+                  >
+                    完成
+                  </n-button>
+                  <n-button
+                    size="small"
+                    :disabled="busyId === row.id"
+                    @click="moveMilestone(row, '已延期')"
+                  >
+                    延期
+                  </n-button>
+                </template>
+                <template v-else-if="row.status === '已延期'">
+                  <n-button
+                    size="small"
+                    :disabled="busyId === row.id"
+                    @click="moveMilestone(row, '进行中')"
+                  >
+                    恢复
+                  </n-button>
+                  <n-button
+                    size="small"
+                    type="primary"
+                    :disabled="busyId === row.id"
+                    @click="moveMilestone(row, '已完成')"
+                  >
+                    完成
+                  </n-button>
+                </template>
+              </template>
+              <span v-if="row.status === '已完成'" class="note note--inline">已完成</span>
             </div>
           </template>
         </vxe-column>
@@ -208,6 +271,34 @@
       </div>
     </details>
 
+
+    <h4 class="pm-sub-title">进展流水</h4>
+    <p class="note ov-progress-hint">写一条进展会刷新「最近更新」与「停留天数」；进展流水只增不改。</p>
+    <div v-if="canMaintain" class="inline-form ov-progress-form">
+      <n-input
+        :input-props="{ id: 'progress-body' }"
+        v-model:value="progressBody"
+        placeholder="如：完成接口联调，明天提测"
+        maxlength="500"
+        class="ov-progress-input"
+        @keyup.enter="submitProgress"
+      />
+      <n-button
+        type="primary"
+        :loading="busy === 'progress'"
+        :disabled="busy === 'progress'"
+        @click="submitProgress"
+      >
+        记一条进展
+      </n-button>
+    </div>
+    <ul v-if="progressRows.length" class="ov-progress-list">
+      <li v-for="p in progressRows" :key="p.id" class="ov-progress-row">
+        <span class="ov-progress-meta">{{ p.author_name || '成员' }} · {{ formatDateTime(p.created_at) }}</span>
+        <span class="ov-progress-body">{{ p.body }}</span>
+      </li>
+    </ul>
+    <p v-else class="note ov-progress-empty">还没有进展记录。</p>
 
     <h4 class="pm-sub-title">谁在负责</h4>
     <div class="inline-form">
@@ -304,6 +395,7 @@ import { errorText, notify } from '../../feedback.js'
 import { formatDate, formatDateTime } from '../../utils/format.js'
 import { isStalled, STALL_DAYS } from '../../utils/health.js'
 import { tableHeightFor } from '../../utils/tableHeight.js'
+import { BOARD_STATUSES, boardStatusClass } from '../../boardStatus.js'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
@@ -322,11 +414,35 @@ const devOptions = ref([])
 const levelOptions = ['高', '中', '低'].map((v) => ({ label: v, value: v }))
 const roleOptions = ['主责', '协作'].map((v) => ({ label: v, value: v }))
 
-const msForm = reactive({ name: '', planned_at: '' })
+const msForm = reactive({ name: '', planned_at: null })
 const blkForm = reactive({ title: '', level: '中' })
 const asgForm = reactive({ dev_id: null, role: '主责' })
-const msOpen = ref(false)
+const progressBody = ref('')
+const progressRows = ref([])
+const userOptionsAll = ref([])
+// 里程碑是健康度（逾期数）的直接输入，默认展开，让人一眼看到去哪维护
+const msOpen = ref(true)
 const blkOpen = ref(false)
+
+const boardStatusOptions = BOARD_STATUSES.map((s) => ({ label: s, value: s }))
+const canMaintain = computed(() => {
+  const perms = data.value?.permissions
+  if (perms && typeof perms.can_maintain === 'boolean') return perms.can_maintain
+  const u = currentUser.value
+  if (!u) return false
+  const uid = u.user_id || u.id
+  return u.role === 'lead' || data.value?.project?.pm_id === uid
+})
+const canSetStatus = computed(() => Boolean(data.value?.permissions?.can_set_status))
+const canSetOwner = computed(() => Boolean(data.value?.permissions?.can_set_owner))
+const ownerOptions = computed(() => {
+  const opts = userOptionsAll.value.map((u) => ({ label: u.name, value: u.id }))
+  const p = data.value?.project
+  if (p?.pm_id && !opts.some((o) => o.value === p.pm_id)) {
+    opts.unshift({ label: p.pm_name || p.pm_id, value: p.pm_id })
+  }
+  return opts
+})
 
 /** 正在进行的写操作（按钮防重入：'milestone' | 'blocker' | 'assignment'） */
 const busy = ref(null)
@@ -337,15 +453,64 @@ let seq = 0
 async function load() {
   const mine = ++seq
   try {
-    const res = await api.projectOverview(props.projectId)
+    const [res, progress] = await Promise.all([
+      api.projectOverview(props.projectId),
+      api.projectProgress(props.projectId).catch(() => []),
+    ])
     if (mine !== seq) return
     data.value = res
+    progressRows.value = Array.isArray(progress) ? progress : []
     loadError.value = null
   } catch (e) {
     if (mine !== seq) return
     loadError.value = e
     notify.error(e)
   }
+}
+
+async function loadUsers() {
+  try {
+    userOptionsAll.value = await api.users()
+  } catch (e) {
+    console.warn('成员候选加载失败', e)
+  }
+}
+
+async function changeBoardStatus(status) {
+  if (!status || status === data.value?.project?.board_status) return
+  await runWrite(
+    'boardStatus',
+    () => api.setBoardStatus(props.projectId, status),
+    `看板状态已改为「${status}」`
+  )
+  emit('changed')
+}
+
+async function changeOwner(uid) {
+  if (uid === data.value?.project?.pm_id) return
+  await runWrite(
+    'owner',
+    () => api.setBoardOwner(props.projectId, uid || null),
+    '负责人已更新'
+  )
+  emit('changed')
+}
+
+async function submitProgress() {
+  const text = progressBody.value.trim()
+  if (!text) {
+    notify.warning('先写点进展内容')
+    return
+  }
+  await runWrite(
+    'progress',
+    async () => {
+      await api.addProgress(props.projectId, { body: text })
+      progressBody.value = ''
+    },
+    '进展已记录'
+  )
+  emit('changed')
 }
 
 async function loadDevs() {
@@ -514,8 +679,10 @@ watch(
   () => props.projectId,
   () => {
     data.value = null
+    progressRows.value = []
     load()
     loadDevs()
+    loadUsers()
   },
   { immediate: true }
 )
@@ -658,7 +825,68 @@ defineExpose({ load })
 }
 .ov-root { min-width: 0; }
 .ov-ms-name { width: 14rem; max-width: 100%; }
-.ov-ms-date { width: 10.5rem; max-width: 100%; }
+.ov-status-select { width: 10.5rem; }
+.ov-owner-select { width: 12rem; }
+.ov-meta-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-24);
+  padding: var(--pm-gap-12) var(--pm-gap-14);
+  margin-bottom: var(--pm-gap-16);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-lg);
+  background: var(--pm-ground);
+}
+.ov-meta-item {
+  display: flex;
+  align-items: center;
+  gap: var(--pm-gap-8);
+}
+.ov-meta-item .field-label {
+  margin: 0;
+  white-space: nowrap;
+}
+.ov-meta-text {
+  font-weight: 500;
+}
+.ov-progress-hint {
+  margin: 0 0 var(--pm-gap-8);
+}
+.ov-progress-form {
+  margin-bottom: var(--pm-gap-10);
+}
+.ov-progress-input {
+  flex: 1;
+  min-width: 16rem;
+}
+.ov-progress-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-6, 6px);
+}
+.ov-progress-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-12);
+  padding: 8px 12px;
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius);
+  background: var(--pm-ground);
+}
+.ov-progress-meta {
+  font-size: var(--pm-text-caption);
+  color: var(--pm-ink-soft);
+  white-space: nowrap;
+}
+.ov-progress-empty {
+  margin: 0;
+}
+.ov-ms-date { width: 11rem; max-width: 100%; }
 .ov-blk-title-wrap { flex: 1; min-width: 14rem; }
 .ov-level-select { width: 6.5rem; }
 .ov-dev-select { width: 11rem; max-width: 100%; }

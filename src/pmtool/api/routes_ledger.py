@@ -37,6 +37,7 @@ from pmtool.models import (
 from pmtool.services import ledger as ledger_svc
 from pmtool.services import permissions as perm
 from pmtool.services import progress as progress_svc
+from pmtool.services import project_health as health_svc
 from pmtool.services import spaces as space_svc
 
 router = APIRouter(prefix="/api", tags=["ledger"])
@@ -44,15 +45,6 @@ router = APIRouter(prefix="/api", tags=["ledger"])
 # 与 routes.py 一致：scope="function" 保证 commit 在响应发出前完成
 SessionDep = Annotated[Session, Depends(get_session, scope="function")]
 UserDep = Annotated[User, Depends(get_current_user, scope="function")]
-
-
-def _is_pm_of(session: Session, user: User, project_id: str) -> bool:
-    if user.role == "lead":
-        return True
-    if user.role != "pm":
-        return False
-    proj = session.get(Project, project_id)
-    return bool(proj and proj.pm_id == user.id)
 
 
 # ---------------------------------------------------------------------------
@@ -161,48 +153,7 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
         .all()
     )
 
-    from pmtool.models import FollowUp, TestRound
-
-    open_high = (
-        session.query(FollowUp)
-        .filter(
-            FollowUp.project_id == project_id,
-            FollowUp.severity.in_(("P0", "P1")),
-            FollowUp.status != "已关闭",
-            FollowUp.superseded_by.is_(None),
-        )
-        .count()
-    )
-    rounds = (
-        session.query(TestRound)
-        .filter(TestRound.project_id == project_id)
-        .order_by(TestRound.round_no)
-        .all()
-    )
-    today = date.today()
-    overdue = sum(
-        1
-        for m in ms_rows
-        if m.status != "已完成" and m.planned_at is not None and m.planned_at < today
-    )
-
-    # 停留天数：最近一次轮次提交 / 进展更新，谁新算谁
-    stamps: list[datetime] = []
-    if rounds and rounds[-1].submitted_at:
-        stamps.append(rounds[-1].submitted_at)
-    last_entry = (
-        session.query(ProgressEntry)
-        .filter(ProgressEntry.project_id == project_id)
-        .order_by(ProgressEntry.created_at.desc())
-        .first()
-    )
-    if last_entry is not None:
-        stamps.append(last_entry.created_at)
-    if not stamps and proj.created_at:
-        stamps.append(proj.created_at)
-    stay_days = (
-        (datetime.now(stamps[-1].tzinfo) - max(stamps)).days if stamps else None
-    )
+    health = health_svc.health_signals(session, proj)
 
     def _uname(uid: str | None) -> str | None:
         if not uid:
@@ -244,6 +195,10 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
         "permissions": {
             "can_set_owner": board.can_set_owner,
             "can_set_status": board.can_set_status,
+            "can_maintain": (
+                perm.is_admin(user)
+                or bool(proj.pm_id and proj.pm_id == user.id)
+            ),
         },
         # 看板动态：项目与它下面工单的审计记录（最新的在前）
         "activity": space_svc.project_activity(session, project_id),
@@ -284,9 +239,10 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
             for a in asg_rows
         ],
         "health": {
-            "open_high_severity": open_high,
-            "overdue_milestones": overdue,
-            "stay_days": stay_days,
+            "open_high_severity": health["open_high_severity"],
+            "overdue_milestones": health["overdue_milestones"],
+            "stay_days": health["stay_days"],
+            "caliber_version": health["caliber_version"],
         },
     }
 

@@ -104,16 +104,25 @@ def test_project_name_validated(client):
     assert "过长" in r.json()["detail"]
 
 
-def test_create_project_with_wrong_role_pm_rejected(client):
+def test_create_project_allows_any_active_member_as_owner(client):
     c, w = client
-    # 指定一个 dev 当 PM → 400（角色不对）
+    # 负责人不限角色：指定研发当负责人 → 201 且落库
     r = c.post(
         "/api/projects",
         headers=_h(w["lead"]),
-        json={"name": "错误 PM", "pm_id": w["dev"].id},
+        json={"name": "研发负责的项目", "pm_id": w["dev"].id},
     )
-    assert r.status_code == 400
-    assert "角色不对" in r.json()["detail"]
+    assert r.status_code == 201, r.text
+    assert r.json()["pm_id"] == w["dev"].id
+
+    # 不存在的成员 → 400
+    bad = c.post(
+        "/api/projects",
+        headers=_h(w["lead"]),
+        json={"name": "不存在的人", "pm_id": "no-such-user"},
+    )
+    assert bad.status_code == 400
+    assert "负责人不存在" in bad.json()["detail"]
 
 
 # ---------------------------------------------------------------------------

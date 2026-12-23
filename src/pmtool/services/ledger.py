@@ -56,20 +56,19 @@ class LedgerNotFound(LedgerError):
 def assert_can_maintain(session: Session, actor: User, project_id: str) -> Project:
     """校验「能否维护这个项目的台账」。返回项目对象。
 
-    规则（矩阵 1.1）：PM 只能维护自己管的项目；lead 全部可以。
-    研发 / 验收人不能改台账（越权 403）。
+    规则：项目负责人（projects.pm_id，不论本人角色）维护自己负责的项目；
+    管理员（lead / is_admin）全部可以。其它人越权 403。
     """
     project = session.get(Project, project_id)
     if project is None:
         raise LedgerNotFound(f"项目不存在: {project_id}")
 
-    role = actor.role
-    if role == "lead":
+    if perm.is_admin(actor):
         return project
-    if role == "pm" and project.pm_id == actor.id:
+    if project.pm_id and project.pm_id == actor.id:
         return project
     raise perm.PermissionDenied(
-        f"只有这个项目的 PM 或管理员能维护它的台账"
+        "只有项目负责人或管理员能维护这个项目的台账"
     )
 
 
@@ -93,12 +92,15 @@ def create_project(
     end_date: date | None = None,
     space_id: str | None = None,
 ) -> ProjectResult:
-    """建项目。只有 PM / lead 能建（矩阵 1.1「维护项目台账」）。
+    """建项目。只有项目负责人角色（PM）/ 管理员能建（与既有权限矩阵一致）。
+
+    负责人默认创建人自己（不选 pm_id 时一律回落到 actor.id，不再出现空负责人），
+    负责人候选不限角色；建完项目的人对自己负责的项目的台账有维护权限。
 
     space_id 可选：从看板的「添加卡片 → 新建项目」建项目时直接落到当前空间，
     不用分两步建完再挪（权限仍按建项目规则，不因传了 space_id 放宽）。
     """
-    if actor.role not in ("pm", "lead"):
+    if actor.role != "pm" and not perm.is_admin(actor):
         raise perm.PermissionDenied(
             "只有 PM 和管理员能建项目"
         )
@@ -115,14 +117,13 @@ def create_project(
     if len(name) > 200:
         raise LedgerError(f"项目名过长（{len(name)} 字，上限 200）")
 
-    # PM 建项目时默认自己是 PM；lead 可以指定 PM
-    owner_id = pm_id or (actor.id if actor.role == "pm" else None)
-    if owner_id is not None:
-        owner = session.get(User, owner_id)
-        if owner is None:
-            raise LedgerError(f"PM 不存在: {owner_id}")
-        if owner.role != "pm":
-            raise LedgerError(f"指定的 PM 角色不对: {owner.name}({owner.role})")
+    # 负责人不选时默认创建人自己；指定了则校验成员存在且未停用（不限角色）
+    owner_id = pm_id or actor.id
+    owner = session.get(User, owner_id)
+    if owner is None:
+        raise LedgerError(f"负责人不存在: {owner_id}")
+    if not owner.active:
+        raise LedgerError(f"「{owner.name}」已停用，不能设为负责人")
 
     proj = Project(
         name=name,

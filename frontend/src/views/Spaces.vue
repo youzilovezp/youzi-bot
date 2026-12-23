@@ -163,10 +163,39 @@
                   <router-link class="bl-task-title bl-space-board-title" :to="`/projects/${p.id}`">
                     {{ p.name }}
                   </router-link>
-                  <span class="bl-status" :class="boardStatusClass(p.board_status)">
-                    {{ p.board_status }}
-                  </span>
-                  <span class="bl-hint">负责人 {{ p.pm_name || '未指定' }}</span>
+                  <div class="bl-space-board-meta">
+                    <n-select
+                      v-if="p.can_set_status"
+                      size="small"
+                      class="bl-space-status-select"
+                      :value="p.board_status"
+                      :options="boardStatusOptions"
+                      aria-label="看板状态（人工维护）"
+                      :disabled="acting"
+                      @update:value="(s) => changeBoardStatus(p, s)"
+                    />
+                    <span v-else class="bl-status" :class="boardStatusClass(p.board_status)">
+                      {{ p.board_status }}
+                    </span>
+                    <span class="bl-hint" title="负责人手工标注的进度表态">看板状态</span>
+                    <span class="stage-pill" :class="`stage-pill--${p.stage}`" title="按验收轮次自动计算，不可手工修改">
+                      <i class="pm-dot" aria-hidden="true" />{{ p.stage || '研发中' }}
+                    </span>
+                    <span class="bl-hint" title="按验收轮次自动计算">阶段</span>
+                    <span class="bl-hint">负责人</span>
+                    <n-select
+                      v-if="p.can_set_owner"
+                      size="small"
+                      class="bl-space-owner-select"
+                      :value="p.pm_id"
+                      :options="ownerSelectOptions(p)"
+                      aria-label="项目负责人"
+                      placeholder="默认是你自己"
+                      :disabled="acting"
+                      @update:value="(uid) => changeProjectOwner(p, uid)"
+                    />
+                    <span v-else class="bl-hint">{{ p.pm_name || '未指定' }}</span>
+                  </div>
                   <span class="bl-head-spacer"></span>
                   <n-button
                     size="small"
@@ -202,7 +231,7 @@ import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { roleName as roleLabel } from '../terms.js'
-import { boardStatusClass } from '../boardStatus.js'
+import { BOARD_STATUSES, boardStatusClass } from '../boardStatus.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import EmptyState from '../components/EmptyState.vue'
 
@@ -346,6 +375,32 @@ function moveProject(p, spaceId) {
   )
 }
 
+const boardStatusOptions = BOARD_STATUSES.map((s) => ({ label: s, value: s }))
+
+function changeBoardStatus(p, status) {
+  if (!p?.id || !status || status === p.board_status) return
+  run(`board-status:${p.id}`, () => api.setBoardStatus(p.id, status), `看板状态已改为「${status}」`)
+}
+
+function ownerSelectOptions(p) {
+  const opts = users.value
+    .filter((u) => u.active !== false)
+    .map((u) => ({ label: u.name, value: u.id }))
+  if (p.pm_id && !opts.some((o) => o.value === p.pm_id)) {
+    opts.unshift({ label: p.pm_name || p.pm_id, value: p.pm_id })
+  }
+  return opts
+}
+
+function changeProjectOwner(p, uid) {
+  if (!p?.id || uid === p.pm_id) return
+  run(
+    `project-owner:${p.id}`,
+    () => api.setBoardOwner(p.id, uid || null),
+    '负责人已更新'
+  )
+}
+
 /** 候选人 = 启用的人里不在这个空间的 */
 function memberOptions(sp) {
   const inSpace = new Set(sp.members.map((m) => m.id))
@@ -366,6 +421,19 @@ function projectOptions(sp) {
 </script>
 
 <style scoped>
+.bl-space-board-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--pm-gap-6, 6px);
+  min-width: 0;
+}
+.bl-space-status-select {
+  width: 118px;
+}
+.bl-space-owner-select {
+  width: 136px;
+}
 .spaces-create-card {
   padding: var(--pm-gap-12) var(--pm-gap-16);
   margin-bottom: var(--pm-gap-16);

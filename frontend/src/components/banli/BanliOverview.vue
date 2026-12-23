@@ -31,7 +31,7 @@
         </div>
 
         <div class="bl-field">
-          <span class="bl-label" id="bl-status-label">状态</span>
+          <span class="bl-label" id="bl-status-label">看板状态</span>
           <!-- 四档手工表态：暂无状态 / 正常进度 / 存在风险 / 偏离进度。
                它**不是**项目阶段（阶段由轮次派生、不可手写），两者互不覆盖。 -->
           <div class="bl-inline-ctl">
@@ -48,7 +48,7 @@
             </select>
             <span v-else class="bl-status" :class="statusClass">{{ boardStatus }}</span>
           </div>
-          <span v-if="canSetStatus" class="bl-hint">人工表态，与项目阶段分开记</span>
+          <span v-if="canSetStatus" class="bl-hint">人工表态，与下方按验收自动算出的「当前阶段」分开记</span>
         </div>
 
         <div class="bl-field">
@@ -142,7 +142,7 @@
           <span class="bl-label">健康度</span>
           <div class="bl-stats">
             <div class="bl-stat">
-              <div class="bl-stat-label">未关 P0-P1</div>
+              <div class="bl-stat-label">未关高优问题</div>
               <div
                 class="bl-stat-value tabular-nums"
                 :class="{ 'bl-stat-value--danger': health.open_high_severity > 0 }"
@@ -166,7 +166,7 @@
               </div>
             </div>
           </div>
-          <span class="bl-hint">与项目列表同一份计算方式，按当前数据实时得出</span>
+          <span class="bl-hint">P0/P1 未关工单 + P0/P1 未关缺陷；与项目列表同一计算方式</span>
         </div>
 
         <div class="bl-field">

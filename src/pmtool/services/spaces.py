@@ -162,12 +162,15 @@ def assert_can_set_status(session: Session, actor: User, project: Project) -> No
 # 序列化
 # ---------------------------------------------------------------------------
 def _project_row(session: Session, p: Project, actor: User) -> dict:
+    from pmtool.services import progress as progress_svc
+
     return {
         "id": p.id,
         "name": p.name,
         "pm_id": p.pm_id,
         "pm_name": _uname(session, p.pm_id),
         "board_status": p.board_status or BOARD_STATUSES[0],
+        "stage": progress_svc.derive_project_stage(session, p.id),
         "can_set_owner": can_set_board_owner(session, actor, p),
         "can_set_status": can_set_board_status(session, actor, p),
     }
@@ -218,7 +221,7 @@ def _get_space(session: Session, space_id: str) -> Space:
 def _get_project(session: Session, project_id: str) -> Project:
     p = session.get(Project, project_id)
     if p is None:
-        raise SpaceNotFound(f"看板不存在: {project_id}")
+        raise SpaceNotFound(f"项目不存在: {project_id}")
     return p
 
 
@@ -487,17 +490,21 @@ def _space_name(session: Session, space_id: str | None) -> str | None:
 def set_board_owner(
     session: Session, actor: User, project_id: str, pm_id: str | None
 ) -> dict:
-    """关联看板负责人。管理员或空间创建者。"""
+    """关联负责人。管理员或空间创建者。
+
+    不选（pm_id 为空）时默认当前操作人自己，避免项目变成没人负责；
+    候选人可以是任何启用成员，不限角色。
+    """
     p = _get_project(session, project_id)
     assert_can_set_owner(session, actor, p)
+    target_id = pm_id or actor.id
+    u = session.get(User, target_id)
+    if u is None:
+        raise SpaceError(f"成员不存在: {target_id}")
+    if not u.active:
+        raise SpaceError(f"「{u.name}」已停用，不能设为负责人")
     old_id = p.pm_id
-    if pm_id:
-        u = session.get(User, pm_id)
-        if u is None:
-            raise SpaceError(f"成员不存在: {pm_id}")
-        if not u.active:
-            raise SpaceError(f"「{u.name}」已停用，不能关联为负责人")
-    p.pm_id = pm_id or None
+    p.pm_id = target_id
     session.flush()
     audit_svc.record_changes(
         session,

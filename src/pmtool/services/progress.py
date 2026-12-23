@@ -105,10 +105,11 @@ def transition_milestone(
         raise MilestoneNotFound(f"里程碑不存在: {milestone_id}")
 
     project = session.get(Project, ms.project_id)
-    role = actor.role
-    if role != "lead" and not (role == "pm" and project and project.pm_id == actor.id):
+    if not perm.is_admin(actor) and not (
+        project and project.pm_id and project.pm_id == actor.id
+    ):
         raise perm.PermissionDenied(
-            f"只有这个项目的 PM 能改它的里程碑"
+            "只有项目负责人或管理员能改它的里程碑"
         )
 
     if not milestone_can_transition(ms.status, target):
