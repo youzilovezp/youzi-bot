@@ -82,9 +82,15 @@
 **空间与人是 N:M**：一个空间有多人，一个人也在多个空间。
 `space_members` 是中间表，`(space_id, user_id)` 唯一保证不重复加入。
 
-**角色**：`role` 取 `dev` / `pm` / `qa` / `lead`；`is_admin` 是**独立于 role 的管理员标记**
+**角色**：`role` 取 `dev` / `qa` / `product` / `admin`（2026-12-24 角色改造：
+去掉 `pm`，`lead` 迁为 `admin`）；`is_admin` 是**独立于 role 的管理员标记**
 （任何角色的人都可以被设为管理员，见 `users.is_admin`）。这两条别混：
 权限判断同时看 `role` 和 `is_admin`。
+
+**项目级角色**在 `project_members` 表里（见 1.2）：全局角色说「你是谁」，
+项目级角色说「**在这个项目里**你是什么身份」——权限随项目走。
+两者不冲突：项目成员身份决定「能不能进这个项目干活」，
+全局角色决定「在这个项目里能干什么」。
 
 ### 1.2 项目台账（7 张）
 
@@ -92,6 +98,7 @@
 |---|---|---|---|
 | `projects` | 一个项目 | `name`, `pm_id`, `space_id`, `board_status`, `start_date`, `end_date` | `pm_id → users`；`space_id → spaces ON DELETE SET NULL` |
 | `dev_assignments` | 一次「谁接手」 | `project_id`, `dev_id`, `role`, `assigned_at`, `ended_at` | 删项目级联删 |
+| `project_members` | 一个人在项目里是什么身份 | `project_id`, `user_id`, `role` | `(project_id, user_id)` 唯一（`uq_project_member`）；`role` 限 `dev/qa/product/admin`；删项目级联删 |
 | `milestones` | 一个里程碑 | `project_id`, `name`, `planned_at`, `actual_at`, `status` | 删项目级联删 |
 | `blockers` | 一个阻塞/风险 | `project_id`, `title`, `level`, `owner_id`, `raised_at`, `cleared_at` | 删项目级联删 |
 | `progress_entries` | 一条进展流水 | `project_id`, `author_id`, `body`, `created_at` | 删项目级联删；只增不改 |
