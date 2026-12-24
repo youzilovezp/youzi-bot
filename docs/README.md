@@ -105,18 +105,18 @@ cd frontend && npm install && npm run dev   # 5173
 ## 验证怎么做
 
 ```bash
-# 后端单测（529 条）
+# 后端单测（592 条）
 .venv/bin/python -m pytest -q
 
 # 两套真实浏览器回归（Playwright + 真实 Chromium）
-bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 127 项
+bash scripts/ui_full_reset.sh && python3 scripts/ui_full_regression.py   # 123 项
 bash scripts/ui_reset.sh     && python3 scripts/ui_regression.py          #  35 项
 
 # 分阶段回归（每个阶段一个脚本，各自重建库）
 python3 scripts/ui_stage1_users.py        # 31 项  人员管理
 python3 scripts/ui_stage3_notify.py       # 指派通知与发送记录（订阅接口已 404）
 python3 scripts/ui_stage4_correct.py      # 29 项  管理员改记录
-python3 scripts/ui_stage5_metrics.py      # 看板式任务统计（到期/逾期/趋势/成员）+ 弹窗所属需求与截止日期
+python3 scripts/ui_stage5_metrics.py      # 需求口径时效统计（到期/逾期/趋势/成员）+ 弹窗所属需求与截止日期
 python3 scripts/ui_stage8b_undo.py        # 18 项  看板移动可逆（撤销）
 python3 scripts/ui_board_kanban_test.py   # 看板工作台（看板 / 表格 双视图）
 python3 scripts/ui_requirement_regression.py  # 需求驱动回归（每条断言标注需求出处）
@@ -167,6 +167,21 @@ bash scripts/ui_verify_isolated.sh ui_stage5_metrics.py     # 单个脚本
 
 个人层**只出事实清单，不出比率、不排名**（口径表铁律）。归属看 `origin_assignment_id`：
 转手后接手人**不背**前任的轮次。
+
+### 度量页的两个页签（2026-12-24）
+
+| 页签 | 接口 | 统计对象 | 回答什么 |
+|---|---|---|---|
+| **需求**（默认） | `GET /api/metrics/requirements` | 需求 | 需求从建到完用了多久、测试打回了几次、打回几个问题 |
+| **快速跟进** | `GET /api/metrics/tasks` | 需求（不是卡片！） | 手上还剩多少活、哪些到期了、谁压了多少、多久没接受 |
+
+两个页签的统计对象都是**需求**（卡片就是需求在看板上的那张脸，需求 : 卡片 = 1 : 1），
+但口径不同：需求页签看的是「做得好不好」，快速跟进页签看的是「还剩多少活」。
+
+验收打回生成的卡片没有需求（打回针对的是一轮验收），它们继续在看板上流转，
+但不计入任何按需求的数字 —— 快速跟进页签里写明了这个例外。
+
+口径细节见 `11-caliber-v1.md` 第 6 节。
 
 ## 已知限制
 
@@ -232,6 +247,25 @@ scripts/               种子、回归、运维脚本
 tests/                 pytest
 docs/                  本目录
 ```
+
+## 2026-12-24 需求与卡片一对一
+
+- **卡片不再是任务**：一条需求有且仅有一张卡片，卡片是需求在看板上的那张脸。
+  数据库用部分唯一索引 `uq_follow_ups_requirement_active` 保证
+  （`follow_ups.requirement_id` WHERE `superseded_by IS NULL`）——
+  用部分索引是因为纠错写的新行与旧行同属一条需求，普通 UNIQUE 会让纠错直接失败。
+- **建需求自动带卡**（`requirement_cards.ensure_card`），**删需求连带删卡**
+  （外键改 `ON DELETE CASCADE`），**卡片关掉 → 需求标「已完成」并记 `completed_at`**。
+- **存量收敛**（迁移 `a4b5c6d7e8f9`）：一条需求挂多张卡片的，保留最新一张，
+  其余各自升格为独立需求（不丢历史）。没有卡片的历史需求不自动补卡，
+  由需求 Tab 的「生成卡片」按钮补。
+- **例外**：验收打回生成的卡片没有需求（打回针对的是一轮验收），
+  继续在看板上流转，但不纳入按需求的统计。
+- **度量**：两个页签都按需求统计（`requirement_stats_v1` / `task_stats_v3`）；
+  卡片带「缺陷 N」徽标，点它跳到缺陷页并按该需求筛选。
+- **验证**：`pytest tests` 592 passed / 1 skipped；
+  `ui_requirement_stats_test.py` 53/0、`ui_card_defect_entry_test.py` 19/0、
+  `ui_full_regression.py` 123/0、`ui_e2e_click_master.py` 30/0。
 
 ## 2026-12-24 缺陷管理与四层级关系
 

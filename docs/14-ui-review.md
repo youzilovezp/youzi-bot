@@ -3370,3 +3370,81 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
     `ui_board_kanban_test.py` 47/0、`ui_defects_test.py` 47/0、`ui_create_follow_up_test.py` 18/0、
     `ui_board_add_card_space_test.py` 24/0、`ui_fresh_lifecycle_test.py` 33/0、`ui_roles_test.py` 123/0。
 - **顺带修复**：`ui_e2e_click_master.py` 里「缺陷负责人」写死旧种子的「李四」，零种子下只有默认账号 → 改成 `xiaoquer`。
+
+## 需求与卡片一对一 + 卡片缺陷入口 + 度量改按需求统计（2026-12-24）
+
+用户口径（三条一起定）：
+1. **1.a** 每条需求有且仅有一张卡片，卡片不再是独立任务，只是需求的另一种展示；
+2. **2.a** 卡片显示缺陷数量徽标，点击进入按该需求过滤的缺陷页；
+3. **3.a** 度量能力保留，但统计对象由工单改为需求。
+
+### 一、模型层
+
+- **迁移 `a4b5c6d7e8f9`（需求 : 卡片 = 1:1）**：
+  - 部分唯一索引 `uq_follow_ups_requirement_active`（`follow_ups.requirement_id` WHERE `superseded_by IS NULL`）。
+    用部分索引而不是普通 UNIQUE：纠错写新行并把旧行标作废，新旧两行同属一条需求，普通 UNIQUE 会让纠错直接失败。
+  - 存量收敛：一条需求挂多张活跃卡片的，保留最新一张，其余**各自升格为独立需求**（补 `requirements` 行并改挂），不丢卡片历史。
+    **顺序**：先收敛数据再建索引 —— 索引建在重复数据上会直接报错（第一次跑就是在这步失败，事务已完整回滚）。
+  - 外键 `fk_follow_ups_requirement` 从 `ON DELETE SET NULL` 改成 `ON DELETE CASCADE`：
+    卡片就是需求的两张皮，删需求不留一条没有主人的卡片（原来会留一张还能流转、还能被统计的野卡片）。
+  - 需求「已完成」的时间从它唯一那张卡的关闭时间回填。
+- **`services/requirement_cards.py`（新）**：需求 ↔ 卡片这条关系的唯一位置
+  （`requirements.py` 已接近 500 行上限）。`card_of` / `ensure_card` / `delete_cards`。
+- **建需求自动带卡**：`create_requirement` → `ensure_card` → `follow_up_create.create_follow_up`
+  （走正式命令，带短码、初始状态事件与审计，不是直接插一行）。
+- **卡片状态与需求状态同步**：`commands.py::verify_follow_up` → `_sync_requirement_status` ——
+  卡片关掉 → 需求标「已完成」并记 `completed_at`；被打回回到「处理中」→ 需求回到「进行中」并清空。
+- **建卡片的权限**：`permissions.py::can_create_card`（项目负责人 / 空间成员 / 被指派研发 / 管理员）。
+  不能沿用需求的 PM-only 口径：看板卡片一直是登录成员都能登记的（日常 / 线上 / 客户），
+  沿用 PM-only 就把「＋ 添加卡片」堵死了。
+- **验收打回卡片是例外**：它没有需求（打回针对的是一轮验收），继续在看板上流转，
+  但不纳入任何按需求的统计，页面写明了这个例外。
+
+### 二、缺陷入口（2.a）
+
+- **后端**：`follow_up_list.py` 的每行带 `defect_count` 与 `defect_breakdown`（按状态拆分的条数）。
+- **前端**：`BanliCard.vue` 加「缺陷 N」按钮（`emit('defects')`）、`BanliTable.vue` 加「缺陷」列；
+  `Board.vue` 处理事件 → `router.push('/defects', { requirement: <需求 id> })`；
+  `Defects.vue` 的需求筛选在只有 `requirement`（没带 project）时也能用，并显示当前需求名
+  （否则从卡片跳过来筛选框一片空白，像没筛上）。
+- 需求列表行上的「缺陷 N」是同一个入口（`RequirementsTab.vue`）。
+
+### 三、度量改按需求统计（3.a）
+
+- `task_stats.py` 升到 **`task_stats_v3`**：统计对象从卡片改成需求。
+  一条需求改标题、卡片跟着变，卡片计数会莫名其妙地跳；耗时从**需求的创建时间**起算。
+  从来没有卡片的老需求算「未接受」（它确实还没人开始做）。
+- `requirement_stats.py`（新，`requirement_stats_v1`）：处理时长 / 提交复验次数 / 打回次数与率 /
+  打回问题数与均值，按需求聚合。
+- `requirements.completed_at`（迁移 `f3a4b5c6d7e8`）：新建即「已完成」时记；状态改成「已完成」时记；
+  改回「进行中」清空；**重复保存同一状态不重置**（否则每保存一次处理时长就被洗短）。
+  存量从 `audit_logs` 里最后一次 `entity='requirement' AND field='status' AND new_value='已完成'` 回填。
+- 前端：`Metrics.vue` 分「需求 / 快速跟进」两页签（默认需求，支持 `?tab=followups`），
+  标题改成需求口径（「需求总数」「各月需求量」「各成员需求统计」「未接受需求挂起时长」）。
+
+### 四、证据
+
+- 后端：`pytest tests` **592 passed / 1 skipped**。
+  新增 `tests/test_t42_requirement_stats.py`（4 例）、`tests/test_t43_followup_timing_stats.py`（3 例）。
+  改口径连带改了 6 个既有测试文件（`test_t24` / `test_t29` / `test_t31` / `test_t37` / `test_t39` / `test_t41`）——
+  它们原先断言的是「一条需求挂多张卡片」的旧模型。
+- 浏览器（真实 Chromium，隔离栈）：
+  - `scripts/ui_requirement_stats_test.py`（新）：**53 / 0**。手算对账（接口数字 == 页面数字）+ 两页签 + URL 参数 + 刷新保持。
+  - `scripts/ui_card_defect_entry_test.py`（新）：**19 / 0**。卡片徽标 → 跳缺陷页 → 按需求筛掉别的缺陷 → 需求行同一个入口。
+  - `scripts/ui_full_regression.py`：**123 / 0**。
+  - `scripts/ui_e2e_click_master.py`（零业务种子，全浏览器从零建）：**30 / 0**。
+- 前端构建：`vite build` 通过。
+
+### 五、踩过的坑
+
+- **纠错撞唯一索引**：纠错写新行并继承 `requirement_id`，但旧行的 `superseded_by` 是**插入之后**才写的 ——
+  数据库在插入那一刻看到两条同需求的活跃卡，直接违反唯一索引。
+  修法：先给自己生成 `id`（列默认值在 INSERT 时才生效，手动 `new.id = str(uuid.uuid4())`），
+  把旧行的 `superseded_by` 指向新 id，**再** insert 新行。
+- **唯一索引要部分索引**：纠错链上的新旧两行同属一条需求，普通 UNIQUE 会让纠错直接失败。
+- **`task_count` 语义变了**：需求下不再可能有多张卡片，「任务卡片」列改成「卡片」列（显示卡片状态）；
+  存量需求没卡片的给「生成卡片」按钮（`POST /api/requirements/{id}/card`）。
+- **示例数据要重写**：原先 2 条需求挂 4 张卡片，现在 6 条需求各带 1 张卡片（`sample_data.py`）。
+- **种子脚本的手拼短码会被编号解析器当序号**：`code="TSK abc1231"` 会让发号服务的
+  `CAST(SUBSTRING(code FROM 5) AS INTEGER)` 报 `invalid input syntax for type integer`，
+  表现为建需求时 500。种子要走 `follow_up_codes.reserve_codes`。
