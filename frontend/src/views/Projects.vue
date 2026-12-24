@@ -498,10 +498,10 @@ const mySpaceOptions = computed(() =>
   mySpaceList.value.map((s) => ({ label: s.name, value: s.id }))
 )
 
-const isLead = computed(() => me.value && me.value.role === 'lead')
-/** 只有 PM / lead 能建项目（后端会再校验一次；这里只是不给按钮） */
+const isLead = computed(() => me.value && me.value.role === 'admin')
+/** 只有管理员能建项目（后端会再校验一次；这里只是不给按钮） */
 const canCreate = computed(
-  () => me.value && (me.value.role === 'pm' || me.value.role === 'lead')
+  () => me.value && (me.value.role === 'admin' || Boolean(me.value.is_admin))
 )
 
 /**

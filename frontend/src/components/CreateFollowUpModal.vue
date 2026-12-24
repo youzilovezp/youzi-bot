@@ -185,10 +185,10 @@ const newProjectName = ref('')
 /** 当前空间里的项目（优先用父组件实时传入的 spaceProjects，保证刚建的项目立即可见） */
 const inSpaceProjects = computed(() => props.spaceProjects || [])
 
-/** 能不能建项目：与后端 POST /api/projects 规则一致（PM 或 管理员） */
+/** 能不能建项目：与后端 POST /api/projects 规则一致（**仅管理员**） */
 const canCreateProject = computed(() => {
   const role = currentUser.value?.role
-  return role === 'pm' || role === 'lead' || Boolean(currentUser.value?.is_admin)
+  return role === 'admin' || Boolean(currentUser.value?.is_admin)
 })
 
 const projectOptions = computed(() => {

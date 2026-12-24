@@ -204,6 +204,7 @@ import HelpModal from './components/HelpModal.vue'
 import OnboardingTour from './components/OnboardingTour.vue'
 import { dismissOnboarding, maybeAutoStartOnboarding } from './onboarding.js'
 import { ROLE_LABELS } from './terms.js'
+import { canSeeMenu } from './menuMatrix.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -309,33 +310,58 @@ const isPublic = computed(() => Boolean(route.meta?.public))
 const isFlushPage = computed(() => route.path === '/board')
 
 const menuOptions = computed(() => {
+  // 菜单可见性是产品口径，不是权限实现：矩阵在 menuMatrix.js 里，
+  // 后端的服务层还会再判一次（前端隐藏只是少一个入口，不是门禁）。
+  //
+  // 分组不变（业务 / 管理），但每个角色能看到哪几项按角色矩阵走：
+  //   研发   看板 项目 缺陷 设置 通知
+  //   测试   项目 缺陷 验收 设置 通知
+  //   产品   项目 缺陷 验收 设置 通知 空间 度量
+  //   管理员 全部
+  //
   // 「看板」是干活入口（工单都在这儿流转），「项目」是管理入口（建项目、
   // 看项目台账、进项目详情）。中间删过一次「项目」，理由是它和看板里的
   // 范围下拉重复 —— 结果是「新建项目」完全找不到地方进（用户反馈）。
   // 所以两项都留：分工不同，看板管工单，项目管项目本身的资料与立项。
-  const business = [
-    { label: '看板', key: '/board', icon: () => navIcon('board') },
-    { label: '项目', key: '/projects', icon: () => navIcon('projects') },
-    { label: '缺陷', key: '/defects', icon: () => navIcon('defects') },
-  ]
-  // 「验收」只有验收人（qa）与管理员看得到：后端 assert_can_verdict 只放这两人，
-  // 研发看到入口点下去必然 403，不如不露。lead 是管理员，天然包含在内。
-  const canVerdict = ['qa', 'lead'].includes(currentUser.value?.role)
-  if (canVerdict) {
-    business.splice(2, 0, { label: '验收', key: '/acceptance', icon: () => navIcon('acceptance') })
+  const role = currentUser.value?.role
+  const isAdmin = Boolean(currentUser.value?.is_admin) || role === 'admin'
+  const see = (path) => canSeeMenu(role, path, isAdmin)
+
+  const business = []
+  if (see('/board')) {
+    business.push({ label: '看板', key: '/board', icon: () => navIcon('board') })
   }
-  const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
+  if (see('/projects')) {
+    business.push({ label: '项目', key: '/projects', icon: () => navIcon('projects') })
+  }
+  // 「验收」只有测试、产品与管理员看得到：后端 assert_can_verdict 只放这三人，
+  // 研发看到入口点下去必然 403，不如不露。
+  if (see('/acceptance')) {
+    business.push({ label: '验收', key: '/acceptance', icon: () => navIcon('acceptance') })
+  }
+  if (see('/defects')) {
+    business.push({ label: '缺陷', key: '/defects', icon: () => navIcon('defects') })
+  }
+
+  const manage = []
+  if (see('/metrics')) {
+    manage.push({ label: '度量', key: '/metrics', icon: () => navIcon('metrics') })
+  }
+  if (see('/notifications')) {
+    manage.push({ label: '通知', key: '/notifications', icon: () => navIcon('notifications') })
+  }
   // 人员 / 空间是管理员专属：其他人连菜单入口都不该看到。
-  // 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员
+  // 管理员不再只看 role='admin'：任何角色成员都可以被设为管理员
   // （users.is_admin，后端 /api/auth/me 给的 is_admin 已经合过 role）。
-  // 顺序不动（度量/通知/人员/空间/设置），只是非管理员少了中间几项。
-  const isAdmin = Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
-  manage.push({ label: '通知', key: '/notifications', icon: () => navIcon('notifications') })
-  if (isAdmin) {
+  if (see('/users')) {
     manage.push({ label: '人员', key: '/users', icon: () => navIcon('users') })
+  }
+  if (see('/spaces')) {
     manage.push({ label: '空间', key: '/spaces', icon: () => navIcon('spaces') })
   }
-  manage.push({ label: '设置', key: '/settings', icon: () => navIcon('settings') })
+  if (see('/settings')) {
+    manage.push({ label: '设置', key: '/settings', icon: () => navIcon('settings') })
+  }
   return [
     { type: 'group', key: 'group-business', label: '业务', children: business },
     { type: 'group', key: 'group-manage', label: '管理', children: manage },

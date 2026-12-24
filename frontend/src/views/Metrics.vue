@@ -42,13 +42,14 @@ import RequirementMetrics from '../components/metrics/RequirementMetrics.vue'
 import FollowUpMetrics from '../components/metrics/FollowUpMetrics.vue'
 import TeamMetrics from '../components/metrics/TeamMetrics.vue'
 import { currentUser } from '../auth.js'
+import { canSeeTeamMetrics } from '../menuMatrix.js'
 
 const route = useRoute()
 const router = useRouter()
 
 const BASE_TABS = ['requirements', 'followups']
 /** 团队层要权限（pm / qa / lead）：没有权限的账号连页签都不出现。 */
-const canTeam = computed(() => ['pm', 'qa', 'lead'].includes(currentUser.value?.role))
+const canTeam = computed(() => canSeeTeamMetrics(currentUser.value?.role, Boolean(currentUser.value?.is_admin)))
 const ALL_TABS = computed(() => (canTeam.value ? [...BASE_TABS, 'team'] : BASE_TABS))
 
 /** Tab 写 URL query（?tab=followups）：刷新 / 返回 / 分享链接都能回到同一个 Tab。 */

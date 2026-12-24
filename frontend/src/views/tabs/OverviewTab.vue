@@ -392,7 +392,7 @@ const canMaintain = computed(() => {
   const u = currentUser.value
   if (!u) return false
   const uid = u.user_id || u.id
-  return u.role === 'lead' || data.value?.project?.pm_id === uid
+  return u.role === 'admin' || data.value?.project?.pm_id === uid
 })
 const canSetStatus = computed(() => Boolean(data.value?.permissions?.can_set_status))
 const canSetOwner = computed(() => Boolean(data.value?.permissions?.can_set_owner))
@@ -577,8 +577,9 @@ function canSubmit(row) {
   if (!u || !row.in_hand) return false
   const role = u.role
   const uid = u.user_id || u.id
-  if (role === 'lead') return true
-  if (role === 'pm') return data.value?.project?.pm_id === uid
+  if (role === 'admin') return true
+  // 测试与产品都能提交验收（后端 can_submit_acceptance 同口径）
+  if (role === 'qa' || role === 'product') return true
   if (role === 'dev') return row.dev_id === uid
   return false
 }

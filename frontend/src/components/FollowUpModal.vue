@@ -269,7 +269,7 @@ const correctOpen = ref(false)
 const correctRejectionOpen = ref(false)
 const rejectOpen = ref(false)
 
-/** 改记录与改打回时间是管理员动作（role='lead' 或 users.is_admin，
+/** 改记录与改打回时间是管理员动作（role='admin' 或 users.is_admin，
  *  与人员 / 空间同一道判据；后端 perm.can_correct_responsibility /
  *  can_correct_timestamps 同样用 is_admin，不会前端看得到后端 403） */
 const superseded = computed(() =>
@@ -277,7 +277,7 @@ const superseded = computed(() =>
 )
 const canCorrect = computed(() => {
   const u = currentUser.value
-  return (Boolean(u?.is_admin) || u?.role === 'lead') && !superseded.value
+  return (Boolean(u?.is_admin) || u?.role === 'admin') && !superseded.value
 })
 
 /** 改打回时间要的是 rejections 表上的那一行；字段都在工单 payload 里 */

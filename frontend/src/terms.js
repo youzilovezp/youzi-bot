@@ -22,14 +22,12 @@
  *
  * 之前每个文件各写一份，四份里有三份把 lead 写成「Lead」——
  * 界面上出现「默认（验收人、Lead）」，用户不知道 Lead 是谁。
- * 统一到一处：lead 在界面上叫「管理员」。
+ * 统一到一处（menuMatrix.js）：lead 在界面上叫「管理员」。
+ *
+ * 2026-12-24 角色改造后是四个：研发 / 测试 / 产品 / 管理员。
+ * 这里再导出一次，是为了不改所有引用方的 import 路径。
  */
-export const ROLE_LABELS = { dev: '研发', pm: 'PM', qa: '验收人', lead: '管理员' }
-
-/** 角色代码 → 人话；未知角色回退到原值（不猜）。 */
-export function roleName(role) {
-  return ROLE_LABELS[role] || role
-}
+export { ROLE_LABELS, roleName } from './menuMatrix.js'
 
 /**
  * 工单到了最后一步，不能再改状态了。

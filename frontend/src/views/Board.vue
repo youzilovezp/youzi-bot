@@ -372,6 +372,9 @@ const myScopeSpec = computed(() => {
   if (role === 'qa') {
     return { label: '等我确认', status: ['待确认'], assigneeId: null, note: '研发说改好了，等你确认的' }
   }
+  if (role === 'product') {
+    return { label: '等我验收', status: ['待确认'], assigneeId: null, note: '研发说改好了，等你验收的' }
+  }
   return { label: '没人认领', status: ['待处理'], assigneeId: '__none__', note: '还没人接手的' }
 })
 
@@ -385,9 +388,9 @@ const myWork = computed(() => {
     if (spec.assigneeId) return r.assignee_id === spec.assigneeId
     return true
   })
-  // 一个都没有就不露这个入口（恒为 0 的按钮是摆设）；
-  // 但已经打开时不能隐藏，否则用户关不掉它。
-  if (!hit.length && !myScope.value) return null
+  // 命中 0 **也**露这个入口：恒为 0 的按钮不是摆设，而是一条信息 ——
+  // 「现在没有等你确认的东西」。以前命中 0 就隐藏，用户根本不知道
+  // 这个功能存在（尤其是测试 / 产品没有看板入口，只能从别处知道）。
   return { count: hit.length, note: spec.note, label: spec.label }
 })
 

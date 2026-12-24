@@ -217,7 +217,7 @@ import { useAsyncList } from '../composables/useAsyncList.js'
 import EmptyState from '../components/EmptyState.vue'
 
 const isAdmin = computed(
-  () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
+  () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'admin'
 )
 const meName = computed(() => currentUser.value?.name || '未登录')
 

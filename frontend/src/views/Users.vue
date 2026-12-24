@@ -119,7 +119,7 @@
               设为管理员
             </n-button>
             <n-button
-              v-else-if="row.role !== 'lead'"
+              v-else-if="row.role !== 'admin'"
               size="small"
               quaternary
               :disabled="row.id === myId"
@@ -326,15 +326,15 @@ import EmptyState from '../components/EmptyState.vue'
 // 人员管理是全局台账，只有管理员能进。
 // 后端对写操作本来就会拒（403），但菜单入口和页面本身也不该给非管理员看到 ——
 // 给一个看得见点不动的页面，比直接报错更难懂。
-// 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员（users.is_admin）
+// 管理员不再只看 role='admin'：任何角色成员都可以被设为管理员（users.is_admin）
 const isAdmin = computed(
-  () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'lead'
+  () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'admin'
 )
 const myId = computed(() => currentUser.value?.user_id || currentUser.value?.id || '')
 
 /** lead 恒为管理员（后端 is_admin 也是这么算的），所以别处不用再判 role */
 function isAdminRow(row) {
-  return Boolean(row.is_admin) || row.role === 'lead'
+  return Boolean(row.is_admin) || row.role === 'admin'
 }
 const meName = computed(() => currentUser.value?.name || '未知')
 
@@ -364,9 +364,9 @@ const editForm = reactive({ name: '', role: 'dev', team: '', feishu_open_id: '' 
 // 同一个角色三个叫法）。
 const roleOptions = [
   { label: ROLE_LABELS.dev, value: 'dev' },
-  { label: ROLE_LABELS.pm, value: 'pm' },
+  { label: ROLE_LABELS.product, value: 'product' },
   { label: ROLE_LABELS.qa, value: 'qa' },
-  { label: ROLE_LABELS.lead, value: 'lead' },
+  { label: ROLE_LABELS.admin, value: 'admin' },
 ]
 
 function roleLabel(role) {
