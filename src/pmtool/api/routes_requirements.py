@@ -26,6 +26,11 @@ class RequirementIn(BaseModel):
     doc_version: str | None = None
     doc_id: str | None = None  # 兼容旧调用；已绑定给其它需求的文档会被拒（1:1）
     status: str = "进行中"
+    # 卡片自己的字段（需求自带的那张卡片）
+    assignee_id: str | None = None
+    severity: str = "P2"
+    source: str = "日常"
+    detail: str | None = None
 
 
 class RequirementUpdateIn(BaseModel):
@@ -55,7 +60,10 @@ def api_list_requirements(project_id: str, session: SessionDep, user: UserDep):
 def api_create_requirement(
     project_id: str, body: RequirementIn, session: SessionDep, user: UserDep
 ):
-    """建需求（可同时直接填它的需求文档链接与版本号）。"""
+    """建需求（可同时直接填它的需求文档链接与版本号）。
+
+    需求自带它的那张卡片（需求 : 卡片 = 1 : 1），建完就能在看板上看到它。
+    """
     try:
         return req_svc.create_requirement(
             session,
@@ -66,7 +74,22 @@ def api_create_requirement(
             doc_version=body.doc_version,
             doc_id=body.doc_id,
             status=body.status,
+            assignee_id=body.assignee_id,
+            severity=body.severity,
+            source=body.source,
+            detail=body.detail,
         )
+    except (req_svc.RequirementError, perm.PermissionDenied) as e:
+        _raise(e)
+
+
+@router.post("/requirements/{requirement_id}/card")
+def api_ensure_requirement_card(
+    requirement_id: str, session: SessionDep, user: UserDep
+):
+    """给一条还没有卡片的需求补上卡片（存量需求用；新需求建的时候已经自带）。"""
+    try:
+        return req_svc.ensure_requirement_card(session, user, requirement_id)
     except (req_svc.RequirementError, perm.PermissionDenied) as e:
         _raise(e)
 

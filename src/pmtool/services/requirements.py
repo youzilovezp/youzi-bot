@@ -17,6 +17,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -31,6 +33,8 @@ from pmtool.models import (
 from pmtool.services import audit as audit_svc
 from pmtool.services import doc_versions as dv_svc
 from pmtool.services import ledger as ledger_svc
+from pmtool.services import permissions as perm
+from pmtool.services import requirement_cards as req_cards_svc
 
 VALID_STATUSES = ("进行中", "已完成")
 
@@ -70,6 +74,24 @@ def _counts(session: Session, req_ids: list[str]) -> tuple[dict[str, int], dict[
     return tasks, defects
 
 
+def _defect_breakdown(session: Session, req_ids: list[str]) -> dict[str, dict[str, int]]:
+    """每条需求的缺陷按状态拆分（卡片上的缺陷入口用：待处理 / 处理中 / 已关闭）。"""
+    out: dict[str, dict[str, int]] = {
+        rid: {"待处理": 0, "处理中": 0, "已关闭": 0, "total": 0} for rid in req_ids
+    }
+    if not req_ids:
+        return out
+    for rid, status, n in session.execute(
+        select(Defect.requirement_id, Defect.status, func.count())
+        .where(Defect.requirement_id.in_(req_ids))
+        .group_by(Defect.requirement_id, Defect.status)
+    ).all():
+        bucket = out[rid]
+        bucket[status] = bucket.get(status, 0) + int(n)
+        bucket["total"] += int(n)
+    return out
+
+
 def _payload(
     session: Session, r: Requirement, counts: tuple[dict[str, int], dict[str, int]] | None = None
 ) -> dict:
@@ -77,6 +99,7 @@ def _payload(
     if counts is None:
         counts = _counts(session, [r.id])
     tasks, defects = counts
+    card = req_cards_svc.card_of(session, r.id)
     return {
         "id": r.id,
         "project_id": r.project_id,
@@ -91,6 +114,14 @@ def _payload(
         "created_by": r.created_by,
         "created_by_name": _uname(session, r.created_by),
         "created_at": r.created_at.isoformat() if r.created_at else None,
+        "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+        # 需求自带的那张卡片（需求 : 卡片 = 1 : 1）
+        "card_id": card.id if card else None,
+        "card_code": card.code if card else None,
+        "card_status": card.status if card else None,
+        "card_assignee_id": card.assignee_id if card else None,
+        "card_assignee_name": _uname(session, card.assignee_id) if card else None,
+        "card_due_at": card.due_at.isoformat() if card and card.due_at else None,
         "task_count": tasks.get(r.id, 0),
         "defect_count": defects.get(r.id, 0),
     }
@@ -216,17 +247,33 @@ def create_requirement(
     doc_url: str | None = None,
     doc_version: str | None = None,
     status: str = "进行中",
+    assignee_id: str | None = None,
+    severity: str = "P2",
+    source: str = "日常",
+    detail: str | None = None,
 ) -> dict:
     """建需求。需求文档是需求自己的字段：
 
     - 传 doc_url：当场创建这条需求专属的需求文档（1:1）；
     - 兼容老调用传 doc_id：只有「该文档属于本项目且尚未被任何其它需求绑定」时才允许挂上，
       不允许两条需求共用一份文档（严格 1:1）。
+
+    建需求就建好它的那张卡片（需求 : 卡片 = 1 : 1）：
+    卡片不是另一个任务，它是需求在看板上的那张脸。所以新建需求默认同时
+    生成一张「待处理」的卡片，看板上立刻能看到它，不用再单独建一次。
+    severity / source / detail 是那张卡片自己的字段（卡片建好后也能改）。
     """
     proj = session.get(Project, project_id)
     if proj is None:
         raise RequirementNotFound(f"项目不存在: {project_id}")
-    ledger_svc.assert_can_maintain(session, actor, project_id)
+    # 建需求 = 建卡片（需求 : 卡片 = 1 : 1）。
+    # 权限按「能不能在这个项目建卡片」判：项目负责人 / 空间成员 / 管理员。
+    #
+    # 为什么不用需求的 PM-only 口径：看板卡片一直是登录成员都能登记的
+    # （日常 / 线上 / 客户来源），以前建卡不碰需求所以没权限问题；
+    # 现在建卡会顺带建需求，沿用 PM-only 就把「＋ 添加卡片」堵死了。
+    if not perm.can_create_card(session, actor, project_id):
+        raise perm.PermissionDenied("只有项目负责人、空间成员或管理员能在这个项目建卡片")
     if status not in VALID_STATUSES:
         raise RequirementError("需求状态只能是 进行中 / 已完成")
 
@@ -251,6 +298,7 @@ def create_requirement(
         doc_id=bound_doc_id,
         status=status,
         created_by=actor.id,
+        completed_at=datetime.now(timezone.utc) if status == "已完成" else None,
     )
     session.add(r)
     session.flush()
@@ -265,6 +313,17 @@ def create_requirement(
         {"title": (None, r.title), "status": (None, r.status)},
         actor.id,
     )
+    # 需求自带它的那张卡片（1:1）
+    req_cards_svc.ensure_card(
+        session,
+        actor,
+        r,
+        assignee_id=assignee_id,
+        severity=severity,
+        source=source,
+        detail=detail,
+    )
+    session.flush()
     return _payload(session, r)
 
 
@@ -284,7 +343,13 @@ def update_requirement(
     if "status" in changes and changes["status"] is not None:
         if changes["status"] not in VALID_STATUSES:
             raise RequirementError("需求状态只能是 进行中 / 已完成")
-        r.status = changes["status"]
+        if changes["status"] != r.status:
+            r.status = changes["status"]
+            # 完成时间跟着状态走：改成「已完成」记下这一刻，改回「进行中」清空，
+            # 重复保存同一个状态不重置（否则每次保存都把处理时长洗短）
+            r.completed_at = (
+                datetime.now(timezone.utc) if r.status == "已完成" else None
+            )
 
     # 需求文档字段更新：显式清空（doc_url == ""）→ 解绑并删除专属文档；填链接 → 更新
     if "doc_url" in changes:
@@ -351,7 +416,12 @@ def update_requirement_file(
 
 
 def delete_requirement(session: Session, actor: User, requirement_id: str) -> None:
-    """删除需求：它专属的需求文档一并删除；旗下卡片保留并解除挂接；有缺陷时拒删保护数据。"""
+    """删除需求：它专属的需求文档、它的那张卡片一并删除；有缺陷时拒删保护数据。
+
+    卡片与需求是一对一的同一个东西的两个面（需求 : 卡片 = 1 : 1），
+    所以删需求连带删它的卡片，不再像以前那样「卡片保留、解除挂接」——
+    留着那张卡就等于留了一条没有主人的需求。
+    """
     r = session.get(Requirement, requirement_id)
     if r is None:
         raise RequirementNotFound(f"需求不存在: {requirement_id}")
@@ -371,12 +441,33 @@ def delete_requirement(session: Session, actor: User, requirement_id: str) -> No
         doc = session.get(RequirementDoc, doc_id)
         if doc is not None:
             session.delete(doc)
+    # 删需求前先删它那张卡（外键已是 CASCADE，这里显式删是为了让事件与审计一起走）
+    req_cards_svc.delete_cards(session, r.id)
     session.delete(r)
     session.flush()
     audit_svc.record_changes(
         session, "requirement", requirement_id, {"title": (old_title, None)}, actor.id
     )
     session.flush()
+
+
+def ensure_requirement_card(
+    session: Session, actor: User, requirement_id: str
+) -> dict:
+    """给一条还没有卡片的需求补上卡片（存量需求用；新需求建的时候已经自带）。
+
+    需求 : 卡片 = 1 : 1 —— 需求在看板上的那张脸就是它的卡片。
+    存量库里有些需求还没有卡片（建需求早于本次口径调整），给一个入口补齐。
+    """
+    r = session.get(Requirement, requirement_id)
+    if r is None:
+        raise RequirementNotFound(f"需求不存在: {requirement_id}")
+    ledger_svc.assert_can_maintain(session, actor, r.project_id)
+    card = req_cards_svc.ensure_card(session, actor, r)
+    session.flush()
+    if card is None:
+        raise RequirementError("这条需求已经有卡片了")
+    return _payload(session, r)
 
 
 def get_requirement(session: Session, requirement_id: str) -> Requirement:
@@ -392,6 +483,7 @@ __all__ = [
     "VALID_STATUSES",
     "create_requirement",
     "delete_requirement",
+    "ensure_requirement_card",
     "get_requirement",
     "list_requirements",
     "update_requirement",

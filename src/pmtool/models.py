@@ -260,6 +260,9 @@ class Requirement(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
+    # 需求被标成「已完成」的时间（需求统计的「处理时长 = completed_at − created_at」）；
+    # 状态改回「进行中」会清空。只有已完成的需求才有值。
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint("status IN ('进行中','已完成')", name="ck_requirement_status"),
@@ -537,9 +540,12 @@ class FollowUp(Base):
     # 验收打回 / 日常 / 线上 / 客户
     source: Mapped[str] = mapped_column(String(16), nullable=False, default="日常")
     project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id"))
-    # 看板上的卡片 = 需求下的任务：关联到需求（requirement_id），需求文档由需求自动带出
+    # 看板上的卡片 = 需求本身的另一种展示形式：一条需求最多一张活跃卡片
+    # （一对一由 uq_follow_ups_requirement_active 部分唯一索引保证；
+    # 纠错写的新行与旧行同属一条需求，所以索引只管活跃行）。
+    # 删需求连带删卡片：需求与卡片是同一个东西的两个面，不留半截。
     requirement_id: Mapped[str | None] = mapped_column(
-        ForeignKey("requirements.id", ondelete="SET NULL")
+        ForeignKey("requirements.id", ondelete="CASCADE")
     )
     rejection_id: Mapped[str | None] = mapped_column(ForeignKey("rejections.id"))
     severity: Mapped[str] = mapped_column(String(8), nullable=False, default="P2")

@@ -18,7 +18,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from pmtool.models import DevAssignment, Project, User
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from pmtool.models import DevAssignment, Project, SpaceMember, User
 
 
 class PermissionDenied(Exception):
@@ -66,6 +69,61 @@ def assert_is_admin(user: User, what: str = "这个操作") -> None:
         raise PermissionDenied(
             f"只有管理员能{what}，你当前是{role_name(user.role)}"
         )
+
+
+# ---------------------------------------------------------------------------
+# 建卡片（= 建需求）：项目负责人 / 空间成员 / 管理员
+# ---------------------------------------------------------------------------
+def can_create_card(
+    session: Session,
+    user: User,
+    project_id: str,
+    space_id: str | None = None,
+) -> bool:
+    """能不能在这个项目下建一张卡片（卡片 = 需求，需求 : 卡片 = 1 : 1）。
+
+    为什么不是「只有 PM」：
+        卡片就是需求在看板上的那张脸，而看板卡片一直是**登录成员都能登记**
+        的（日常 / 线上 / 客户来源）。以前建卡不碰需求，所以没权限问题；
+        现在建卡会顺带建一条需求，如果沿用需求的 PM-only 口径，
+        研发在看板上点「＋ 添加卡片」就直接 403 了 —— 那就把原来能用的路堵死了。
+        所以这里按「能不能进这个空间」判：项目负责人、空间成员、管理员都行。
+    """
+    if is_admin(user):
+        return True
+    project = session.get(Project, project_id)
+    if project is None:
+        return False
+    if project.pm_id and project.pm_id == user.id:
+        return True
+    # 被指派到这个项目的研发（不管项目属于哪个空间）
+    assigned = session.execute(
+        select(DevAssignment.id).where(
+            DevAssignment.project_id == project_id,
+            DevAssignment.dev_id == user.id,
+            DevAssignment.ended_at.is_(None),
+        )
+    ).first()
+    if assigned is not None:
+        return True
+    sp_id = space_id or project.space_id
+    if not sp_id:
+        return False
+    # 空间成员：显式加进来的
+    member = session.execute(
+        select(SpaceMember.id).where(
+            SpaceMember.space_id == sp_id, SpaceMember.user_id == user.id
+        )
+    ).first()
+    if member is not None:
+        return True
+    # 空间里业务上参与过的人（老数据：项目是后建的，space_members 里只有创建者）
+    involved = session.execute(
+        select(DevAssignment.id)
+        .join(Project, DevAssignment.project_id == Project.id)
+        .where(Project.space_id == sp_id, DevAssignment.dev_id == user.id)
+    ).first()
+    return involved is not None
 
 
 # ---------------------------------------------------------------------------

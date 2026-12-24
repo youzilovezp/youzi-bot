@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -220,6 +221,7 @@ def supersede_follow_up(
         detail=corrected_fields.get("detail", original.detail),
         source=corrected_fields.get("source", original.source),
         project_id=corrected_fields.get("project_id", original.project_id),
+        requirement_id=corrected_fields.get("requirement_id", original.requirement_id),
         rejection_id=corrected_fields.get("rejection_id", original.rejection_id),
         severity=corrected_fields.get("severity", original.severity),
         priority=corrected_fields.get("priority", original.priority),
@@ -241,10 +243,16 @@ def supersede_follow_up(
         # 没有它就从新行找不到历史事件（审计员发现的 bug）。
         supersedes_id=original.id,
     )
+    # 顺序反了会撞唯一索引 uq_follow_ups_requirement_active（一条需求最多一张活跃卡片）：
+    # 插入新行那一刻旧行的 superseded_by 还是 NULL，数据库看到两条同需求的活跃卡。
+    #
+    # ID 是列默认值（default=_uuid），INSERT 时才生成，所以这里先自己把 id 落到新行上：
+    # 先把旧行标成「已被取代」，再 insert 新行 —— 唯一索引就不会同时看到两条活跃卡。
+    new.id = new.id or str(uuid.uuid4())
+    original.superseded_by = new.id
     session.add(new)
     session.flush()
 
-    original.superseded_by = new.id
     add_event(session, original.id, "纠错", actor_id=actor_id, payload=_to_text(payload))
     record(
         session,

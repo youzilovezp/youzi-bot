@@ -24,6 +24,7 @@ from pmtool.models import (
     FollowUp,
     Project,
     Rejection,
+    Requirement,
     TestRound,
     User,
 )
@@ -270,7 +271,38 @@ def verify_follow_up(
         changes["verified_at"] = (old_verified, fu.verified_at)
     if changes:
         audit_svc.record_changes(session, "follow_up", fu.id, changes, actor.id)
+
+    # 5. 卡片就是需求（1:1）：卡片关了就等于这条需求做完了。
+    #
+    # 完成时间取卡片的关闭时间（verified_at 优先）——需求统计的「处理时长」
+    # 就是拿它跟需求创建时间相减。被打回（回到处理中）时需求也回到「进行中」，
+    # 否则需求状态说「已完成」而卡片还在改，两边对不上。
+    _sync_requirement_status(session, fu, actor, done=target == "已关闭")
     return VerifyResult(follow_up_id=fu.id, status=fu.status, reopened=not passed)
+
+
+def _sync_requirement_status(
+    session: Session, fu: FollowUp, actor: User, *, done: bool
+) -> None:
+    """卡片状态变了，同步它那条需求的状态（卡片就是需求的两张皮）。"""
+    if not fu.requirement_id:
+        return
+    req = session.get(Requirement, fu.requirement_id)
+    if req is None:
+        return
+    target = "已完成" if done else "进行中"
+    if req.status == target:
+        return
+    old_status = req.status
+    req.status = target
+    if done:
+        req.completed_at = fu.verified_at or fu.resolved_at or datetime.now(timezone.utc)
+    else:
+        req.completed_at = None
+    session.flush()
+    audit_svc.record_transition(
+        session, "requirement", req.id, old_status, target, actor.id
+    )
 
 
 # ---------------------------------------------------------------------------

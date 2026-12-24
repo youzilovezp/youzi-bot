@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pmtool.models import FollowUp, Project, Requirement, User
@@ -68,17 +69,6 @@ def create_follow_up(
     else:
         project_id = None
 
-    # 卡片定位 = 需求下的任务：关联了需求则需求必须属于该项目的真实需求；
-    # 给了 requirement_id 没给 project_id 时，由需求反查补上项目，避免卡片又落空间外。
-    if requirement_id:
-        req = session.get(Requirement, requirement_id)
-        if req is None:
-            raise CommandError("所属需求不存在")
-        if project_id and req.project_id != project_id:
-            raise CommandError("所选需求不属于该项目，请选这个项目下的需求")
-        if not project_id:
-            project_id = req.project_id
-
     if assignee_id:
         if session.get(User, assignee_id) is None:
             raise CommandError("负责人不存在")
@@ -92,6 +82,70 @@ def create_follow_up(
         #
         # 建了就是自己的事，要转手再改负责人（跟所有任务系统一个逻辑）。
         assignee_id = actor.id
+
+    # 卡片定位 = 需求本身：需求和卡片是一对一，卡片不是另一个任务。
+    #
+    # 所以建卡片时必须落到一条需求上：
+    # - 传了 requirement_id：挂到那条需求下（它已经有一张卡的话直接拒）；
+    # - 没传：当场建一条同名需求，让它自己带出这张卡（两件事一次做完）。
+    #
+    # 唯一例外是「验收打回」生成的问题：那是验收流程的一部分，
+    # 它没有需求（打回的是某个交付版本，不是一条需求），继续单独流转，
+    # 但不纳入按需求统计 —— 页面会写明这个例外。
+    if requirement_id:
+        req = session.get(Requirement, requirement_id)
+        if req is None:
+            raise CommandError("所属需求不存在")
+        if project_id and req.project_id != project_id:
+            raise CommandError("所选需求不属于该项目，请选这个项目下的需求")
+        if not project_id:
+            project_id = req.project_id
+        # 需求 : 卡片 = 1 : 1 —— 一条需求只能有一张卡片。
+        # 建需求时已经自动生成了它那张卡；再建第二张就是同一件事记两遍。
+        has_card = session.execute(
+            select(FollowUp.id).where(
+                FollowUp.requirement_id == requirement_id,
+                FollowUp.superseded_by.is_(None),
+            )
+        ).first()
+        if has_card:
+            raise CommandError(
+                f"需求「{req.title}」已经有它的那张卡片了；卡片就是需求本身，不用再建一张"
+            )
+    else:
+        if not project_id:
+            raise CommandError("建卡片必须先有项目：卡片是需求的另一种展示")
+        # 建需求（它会自动生成自己那张卡片）—— 所以这里先建需求再挂卡。
+        #
+        # 注意别绕成环：create_requirement → ensure_card → create_follow_up(带 requirement_id)，
+        # 这条链上第二次进来时 requirement_id 已经填上了，不会再进这个分支。
+        from pmtool.services import requirements as req_svc
+
+        created = req_svc.create_requirement(
+            session,
+            actor,
+            project_id=project_id,
+            title=title,
+            assignee_id=assignee_id,
+            severity=severity,
+            source=source,
+            detail=detail_text,
+        )
+        # create_requirement 已经给它建好卡片了 —— 那张卡就是刚建的这张，
+        # 直接返回它，不要再建一张（否则一条需求两张卡）。
+        card_id = created.get("card_id")
+        if not card_id:
+            raise CommandError("需求已建，但它的卡片没建出来，请重试")
+        fu = session.get(FollowUp, card_id)
+        if fu is None:
+            raise CommandError("需求已建，但它的卡片没建出来，请重试")
+        return CreateFollowUpResult(
+            follow_up_id=fu.id, code=fu.code, status=fu.status
+        )
+
+    if assignee_id:
+        if session.get(User, assignee_id) is None:
+            raise CommandError("负责人不存在")
 
     code = codes_svc.reserve_codes(session, source, 1)[0]
     fu = FollowUp(
