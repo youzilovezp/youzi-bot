@@ -70,7 +70,8 @@ def reject_round(
         raise NotFound(f"验收轮次不存在: {round_id}")
 
     # 1. 权限：只有验收人 / lead
-    perm.assert_can_verdict(actor)
+    # 项目级角色优先（权限随项目走）：本项目里被标成 dev 的人不能判打回。
+    perm.assert_can_verdict(session, actor, rnd.project_id)
 
     # 2. 状态机：只能从待验收 -> 打回
     if not round_can_transition(rnd.result, "打回"):

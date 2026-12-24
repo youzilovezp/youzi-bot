@@ -49,6 +49,40 @@ from pmtool.state_machines import (
 # ---------------------------------------------------------------------------
 # 命令 1：submit_acceptance：研发提交验收，新建一轮
 # ---------------------------------------------------------------------------
+def _can_act_on_follow_up(
+    session: Session, actor: User, fu: FollowUp
+) -> bool:
+    """能不能在**这张工单**上做「推进」类动作（开始处理 / 提交复验）。
+
+    这两个动作的口径相同（这是旧口径，别混成一套）：
+        工单负责人 / 测试 / 管理员。产品不在里面 —— 旧口径「不顺手扩权」。
+
+    项目级角色优先（权限随项目走）：
+        管理员在项目里把某人标成 qa → 他在这个项目里能复验；
+        标成 product → 只能判结论，不能替研发把活干完（判结论走 can_verdict）；
+        标成 dev → 只能动自己负责的卡。
+        项目级角色比全局身份更具体，所以它可以覆盖全局口径。
+
+    也不看 is_admin 标记：那个标记给的是「管人、管空间、纠错」的权限，
+    不是流程里的位置（与 can_verdict 同一原则）。
+    """
+    if actor.role == "admin":
+        return True
+    pr = perm.project_role(session, fu.project_id, actor.id) if fu.project_id else None
+    if pr:
+        if pr in ("qa", "admin"):
+            return True
+        # 项目级 product：能判结论，但不能替研发「开始处理 / 提交复验」——
+        # 那两件事是研发把活干完的动作。
+        if pr == "dev":
+            return fu.assignee_id == actor.id
+        return False
+    # 不是本项目成员 → 回落全局角色（旧口径：qa/admin 或工单负责人）
+    if actor.role in ("qa", "admin"):
+        return True
+    return fu.assignee_id == actor.id
+
+
 @dataclass(frozen=True)
 class SubmitResult:
     round_id: str
@@ -72,7 +106,7 @@ def submit_acceptance(
         raise NotFound(f"接手记录不存在: {assignment_id}")
 
     # 1. 权限
-    perm.assert_can_submit(actor, assignment, project)
+    perm.assert_can_submit(session, actor, assignment, project)
 
     # 2. 一轮未结不能开新轮（同一项目已有「待验收」轮次时不允许再提交）
     pending = (
@@ -138,8 +172,9 @@ def resolve_follow_up(
     _reject_superseded(session, fu)
 
     # 权限：被指派的研发 / 测试 / 管理员
-    role = actor.role
-    if role not in ("qa", "admin") and fu.assignee_id != actor.id:
+    # 项目级角色优先（权限随项目走）：本项目里被标成 qa 的人能提交复验，
+    # 被标成 dev 的人仍只能提交自己负责的工单。
+    if not _can_act_on_follow_up(session, actor, fu):
         raise perm.PermissionDenied("只有这张工单的负责人能提交复验")
 
     # 业绩字段不得由非管理员指定：resolved_at 是修复时长的输入（矩阵 1.1）
@@ -213,8 +248,8 @@ def verify_follow_up(
     _reject_superseded(session, fu)
 
     # 1. 权限：复验只有验收人 / lead；研发「登记修复」另走内部状态推进
-    perm.assert_can_verdict(actor)
-
+    # 项目级角色优先（权限随项目走）：本项目里被标成 dev 的人不能复验。
+    perm.assert_can_verdict(session, actor, fu.project_id)
     # 同上：业绩时间戳不能被非 lead 指定（否则修复时长 / 返工周期可伪造）
     perm.assert_can_specify_timestamps(actor, resolved_at, verified_at)
 
@@ -329,7 +364,7 @@ def pass_round(
         raise NotFound(f"验收轮次不存在: {round_id}")
 
     # 1. 权限
-    perm.assert_can_verdict(actor)
+    perm.assert_can_verdict(session, actor, rnd.project_id)
 
     # 2. 状态机
     if not round_can_transition(rnd.result, "通过"):

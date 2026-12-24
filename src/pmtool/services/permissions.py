@@ -120,6 +120,47 @@ def effective_project_roles(
     return roles
 
 
+def project_capable(
+    session: Session,
+    user: User,
+    project_id: str | None,
+    global_roles: set[str],
+) -> bool:
+    """这个人在**指定项目**里能不能做某件流程上的事。
+
+    规则（2026-12-24「权限随项目走」）：
+        项目级角色**覆盖**全局角色 —— 一个人在 A 项目是测试，在 B 项目是研发，
+        他在 A 项目能判结论、在 B 项目不能。
+        项目级角色只在**项目内**的流程能力上覆盖：
+            - 他是本项目的 project_members 成员 → 用 project_members.role 判；
+            - 他不是本项目成员 → 回落全局角色。
+        管理员不受限（role=admin 或 is_admin 标记）：管理员在哪个项目都是管理员，
+        这是「管人管空间纠错」的性质，不是流程里的位置。
+
+    为什么不能只看全局角色：
+        只看全局角色，项目级角色那张表就只是个摆设 ——
+        记下来的身份不参与任何判定，换个项目还是同一套权限，
+        「权限随项目走」这句话就是假的。
+
+    为什么不是「项目级角色与全局角色取并集」：
+        取并集等于全局角色永远赢 —— 一个全局测试在项目里被标成研发，
+        他照样能判这个项目的结论。管理员把某人设成项目内研发，
+        意思就是「这个项目里他归研发管」，取并集会让这个设置完全无效。
+        所以是**替换**，不是叠加。
+    """
+    if is_admin(user):
+        return True
+    if not project_id:
+        # 没有项目上下文的判定（例如团队层指标、个人事实清单）只能看全局角色。
+        return _role(user) in global_roles
+    pr = project_role(session, project_id, user.id)
+    if pr:
+        # 本项目里有明确身份 → 用它
+        return pr in global_roles
+    # 不是本项目成员 → 回落全局角色
+    return _role(user) in global_roles
+
+
 # ---------------------------------------------------------------------------
 # 建卡片（= 建需求）：项目成员 / 被指派研发 / 管理员
 # ---------------------------------------------------------------------------
@@ -181,16 +222,31 @@ def can_create_card(
 # ---------------------------------------------------------------------------
 # 提交验收：研发（仅自己的 assignment）/ 测试 / 产品 / 管理员
 # ---------------------------------------------------------------------------
-def can_submit_acceptance(user: User, assignment: DevAssignment, project: Project) -> bool:
+def can_submit_acceptance(
+    session: Session,
+    user: User,
+    assignment: DevAssignment,
+    project: Project,
+) -> bool:
     """能不能提交验收。
 
-    按角色判定，不看 is_admin：管理员标记给的是「管人、管空间、纠错」的权限，
-    不是流程里的位置（同 can_verdict）。
+    项目级角色优先（同 project_capable）：
+        本项目里被标成 qa/product/admin 的人能提交；
+        本项目里被标成 dev 的人**只能提交自己的 assignment**。
+
+    全局角色在「不是本项目成员」时仍然生效（回落）。
     """
+    if project.id:
+        pr = project_role(session, project.id, user.id)
+        if pr:
+            if pr in ("qa", "product", "admin"):
+                return True
+            if pr == "dev":
+                return assignment.dev_id == user.id
+            return False
+    # 不是本项目成员 → 回落全局角色
     role = _role(user)
-    if role == "admin":
-        return True
-    if role in ("qa", "product"):
+    if role in ("qa", "product", "admin"):
         return True
     if role == "dev":
         return assignment.dev_id == user.id
@@ -200,21 +256,39 @@ def can_submit_acceptance(user: User, assignment: DevAssignment, project: Projec
 # ---------------------------------------------------------------------------
 # 判打回 / 判通过：测试 / 产品 / 管理员
 # ---------------------------------------------------------------------------
-def can_verdict(user: User) -> bool:
+def can_verdict(
+    session: Session, user: User, project_id: str | None = None
+) -> bool:
     """能不能判打回 / 判通过。
 
     **只看角色，不看 is_admin**：管理员标记给的是「管人、管空间、纠错」的权限，
     不是流程里的位置。被设为管理员的研发仍然不能判结论 ——
     否则「角色」和「管理员」就混成一件事，流程责任就说不清了。
+
+    项目级角色优先（给了 project_id 时）：本项目里被标成 qa/product 的人能判，
+    被标成 dev 的人不能 —— 这才是「权限随项目走」。
     """
+    if project_id:
+        pr = project_role(session, project_id, user.id)
+        if pr:
+            return pr in ("qa", "product", "admin")
     return _role(user) in ("qa", "product", "admin")
 
 
 # ---------------------------------------------------------------------------
 # 填责任归属：测试/产品首次填写，管理员可改（纠错）
 # ---------------------------------------------------------------------------
-def can_set_responsibility_first(user: User) -> bool:
-    """能不能首次填「这个问题该谁负责」。按角色，不看 is_admin（同 can_verdict）。"""
+def can_set_responsibility_first(
+    session: Session, user: User, project_id: str | None = None
+) -> bool:
+    """能不能首次填「这个问题该谁负责」。按角色，不看 is_admin（同 can_verdict）。
+
+    项目级角色优先（给了 project_id 时），同 can_verdict。
+    """
+    if project_id:
+        pr = project_role(session, project_id, user.id)
+        if pr:
+            return pr in ("qa", "product", "admin")
     return _role(user) in ("qa", "product", "admin")
 
 
@@ -278,13 +352,17 @@ def can_view_personal_facts(
     return False
 
 
-def assert_can_submit(user: User, assignment: DevAssignment, project: Project) -> None:
-    if not can_submit_acceptance(user, assignment, project):
+def assert_can_submit(
+    session: Session, user: User, assignment: DevAssignment, project: Project
+) -> None:
+    if not can_submit_acceptance(session, user, assignment, project):
         raise PermissionDenied("只有被指派的研发、测试、产品或管理员能提交验收")
 
 
-def assert_can_verdict(user: User) -> None:
-    if not can_verdict(user):
+def assert_can_verdict(
+    session: Session, user: User, project_id: str | None = None
+) -> None:
+    if not can_verdict(session, user, project_id):
         raise PermissionDenied("只有测试、产品或管理员能判通过或打回")
 
 
@@ -306,8 +384,10 @@ def assert_can_specify_timestamps(user: User, *values: object) -> None:
         )
 
 
-def assert_can_set_responsibility_first(user: User) -> None:
-    if not can_set_responsibility_first(user):
+def assert_can_set_responsibility_first(
+    session: Session, user: User, project_id: str | None = None
+) -> None:
+    if not can_set_responsibility_first(session, user, project_id):
         raise PermissionDenied("只有测试、产品或管理员能填这个问题该谁负责")
 
 
@@ -338,6 +418,7 @@ __all__ = [
     "is_admin",
     "project_role",
     "effective_project_roles",
+    "project_capable",
     "can_create_card",
     "can_submit_acceptance",
     "can_verdict",

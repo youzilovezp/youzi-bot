@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from pmtool.models import DevAssignment, Project, User  # noqa: E402
+from pmtool.models import DevAssignment, Project, ProjectMember, User  # noqa: E402
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import permissions as perm  # noqa: E402
 
@@ -53,11 +53,17 @@ def world(db):
     db.flush()
 
     return {
+        "db": db,
         "product": product, "dev": dev, "dev2": dev2, "qa": qa, "admin": admin,
         "outsider": outsider,
         "my_proj": my_proj, "other_proj": other_proj,
         "my_asg": my_asg, "other_asg": other_asg, "someone_asg": someone_asg,
     }
+
+
+def db_session(world):
+    """world fixture 里的 db session（权限判定现在要查项目成员表）。"""
+    return world["db"]
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +87,7 @@ def test_submit_acceptance_matrix(world, actor_key, assignment_key, expect):
         if asg is world["my_asg"] or asg is world["someone_asg"]
         else world["other_proj"]
     )
-    assert perm.can_submit_acceptance(world[actor_key], asg, proj) is expect
+    assert perm.can_submit_acceptance(db_session(world), world[actor_key], asg, proj) is expect
 
 
 def test_submit_acceptance_dev_denied_via_command(db, world):
@@ -103,7 +109,7 @@ def test_submit_acceptance_dev_denied_via_command(db, world):
     ("outsider", True),
 ])
 def test_verdict_matrix(world, actor_key, expect):
-    assert perm.can_verdict(world[actor_key]) is expect
+    assert perm.can_verdict(db_session(world), world[actor_key]) is expect
 
 
 def test_verdict_denied_for_dev(db, world):
@@ -129,7 +135,7 @@ def test_verdict_denied_for_dev(db, world):
     ("admin", True),
 ])
 def test_set_responsibility_first_matrix(world, actor_key, expect):
-    assert perm.can_set_responsibility_first(world[actor_key]) is expect
+    assert perm.can_set_responsibility_first(db_session(world), world[actor_key]) is expect
 
 
 @pytest.mark.parametrize("actor_key,expect", [
@@ -308,16 +314,111 @@ def test_resolve_follow_up_test_allowed_product_denied(db, world):
 
 
 # ---------------------------------------------------------------------------
+# 权限随项目走：项目级角色决定项目内可做什么
+# ---------------------------------------------------------------------------
+def test_project_role_overrides_global_role_for_verdict(db, world):
+    """全局研发，但本项目里被标成测试 → 能判通过。
+
+    这是「权限随项目走」的核心：同一个人在 A 项目是研发（不能判），
+    在 B 项目是测试（能判）。只看全局角色的话做不到这件事。
+    """
+    proj = world["my_proj"]
+    db.add(ProjectMember(project_id=proj.id, user_id=world["dev"].id, role="qa"))
+    db.flush()
+
+    # 项目级角色（qa）→ 能判
+    assert perm.can_verdict(db, world["dev"], proj.id) is True
+    # 不给项目上下文 → 回落全局角色（研发）→ 不能判
+    assert perm.can_verdict(db, world["dev"]) is False
+
+
+def test_project_role_dev_cannot_verdict_even_if_global_qa(db, world):
+    """全局测试，但本项目里被标成研发 → 不能判结论。
+
+    为什么是「覆盖」而不是「取并集」：管理员把某人设成项目内研发，
+    意思就是「这个项目里他归研发管」。取并集的话全局测试身份会永远赢，
+    这个设置就完全无效 —— 那不如不设。
+    """
+    proj = world["my_proj"]
+    db.add(ProjectMember(project_id=proj.id, user_id=world["qa"].id, role="dev"))
+    db.flush()
+
+    assert perm.can_verdict(db, world["qa"], proj.id) is False
+    # 别的项目里没有项目级身份 → 仍能用全局角色
+    assert perm.can_verdict(db, world["qa"], world["other_proj"].id) is True
+
+
+def test_project_role_is_not_member_falls_back_to_global(db, world):
+    """不是本项目成员 → 回落全局角色。"""
+    proj = world["my_proj"]
+    # qa 不是 my_proj 的成员，但全局角色是 qa → 能判
+    assert perm.can_verdict(db, world["qa"], proj.id) is True
+
+
+def test_project_role_admin_flag_still_wins(db, world):
+    """管理员标记**不**给流程能力（与 can_verdict 同一原则）。
+
+    管理员标记给的是「管人、管空间、纠错」，不是流程里的位置。
+    被设为管理员的研发在项目里仍然不能判结论 ——
+    否则「角色」和「管理员」就混成一件事，流程责任说不清。
+    """
+    proj = world["my_proj"]
+    db.add(ProjectMember(project_id=proj.id, user_id=world["dev"].id, role="dev"))
+    db.flush()
+    world["dev"].is_admin = True
+    db.flush()
+    # 项目级角色是 dev → 不能判
+    assert perm.can_verdict(db, world["dev"], proj.id) is False
+    # 不给项目上下文 → 仍是全局角色 dev → 不能判
+    assert perm.can_verdict(db, world["dev"]) is False
+    # 但纠错能力（管理员性质）在：可以改业绩时间戳
+    assert perm.can_correct_timestamps(world["dev"]) is True
+
+
+def test_project_role_submit_acceptance(db, world):
+    """项目级角色也管提交验收。"""
+    proj = world["my_proj"]
+    asg = world["someone_asg"]  # dev2 的接手记录
+
+    # dev2 全局是研发，在本项目里被标成测试 → 能替别人的 assignment 提交
+    db.add(ProjectMember(project_id=proj.id, user_id=world["dev2"].id, role="qa"))
+    db.flush()
+    assert perm.can_submit_acceptance(db, world["dev2"], asg, proj) is True
+
+    # 反过来：qa 全局是测试，但本项目里是研发 → 只能提交自己的
+    db.add(ProjectMember(project_id=proj.id, user_id=world["qa"].id, role="dev"))
+    db.flush()
+    assert perm.can_submit_acceptance(db, world["qa"], world["my_asg"], proj) is False
+
+
+def test_project_role_verdict_through_command(db, world):
+    """走命令也要认项目级角色：项目内研发判打回 → 403。"""
+    proj = world["my_proj"]
+    db.add(ProjectMember(project_id=proj.id, user_id=world["qa"].id, role="dev"))
+    db.flush()
+
+    rnd = cmd.submit_acceptance(
+        db, world["dev"], proj.id, world["my_asg"].id
+    )
+    db.flush()
+    with pytest.raises(perm.PermissionDenied):
+        cmd.reject_round(
+            db, world["qa"], rnd.round_id,
+            [cmd.IssueInput(title="问题", assignee_id=world["dev"].id)],
+        )
+
+
+# ---------------------------------------------------------------------------
 # 角色列表与矩阵完整性
 # ---------------------------------------------------------------------------
 def test_roles_tuple_is_fixed(world):
     """角色集合固定为四个，没有未知角色能绕过判定。"""
     assert set(perm.ROLES) == {"dev", "qa", "product", "admin"}
     ghost = User(feishu_open_id="ou_ghost", name="未知角色", role="ghost")
-    assert perm.can_verdict(ghost) is False
+    assert perm.can_verdict(db_session(world), ghost) is False
     assert perm.can_view_team_metrics(ghost) is False
     assert perm.can_correct_timestamps(ghost) is False
-    assert perm.can_set_responsibility_first(ghost) is False
+    assert perm.can_set_responsibility_first(db_session(world), ghost) is False
     assert perm.can_correct_responsibility(ghost) is False
     assert perm.can_view_personal_facts(ghost, ghost) is False
     assert perm.can_view_spaces(ghost) is False

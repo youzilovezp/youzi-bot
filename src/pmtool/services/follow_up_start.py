@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from pmtool.models import FollowUp, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
-from pmtool.services.commands import NotFound
+from pmtool.services.commands import NotFound, _can_act_on_follow_up
 from pmtool.services.commands_correction import reject_superseded as _reject_superseded
 from pmtool.state_machines import IllegalTransition, follow_up_can_transition
 
@@ -41,8 +41,8 @@ def start_follow_up(session: Session, actor: User, follow_up_id: str) -> StartRe
     _reject_superseded(session, fu)
 
     # 权限：与 resolve_follow_up 一致（被指派的研发 / 测试 / 管理员）
-    role = actor.role
-    if role not in ("qa", "admin") and fu.assignee_id != actor.id:
+    # 项目级角色优先（权限随项目走），同 resolve_follow_up。
+    if not _can_act_on_follow_up(session, actor, fu):
         raise perm.PermissionDenied("只有这张工单的负责人能开始处理")
 
     if not follow_up_can_transition(fu.status, "处理中"):
