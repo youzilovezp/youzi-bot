@@ -189,14 +189,31 @@ def test_main_loop_closed_across_roles(world):
     r = c.post(f"/api/commands/pass-round/{round2}", headers=_h(w, "qa"))
     assert r.status_code == 200 and r.json()["result"] == "通过", r.text
 
-    # 度量 / 看板读的是同一批数据：总数 2、已关闭 1、这条被打回过 1 次
+    # 度量 / 看板读的是同一批数据。
+    #
+    # 2026-12-24 起度量按需求计数（卡片就是需求，1:1）：
+    # 验收打回生成的那两张卡没有需求（打回针对的是一轮验收，不是某条需求），
+    # 它们继续流转但不计入需求统计 —— 所以这里另建一条需求来验证统计口径。
+    r = c.post(
+        f"/api/projects/{pid}/requirements",
+        headers=_h(w, "pm"),
+        json={"title": "T31 需求：头像不显示", "assignee_id": w["dev"].id},
+    )
+    assert r.status_code == 201, r.text
+    req_id = r.json()["id"]
+    req_card = r.json()["card_id"]
+    assert req_card, "建需求必须自动带上它那张卡片"
+
     st = c.get(f"/api/metrics/tasks?days=7&project_id={pid}", headers=_h(w, "dev"))
     assert st.status_code == 200
     stats = st.json()
-    assert stats["total"] == 2 and stats["closed"] == 1, stats
+    assert stats["total"] == 1, stats
+    assert stats["closed"] == 0, stats
     rows = c.get(f"/api/follow-ups?project_id={pid}", headers=_h(w, "dev")).json()
     row = next(x for x in rows if x["id"] == fid)
     assert row["status"] == "已关闭" and row["reopen_count"] == 1, row
+    # 打回生成的两张卡没需求，不进需求统计（但仍在看板上）
+    assert all(x["requirement_id"] is None for x in rows if x["id"] in fids), rows
 
 
 # ---------------------------------------------------------------------------

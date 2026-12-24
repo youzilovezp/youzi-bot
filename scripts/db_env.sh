@@ -23,6 +23,12 @@
 
 _pmtool_env_first() {
   # 取第一个非空的环境变量值
+  #
+  # 全部为空时 return 0（输出空串）而不是 return 1：
+  # 调用方在 `set -e` 下用 `X="$(_pmtool_env_first ...)"` 赋值，
+  # 函数 return 1 会让**整个脚本静默退出**（exit 1，一行输出都没有）——
+  # 表现为「跑个脚本什么都没发生」，很难查。这里让它返回空串，
+  # 由调用方自己的 `${VAR:-默认值}` 兜底。
   local v
   for v in "$@"; do
     if [ -n "${v:-}" ]; then
@@ -30,7 +36,8 @@ _pmtool_env_first() {
       return 0
     fi
   done
-  return 1
+  printf ''
+  return 0
 }
 
 PMTOOL_DB_HOST="${PMTOOL_DB_HOST:-127.0.0.1}"

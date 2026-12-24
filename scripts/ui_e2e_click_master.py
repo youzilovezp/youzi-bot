@@ -341,7 +341,7 @@ def main() -> int:
 
         # ==================== 6. 度量页 & 设置 & 人员 ====================
         print("\n### 6. 度量页数字与后端一致、新手引导开关、人员建号登录")
-        page.goto(f"{UI}/metrics")
+        page.goto(f"{UI}/metrics?tab=followups")
         page.wait_for_timeout(2000)
         stats = api("/api/metrics/tasks?days=7", "pm")
         btext = page.locator("body").inner_text()

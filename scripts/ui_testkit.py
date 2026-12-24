@@ -117,6 +117,36 @@ def api(path: str, who: str, method: str = "GET", body=None, accounts: dict | No
         return json.loads(raw) if raw else None
 
 
+def api_status(path: str, who: str, method: str = "GET", body=None, accounts: dict | None = None):
+    """跟 api() 一样，但**不抛异常**：返回 (HTTP 状态码, 错误文案)。
+
+    用来验证「应该被拒」的路径（越权、重复建卡、非法输入）——
+    api() 遇到 4xx 会直接抛 HTTPError，测不了「它确实被拒了」。
+    """
+    import urllib.error
+
+    accounts = accounts or load_accounts()
+    acc = accounts[who]
+    token = login_token(acc["username"], acc["password"])
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(
+        f"{API}{path}", data=data, method=method,
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, ""
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        detail = ""
+        try:
+            detail = json.loads(raw).get("detail", "") or ""
+        except Exception:
+            detail = raw.decode("utf-8", "replace")[:200]
+        return e.code, detail
+
+
 # ---------------------------------------------------------------------------
 # 浏览器里切身份：走真实的账号密码登录
 # ---------------------------------------------------------------------------

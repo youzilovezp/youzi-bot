@@ -118,13 +118,17 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
     )
     assert dup.status_code == 400, dup.text
 
-    # 3. 看板卡片 = 需求下的任务：挂需求 requirement_id（没传 project_id 也能由需求反查项目）
-    t1 = c.post(
+    # 3. 卡片就是需求（1:1）：需求自带一张卡，再建第二张要被拒
+    #
+    # 需求「扫码登录」建的时候已经自动带了一张卡，再挂一张就是同一件事记两遍。
+    dup_card = c.post(
         "/api/commands/create-follow-up",
         headers=_h(dev),
         json={"title": "开发登录页", "requirement_id": req2["id"], "severity": "P1"},
     )
-    assert t1.status_code == 201, t1.text
+    assert dup_card.status_code == 400, dup_card.text
+    assert "已经有它的那张卡片" in dup_card.json()["detail"]
+
     # 选需求不属于该项目 → 400
     bad_fu = c.post(
         "/api/commands/create-follow-up",
@@ -134,9 +138,8 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
     assert bad_fu.status_code == 400, bad_fu.text
 
     fus = c.get(f"/api/follow-ups?project_id={pid}", headers=_h(pm)).json()
-    fu_row = next(x for x in fus if x["id"] == t1.json()["follow_up_id"])
+    fu_row = next(x for x in fus if x["requirement_id"] == req2["id"])
     assert fu_row["project_id"] == pid
-    assert fu_row["requirement_id"] == req2["id"]
     assert fu_row["requirement_title"] == "扫码登录"
     # 需求文档自动带出（不是全项目最新一篇文档）
     assert fu_row["doc_title"] == "扫码登录"
@@ -162,7 +165,7 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
     assert d2["requirement_title"] == "扫码登录"
     assert d2["doc_title"] == "扫码登录"
 
-    # 5. 需求列表回写任务数 / 缺陷数
+    # 5. 需求列表回写任务数 / 缺陷数（卡片数就是需求自己的那张卡）
     reqs = c.get(f"/api/projects/{pid}/requirements", headers=_h(pm)).json()
     assert len(reqs) == 2
     rq2 = next(x for x in reqs if x["id"] == req2["id"])
@@ -187,17 +190,20 @@ def test_migration_backfills_existing_docs_and_defects(engine):
         s.flush()
         r = req_svc.create_requirement(s, u, project_id=p.id, title="文档A", doc_id=doc.id)
         assert r["doc_id"] == doc.id and r["doc_title"] == "文档A"
+        # 建需求自动带上它那张卡片（需求 : 卡片 = 1 : 1）
+        assert r["card_id"], "建需求必须自动生成卡片"
+        card = s.get(FollowUp, r["card_id"])
+        assert card is not None and card.requirement_id == r["id"]
 
-        # 需求删改后不影响任务卡片本身（外键 ON DELETE SET NULL）
-        fu = FollowUp(
-            code=_u("TSK"), title="任务1", project_id=p.id, requirement_id=r["id"], status="待处理"
-        )
-        s.add(fu)
-        s.flush()
+        # 删需求连带删它的卡片（外键 ON DELETE CASCADE）：
+        # 卡片就是需求的两张皮，不留一条没有主人的卡片。
         s.execute(text("DELETE FROM requirements WHERE id = :id"), {"id": r["id"]})
         s.flush()
-        s.refresh(fu)
-        assert fu.requirement_id is None, "删需求时卡片保留、requirement_id 置空"
+        # 卡片被数据库级 CASCADE 删掉了，先把它从会话缓存里踢出去再查
+        s.expunge_all()
+        assert s.query(FollowUp).filter(FollowUp.id == card.id).count() == 0, (
+            "删需求时它那张卡片跟着删"
+        )
     finally:
         s.rollback()
         s.close()

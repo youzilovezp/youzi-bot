@@ -105,11 +105,13 @@ def test_seed_sample_data_on_empty_db_covers_all_pages(fresh_deploy_dsn):
         assert board.table_id is not None, "看板必须配好唯一的表格（1:1）"
         assert s.get(BoardTable, board.table_id) is not None
 
-        # 需求：2 条，各自带需求文档（1:1）
+        # 需求：6 条（2 条带需求文档 + 4 条只为看板上那四种状态）
         reqs = s.query(Requirement).filter(Requirement.project_id == proj.id).all()
-        assert len(reqs) == 2
-        for r in reqs:
-            assert r.doc_id, f"需求「{r.title}」应自带需求文档"
+        assert len(reqs) == 6
+        # 只有前两条带需求文档（1:1）
+        with_doc = [r for r in reqs if r.doc_id]
+        assert len(with_doc) == 2
+        for r in with_doc:
             assert s.get(RequirementDoc, r.doc_id) is not None
 
         # 缺陷：3 条，覆盖待处理/处理中/已关闭
@@ -117,13 +119,15 @@ def test_seed_sample_data_on_empty_db_covers_all_pages(fresh_deploy_dsn):
         assert len(defects) == 3
         assert {d.status for d in defects} == {"待处理", "处理中", "已关闭"}
 
-        # 看板卡片：四列各一
+        # 看板卡片：每条需求自带一张 → 6 张；四列各一
         fus = s.query(FollowUp).all()
-        assert len(fus) == 4
-        assert {f.status for f in fus} == {"待处理", "处理中", "待确认", "已关闭"}
+        assert len(fus) == 6
+        assert {"待处理", "处理中", "待确认", "已关闭"} <= {f.status for f in fus}
         assert all(f.project_id == proj.id for f in fus)
         assert all(f.assignee_id is not None for f in fus)
         assert all(f.code for f in fus)
+        assert all(f.requirement_id for f in fus), "每张卡片都该挂在一条需求下"
+        assert len({f.requirement_id for f in fus}) == 6, "一条需求最多一张卡片"
 
         # 里程碑：2 个
         mss = s.query(Milestone).filter(Milestone.project_id == proj.id).all()
@@ -135,7 +139,7 @@ def test_seed_sample_data_on_empty_db_covers_all_pages(fresh_deploy_dsn):
         s.commit()
         assert s.query(Space).count() == 1
         assert s.query(Project).count() == 1
-        assert s.query(FollowUp).count() == 4
+        assert s.query(FollowUp).count() == 6
     finally:
         s.close()
 

@@ -121,22 +121,24 @@ def main() -> int:
         page.wait_for_timeout(2000)
         ok("/login" not in page.url, f"PM 登录成功（{page.url}）")
 
-        page.goto(f"{UI}/metrics")
+        page.goto(f"{UI}/metrics?tab=followups")
         page.wait_for_timeout(2500)
         body = page.locator("body").inner_text()
 
-        for title in ("任务总数", "已完成", "未来 1 天内到期", "已逾期"):
+        for title in ("需求总数", "已完成", "未来 1 天内到期", "已逾期"):
             ok(title in body, f"度量页有「{title}」统计卡")
-        ok("任务完成情况" in body, "有「任务完成情况」")
+        ok("需求状态分布" in body, "有「需求状态分布」")
         ok("各列表未完成统计" in body, "有「各列表未完成统计」")
+        ok("各月需求量" in body, "有「各月需求量」")
         ok("累积完成趋势" in body, "有「累积完成趋势」")
-        ok("各成员任务统计" in body, "有「各成员任务统计」")
+        ok("各成员需求统计" in body, "有「各成员需求统计」")
+        ok("未接受需求挂起时长" in body, "有「未接受需求挂起时长」")
         ok(dev_name in body, "成员统计里有负责人名字")
         ok(page.locator("svg.chart").count() == 1, "趋势图 SVG 渲染出来了")
 
         # 界面上的数字必须 == 后端返回（界面不自己算另一套）
         page_txt = body
-        ok(str(st["total"]) in page_txt, f"界面出现任务总数 {st['total']}")
+        ok(str(st["total"]) in page_txt, f"界面出现需求总数 {st['total']}")
         ok(str(st["overdue"]) in page_txt, f"界面出现已逾期 {st['overdue']}")
 
         # 缺陷页是独立入口（菜单名叫「缺陷」，需求 1:N 缺陷）；看板承载的是快速跟进工单，两者分开
@@ -176,9 +178,9 @@ def main() -> int:
         page2.locator("#login-password").fill(accounts["dev"]["password"])
         page2.locator("#login-password-submit").click()
         page2.wait_for_timeout(2000)
-        page2.goto(f"{UI}/metrics")
+        page2.goto(f"{UI}/metrics?tab=followups")
         page2.wait_for_timeout(2000)
-        ok("任务总数" in page2.locator("body").inner_text(), "研发能看统计页")
+        ok("需求总数" in page2.locator("body").inner_text(), "研发能看统计页")
         ok(not errs2, f"研发端无 JS 异常（{errs2}）")
         ctx2.close()
         b.close()

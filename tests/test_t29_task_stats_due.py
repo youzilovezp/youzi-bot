@@ -30,6 +30,7 @@ from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import AuditLog, FollowUp, Project, User  # noqa: E402
 from pmtool.services import follow_up_create  # noqa: E402
 from pmtool.services import follow_up_due as due_svc  # noqa: E402
+from pmtool.services import requirements as requirements_svc  # noqa: E402
 from pmtool.services import task_stats as stats_svc  # noqa: E402
 from pmtool.services.feishu_auth import MockAuthBackend  # noqa: E402
 from conftest import attach_tokens, auth_headers  # noqa: E402
@@ -51,17 +52,21 @@ def world(db):
 
 
 def _mk(db, world, *, assignee, title="缺陷", severity="P2"):
-    res = follow_up_create.create_follow_up(
+    """建一条需求（它自动带上自己那张卡片）。
+
+    2026-12-24 起：卡片就是需求（需求 : 卡片 = 1 : 1），
+    所以「造一条待办」= 造一条需求，度量也按需求计数。
+    """
+    req = requirements_svc.create_requirement(
         db,
         world["pm"],
         project_id=world["project"].id,
         title=title,
-        source="日常",
-        severity=severity,
         assignee_id=assignee.id,
+        severity=severity,
     )
     db.flush()
-    return db.get(FollowUp, res.follow_up_id)
+    return db.get(FollowUp, req["card_id"])
 
 
 def _set_due(db, world, fu, when, actor=None):
@@ -142,6 +147,8 @@ def test_superseded_rows_are_not_counted_twice(db, world):
     fu.superseded_by = str(uuid.uuid4())
     db.flush()
     stats = stats_svc.task_stats(db, now=now, project_id=world["project"].id)
+    # 卡片被纠错取代后，这条需求就没有活跃卡片了 —— 它仍在需求清单里，
+    # 但不能算成一条「未接受的需求」（否则一条活被数两次）。
     assert stats["total"] == 0
 
 
@@ -199,18 +206,22 @@ def api_client(engine):
     proj = Project(name="统计可见性项目", pm_id=pm.id)
     session.add(proj)
     session.flush()
-    fu = FollowUp(
-        code=f"BUG T29{tag[:3].upper()}",
-        title="统计可见性用例",
-        source="日常",
-        severity="P2",
-        priority="P2",
-        status="待处理",
+    # 卡片就是需求（1:1）：统计按需求计数，所以这里要建需求（它自动带上卡片）
+    req = requirements_svc.create_requirement(
+        session,
+        pm,
         project_id=proj.id,
+        title="统计可见性用例",
         assignee_id=dev.id,
-        due_at=datetime.now(timezone.utc) - timedelta(hours=1),
     )
-    session.add(fu)
+    session.flush()
+    fu = session.get(FollowUp, req["card_id"])
+    due_svc.set_follow_up_due(
+        session,
+        pm,
+        fu.id,
+        (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat(),
+    )
     session.flush()
     session.commit()
     attach_tokens(session, [pm, dev])

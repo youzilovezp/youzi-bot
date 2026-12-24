@@ -140,14 +140,15 @@ def test_requirement_doc_strict_one_to_one_lifecycle(client):
     assert blocked.status_code == 400 and "缺陷" in blocked.json()["detail"]
 
     r_keep = c.post(f"/api/projects/{pid}/requirements", headers=_h(pm), json={"title": "带卡片的需求", "doc_url": "https://example.com/k"}).json()
-    t_keep = c.post("/api/commands/create-follow-up", headers=_h(pm), json={"title": "保留卡片", "requirement_id": r_keep["id"]})
-    assert t_keep.status_code == 201
+    # 建需求已经自动带上它那张卡片（需求 : 卡片 = 1 : 1）
+    card_id = r_keep["card_id"]
+    assert card_id, "建需求必须自动生成卡片"
     dele2 = c.post(f"/api/requirements/{r_keep['id']}/delete", headers=_h(pm))
     assert dele2.status_code == 200, dele2.text
     s = w["factory"]()
     try:
-        fu = s.get(FollowUp, t_keep.json()["follow_up_id"])
-        assert fu is not None and fu.requirement_id is None, "删需求后任务卡片仍保留，只解除需求挂接"
+        fu = s.get(FollowUp, card_id)
+        assert fu is None, "删需求时它那张卡片跟着删（卡片就是需求，不能留半截）"
     finally:
         s.close()
 

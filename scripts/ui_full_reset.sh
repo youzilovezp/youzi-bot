@@ -161,8 +161,23 @@ ui_port = os.environ["UI_PORT"]
 # 用自定义端口时允许绕过（两个实例本来就该各跑各的）。
 bypass = ["--bypass-lock"] if ui_port != "5173" else []
 with open("/tmp/pmtool-vite.log", "wb") as log:
+    # 直接调本地 vite 二进制，不走 npx。
+    # npx 会做一次包解析（可能访问 registry / npm 缓存），在离线或受限环境里
+    # 会以 exit 255 静默失败，表现为「服务没起来（ui=000）」且没有任何日志
+    # （ui_verify_isolated.sh 里也是这么做的，两处保持一致）。
+    # vite 二进制的**绝对路径**：子进程的 cwd 是 frontend/，
+    # 而这里的 exists 判断跑在仓库根下，用相对路径会永远判不存在
+    # → 静默退回 npx → exit 255 → 前端起不来（表现为「启动超时」）。
+    vite_bin = os.path.abspath(
+        os.path.join("frontend", "node_modules", "vite", "bin", "vite.js")
+    )
+    cmd = (
+        ["node", vite_bin, "--host", "127.0.0.1", "--port", ui_port, "--strictPort"] + bypass
+        if os.path.exists(vite_bin)
+        else ["npx", "vite", "--host", "127.0.0.1", "--port", ui_port, "--strictPort"] + bypass
+    )
     proc = subprocess.Popen(
-        ["npx", "vite", "--host", "127.0.0.1", "--port", ui_port, "--strictPort"] + bypass,
+        cmd,
         cwd="frontend", stdin=subprocess.DEVNULL, stdout=log, stderr=log,
         env={**os.environ, "VITE_API_TARGET": f"http://127.0.0.1:{api_port}"},
         start_new_session=True,

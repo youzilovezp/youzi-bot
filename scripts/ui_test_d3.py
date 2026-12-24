@@ -72,13 +72,13 @@ def main():
         )
         M.ok("建号、改角色、停用与重置密码" not in utxt, "人员页说明已精简（不再复述页面内容）")
 
-        # 3. 度量页说清数的是什么（任务总数/已完成/到期/逾期）
-        M.as_user(pg, "admin", "/metrics")
+        # 3. 度量页说清数的是什么（需求总数/已完成/到期/逾期）
+        M.as_user(pg, "admin", "/metrics?tab=followups")
         pg.wait_for_timeout(600)
         mtxt = main_text(pg)
         M.ok(
-            "任务总数" in mtxt and "已逾期" in mtxt,
-            "度量页说清数的是什么（任务统计口径）",
+            "需求总数" in mtxt and "已逾期" in mtxt,
+            "度量页说清数的是什么（需求统计口径）",
         )
 
         # 4. .note 降到 caption 档（12px），且颜色仍是 --pm-ink-ghost
@@ -130,9 +130,12 @@ def main():
         pg.locator(".n-tabs-tab:has-text('需求')").first.click()
         pg.wait_for_timeout(500)
         M.ok("正文在外部系统" not in main_text(pg), "需求 Tab 顶部说明已收走")
-        pg.locator(".n-tabs-tab:has-text('验收轮次')").click()
-        pg.wait_for_timeout(700)
-        M.ok("双口径" not in main_text(pg), "验收轮次页顶部说明已收走")
+        # 「验收轮次」Tab 已随 7b8871f 移除（后端轮次表与指标口径保留），
+        # 这里改成盯它没有回来，避免脚本留着旧断言红着。
+        M.ok(
+            pg.locator(".n-tabs-tab:has-text('验收轮次')").count() == 0,
+            "验收轮次 Tab 已移除，没回来",
+        )
 
         # 401/403 是首屏还没设 localStorage 的时序（登录前 /api/auth/me），不算运行时错误
         real = [e for e in errs if "401" not in e and "403" not in e]

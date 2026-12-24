@@ -35,6 +35,8 @@ from pmtool.models import (  # noqa: E402
     User,
 )
 from pmtool.services import commands as cmd  # noqa: E402
+from pmtool.services import audit as audit_svc  # noqa: E402
+from pmtool.services import follow_up_codes as codes_svc  # noqa: E402
 from pmtool.services import progress as progress_svc  # noqa: E402
 from pmtool.services import ledger as ledger_svc  # noqa: E402
 from pmtool.services.passwords import hash_password  # noqa: E402
@@ -115,6 +117,19 @@ def main() -> None:
     )
     s.add(req_primary)
     s.flush()
+    # 卡片就是需求（需求 : 卡片 = 1 : 1）：下面再建两条需求，各自带一张卡片，
+    # 让看板有「待处理 / 处理中 / 待确认 / 已关闭」四种状态可点。
+    req_pending = Requirement(
+        project_id=proj.id, title="待处理的需求", status="进行中", created_by=pm.id
+    )
+    req_doing = Requirement(
+        project_id=proj.id, title="处理中的需求", status="进行中", created_by=pm.id
+    )
+    req_closed = Requirement(
+        project_id=proj.id, title="已关闭的需求", status="进行中", created_by=pm.id
+    )
+    s.add_all([req_pending, req_doing, req_closed])
+    s.flush()
     doc_primary = ledger_svc.add_requirement_doc(
         s, pm, proj.id, req_primary.title, "https://example.com/doc",
         version="v1.0", owner_id=pm.id,
@@ -181,19 +196,41 @@ def main() -> None:
     from pmtool.services.follow_up_start import start_follow_up
 
     start_follow_up(s, dev, f_inprog.id)  # 待处理 → 处理中
-    # 再建一条走完整链路到 已关闭
-    extra = FollowUp(
-        title="按钮排版错位",
-        project_id=proj.id,
-        severity="P1",
-        responsibility="研发",
-        status="待确认",
-        assignee_id=dev.id,
-        origin_assignment_id=asg.id,
+
+    # 需求自带的三张卡（需求 : 卡片 = 1 : 1）：待处理 / 处理中 / 已关闭
+    # 短码要跟平时发号一样（TSK + 空格 + 三位数字），所以走发号服务，
+    # 手拼字母数字会被编号解析器当序号解析而报错。
+    card_codes = codes_svc.reserve_codes(s, "日常", 3)
+    card_pending = FollowUp(
+        code=card_codes[0], title="待处理的卡片", project_id=proj.id,
+        requirement_id=req_pending.id, severity="P2", status="待处理", assignee_id=dev.id,
+        source="日常",
     )
-    s.add(extra)
+    card_doing = FollowUp(
+        code=card_codes[1], title="处理中的卡片", project_id=proj.id,
+        requirement_id=req_doing.id, severity="P2", status="处理中", assignee_id=dev.id,
+        source="日常",
+    )
+    card_closed = FollowUp(
+        code=card_codes[2], title="已关闭的卡片", project_id=proj.id,
+        requirement_id=req_closed.id, severity="P2", status="待确认", assignee_id=dev.id,
+        source="日常",
+    )
+    s.add_all([card_pending, card_doing, card_closed])
     s.flush()
-    cmd.verify_follow_up(s, qa, extra.id, passed=True)  # 待确认 → 已关闭
+    # 「处理中」那张卡补一条初始状态事件（直接改 status 不会写事件，
+    # 那样「接受时间」（待处理→处理中）就找不到，度量页算不出接受耗时）
+    audit_svc.add_event(
+        s, card_doing.id, "状态转移", actor_id=dev.id,
+        payload=json.dumps({"from": "待处理", "to": "处理中"}, ensure_ascii=False),
+    )
+    # 「已关闭」那张卡：待处理 → 待确认 → 已关闭，两段事件都要有
+    audit_svc.add_event(
+        s, card_closed.id, "状态转移", actor_id=dev.id,
+        payload=json.dumps({"from": "待处理", "to": "待确认"}, ensure_ascii=False),
+    )
+    s.flush()
+    cmd.verify_follow_up(s, qa, card_closed.id, passed=True)  # 待确认 → 已关闭
 
     s.commit()
     out = {
@@ -216,6 +253,12 @@ def main() -> None:
         "project2": proj2.id,
         "requirement_doc": doc_primary.id,
         "requirement": req_primary.id,
+        "requirements": {
+            "primary": req_primary.id,
+            "pending": req_pending.id,
+            "doing": req_doing.id,
+            "closed": req_closed.id,
+        },
         "defects": {"open": def_open.id, "closed": def_closed.id},
         "assignment": asg.id,
         "assignment2": asg2.id,
@@ -224,7 +267,9 @@ def main() -> None:
         "followups": {
             "pending": f_pending.id,
             "in_progress": f_inprog.id,
-            "closed": extra.id,
+            "closed": card_closed.id,
+            "card_pending": card_pending.id,
+            "card_doing": card_doing.id,
         },
     }
     # 种子文件路径可覆盖：隔离验证跑在自己的库/id 上，不能覆盖共享的那份

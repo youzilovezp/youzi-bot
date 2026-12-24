@@ -97,7 +97,7 @@ def main() -> int:
                f"打回明细里有工单「{first['title']}」")
 
         print("\n### 5. 度量页成员统计里的独立页入口")
-        as_user(page, "qa", "/metrics")
+        as_user(page, "qa", "/metrics?tab=followups")
         page.wait_for_timeout(1600)
         link = page.locator("a.member-link").first
         ok(link.count() >= 1, "度量页成员统计里有进事实清单的链接")

@@ -24,7 +24,14 @@ os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
-from pmtool.models import AuditLog, FollowUp, FollowUpEvent, Project, User  # noqa: E402
+from pmtool.models import (  # noqa: E402
+    AuditLog,
+    DevAssignment,
+    FollowUp,
+    FollowUpEvent,
+    Project,
+    User,
+)
 from pmtool.services import feishu_auth  # noqa: E402
 from pmtool.services import follow_up_create as svc  # noqa: E402
 from pmtool.services import passwords as pwd  # noqa: E402
@@ -45,6 +52,10 @@ def _world(db):
     db.flush()
     proj = Project(id=_uid(), name="新建工单项目", pm_id=lead.id)
     db.add(proj)
+    db.flush()
+    # 建卡片（= 建需求）要在这个项目里有身份：
+    # 项目负责人是 lead，研发是被指派进来的 dev。
+    db.add(DevAssignment(project_id=proj.id, dev_id=dev.id, role="主责"))
     db.flush()
     return {"lead": lead, "dev": dev, "project": proj}
 
@@ -88,9 +99,18 @@ def test_create_follow_up_assigns_code_and_audits(db):
 
 
 def test_create_follow_up_source_prefixes(db):
+    """来源决定卡片前缀（TSK / OPS / REQ）。
+
+    2026-12-24：建卡片会同时建它那条需求（需求 : 卡片 = 1 : 1），
+    所以这里要给项目 —— 需求必须挂在项目下。
+    """
     w = _world(db)
-    online = svc.create_follow_up(db, w["lead"], title="线上问题", source="线上")
-    client = svc.create_follow_up(db, w["lead"], title="客户问题", source="客户")
+    online = svc.create_follow_up(
+        db, w["lead"], title="线上问题", source="线上", project_id=w["project"].id
+    )
+    client = svc.create_follow_up(
+        db, w["lead"], title="客户问题", source="客户", project_id=w["project"].id
+    )
     assert online.code.startswith("OPS ")
     assert client.code.startswith("REQ ")
 
@@ -105,7 +125,9 @@ def test_create_follow_up_defaults_assignee_to_creator(db):
     建了就是自己的事，要转手再改负责人（跟所有任务系统一个逻辑）。
     """
     w = _world(db)
-    res = svc.create_follow_up(db, w["dev"], title="我自己建的问题")
+    res = svc.create_follow_up(
+        db, w["dev"], title="我自己建的问题", project_id=w["project"].id
+    )
     fu = db.get(FollowUp, res.follow_up_id)
     assert fu.assignee_id == w["dev"].id, "不指定负责人时应默认指给创建人"
 
@@ -121,7 +143,8 @@ def test_create_follow_up_explicit_assignee_wins(db):
     """显式指定负责人时，以指定的为准（不被创建人覆盖）。"""
     w = _world(db)
     res = svc.create_follow_up(
-        db, w["lead"], title="指给别人", assignee_id=w["dev"].id
+        db, w["lead"], title="指给别人", assignee_id=w["dev"].id,
+        project_id=w["project"].id,
     )
     fu = db.get(FollowUp, res.follow_up_id)
     assert fu.assignee_id == w["dev"].id
@@ -130,15 +153,25 @@ def test_create_follow_up_explicit_assignee_wins(db):
 def test_create_follow_up_rejects_bad_input(db):
     w = _world(db)
     with pytest.raises(CommandError):
-        svc.create_follow_up(db, w["lead"], title="   ")
+        svc.create_follow_up(db, w["lead"], title="   ", project_id=w["project"].id)
     with pytest.raises(CommandError):
-        svc.create_follow_up(db, w["lead"], title="打回来源", source="验收打回")
+        svc.create_follow_up(
+            db, w["lead"], title="打回来源", source="验收打回", project_id=w["project"].id
+        )
     with pytest.raises(CommandError):
-        svc.create_follow_up(db, w["lead"], title="严重度", severity="P9")
+        svc.create_follow_up(
+            db, w["lead"], title="严重度", severity="P9", project_id=w["project"].id
+        )
     with pytest.raises(NotFound):
         svc.create_follow_up(db, w["lead"], title="未知项目", project_id=_uid())
     with pytest.raises(CommandError):
-        svc.create_follow_up(db, w["lead"], title="未知负责人", assignee_id=_uid())
+        svc.create_follow_up(
+            db, w["lead"], title="未知负责人", assignee_id=_uid(),
+            project_id=w["project"].id,
+        )
+    # 没有项目就没法建（需求必须挂在项目下，卡片是需求的另一种展示）
+    with pytest.raises(CommandError):
+        svc.create_follow_up(db, w["lead"], title="没项目")
 
 
 def test_api_create_follow_up(engine):
@@ -150,6 +183,9 @@ def test_api_create_follow_up(engine):
     )
     proj = Project(id=_uid(), name="接口新建项目")
     session.add_all([user, proj])
+    session.flush()
+    # 研发被指派进这个项目，才能在里面建卡片（建卡片 = 建需求）
+    session.add(DevAssignment(project_id=proj.id, dev_id=user.id, role="主责"))
     session.flush()
     session.commit()
 
@@ -193,7 +229,13 @@ def test_api_create_follow_up(engine):
     assert bad.status_code == 400, bad.text
 
     session.execute(
+        text("DELETE FROM dev_assignments WHERE project_id = :p"), {"p": proj.id}
+    )
+    session.execute(
         text("DELETE FROM follow_ups WHERE project_id = :p"), {"p": proj.id}
+    )
+    session.execute(
+        text("DELETE FROM requirements WHERE project_id = :p"), {"p": proj.id}
     )
     session.execute(
         text("DELETE FROM projects WHERE id = :p"), {"p": proj.id}

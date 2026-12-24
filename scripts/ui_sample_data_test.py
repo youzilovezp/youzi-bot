@@ -82,14 +82,20 @@ def main() -> int:
            "空间页能看到 3 个成员（PM / 研发 / 验收）")
 
         # ---- 3. 项目详情 → 需求 Tab ----
-        print("\n### 3. 需求 Tab：2 条需求各带需求文档")
+        # 需求 : 卡片 = 1 : 1，所以示例数据是 6 条需求（2 条带文档 + 4 条为了看板四种状态），
+        # 每条需求自带一张卡片。
+        print("\n### 3. 需求 Tab：6 条需求，各带需求文档（1:1）")
         page.goto(f"{UI}/projects/{pid}?tab=requirements")
         page.wait_for_timeout(1500)
         req_rows = page.locator(".vxe-body--row")
-        ok(req_rows.count() == 2, f"需求列表 2 行（实际 {req_rows.count()}）")
+        ok(req_rows.count() == 6, f"需求列表 6 行（实际 {req_rows.count()}）")
         req_text = page.locator(".table-panel").inner_text()
         ok("首页改版" in req_text and "登录与注册" in req_text, "两条示例需求都在")
         ok("打开原文" in req_text and "v1.0" in req_text, "需求文档链接与版本显示出来")
+        # 每条需求都有卡片（列显示卡片状态）
+        ok(req_text.count("待处理") + req_text.count("处理中")
+           + req_text.count("待确认") + req_text.count("已关闭") >= 6,
+           "每条需求都显示自己那张卡片的状态")
 
         # ---- 4. 项目概览：看板状态 / 健康度 / 里程碑 ----
         print("\n### 4. 项目概览：看板状态、健康度与里程碑")
@@ -135,7 +141,7 @@ def main() -> int:
         page.locator(".bl-tab", has_text="表格").click()
         page.wait_for_timeout(1200)
         rows = page.locator(".bl-row").count()
-        ok(rows == 4, f"表格行数 = 4（实际 {rows}）")
+        ok(rows == 6, f"表格行数 = 看板卡片数 6（实际 {rows}）")
         ok(page.locator(".bl-tab").all_inner_texts() == ["看板", "表格"],
            "只有「看板 / 表格」两个页签")
 
