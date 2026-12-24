@@ -64,10 +64,10 @@ class User(Base):
     # 账号密码登录：username 唯一，password_hash 存 PBKDF2 派生值（非明文）
     username: Mapped[str | None] = mapped_column(String(64), unique=True)
     password_hash: Mapped[str | None] = mapped_column(String(256))
-    role: Mapped[str] = mapped_column(String(16), nullable=False)  # dev/pm/qa/lead
-    # 管理员标记独立于角色：任何角色（研发/PM/验收）都能被设为管理员，
+    role: Mapped[str] = mapped_column(String(16), nullable=False)  # dev/qa/product/admin
+    # 管理员标记独立于角色：任何角色（研发/测试/产品）都能被设为管理员，
     # 但管理员只是「能进人员管理与空间管理」的额外权限，不改他在流程里的角色
-    # （谁能提交验收、谁能判打回仍看 role）。role='lead' 仍是管理员（兼容老数据）。
+    # （谁能提交验收、谁能判打回仍看 role）。
     is_admin: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -78,7 +78,7 @@ class User(Base):
     )
 
     __table_args__ = (
-        CheckConstraint("role IN ('dev','pm','qa','lead')", name="ck_user_role"),
+        CheckConstraint("role IN ('dev','qa','product','admin')", name="ck_user_role"),
     )
 
 
@@ -154,9 +154,55 @@ class Project(Base):
     milestones: Mapped[list["Milestone"]] = relationship(back_populates="project")
     assignments: Mapped[list["DevAssignment"]] = relationship(back_populates="project")
     rounds: Mapped[list["TestRound"]] = relationship(back_populates="project")
+    members: Mapped[list["ProjectMember"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
     # 项目与看板一对一：每个项目有一块看板（boards.project_id 唯一）
     board: Mapped["Board | None"] = relationship(
         back_populates="project", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+# ---------------------------------------------------------------------------
+# project_member（项目级成员与角色：权限随项目走）
+# ---------------------------------------------------------------------------
+class ProjectMember(Base):
+    """项目里的成员与他在本项目中的角色。
+
+    为什么全局角色不够用：
+        全局角色只说「你是谁」（研发/测试/产品/管理员），
+        项目级角色说「**在这个项目里**你是什么身份」。
+        同一个人在 A 项目是主责研发、在 B 项目是验收人 —— 只有全局角色表达不了，
+        权限就只能全局一刀切，换个项目就得换个人。这在小团队里不成立。
+
+    建项目时按各人的全局角色自动初始化，之后管理员可以在项目里单独调角色。
+    (project_id, user_id) 唯一：一个人在项目里只有一个角色，不会两条记录打架。
+    """
+
+    __tablename__ = "project_members"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    project: Mapped["Project"] = relationship(back_populates="members")
+    user: Mapped["User"] = relationship()
+
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('dev','qa','product','admin')", name="ck_project_member_role"
+        ),
+        UniqueConstraint("project_id", "user_id", name="uq_project_member"),
+        Index("ix_project_members_project", "project_id"),
+        Index("ix_project_members_user", "user_id"),
     )
 
 
