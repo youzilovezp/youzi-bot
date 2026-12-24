@@ -1,8 +1,9 @@
 """项目台账的 HTTP 端点：建项目、指派研发、里程碑、需求文档、进展流水、阻塞项。
 
-对应 docs/01-solution-v2.md 1.1 的「能改什么」：
-    PM：project / requirement_doc / milestone / dev_assignment
-    lead：以上全部
+对应 docs/01-solution-v2.md 1.1 的「能改什么」（角色已按 2026-12-24 改成
+研发 / 测试 / 产品 / 管理员，没有「负责人」这个角色）：
+    管理员：admin / project / requirement_doc / milestone / dev_assignment
+    项目级成员：可以在自己参与的项目里维护台账（权限随项目走）
 
 与 routes.py 的分工：
     routes.py  → 验收打回命令（业绩字段，走状态机）
@@ -38,6 +39,7 @@ from pmtool.services import ledger as ledger_svc
 from pmtool.services import permissions as perm
 from pmtool.services import progress as progress_svc
 from pmtool.services import project_health as health_svc
+from pmtool.services import project_members as pm_svc
 from pmtool.services import spaces as space_svc
 
 router = APIRouter(prefix="/api", tags=["ledger"])
@@ -63,6 +65,15 @@ class AssignDevIn(BaseModel):
     dev_id: str
     role: str = "主责"
     assigned_at: datetime | None = None
+
+
+class ProjectMemberIn(BaseModel):
+    user_id: str
+    role: str | None = None
+
+
+class ProjectMemberRoleIn(BaseModel):
+    role: str = Field(pattern="^(dev|qa|product|admin)$")
 
 
 class MilestoneIn(BaseModel):
@@ -253,7 +264,7 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
 def api_assign_dev(
     project_id: str, body: AssignDevIn, session: SessionDep, user: UserDep
 ):
-    """指派研发（PM 所管项目 / lead）。"""
+    """指派研发（管理员）。"""
     try:
         res = ledger_svc.assign_dev(
             session,
@@ -291,6 +302,81 @@ def api_end_assignment(
     except ledger_svc.LedgerError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {"id": res.id, "project_id": res.project_id, "dev_id": res.dev_id}
+
+
+# ---------------------------------------------------------------------------
+# 项目级成员（权限随项目走）
+# ---------------------------------------------------------------------------
+@router.get("/project-members/{project_id}")
+def api_list_project_members(
+    project_id: str, session: SessionDep, user: UserDep
+):
+    """项目成员列表：谁在这个项目里、是什么角色。
+
+    项目成员与管理员都能看 —— 成员有权知道自己在项目里的身份，
+    这是「权限随项目走」的前提。
+    """
+    if session.get(Project, project_id) is None:
+        raise HTTPException(status_code=404, detail="项目不存在")
+    return pm_svc.list_members(session, project_id)
+
+
+@router.post("/project-members/{project_id}", status_code=201)
+def api_add_project_member(
+    project_id: str, body: ProjectMemberIn, session: SessionDep, user: UserDep
+):
+    """把某人加进项目（可指定项目内角色）。仅管理员。"""
+    if not perm.is_admin(user):
+        raise HTTPException(status_code=403, detail="只有管理员能改项目成员")
+    try:
+        m = pm_svc.ensure_member(session, project_id, body.user_id, body.role)
+    except pm_svc.ProjectMemberError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "id": m.id,
+        "project_id": m.project_id,
+        "user_id": m.user_id,
+        "role": m.role,
+    }
+
+
+# 改角色用 POST 而不是 PUT：全站不允许出现 PUT / PATCH
+# （改现有行只能走命令接口，tests/test_t3_api_login.py 有测试锁死这条）。
+@router.post("/project-members/{project_id}/{user_id}/role")
+def api_set_project_member_role(
+    project_id: str,
+    user_id: str,
+    body: ProjectMemberRoleIn,
+    session: SessionDep,
+    user: UserDep,
+):
+    """改某人在项目里的角色。仅管理员。"""
+    if not perm.is_admin(user):
+        raise HTTPException(status_code=403, detail="只有管理员能改项目成员")
+    try:
+        res = pm_svc.set_member_role(session, user, project_id, user_id, body.role)
+    except pm_svc.ProjectMemberError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "id": res.id,
+        "project_id": res.project_id,
+        "user_id": res.user_id,
+        "role": res.role,
+    }
+
+
+@router.delete("/project-members/{project_id}/{user_id}")
+def api_remove_project_member(
+    project_id: str, user_id: str, session: SessionDep, user: UserDep
+):
+    """把人移出项目。仅管理员。"""
+    if not perm.is_admin(user):
+        raise HTTPException(status_code=403, detail="只有管理员能改项目成员")
+    try:
+        pm_svc.remove_member(session, user, project_id, user_id)
+    except pm_svc.ProjectMemberError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"ok": True, "project_id": project_id, "user_id": user_id}
 
 
 # ---------------------------------------------------------------------------

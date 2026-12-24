@@ -113,19 +113,19 @@ def api_personal_facts(
     start: str | None = None,
     end: str | None = None,
 ):
-    """个人层事实清单：dev 只能看自己，pm 看所管项目的人，qa/lead 可看。
+    """个人层事实清单：dev 只能看自己，测试/管理员可看；产品只能看所管项目里的人。
 
-    注意 PM 的「所管项目」不只是「能否看」的门禁，也是 payload 的过滤范围：
-    研发同时接了多个 PM 的项目时，PM 甲只能看到自己管的那些项目的轮次与打回
+    注意产品的「所管项目」不只是「能否看」的门禁，也是 payload 的过滤范围：
+    研发同时接了多个产品的项目时，产品甲只能看到自己管的那些项目的轮次与打回
     （审计员实测：只做门禁不做过滤 → 乙的机密项目从这份清单泄出）。
     """
     target = session.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=404, detail="用户不存在")
-    # PM 能看的人 = 他管的项目里的 dev；同时能看的项目 = 他管的那些项目
+    # 产品能看的人 = 他管的项目里的 dev；同时能看的项目 = 他管的那些项目
     pm_project_ids: set[str] | None = None
     scope_project_ids: set[str] | None = None
-    if user.role == "pm":
+    if user.role == "product":
         from pmtool.models import DevAssignment, Project
 
         all_managed = set(
@@ -143,7 +143,7 @@ def api_personal_facts(
         )
         # 门禁：有共管项目才能看（否则 403）
         pm_project_ids = shared
-        # 数据范围：一律只回他自己管的项目，多个 PM 的项目不会串到
+        # 数据范围：一律只回他自己管的项目，多个产品的项目不会串到
         scope_project_ids = all_managed
     if not perm.can_view_personal_facts(user, target, pm_project_ids):
         raise HTTPException(status_code=403, detail="你看不了这个人的记录")

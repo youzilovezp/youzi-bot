@@ -395,8 +395,8 @@ def create_app(session_factory=None, backend: feishu_auth.FeishuAuthBackend | No
             "user_id": user.id,
             "name": user.name,
             "role": user.role,
-            # 管理员标记：role='lead' 或 users.is_admin（任何角色都能被设为管理员）
-            "is_admin": user.role == "lead" or bool(user.is_admin),
+            # 管理员标记：role='admin' 或 users.is_admin（任何角色都能被设为管理员）
+            "is_admin": user.role == "admin" or bool(user.is_admin),
             "via": "session",
         }
 

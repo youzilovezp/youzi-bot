@@ -204,6 +204,12 @@ def api_create_follow_up(body: CreateFollowUpIn, session: SessionDep, user: User
         raise HTTPException(status_code=404, detail=str(e)) from e
     except cmd.CommandError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    except perm.PermissionDenied as e:
+        # 建卡权限被拒要回 403，不是 500。
+        # PermissionDenied 是权限语义上的「你不能做」，漏掉它会让前端拿到
+        # 「服务器错误」而不是「你没有这个权限」，用户和排查的人都被误导
+        #（角色改造后建卡要判项目成员，这个分支才第一次被真正踩到）。
+        raise HTTPException(status_code=403, detail=str(e)) from e
     return {
         "follow_up_id": res.follow_up_id,
         "code": res.code,

@@ -30,14 +30,14 @@ class CreateUserIn(BaseModel):
     name: str
     username: str
     password: str
-    role: str = Field(pattern="^(dev|pm|qa|lead)$")
+    role: str = Field(pattern="^(dev|qa|product|admin)$")
     team: str | None = None
     feishu_open_id: str | None = None
 
 
 class UpdateUserIn(BaseModel):
     name: str | None = None
-    role: str | None = Field(default=None, pattern="^(dev|pm|qa|lead)$")
+    role: str | None = Field(default=None, pattern="^(dev|qa|product|admin)$")
     team: str | None = None
     # None = 不改；"" = 解绑；非空 = 绑定到该 open_id
     feishu_open_id: str | None = None
