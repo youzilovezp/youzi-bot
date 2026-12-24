@@ -105,6 +105,7 @@ def main() -> int:
     proj = api("/api/projects", ADMIN, "POST", {"name": f"角色矩阵验证项目-{tag}"})["id"]
     dev_me = api("/api/auth/me", "dev")
     dev_id = dev_me.get("user_id") or dev_me.get("id")
+    dev_name = dev_me.get("name") or ""
     api(f"/api/projects/{proj}/assignments", ADMIN, "POST",
         {"dev_id": dev_id, "role": "主责"})
 
@@ -288,6 +289,163 @@ def main() -> int:
         ok(
             page.locator(".notice-banner").count() == 0,
             "研发访问 /board 正常打开（看板是研发的入口）",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n### 5b. 产品对空间是只读可见：看得见，改不动")
+        # ---------------------------------------------------------------
+        # 这一条曾经是假的：后端给了产品 GET /api/spaces 的权限，
+        # 前端却把整页按 isAdmin 拦掉 —— 产品点侧栏「空间」只看到
+        # 「只有管理员能看空间」。菜单入口存在但通向死路，等于没做。
+        # 空间：种子里没有空间，先让管理员建一个，否则产品看到的是空列表，
+        # 测不出「能看到卡片」与「看到空页面」的区别。
+        api("/api/spaces", ADMIN, "POST", {"name": f"角色矩阵空间-{tag}"})
+        as_user(page, "pm", "/spaces")
+        page.wait_for_timeout(1600)
+        ok(
+            page.locator("h2#page-title", has_text="空间").count() > 0,
+            "产品能打开空间页（标题是「空间」）",
+        )
+        ok(
+            page.locator(".bl-space").count() > 0,
+            "产品能看到空间卡片（不是「只有管理员能看空间」的横幅）",
+        )
+        ok(
+            page.locator(".notice-banner", has_text="只有管理员能看空间").count() == 0,
+            "产品看到的不是「没有权限」横幅",
+        )
+        ok(
+            page.locator(".notice-banner", has_text="只读").count() > 0,
+            "产品看到的是「只读」提示（说清楚看得见但改不动）",
+        )
+        ok(
+            page.locator("#space-new-name").count() == 0,
+            "产品看不到「新建空间」输入框（那是管理员的）",
+        )
+        ok(
+            page.locator("button", has_text="删除空间").count() == 0,
+            "产品看不到「删除空间」按钮",
+        )
+        ok(
+            page.locator("button", has_text="添加成员").count() == 0
+            and page.locator(".bl-chip-x").count() == 0,
+            "产品看不到「添加成员」与「移出成员」控件",
+        )
+        # 后端也要真的拒：产品不能建空间
+        st, _ = api_status("/api/spaces", "pm", "POST", {"name": f"产品不该能建的空间-{tag}"})
+        ok(st == 403, f"产品建空间被后端拒（实际 {st}，期望 403）")
+
+        # 管理员那边仍然是完整的
+        as_user(page, ADMIN, "/spaces")
+        page.wait_for_timeout(1600)
+        ok(
+            page.locator("#space-new-name").count() > 0,
+            "管理员仍能看到「新建空间」输入框",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n### 5c. 权限随项目走：项目级角色真的改变权限")
+        # ---------------------------------------------------------------
+        # 这一条曾经也是假的：project_members 表建好了、角色也存进去了，
+        # 但没有任何判定读它 —— effective_project_roles 零调用点。
+        # 管理员把某人设成项目内测试，他在全局是研发，本项目里能判结论。
+        proj2 = api("/api/projects", ADMIN, "POST",
+                    {"name": f"项目级角色验证-{tag}"})["id"]
+        api(f"/api/projects/{proj2}/assignments", ADMIN, "POST",
+            {"dev_id": dev_id, "role": "主责"})
+        card2 = api("/api/commands/create-follow-up", ADMIN, "POST", {
+            "project_id": proj2,
+            "title": f"项目级角色用卡-{tag}",
+            "source": "日常",
+            "severity": "P2",
+            "detail": "验证项目级角色",
+            "assignee_id": dev_id,
+        })
+        card2_id = card2.get("follow_up_id") or card2.get("id")
+        api(f"/api/commands/start-follow-up/{card2_id}", "dev", "POST", {})
+        api(f"/api/commands/resolve-follow-up/{card2_id}", "dev", "POST", {})
+
+        # 研发（全局 dev）默认不能复验
+        st_before, _ = api_status(
+            f"/api/commands/verify-follow-up/{card2_id}", "dev", "POST", {"passed": True}
+        )
+        ok(st_before == 403, f"研发默认不能复验（实际 {st_before}，期望 403）")
+
+        # 管理员把他标成项目内测试 → 现在能复验了
+        api(f"/api/project-members/{proj2}/{dev_id}/role", ADMIN, "POST", {"role": "qa"})
+        st_after, _ = api_status(
+            f"/api/commands/verify-follow-up/{card2_id}", "dev", "POST", {"passed": True}
+        )
+        ok(st_after == 200, f"标成项目内测试后能复验（实际 {st_after}，期望 200）")
+        st_final = card_status(card2_id, ADMIN)
+        ok(st_final == "已关闭", f"复验后卡变「已关闭」（实际 {st_final}）")
+
+        # 改回研发 → 权限跟着变回去
+        card3 = api("/api/commands/create-follow-up", ADMIN, "POST", {
+            "project_id": proj2,
+            "title": f"项目级角色回退用卡-{tag}",
+            "source": "日常",
+            "severity": "P2",
+            "detail": "验证项目级角色回退",
+            "assignee_id": dev_id,
+        })
+        card3_id = card3.get("follow_up_id") or card3.get("id")
+        api(f"/api/commands/start-follow-up/{card3_id}", "dev", "POST", {})
+        api(f"/api/commands/resolve-follow-up/{card3_id}", "dev", "POST", {})
+        api(f"/api/project-members/{proj2}/{dev_id}/role", ADMIN, "POST", {"role": "dev"})
+        st_back, _ = api_status(
+            f"/api/commands/verify-follow-up/{card3_id}", "dev", "POST", {"passed": True}
+        )
+        ok(st_back == 403, f"改回项目内研发后不能复验了（实际 {st_back}，期望 403）")
+
+        # 成员列表里能看到这个项目级角色
+        members = api(f"/api/project-members/{proj2}", ADMIN)
+        mrow = next((m for m in members if m.get("user_id") == dev_id), None)
+        ok(mrow is not None and mrow.get("role") == "dev",
+           f"成员列表里项目内角色是「dev」（实际 {mrow and mrow.get('role')}）")
+
+        # ---------------------------------------------------------------
+        print("\n### 5d. 项目成员有界面：管理员能改项目内身份")
+        # ---------------------------------------------------------------
+        # 这一条曾经是假的：4 个 project-members 接口全在后端，
+        # 前端一个调用都没有 —— 建好的表没有入口，等于没做。
+        as_user(page, ADMIN, f"/projects/{proj2}")
+        page.wait_for_timeout(1800)
+        ok(
+            page.locator(".pm-members").count() > 0,
+            "项目概览里有「项目成员」区块",
+        )
+        ok(
+            page.locator(".pm-member-row").count() > 0,
+            "成员列表有行",
+        )
+        # 管理员能改项目内角色（用真实下拉框）
+        dev_row = page.locator(".pm-member-row", has_text=dev_name).first
+        ok(
+            dev_row.locator(".pm-member-role").count() > 0,
+            "管理员看到的是可改的下拉框（不是只读文本）",
+        )
+        # 改成 qa
+        dev_row.locator(".pm-member-role").click()
+        page.wait_for_timeout(700)
+        page.locator(".n-base-select-option", has_text="测试").first.click()
+        page.wait_for_timeout(1200)
+        members2 = api(f"/api/project-members/{proj2}", ADMIN)
+        mrow2 = next((m for m in members2 if m.get("user_id") == dev_id), None)
+        ok(mrow2 is not None and mrow2.get("role") == "qa",
+           f"界面上把项目内身份改成「测试」真的落库了（实际 {mrow2 and mrow2.get('role')}）")
+
+        # 非管理员看不到改项目的控件
+        as_user(page, "dev", f"/projects/{proj2}")
+        page.wait_for_timeout(1800)
+        ok(
+            page.locator(".pm-members").count() > 0,
+            "研发也能看到「项目成员」区块（成员有权知道自己在这个项目里的身份）",
+        )
+        ok(
+            page.locator(".pm-member-role").count() == 0
+            and page.locator(".pm-member-add-select").count() == 0,
+            "研发看到的是只读的角色文字，没有下拉框与加人控件",
         )
 
         # ---------------------------------------------------------------
