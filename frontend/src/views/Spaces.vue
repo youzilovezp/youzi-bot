@@ -1,10 +1,11 @@
 <template>
   <!-- 空间（复刻板栗看板的「我的团队」）。
-       仅管理员可见：非管理员不渲染管理界面、也不发管理员接口（避免无意义的 403）。
-       真正的门禁在后端 /api/spaces，这里只是不给空界面。 -->
+       产品是**只读可见**：能看到有哪些空间、里面有哪些项目与成员，
+       但改不动 —— 加人、删空间、改归属仍然只有管理员能做（后端也这么判）。
+       真正的门禁在后端 /api/spaces 的写接口，这里只是不给不该有的界面。 -->
   <div class="spaces-page">
-    <div v-if="!isAdmin" class="notice-banner" role="status">
-      <span>只有管理员能看空间。当前账号（{{ meName }}）没有这个权限。</span>
+    <div v-if="!canView" class="notice-banner" role="status">
+      <span>只有产品和管理员能看空间。当前账号（{{ meName }}）没有这个权限。</span>
     </div>
 
     <template v-else>
@@ -20,7 +21,12 @@
         </div>
       </header>
 
-      <div class="pm-panel spaces-create-card">
+      <!-- 只读提示：产品看得见但改不动，说清楚免得以为是自己坏了 -->
+      <p v-if="!isAdmin" class="notice-banner" role="status">
+        <span>你对空间是只读的：能看到空间、成员和项目，但加人、删空间、改归属只有管理员能做。</span>
+      </p>
+
+      <div v-if="isAdmin" class="pm-panel spaces-create-card">
         <div class="spaces-create">
           <label for="space-new-name" class="spaces-label">新空间名称</label>
           <n-input
@@ -62,7 +68,7 @@
         <EmptyState
           v-else-if="!spaces.length"
           title="还没有空间"
-          description="在上方输入名字建一个空间，再把项目挪进来。"
+          :description="isAdmin ? '在上方输入名字建一个空间，再把项目挪进来。' : '还没有任何空间。建空间需要管理员权限。'"
         />
 
         <div v-else class="bl-space-list" :aria-busy="acting ? 'true' : undefined">
@@ -101,8 +107,9 @@
                   {{ sp.projects.length }} 个项目
                 </span>
                 <span class="bl-head-spacer"></span>
-                <n-button size="small" quaternary :disabled="acting" @click="startRename(sp)">改名</n-button>
+                <n-button v-if="isAdmin" size="small" quaternary :disabled="acting" @click="startRename(sp)">改名</n-button>
                 <n-button
+                  v-if="isAdmin"
                   size="small"
                   quaternary
                   type="error"
@@ -128,7 +135,7 @@
                     {{ roleLabel(m.role) }}{{ m.is_admin ? ' · 管理员' : '' }}{{ m.is_creator ? ' · 创建者' : '' }}
                   </span>
                   <button
-                    v-if="!m.is_creator"
+                    v-if="isAdmin && !m.is_creator"
                     type="button"
                     class="bl-chip-x"
                     :disabled="acting"
@@ -142,6 +149,7 @@
                   </button>
                 </span>
                 <n-select
+                  v-if="isAdmin"
                   :value="null"
                   size="small"
                   class="bl-add-select"
@@ -166,7 +174,7 @@
                   <div class="bl-space-board-meta">
                     <span class="bl-hint">负责人</span>
                     <n-select
-                      v-if="p.can_set_owner"
+                      v-if="isAdmin && p.can_set_owner"
                       size="small"
                       class="bl-space-owner-select"
                       :value="p.pm_id"
@@ -180,6 +188,7 @@
                   </div>
                   <span class="bl-head-spacer"></span>
                   <n-button
+                    v-if="isAdmin"
                     size="small"
                     quaternary
                     :disabled="acting"
@@ -190,6 +199,7 @@
                 </li>
               </ul>
               <n-select
+                v-if="isAdmin"
                 :value="null"
                 size="small"
                 class="bl-add-select bl-add-select--wide"
@@ -213,11 +223,16 @@ import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { roleName as roleLabel } from '../terms.js'
+import { canSeeSpaces } from '../menuMatrix.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import EmptyState from '../components/EmptyState.vue'
 
 const isAdmin = computed(
   () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'admin'
+)
+/** 产品只读可见空间；其他角色看不到（后端 GET /api/spaces 也这么判）。 */
+const canView = computed(() =>
+  canSeeSpaces(currentUser.value?.role, Boolean(currentUser.value?.is_admin))
 )
 const meName = computed(() => currentUser.value?.name || '未登录')
 
@@ -244,10 +259,14 @@ const acting = ref(false)
 const actingKey = ref('')
 
 function reload() {
-  if (!isAdmin.value) return
+  if (!canView.value) return
   spacesList.run()
-  usersList.run()
-  projectsList.run()
+  // 人员列表与项目列表只用来填「加成员」「挪项目」的下拉框 ——
+  // 产品是只读的，这两个下拉框不渲染，就不去拉（省一次无意义的请求）。
+  if (isAdmin.value) {
+    usersList.run()
+    projectsList.run()
+  }
 }
 onMounted(reload)
 
