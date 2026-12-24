@@ -119,6 +119,54 @@ def test_submit_acceptance_queues_no_notification(db, world):
     assert outs == []
 
 
+def test_submit_acceptance_has_no_precondition_checks(db, world):
+    """提交验收不设前置校验（2026-12-24 决定，docs/11 §3.3）。
+
+    为什么要一条测试锁住「什么都没有」：轮次的定义是「一次提交」，不是
+    「一轮完整交付」—— 修完一个 bug、做完一个小需求都可以提交一轮。
+    将来如果有人加一道门禁（例如「未完成需求 / 未关 P0 缺陷不得提交」），
+    现有测试全过，只有这一条会红。
+    """
+    from datetime import date, timedelta
+
+    from pmtool.models import Defect, Milestone, Requirement
+
+    proj = world["project"]
+    # 三个「应该拦住提交」的事实各造一份：未完成需求、未关 P0 缺陷、逾期里程碑
+    req = Requirement(id=_uid(), project_id=proj.id, title="尚未完成的需求")
+    db.add(req)
+    db.flush()
+    db.add(
+        Defect(
+            id=_uid(),
+            requirement_id=req.id,
+            title="还没修的 P0",
+            severity="P0",
+            status="待处理",
+        )
+    )
+    db.add(
+        Milestone(
+            id=_uid(),
+            project_id=proj.id,
+            name="逾期里程碑",
+            planned_at=date.today() - timedelta(days=10),
+            status="未开始",
+        )
+    )
+    db.flush()
+
+    # 该挡住的东西都在，这一轮依旧能提交
+    res = cmd.submit_acceptance(db, world["dev"], proj.id, world["assignment"].id)
+    db.flush()
+    assert res.round_no == 1
+    assert db.get(TestRound, res.round_id).result == "待验收"
+
+    # 唯一的硬约束仍是「一轮未结不能开新轮」
+    with pytest.raises(IllegalTransition):
+        cmd.submit_acceptance(db, world["dev"], proj.id, world["assignment"].id)
+
+
 # ---------------------------------------------------------------------------
 # 命令 2：reject_round
 # ---------------------------------------------------------------------------
