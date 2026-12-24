@@ -59,6 +59,7 @@
             @advance="(it, target) => emit('advance', it, target)"
             @reject="(it) => emit('reject', it)"
             @undo="emit('undo', $event)"
+            @defects="emit('defects', $event)"
           />
         </VueDraggable>
 
@@ -92,7 +93,7 @@ const props = defineProps({
   /** 跨项目看板：卡片上要露出所属项目 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'add', 'advance', 'reject', 'undo'])
+const emit = defineEmits(['open', 'add', 'advance', 'reject', 'undo', 'defects'])
 
 const STATUSES = FOLLOW_UP_STATUSES
 

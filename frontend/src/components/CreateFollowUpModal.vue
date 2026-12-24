@@ -1,26 +1,27 @@
 <template>
-  <!-- 新建快速跟进工单（日常 / 线上 / 客户来源）。
-       验收打回的问题由验收页「判打回」自动生成，不在这里建。
-       在看板「本空间全部项目」下点「添加卡片」时，默认把工单挂进当前空间的项目；
-       空间还没有项目时可直接在这里新建项目（落进当前空间），不再出现「存进库里却不在本空间显示」的情况。 -->
+  <!-- 新建卡片（= 新建需求）。
+       2026-12-24 用户口径：需求和卡片是一对一，卡片不是另一个任务，
+       卡片就是需求在看板上的那张脸。所以这里不再问「所属需求是哪条」——
+       填的标题就是需求标题，提交时先建需求（自动生成它那张卡片）。
+       验收打回产生的问题由验收流程自动生成，不在这里建。 -->
   <n-modal
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
     preset="card"
     :bordered="false"
-    title="新建工单"
+    title="新建卡片"
     class="pm-modal"
     :style="{ width: 'min(560px, 94vw)' }"
     @update:show="onUpdateShow"
   >
       <p class="note">
-        登记日常、线上或客户反馈的问题；验收打回产生的问题会自动生成。
+        卡片就是这条需求在看板上的那张脸，建好后它自己会有一张卡片。
         <template v-if="spaceName">当前范围：{{ spaceName }}。</template>
       </p>
 
       <div class="field-row">
-        <label class="field-label field-label--required" for="create-fu-title">标题</label>
+        <label class="field-label field-label--required" for="create-fu-title">需求标题</label>
         <n-input
           :input-props="{ id: 'create-fu-title', maxlength: 200, 'aria-required': 'true', 'aria-invalid': formError ? 'true' : undefined }"
           v-model:value="form.title"
@@ -33,28 +34,9 @@
 
       <div class="field-grid">
         <div>
-          <span class="field-label field-label--required">来源</span>
-          <n-select
-            aria-label="新建工单来源"
-            v-model:value="form.source"
-            :options="sourceOptions"
-          />
-        </div>
-        <div>
-          <span class="field-label field-label--required">严重度</span>
-          <n-select
-            aria-label="新建工单严重度"
-            v-model:value="form.severity"
-            :options="severityOptions"
-          />
-        </div>
-      </div>
-
-      <div class="field-grid">
-        <div>
           <span class="field-label field-label--required">所属项目</span>
           <n-select
-            aria-label="新建工单所属项目"
+            aria-label="新建卡片所属项目"
             v-model:value="form.project_id"
             :options="projectOptions"
             :loading="loadingOptions"
@@ -79,13 +61,13 @@
             v-else-if="spaceId && !form.project_id"
             class="space-hint"
           >
-            请选择所属项目，否则工单不会出现在「{{ spaceName }}」空间里。
+            请选择所属项目，否则卡片不会出现在「{{ spaceName }}」空间里。
           </p>
         </div>
         <div>
           <span class="field-label field-label--required">负责人</span>
           <n-select
-            aria-label="新建工单负责人"
+            aria-label="新建卡片负责人"
             v-model:value="form.assignee_id"
             :options="userOptions"
             :loading="loadingOptions"
@@ -95,39 +77,33 @@
         </div>
       </div>
 
-      <!-- 卡片定位 = 需求下的任务：关联到项目下的需求；需求文档由需求自动带出 -->
-      <div class="field-row">
-        <span class="field-label field-label--required">所属需求</span>
-        <n-select
-          aria-label="新建工单所属需求"
-          v-model:value="form.requirement_id"
-          :options="requirementOptions"
-          :loading="reqLoading"
-          :disabled="!form.project_id"
-          filterable
-          placeholder="请选择所属需求"
-          @update:value="(v) => { form.requirement_id = v; if (v === NEW_REQ_VALUE) newReqDocUrl = '' }"
-        />
-        <p v-if="currentRequirementDoc" class="req-doc-tip">
-          需求文档：<span class="req-doc-name">{{ currentRequirementDoc }}</span>
-        </p>
-        <p v-else-if="form.project_id && form.requirement_id && form.requirement_id !== NEW_REQ_VALUE" class="note req-doc-tip">
-          这条需求还没关联需求文档。
-        </p>
+      <div class="field-grid">
+        <div>
+          <span class="field-label field-label--required">来源</span>
+          <n-select
+            aria-label="新建卡片来源"
+            v-model:value="form.source"
+            :options="sourceOptions"
+          />
+        </div>
+        <div>
+          <span class="field-label field-label--required">严重度</span>
+          <n-select
+            aria-label="新建卡片严重度"
+            v-model:value="form.severity"
+            :options="severityOptions"
+          />
+        </div>
       </div>
 
-      <div v-if="form.requirement_id === NEW_REQ_VALUE" class="field-row new-project-row">
-        <label class="field-label field-label--required" for="create-new-req-title">新需求名称</label>
+      <div class="field-row">
+        <label class="field-label field-label--optional" for="create-fu-detail">详情</label>
         <n-input
-          :input-props="{ id: 'create-new-req-title', maxlength: 200 }"
-          v-model:value="newReqTitle"
-          placeholder="输入需求名称"
-        />
-        <span class="field-label field-label--optional" style="margin-top: 8px">需求文档链接（可选）</span>
-        <n-input
-          aria-label="新需求文档链接"
-          v-model:value="newReqDocUrl"
-          placeholder="粘贴需求文档链接（可不填）"
+          type="textarea"
+          :input-props="{ id: 'create-fu-detail' }"
+          v-model:value="form.detail"
+          placeholder="复现步骤、环境、期望结果"
+          :autosize="{ minRows: 3, maxRows: 6 }"
         />
       </div>
 
@@ -142,17 +118,6 @@
           placeholder="输入项目名"
         />
       </div>
-
-      <div class="field-row">
-        <label class="field-label field-label--optional" for="create-fu-detail">详情</label>
-        <n-input
-          type="textarea"
-          :input-props="{ id: 'create-fu-detail' }"
-          v-model:value="form.detail"
-          placeholder="复现步骤、环境、期望结果"
-          :autosize="{ minRows: 3, maxRows: 6 }"
-        />
-      </div>
     <template #footer>
       <div class="field-actions">
         <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
@@ -162,7 +127,7 @@
           :disabled="submitting"
           @click="submit"
         >
-          {{ submitting && creatingNewProject ? '正在建项目…' : '建好工单' }}
+          {{ submitting && creatingNewProject ? '正在建项目…' : '建好卡片' }}
         </n-button>
       </div>
     </template>
@@ -179,7 +144,6 @@ import { ROLE_LABELS } from '../terms.js'
 const props = defineProps({
   show: { type: Boolean, default: false },
   defaultProjectId: { type: String, default: '' },
-  defaultRequirementId: { type: String, default: '' },
   /** 当前看板选中的空间（「本空间全部项目」时就是空间范围本身） */
   spaceId: { type: String, default: '' },
   spaceName: { type: String, default: '' },
@@ -200,9 +164,8 @@ const severityOptions = [
   { label: 'P3 · 轻微', value: 'P3' },
 ]
 
-/** 特殊选项：在当前空间里先建一个项目，再把工单挂进去 */
+/** 特殊选项：在当前空间里先建一个项目，再把卡片挂进去 */
 const NEW_PROJECT_VALUE = '__new_project__'
-const NEW_REQ_VALUE = '__new_requirement__'
 
 const form = reactive({
   title: '',
@@ -210,13 +173,8 @@ const form = reactive({
   source: '日常',
   severity: 'P2',
   project_id: '',
-  requirement_id: '',
   assignee_id: '',
 })
-const requirements = ref([])
-const reqLoading = ref(false)
-const newReqTitle = ref('')
-const newReqDocUrl = ref('')
 const allProjects = ref([])
 const userOptions = ref([])
 const loadingOptions = ref(false)
@@ -249,75 +207,12 @@ const projectOptions = computed(() => {
   return allProjects.value.map((p) => ({ label: p.name, value: p.id }))
 })
 
-const requirementOptions = computed(() => {
-  if (!form.project_id) return []
-  if (form.project_id === NEW_PROJECT_VALUE) {
-    // 新建项目还没有任何需求：只能先新建一条需求
-    return [{ label: '＋ 新建需求', value: NEW_REQ_VALUE }]
-  }
-  const opts = requirements.value.map((r) => ({
-    label: r.doc_title ? `${r.title}（${r.doc_title}）` : r.title,
-    value: r.id,
-  }))
-  opts.push({ label: '＋ 新建需求', value: NEW_REQ_VALUE })
-  return opts
-})
-const currentRequirementDoc = computed(() => {
-  const r = requirements.value.find((x) => x.id === form.requirement_id)
-  return r?.doc_title || ''
-})
-
-async function loadProjectRequirements(projectId) {
-  requirements.value = []
-  if (!projectId || projectId === NEW_PROJECT_VALUE) return
-  reqLoading.value = true
-  try {
-    const rs = await api.projectRequirements(projectId)
-    requirements.value = rs || []
-  } catch {
-    requirements.value = []
-  } finally {
-    reqLoading.value = false
-  }
-}
-
-/** 项目变了（或首次打开）：重置需求选择，并默认带出第一条已有需求 / 「＋ 新建需求」 */
-async function syncProjectRequirements(projectId, preferredId = '') {
-  form.requirement_id = ''
-  newReqTitle.value = ''
-  newReqDocUrl.value = ''
-  if (!projectId) {
-    requirements.value = []
-    return
-  }
-  if (projectId === NEW_PROJECT_VALUE) {
-    requirements.value = []
-    form.requirement_id = NEW_REQ_VALUE
-    return
-  }
-  await loadProjectRequirements(projectId)
-  if (preferredId && requirements.value.some((r) => r.id === preferredId)) {
-    form.requirement_id = preferredId
-  } else if (requirements.value.length) {
-    form.requirement_id = requirements.value[0].id
-  } else {
-    form.requirement_id = NEW_REQ_VALUE
-  }
-}
-
-function onProjectPicked(pid) {
-  form.project_id = pid || ''
-  formError.value = ''
-  syncProjectRequirements(form.project_id)
-}
-
 const creatingNewProject = computed(() => form.project_id === NEW_PROJECT_VALUE)
 
 const hasContent = computed(() => Boolean(
   form.title.trim() ||
   form.detail.trim() ||
   form.project_id ||
-  form.requirement_id ||
   form.assignee_id ||
   form.source !== '日常' ||
   form.severity !== 'P2'
@@ -343,12 +238,9 @@ function reset() {
     form.project_id = ''
   }
   newProjectName.value = props.spaceName ? `${props.spaceName}项目` : '新项目'
-  newReqTitle.value = ''
-  newReqDocUrl.value = ''
   // 负责人必选：默认就是当前登录人自己
   form.assignee_id = currentUser.value?.user_id || currentUser.value?.id || ''
   formError.value = ''
-  syncProjectRequirements(form.project_id, props.defaultRequirementId)
 }
 
 async function loadOptions() {
@@ -368,17 +260,19 @@ async function loadOptions() {
     // 候选项回来后补一个默认项目（当前项目 → 项目列表第一个），必选不至于空着
     if (!form.project_id) {
       const fallback = props.defaultProjectId || allProjects.value[0]?.id || ''
-      if (fallback) {
-        form.project_id = fallback
-        syncProjectRequirements(fallback, props.defaultRequirementId)
-      }
+      if (fallback) form.project_id = fallback
     }
   } catch (e) {
     // 候选拉不到不挡建单，提交时会提示必选缺失
-    console.warn('新建工单候选加载失败', e)
+    console.warn('新建卡片候选加载失败', e)
   } finally {
     loadingOptions.value = false
   }
+}
+
+function onProjectPicked(pid) {
+  form.project_id = pid || ''
+  formError.value = ''
 }
 
 function onUpdateShow(v) {
@@ -400,7 +294,7 @@ async function submit() {
   formError.value = ''
   const title = form.title.trim()
   if (!title) {
-    formError.value = '标题不能为空'
+    formError.value = '需求标题不能为空'
     return
   }
   if (!form.project_id) {
@@ -409,10 +303,6 @@ async function submit() {
   }
   if (!form.assignee_id) {
     formError.value = '请选择负责人'
-    return
-  }
-  if (!form.requirement_id) {
-    formError.value = '请选择所属需求'
     return
   }
   let projectId = form.project_id
@@ -432,32 +322,16 @@ async function submit() {
       })
       projectId = proj.id
     }
-    let requirementId = form.requirement_id || undefined
-    if (requirementId === NEW_REQ_VALUE) {
-      const rtitle = newReqTitle.value.trim()
-      if (!rtitle) {
-        formError.value = '请输入新需求名称'
-        submitting.value = false
-        return
-      }
-      // 新建项目刚建好时没有需求列表请求，直接拿 projectId 建需求
-      const createdReq = await api.createRequirement(projectId, {
-        title: rtitle,
-        doc_url: newReqDocUrl.value.trim() || null,
-      })
-      requirementId = createdReq.id
-    }
-    const res = await api.createFollowUp({
+    // 建需求（自动带上它那张卡片）
+    const req = await api.createRequirement(projectId, {
       title,
-      detail: form.detail.trim() || undefined,
-      source: form.source,
+      assignee_id: form.assignee_id,
       severity: form.severity,
-      project_id: projectId,
-      requirement_id: requirementId,
-      assignee_id: form.assignee_id || undefined,
+      source: form.source,
+      detail: form.detail.trim() || undefined,
     })
-    notify.success(`已创建工单 ${res.code || ''}`.trim())
-    emit('created', { ...res, project_id: projectId || null })
+    notify.success(`已创建卡片 ${req.card_code || ''}`.trim())
+    emit('created', { follow_up_id: req.card_id, id: req.card_id, project_id: projectId || null })
     emit('update:show', false)
   } catch (e) {
     formError.value = errorText(e)
@@ -493,13 +367,5 @@ async function submit() {
   .field-grid {
     grid-template-columns: 1fr;
   }
-}
-.req-doc-tip {
-  margin: var(--pm-gap-6) 0 0;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
-}
-.req-doc-name {
-  color: var(--pm-accent);
 }
 </style>

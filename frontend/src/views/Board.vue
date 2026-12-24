@@ -135,6 +135,7 @@
         @advance="advance"
         @reject="openReject"
         @undo="openUndo"
+        @defects="openDefects"
       />
 
       <BanliTable
@@ -147,6 +148,7 @@
         @add="openCreate"
         @undo="openUndo"
         @config-change="saveTableConfig"
+        @defects="openDefects"
       />
     </div>
 
@@ -503,6 +505,18 @@ async function onSwitchItem(newId) {
   if (hit) {
     detailRow.value = hit
   }
+}
+
+// ---- 缺陷入口：卡片就是需求，卡片上的「缺陷 N」就是这条需求的缺陷清单 ----
+
+function openDefects(item) {
+  // 卡片就是需求：按它挂的需求去缺陷页筛选。没挂需求的卡片（验收打回生成的）
+  // 没有需求可筛，就直接去缺陷页的全部。
+  if (!item?.requirement_id) {
+    router.push({ path: '/defects' })
+    return
+  }
+  router.push({ path: '/defects', query: { requirement: item.requirement_id } })
 }
 
 // ---- 新建卡片 ----

@@ -47,7 +47,7 @@
           v-model:value="requirementFilter"
           :options="requirementOptions"
           :loading="filterDocsLoading"
-          :disabled="!projectFilter"
+          :disabled="!projectFilter && !requirementFilter"
           clearable
           filterable
           placeholder="全部需求"
@@ -307,12 +307,23 @@ async function loadFilterDocs(pid) {
 }
 watch(projectFilter, (pid) => loadFilterDocs(pid))
 
-const requirementOptions = computed(() =>
-  filterDocs.value.map((d) => ({
+/** 需求选项：只有选了项目才加载（需求是项目下的，不跨项目混选） */
+const requirementOptions = computed(() => {
+  // 从卡片上的「缺陷 N」跳过来时，URL 里只有 requirement（没带 project）：
+  // 那时需求下拉是空的，但已经选中的那条需求要显示出来（不然筛选框一片空白，
+  // 用户以为没筛上）。从接口回来的缺陷行里能拿到需求标题，用它补上。
+  const opts = filterDocs.value.map((d) => ({
     label: d.version ? `${d.title}（${d.version}）` : d.title,
     value: d.id,
   }))
-)
+  const rid = requirementFilter.value
+  if (rid && !opts.some((o) => o.value === rid)) {
+    const fromRow = rows.value.find((r) => r.requirement_id === rid)
+    const title = fromRow?.requirement_title
+    opts.unshift({ label: title || '当前需求', value: rid })
+  }
+  return opts
+})
 
 watch(
   () => [route.query.space, route.query.project, route.query.requirement, route.query.status],

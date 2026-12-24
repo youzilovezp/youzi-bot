@@ -63,6 +63,20 @@
       </span>
     </div>
 
+    <!-- 缺陷入口：卡片就是需求，所以这条卡片下的缺陷就是「这个需求目前有哪些缺陷」。
+         点它跳到缺陷页并自动按这条需求筛选（待处理 / 处理中 / 已关闭一目了然）。 -->
+    <button
+      v-if="defectCount > 0"
+      type="button"
+      class="bl-card-defects"
+      :aria-label="`看这条需求的 ${defectCount} 条缺陷`"
+      :title="defectHint"
+      @click.stop="emit('defects', item)"
+    >
+      <span class="bl-defect-dot" aria-hidden="true" />
+      缺陷 {{ defectCount }}
+    </button>
+
     <p v-if="error" class="bl-card-error" role="alert">{{ error }}</p>
 
     <div class="bl-card-actions" @click.stop>
@@ -100,12 +114,25 @@ const props = defineProps({
   /** 跨项目看板里要露出所属项目；单项目看板里它是冗余的 */
   showProject: { type: Boolean, default: false },
 })
-const emit = defineEmits(['open', 'advance', 'reject', 'undo'])
+const emit = defineEmits(['open', 'advance', 'reject', 'undo', 'defects'])
 
 const shortCode = computed(() => {
   const code = String(props.item.code || '').trim()
   if (code) return code
   return String(props.item.id || '').replace(/-/g, '').slice(0, 8)
+})
+
+/** 这条需求下的缺陷数（卡片就是需求，所以它就是「这个需求有多少缺陷」） */
+const defectCount = computed(() => Number(props.item.defect_count || 0))
+
+/** 提示里写清楚各状态的条数：待处理 / 处理中 / 已关闭 */
+const defectHint = computed(() => {
+  const b = props.item.defect_breakdown || {}
+  const parts = []
+  if (b['待处理']) parts.push(`待处理 ${b['待处理']}`)
+  if (b['处理中']) parts.push(`处理中 ${b['处理中']}`)
+  if (b['已关闭']) parts.push(`已关闭 ${b['已关闭']}`)
+  return parts.length ? parts.join(' · ') : `共 ${defectCount.value} 条缺陷`
 })
 
 const severityClass = computed(() => {

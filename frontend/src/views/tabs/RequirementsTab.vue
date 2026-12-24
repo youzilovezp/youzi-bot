@@ -42,14 +42,27 @@
             <span v-else class="req-none">未填写</span>
           </template>
         </vxe-column>
-        <vxe-column field="task_count" title="任务卡片" width="100">
+        <vxe-column field="card" title="卡片" width="130">
           <template #default="{ row }">
-            <span class="tabular-nums">{{ row.task_count }}</span>
+            <span v-if="row.card_status" class="pm-status-pill" :class="`pm-status-pill--${row.card_status}`">
+              {{ row.card_status }}
+            </span>
+            <!-- 存量需求可能还没卡片（建卡是后加的规则）：给个入口补一张 -->
+            <n-button v-else size="tiny" @click="generateCard(row)">生成卡片</n-button>
           </template>
         </vxe-column>
-        <vxe-column field="defect_count" title="缺陷" width="80">
+        <vxe-column field="defect_count" title="缺陷" width="100">
           <template #default="{ row }">
-            <span class="tabular-nums">{{ row.defect_count }}</span>
+            <button
+              v-if="row.defect_count > 0"
+              type="button"
+              class="req-defect-link"
+              :aria-label="`看这条需求的 ${row.defect_count} 条缺陷`"
+              @click="goDefects(row)"
+            >
+              缺陷 {{ row.defect_count }}
+            </button>
+            <span v-else class="req-none">—</span>
           </template>
         </vxe-column>
         <vxe-column field="status" title="状态" width="100">
@@ -62,7 +75,7 @@
         <vxe-column title="操作" width="248">
           <template #default="{ row }">
             <div class="action-cell">
-              <n-button size="small" @click="goTasks(row)">看任务</n-button>
+              <n-button size="small" @click="goCard(row)">看卡片</n-button>
               <n-button v-if="row.doc_id" size="small" @click="openVersions(row)">版本</n-button>
               <n-button size="small" @click="openEdit(row)">编辑</n-button>
               <n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button>
@@ -116,8 +129,25 @@ function docHref(row) {
   return row.doc_url
 }
 
-function goTasks(row) {
+/** 看卡片：卡片就是需求在看板上的那张脸，按需求定位到看板。 */
+function goCard(row) {
   router.push({ path: '/board', query: { project: props.projectId, requirement: row.id } })
+}
+
+/** 看这条需求的缺陷（卡片上的「缺陷 N」是同一个入口） */
+function goDefects(row) {
+  router.push({ path: '/defects', query: { requirement: row.id } })
+}
+
+/** 存量需求补一张卡片（需求 : 卡片 = 1 : 1） */
+async function generateCard(row) {
+  try {
+    await api.ensureRequirementCard(row.id)
+    notify.success('已生成卡片')
+    load()
+  } catch (e) {
+    notify.error(e)
+  }
 }
 
 function openCreate() {
@@ -142,7 +172,7 @@ function openVersions(row) {
 async function confirmDelete(row) {
   const ok = await confirm({
     title: `删除需求「${row.title}」？`,
-    content: `它的专属需求文档会一起删除。旗下 ${row.task_count} 张任务卡片会保留（只是不再挂在这条需求下）${row.defect_count ? `；注意当前还有 ${row.defect_count} 条缺陷，有缺陷时系统会拦截删除并提示先处理` : ''}。`,
+    content: `它的专属需求文档会一起删除，它那张卡片也会跟着删（卡片就是需求本身）${row.defect_count ? `；注意当前还有 ${row.defect_count} 条缺陷，有缺陷时系统会拦截删除并提示先处理` : ''}。`,
     positiveText: '删除需求',
     negativeText: '取消',
   })
@@ -208,4 +238,19 @@ onMounted(load)
 .req-none {
   color: var(--pm-ink-ghost);
 }
+/* 缺陷入口：需求行上的「缺陷 N」就是去缺陷页看这条需求的缺陷 */
+.req-defect-link {
+  border: 1px solid var(--bl-warn-soft, #f0a020);
+  border-radius: var(--pm-radius, 4px);
+  background: var(--bl-warn-soft, #f0a020);
+  color: var(--bl-warn, #b96a00);
+  font-size: var(--pm-text-caption, 12px);
+  font-weight: 500;
+  padding: 0 8px;
+  height: 22px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.req-defect-link:hover { border-color: var(--bl-warn, #b96a00); }
+.req-defect-link:focus-visible { outline: 2px solid var(--pm-accent, #1677ff); outline-offset: 2px; }
 </style>

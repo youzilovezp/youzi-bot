@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from pmtool.models import (
+    Defect,
     FollowUp,
     Project,
     Requirement,
@@ -75,6 +77,18 @@ def list_follow_ups(
         for d in session.query(RequirementDoc).filter(RequirementDoc.id.in_(doc_ids)).all():
             doc_map[d.id] = d
 
+    # 缺陷：卡片上的「缺陷 N」入口要用它（这条需求下有哪些缺陷）
+    defect_map: dict[str, dict[str, int]] = {}
+    if req_ids:
+        for rid, status, n in session.execute(
+            select(Defect.requirement_id, Defect.status, func.count())
+            .where(Defect.requirement_id.in_(req_ids))
+            .group_by(Defect.requirement_id, Defect.status)
+        ).all():
+            bucket = defect_map.setdefault(rid, {"待处理": 0, "处理中": 0, "已关闭": 0, "total": 0})
+            bucket[status] = bucket.get(status, 0) + int(n)
+            bucket["total"] += int(n)
+
     # 撤销信息：看板移动要可逆，界面要知道能不能撤、能撤到哪
     from pmtool.services import commands_undo as undo_svc
 
@@ -119,11 +133,18 @@ def list_follow_ups(
                 "verified_at": f.verified_at.isoformat() if f.verified_at else None,
                 # 截止日期：度量页数「到期 / 逾期」的输入，弹窗里可改
                 "due_at": f.due_at.isoformat() if f.due_at else None,
-                # 所属需求（卡片是需求下的任务）+ 需求关联的需求文档（自动带出）
+                # 所属需求（卡片就是需求本身）+ 需求关联的需求文档（自动带出）
                 "requirement_id": f.requirement_id if f.requirement_id in req_map else None,
                 "requirement_title": (
                     req_map[f.requirement_id].title if f.requirement_id in req_map else None
                 ),
+                # 该需求下的缺陷（卡片上的缺陷入口用；没有需求就是 0）
+                "defect_count": defect_map.get(f.requirement_id, {}).get("total", 0)
+                if f.requirement_id
+                else 0,
+                "defect_breakdown": defect_map.get(f.requirement_id, {})
+                if f.requirement_id
+                else {},
                 "requirement_doc_id": (
                     req_map[f.requirement_id].doc_id if f.requirement_id in req_map else None
                 ),

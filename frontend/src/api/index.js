@@ -161,12 +161,19 @@ export const api = {
   updateProjectTable: (id, body) => post(`/projects/${id}/table/update`, body),
 
   // 看板（T5）
-  /** 看板式任务统计（度量页）：总数/已完成/到期/逾期 + 趋势 + 成员 */
+  /** 看板式任务统计（度量页「快速跟进」）：总数/已完成/到期/逾期 + 趋势 + 成员 */
   taskStats: (params = {}, opts = {}) => {
     const q = new URLSearchParams(
       Object.entries(params).filter(([, v]) => v != null && v !== '')
     ).toString()
     return request(`/metrics/tasks${q ? `?${q}` : ''}`, opts)
+  },
+  /** 需求统计（度量页「需求」）：处理时长 / 打回次数与率 / 打回问题数与均值 */
+  requirementStats: (params = {}, opts = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v != null && v !== '')
+    ).toString()
+    return request(`/metrics/requirements${q ? `?${q}` : ''}`, opts)
   },
   teamMetrics: (start, end, opts = {}) => {
     const q = new URLSearchParams()
@@ -199,6 +206,8 @@ export const api = {
   createRequirementWithFile: (projectId, formData) =>
     postForm(`/projects/${projectId}/requirements/upload`, formData),
   deleteRequirement: (id) => post(`/requirements/${id}/delete`, {}),
+  // 存量需求补一张卡片（需求 : 卡片 = 1 : 1；新需求建的时候已经自带）
+  ensureRequirementCard: (id) => post(`/requirements/${id}/card`, {}),
   addDoc: (id, body) => post(`/projects/${id}/docs`, body),
   uploadDoc: (id, formData) => postForm(`/projects/${id}/docs/upload`, formData),
   docVersions: (projectId, docId, opts = {}) =>

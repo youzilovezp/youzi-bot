@@ -384,6 +384,35 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 缺陷入口：卡片就是需求，这个按钮就是「这条需求目前有哪些缺陷」的入口。
+ * 它是个真按钮（能聚焦、能回车），不是装饰。 */
+.bl-card-defects {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-4);
+  align-self: flex-start;
+  margin-top: var(--pm-gap-6);
+  padding: 0 var(--pm-gap-8);
+  height: 1.5rem;
+  border: 1px solid var(--bl-warn-soft);
+  border-radius: var(--pm-radius);
+  background: var(--bl-warn-soft);
+  color: var(--bl-warn);
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  cursor: pointer;
+}
+.bl-card-defects:hover { border-color: var(--bl-warn); }
+.bl-card-defects:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+.bl-defect-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
 /* 动作区常驻可见：不再 hover 才浮出（触屏点不到 hover，鼠标用户也多一道心智负担），
  * 也不再画顶部横线 + 大块占位把卡片撑出 40px 空白。 */
 .bl-card-actions {

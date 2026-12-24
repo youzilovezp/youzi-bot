@@ -148,6 +148,18 @@
                     </span>
                     <span v-else class="bl-td--ghost">未指派</span>
                   </template>
+                  <template v-else-if="f.key === 'defects'">
+                    <button
+                      v-if="item.defect_count > 0"
+                      type="button"
+                      class="bl-td-defects"
+                      :aria-label="`看这条需求的 ${item.defect_count} 条缺陷`"
+                      @click.stop="emit('defects', item)"
+                    >
+                      缺陷 {{ item.defect_count }}
+                    </button>
+                    <span v-else class="bl-td--ghost">—</span>
+                  </template>
                   <template v-else-if="f.key === 'created_at'">
                     {{ item.created_at ? formatDateCompact(item.created_at) : '—' }}
                   </template>
@@ -208,7 +220,7 @@ const props = defineProps({
   /** 表格 id：带上时用户改视图配置会持久化到这个项目唯一的表格 */
   tableId: { type: String, default: '' },
 })
-const emit = defineEmits(['open', 'add', 'undo', 'config-change'])
+const emit = defineEmits(['open', 'add', 'undo', 'config-change', 'defects'])
 
 const SORT_OPTIONS = [
   { label: '默认排序', value: 'default' },
@@ -237,10 +249,11 @@ if (typeof initialCfg.compact === 'boolean') compact.value = initialCfg.compact
 
 /** 可见字段（顺序即列顺序；task 列是锁定列，不能关也不能挪） */
 const fields = reactive([
-  { key: 'task', label: '工单', on: true, locked: true },
+  { key: 'task', label: '卡片', on: true, locked: true },
   { key: 'severity', label: '严重度', on: true, locked: false },
   { key: 'source', label: '来源', on: true, locked: false },
   { key: 'assignee', label: '负责人', on: true, locked: false },
+  { key: 'defects', label: '缺陷', on: true, locked: false },
   { key: 'created_at', label: '创建日期', on: true, locked: false },
   { key: 'status', label: '状态', on: true, locked: false },
   { key: 'project', label: '项目', on: false, locked: false },

@@ -4,380 +4,69 @@
       <div class="pm-page-head-main">
         <h2 id="page-title">度量</h2>
         <p class="pm-page-sub">
-          团队当前工单的完成与到期情况，所有成员可见。
+          {{
+            tab === 'requirements'
+              ? '需求从创建到完成用了多久、测试打回了几次，所有成员可见。'
+              : '团队当前工单的完成、到期与响应时效，所有成员可见。'
+          }}
         </p>
-      </div>
-      <div class="pm-toolbar">
-        <n-select
-          v-model:value="days"
-          :options="dayOptions"
-          aria-label="趋势区间"
-          class="metrics-days"
-          @update:value="load"
-        />
-        <n-button :loading="loading" @click="load">刷新</n-button>
       </div>
     </header>
 
-    <div v-if="error" class="error-banner" role="alert">
-      <span>加载失败：{{ errorText(error) }}</span>
-      <n-button size="small" @click="load">重试</n-button>
+    <n-tabs :value="tab" class="metrics-tabs" @update:value="setTab">
+      <n-tab name="requirements">需求</n-tab>
+      <n-tab name="followups">快速跟进</n-tab>
+    </n-tabs>
+
+    <div class="metrics-body">
+      <!-- 两份数据各算各的：需求按「需求」聚合（处理时长/打回），
+           快速跟进按工单聚合（到期/逾期/响应时效）。页签分开，不混在一页。 -->
+      <RequirementMetrics v-if="tab === 'requirements'" />
+      <FollowUpMetrics v-else />
     </div>
-
-    <!-- 四张数：总数 / 已完成 / 未来 1 天内到期 / 已逾期 -->
-    <section class="stat-grid" aria-label="任务概览">
-      <div class="stat-card">
-        <span class="stat-label">任务总数</span>
-        <span class="stat-value tabular-nums">{{ stats.total }}</span>
-        <span class="stat-sub">未完成 {{ stats.open }} 条</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">已完成</span>
-        <span class="stat-value tabular-nums">{{ stats.closed }}</span>
-        <span class="stat-sub">
-          完成率 {{ stats.completion_rate == null ? '—' : percent(stats.completion_rate) }}
-        </span>
-      </div>
-      <div class="stat-card" :class="{ 'stat-card--warn': stats.due_soon > 0 }">
-        <span class="stat-label">未来 1 天内到期</span>
-        <span class="stat-value tabular-nums">{{ stats.due_soon }}</span>
-        <span class="stat-sub">未完成且有截止日期</span>
-      </div>
-      <div class="stat-card" :class="{ 'stat-card--danger': stats.overdue > 0 }">
-        <span class="stat-label">已逾期</span>
-        <span class="stat-value tabular-nums">{{ stats.overdue }}</span>
-        <span class="stat-sub">未完成且过了截止日期</span>
-      </div>
-    </section>
-
-    <p v-if="stats.no_due > 0" class="note due-note">
-      另有 <b class="tabular-nums">{{ stats.no_due }}</b> 条未完成工单没定截止日期，
-      不计入「到期」和「逾期」，可在工单详情补充。
-    </p>
-
-    <!-- 任务完成情况 + 各列表未完成统计 -->
-    <div class="panel-grid">
-      <section class="pm-card">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">任务完成情况</h3>
-        </div>
-        <ul class="bar-list">
-          <li v-for="row in statusRows" :key="row.label" class="bar-row">
-            <span class="bar-label">{{ row.label }}</span>
-            <span class="bar-track" aria-hidden="true">
-              <span
-                class="bar-fill"
-                :class="row.cls"
-                :style="{ width: `${row.pct}%` }"
-              />
-            </span>
-            <span class="bar-count tabular-nums">{{ row.count }}</span>
-          </li>
-        </ul>
-      </section>
-
-      <section class="pm-card">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">各列表未完成统计</h3>
-          <span class="note">只看没关掉的</span>
-        </div>
-        <ul class="bar-list">
-          <li v-for="s in stats.by_status" :key="s.status" class="bar-row">
-            <span class="bar-label">
-              <span class="pm-dot" :class="`pm-dot--${s.status}`" aria-hidden="true" />
-              {{ s.status }}
-            </span>
-            <span class="bar-track" aria-hidden="true">
-              <span class="bar-fill" :style="{ width: `${openPct(s.count)}%` }" />
-            </span>
-            <span class="bar-count tabular-nums">{{ s.count }}</span>
-          </li>
-        </ul>
-      </section>
-    </div>
-
-    <!-- 近 N 日累积完成趋势 -->
-    <section class="pm-card">
-      <div class="pm-card-head">
-        <h3 class="pm-card-title">近 {{ days }} 日累积完成趋势</h3>
-        <span class="note">折线=累积已完成，柱=当天完成</span>
-      </div>
-      <div v-if="!trend.length" class="empty-line">还没有数据。</div>
-      <TrendChart v-else :trend="trend" :days="days" svg-class="chart" />
-    </section>
-
-    <!-- 各成员任务统计 -->
-    <section class="pm-card">
-      <div class="pm-card-head">
-        <h3 class="pm-card-title">各成员任务统计</h3>
-      </div>
-      <div v-if="!stats.by_assignee.length" class="empty-line">还没有工单。</div>
-      <table v-else class="member-table">
-        <thead>
-          <tr>
-            <th scope="col">成员</th>
-            <th scope="col" class="num">任务总数</th>
-            <th scope="col" class="num">已完成</th>
-            <th scope="col" class="num">未完成</th>
-            <th scope="col" class="num">已逾期</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="m in stats.by_assignee" :key="m.user_id || 'none'">
-            <td>
-              <!-- 个人事实清单的入口放在这里：这条统计本来就在讲某个人手上的活，
-                   从名字点进去看他的事实清单，不用再造一个「个人层」tab -->
-              <router-link
-                v-if="m.user_id"
-                class="member-link"
-                :to="`/personal/${m.user_id}`"
-                :aria-label="`看 ${m.name} 的事实清单`"
-              >
-                {{ m.name }}
-              </router-link>
-              <span v-else>{{ m.name }}</span>
-            </td>
-            <td class="num tabular-nums">{{ m.total }}</td>
-            <td class="num tabular-nums">{{ m.closed }}</td>
-            <td class="num tabular-nums">{{ m.open }}</td>
-            <td class="num tabular-nums" :class="{ 'overdue-cell': m.overdue > 0 }">
-              {{ m.overdue }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </section>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
-import api from '../api/index.js'
-import { errorText } from '../feedback.js'
-import TrendChart from '../components/TrendChart.vue'
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import RequirementMetrics from '../components/metrics/RequirementMetrics.vue'
+import FollowUpMetrics from '../components/metrics/FollowUpMetrics.vue'
 
-const days = ref(7)
-const dayOptions = [
-  { label: '近 7 日', value: 7 },
-  { label: '近 14 日', value: 14 },
-  { label: '近 30 日', value: 30 },
-]
+const route = useRoute()
+const router = useRouter()
 
-const loading = ref(false)
-const error = ref(null)
+const TAB_KEYS = ['requirements', 'followups']
 
-const stats = ref({
-  total: 0,
-  closed: 0,
-  open: 0,
-  due_soon: 0,
-  overdue: 0,
-  no_due: 0,
-  completion_rate: null,
-  by_status: [],
-  trend: [],
-  by_assignee: [],
+/** Tab 写 URL query（?tab=followups）：刷新 / 返回 / 分享链接都能回到同一个 Tab。 */
+const tab = computed({
+  get: () => (TAB_KEYS.includes(route.query.tab) ? route.query.tab : 'requirements'),
+  set: (v) => router.replace({ query: { ...route.query, tab: v } }),
 })
 
-
-function percent(v) {
-  return `${Math.round(v * 100)}%`
+function setTab(v) {
+  tab.value = v
 }
 
-const doneRow = computed(() => {
-  const t = stats.value.total
-  return {
-    label: '已关闭',
-    count: stats.value.closed,
-    pct: t ? Math.round((stats.value.closed / t) * 100) : 0,
-    cls: 'bar-fill--done',
+onMounted(() => {
+  if (!route.query.tab || route.query.tab !== tab.value) {
+    router.replace({ query: { ...route.query, tab: tab.value } })
   }
 })
-
-const statusRows = computed(() => {
-  const t = stats.value.total
-  const rows = (stats.value.by_status || []).map((s) => ({
-    label: s.status,
-    count: s.count,
-    pct: t ? Math.round((s.count / t) * 100) : 0,
-    cls: `bar-fill--${s.status}`,
-  }))
-  rows.push(doneRow.value)
-  return rows
-})
-
-/** 未完成各列表：分母用未完成总数，四条合起来才是 100% */
-const openTotal = computed(() => stats.value.open || 0)
-function openPct(count) {
-  if (!openTotal.value) return 0
-  return Math.round((count / openTotal.value) * 100)
-}
-
-const trend = computed(() => stats.value.trend || [])
-const lastCumulative = computed(() =>
-  trend.value.length ? trend.value[trend.value.length - 1].cumulative_closed : 0
-)
-const sumCreated = computed(() => trend.value.reduce((a, p) => a + p.created, 0))
-const sumClosed = computed(() => trend.value.reduce((a, p) => a + p.closed, 0))
-
-const maxCumulative = computed(() => {
-  const m = Math.max(1, ...trend.value.map((p) => p.cumulative_closed))
-  return m
-})
-const maxClosed = computed(() => Math.max(1, ...trend.value.map((p) => p.closed)))
-
-async function load() {
-  loading.value = true
-  error.value = null
-  try {
-    stats.value = await api.taskStats({ days: days.value })
-  } catch (e) {
-    error.value = e
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(load)
 </script>
 
 <style scoped>
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-12);
-}
-.metrics-days { width: 9rem; }
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--pm-gap-12) var(--pm-gap-16);
-  background: var(--pm-ground);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-card);
-  box-shadow: var(--pm-shadow-panel);
-}
-.stat-card--warn {
-  border-color: var(--pm-tag-warning-border);
-}
-.stat-card--danger {
-  border-color: var(--pm-danger-strong);
-}
-.stat-label {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
-}
-.stat-value {
-  font-size: 1.5rem;
-  line-height: 1.15;
-  font-weight: 600;
-  color: var(--pm-ink);
-}
-.stat-sub {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
-}
-.due-note {
-  margin: 0 0 var(--pm-gap-16);
-}
-.panel-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-12);
-}
-.bar-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--pm-gap-8);
-}
-.bar-row {
-  display: grid;
-  grid-template-columns: 6.5rem minmax(0, 1fr) 2.5rem;
-  align-items: center;
-  gap: var(--pm-gap-10);
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
-}
-.bar-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.bar-track {
-  height: 0.5rem;
-  background: var(--pm-layer);
-  border-radius: 4px;
-  overflow: hidden;
-}
-.bar-fill {
-  display: block;
-  height: 100%;
-  background: var(--pm-accent);
-  border-radius: 999px;
-  transition: width var(--pm-dur) var(--pm-ease);
-}
-.bar-fill--已关闭 {
-  background: var(--pm-status-done-fg);
-}
-.bar-count {
-  text-align: right;
-  color: var(--pm-ink);
-  font-weight: 500;
-}
-.member-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--pm-text-body);
-}
-.member-table th,
-.member-table td {
-  padding: 8px 10px;
-  text-align: left;
+.metrics-tabs :deep(.n-tabs-nav) {
   border-bottom: 1px solid var(--pm-line);
 }
-.member-table th {
-  font-size: var(--pm-text-caption);
+.metrics-tabs :deep(.n-tabs-tab) {
+  padding-bottom: var(--pm-gap-10);
   font-weight: 500;
-  color: var(--pm-ink-soft);
 }
-.member-table .num {
-  text-align: right;
-}
-.member-link {
-  color: var(--pm-accent);
-  text-decoration: none;
-}
-.member-link:hover {
-  text-decoration: underline;
-}
-.overdue-cell {
-  color: var(--pm-danger);
+.metrics-tabs :deep(.n-tabs-tab--active) {
   font-weight: 600;
 }
-.empty-line {
-  padding: var(--pm-gap-12) 0;
-  color: var(--pm-ink-ghost);
-  font-size: var(--pm-text-caption);
-}
-@media (max-width: 980px) {
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .panel-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 560px) {
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .bar-row {
-    grid-template-columns: 5rem minmax(0, 1fr) 2rem;
-  }
+.metrics-body {
+  margin-top: var(--pm-gap-16);
 }
 </style>

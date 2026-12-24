@@ -84,6 +84,25 @@ def api_task_stats(
 
 
 # ---------------------------------------------------------------------------
+# 需求统计（度量页「需求」页签）
+# ---------------------------------------------------------------------------
+@router.get("/metrics/requirements")
+def api_requirement_stats(
+    session: SessionDep,
+    user: UserDep,
+    project_id: str | None = None,
+):
+    """需求统计：处理时长 / 测试打回次数与率 / 打回问题数与均值。
+
+    和工单的任务统计是两份数据（一个按需求、一个按工单），别混在一起。
+    全员可见，与任务统计同一口径。
+    """
+    from pmtool.services import requirement_stats as req_stats_svc
+
+    return req_stats_svc.requirement_stats(session, project_id=project_id)
+
+
+# ---------------------------------------------------------------------------
 # 个人层事实清单（无比率、无排名）
 # ---------------------------------------------------------------------------
 @router.get("/metrics/personal/{user_id}")
