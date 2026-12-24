@@ -28,13 +28,13 @@ S = make_session_factory(make_engine())
 s = S()
 tag = uuid.uuid4().hex[:6]
 # 账号密码：X-User-Id 旁路已删除，自测脚本只能走真实登录
-pm = User(feishu_open_id=f"ou_e2e_pm_{tag}", name="张敏", role="pm",
+pm = User(feishu_open_id=f"ou_e2e_pm_{tag}", name="张敏", role="product",
           username=f"e2epm{tag}", password_hash=hash_password("e2e123456"))
 dev = User(feishu_open_id=f"ou_e2e_dev_{tag}", name="李四", role="dev",
            username=f"e2edev{tag}", password_hash=hash_password("e2e123456"))
 qa = User(feishu_open_id=f"ou_e2e_qa_{tag}", name="王芳", role="qa",
           username=f"e2eqa{tag}", password_hash=hash_password("e2e123456"))
-lead = User(feishu_open_id=f"ou_e2e_lead_{tag}", name="李总", role="lead",
+lead = User(feishu_open_id=f"ou_e2e_lead_{tag}", name="李总", role="admin",
             username=f"e2elead{tag}", password_hash=hash_password("e2e123456"))
 s.add_all([pm, dev, qa, lead]); s.flush()
 

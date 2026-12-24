@@ -41,13 +41,13 @@ def main() -> None:
     tag = uuid.uuid4().hex[:6]
 
     # 账号密码：回归脚本不再用 X-User-Id 旁路（已删除），只能走真实登录。
-    pm = User(feishu_open_id=f"ou_ui_pm_{tag}", name="张敏", role="pm",
+    pm = User(feishu_open_id=f"ou_ui_pm_{tag}", name="张敏", role="product",
               username="uipm", password_hash=hash_password("pm123456"))
     dev = User(feishu_open_id=f"ou_ui_dev_{tag}", name="李四", role="dev",
                username="uidev", password_hash=hash_password("dev123456"))
     qa = User(feishu_open_id=f"ou_ui_qa_{tag}", name="王芳", role="qa",
               username="uiqa", password_hash=hash_password("qa123456"))
-    lead = User(feishu_open_id=f"ou_ui_lead_{tag}", name="李总", role="lead",
+    lead = User(feishu_open_id=f"ou_ui_lead_{tag}", name="李总", role="admin",
                 username="uilead", password_hash=hash_password("lead123456"))
     s.add_all([pm, dev, qa, lead])
     s.flush()

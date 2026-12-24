@@ -50,6 +50,32 @@ def set_accounts(accounts: dict) -> None:
     _tokens.clear()
 
 
+# 管理员账号的别名：不同种子给管理员起的键不一样
+# （ui_full_seed 有 "admin" 和 "lead" 两个管理员账号，ui_seed 只有 "lead"，
+#  ui_zero_seed 只有 "admin"）。所以按「优先级列表」找，找不到就报错 ——
+#  静默用错账号会让脚本以 403 失败，而 403 在脚本里看不出是「账号不对」。
+_ADMIN_ALIASES = ("admin", "lead")
+
+
+def admin_alias(accounts: dict | None = None) -> str:
+    """账号表里管理员账号的别名。
+
+    为什么需要这个函数：
+        2026-12-24 角色改造后，「建项目 / 指派研发 / 管空间」只有管理员能做，
+        脚本里这些调用必须用管理员账号。但不同种子脚本给的别名不一样
+        （有的叫 admin、有的叫 lead），写死一个会在换种子时静默 403。
+        这里按优先级找，找不到就明确报错 —— 「没有管理员账号」比「403」好排查。
+    """
+    accounts = accounts or load_accounts()
+    for key in _ADMIN_ALIASES:
+        if key in accounts:
+            return key
+    raise RuntimeError(
+        f"账号表里没有管理员账号（找过 {', '.join(_ADMIN_ALIASES)}）："
+        f"实际有 {', '.join(sorted(accounts))}"
+    )
+
+
 def seed_path() -> str:
     """种子文件路径。
 
