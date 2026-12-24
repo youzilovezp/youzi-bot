@@ -14,7 +14,7 @@
   <a href="#快速开始"><img alt="快速开始" src="https://img.shields.io/badge/快速开始-docker%20compose%20up-3A78FF?style=for-the-badge&labelColor=0B0B0C"></a>
   <a href="docs/11-caliber-v1.md"><img alt="指标口径" src="https://img.shields.io/badge/指标口径-11%20条冻结-D43DD0?style=for-the-badge&labelColor=0B0B0C"></a>
   <a href="#技术栈"><img alt="技术栈" src="https://img.shields.io/badge/后端-FastAPI%20%2B%20Vue%203-0E9FD8?style=for-the-badge&labelColor=0B0B0C"></a>
-  <a href="#验证"><img alt="测试" src="https://img.shields.io/badge/测试-529%20passed-7A4DFF?style=for-the-badge&labelColor=0B0B0C"></a>
+  <a href="#验证"><img alt="测试" src="https://img.shields.io/badge/测试-592%20passed-7A4DFF?style=for-the-badge&labelColor=0B0B0C"></a>
   <a href="LICENSE"><img alt="许可" src="https://img.shields.io/badge/许可-Apache--2.0-FF8A2A?style=for-the-badge&labelColor=0B0B0C"></a>
 </p>
 
@@ -168,17 +168,28 @@ FEISHU_REDIRECT_URI=http://localhost:18080/api/auth/feishu/callback
   <img src="docs/assets/shots/metrics.png" alt="度量：团队层指标卡片，每条都说清是什么和往哪个方向好" width="100%">
 </p>
 
-**度量** —— 分两个页签，都按**需求**统计（卡片就是需求在看板上的那张脸，需求 : 卡片 = 1 : 1）：
+**度量** —— 分三个页签：
 - **需求**（默认）：需求从建到完用了多久、测试打回了几次、打回几个问题（处理时长 / 打回次数 / 打回率 / 打回问题数与均值）。
 - **快速跟进**：团队手上还剩多少活 —— 需求总数、已完成、未来 1 天内到期、已逾期，
   配上完成情况、近 N 日累积完成趋势、各列表未完成、各成员需求统计，
   以及「研发响应与完成时效」（未接受 / 平均接受耗时 / 平均完成耗时 / 未接受挂起时长）。
+- **团队**（pm / qa / lead 可见）：口径表 v1 冻结的 11 条团队层指标 ——
+  接手数、一次通过率、平均验收轮次、返工率、N 次内通过率、在手项目数、
+  被打回轮次、打回问题数、研发被打回次数、修复时长（median / P90）、返工周期。
+  页面显示口径版本与计算时间，统计区间可选（默认本季度）。
 
 **到期/逾期只数定了截止日期的那些**，没定日期的条数在页面上单独写出来 ——
 不然「已逾期 0」会被读成一切正常。验收打回生成的卡片没有需求（打回针对的是一轮验收），
 它们在看板上继续流转，但不计入任何按需求的数字，页面上写明了这个例外。
 
-**需求与需求文档（1:1）** —— 层级是 空间 → 项目 → 需求，需求自带它唯一的一份需求文档（`requirements.doc_id` 唯一约束）；需求下挂缺陷，需求同时**自带它那唯一的一张卡片**（`follow_ups.requirement_id` 部分唯一索引 `uq_follow_ups_requirement_active` 保证一条需求最多一张活跃卡片）。建需求时卡片自动生成，看板上立刻能看到；卡片就是需求在看板上的那张脸，不再是另一个任务。项目详情只有「概览 / 需求 / 验收轮次」三个 Tab，需求文档在「需求」Tab 里直接填写链接或上传文件，也能在需求行点「版本」看版本历史与对比，不再单独建一个文档池去关联。
+**需求与需求文档（1:1）** —— 层级是 空间 → 项目 → 需求，需求自带它唯一的一份需求文档（`requirements.doc_id` 唯一约束）；需求下挂缺陷，需求同时**自带它那唯一的一张卡片**（`follow_ups.requirement_id` 部分唯一索引 `uq_follow_ups_requirement_active` 保证一条需求最多一张活跃卡片）。建需求时卡片自动生成，看板上立刻能看到；卡片就是需求在看板上的那张脸，不再是另一个任务。项目详情只有「概览 / 需求」两个 Tab，需求文档在「需求」Tab 里直接填写链接或上传文件，也能在需求行点「版本」看版本历史与对比，不再单独建一个文档池去关联。
+
+**验收与打回** —— 研发在项目概览点「提交验收」，验收人在侧栏「验收」页看到待验收轮次，
+点「判打回」（填摘要、原因分类，以及 n 条问题，每条带严重度、责任归属、负责人）
+或点「判通过」。每条打回的问题自动生成一张待处理卡片，责任默认归给本轮被验收的研发
+（不然那张卡谁都动不了）。研发看不到「验收」入口 ——
+后端只放验收人与管理员判结论。**一轮一条结论**、**通过是终态**（要重测就开新一轮），
+都由数据库唯一约束与状态机兜底，不靠界面自觉。
 
 **缺陷**（独立页面 `/defects`）—— 缺陷挂在需求下，需求属于项目、项目属于空间：
 每条缺陷挂在一条需求下，项目与需求一对多、需求与缺陷一对多（需求与需求文档一对一）。

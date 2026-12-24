@@ -3448,3 +3448,89 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - **种子脚本的手拼短码会被编号解析器当序号**：`code="TSK abc1231"` 会让发号服务的
   `CAST(SUBSTRING(code FROM 5) AS INTEGER)` 报 `invalid input syntax for type integer`，
   表现为建需求时 500。种子要走 `follow_up_codes.reserve_codes`。
+
+---
+
+## 审计发现的三处界面缺口与补齐（2026-12-24）
+
+全量梳理需求时对照「原始需求 → 实现 → 界面入口」逐条对，发现三处
+**后端活着、界面没有**的缺口。它们有个共同点：**当时的回归脚本走的是 API，
+不是界面**，所以测试全绿也发现不了。
+
+### 一、验收流程没有界面（原始需求 3）
+
+- **现象**：2026-12-23 按用户要求移除了「验收轮次」Tab、概览的「提交验收」按钮、
+  判打回 / 判通过弹窗。但后端的 `submit-acceptance` / `reject-round` / `pass-round`
+  三个命令、状态机、审计、通知、以及冻结指标口径依赖的 `test_rounds` 全都保留着。
+  结果是「研发提交验收 → 验收人判结论」这条原始需求**只剩 API 没有入口**。
+  `scripts/ui_e2e_click_master.py` 当时写的是 `api("/api/commands/submit-acceptance", ...)` ——
+  **直接调后端绕过了界面**，所以这条路径从来没有被界面测试保护过。
+- **补齐**：
+  - 恢复 `views/Acceptance.vue` + `components/RejectRoundModal.vue` + `roundVerdict.js`
+    （从 `7b8871f^` 取回，不是重写）。
+  - 概览 Tab 的「谁在负责」表格恢复「提交验收」按钮（`OverviewTab.vue`），
+    可见性条件与后端 `assert_can_submit` 一致：本项目在手的研发 / 本项目 PM / 管理员。
+  - 路由 `/acceptance` 从「重定向回看板」改回真实页面，侧栏加「验收」入口，
+    **仅 qa / lead 可见**（后端 `assert_can_verdict` 只放这两人）。
+  - 修了一个被忽略的权限漏洞：原来 `canReview = Boolean(role)`，
+    意味着 **pm 与研发都能看到轮次列表**（虽然按钮点不了）。
+    改成 `canReview = canVerdict`，只有 qa / lead 能看轮次数据。
+- **新增回归**：`scripts/ui_acceptance_flow_test.py`，**每一步都在浏览器里点**：
+  研发点「提交验收」→ 回读后端确认多了一条轮次 → 验收人在「验收」页看到它 →
+  点「判打回」→ 填问题清单 → 提交 → 回读确认轮次结论变了 + 生成了卡片 →
+  判通过 → 研发看不到入口 → 团队页签数字与接口一致。
+  **28 / 0 通过。**
+
+### 二、团队层 11 条指标没有界面（原始需求 2）
+
+- **现象**：`GET /api/metrics/team` 后端完整可用（口径表 v1 冻结的那 11 条），
+  但页面只有「需求」「快速跟进」两个页签，团队指标那一块被 2026-12-24 的需求口径重构挤掉了。
+  原始需求 2「看研发过程度量（原话『研发业绩』）」最直接的答案就是这批指标。
+- **补齐**：新增 `components/metrics/TeamMetrics.vue` + 度量页第三个页签「团队」。
+  - 页面显示**口径版本与计算时间**（`caliber_version` / `computed_at`），统计区间可选（默认本季度）。
+  - 11 条指标全部渲染：接手数、一次通过率、平均验收轮次、返工率、N 次内通过率（N=2/3）、
+    在手项目数、被打回轮次、研发被打回次数、返工周期、修复时长（按 severity 分列）、
+    打回问题数（按 severity）、接手数分布。
+  - **权限**：只有 pm / qa / lead 看到页签（与后端 `can_view_team_metrics` 一致），
+    研发**连页签都不出现**。个人层的「只出事实、不出比率」铁律没动。
+  - 比率都带分子分母（如「一次通过率 2/3」），不只给一个百分比 ——
+    小样本下 100% 和 3/3 差别很大。
+
+### 三、保存视图只有后端没有界面
+
+- **现象**：`saved_views` 表、`GET/POST/DELETE /api/saved-views` 都在，
+  前端**零调用点**。文档里却标着「已实现」。
+- **补齐**：新增 `components/SavedViews.vue`，挂在看板工具条。
+  - 存的是**筛选条件**（关键词 / 负责人 / 空间 / 项目 / 我的工作 / 视图形态），
+    不是「筛出哪几行」—— 行会变，条件才可复用。
+  - 私有视图只有自己看得到，共享视图给成员看（后端按 `shared` 过滤）。
+  - 只有 owner 能删（后端 403）。
+  - **新增回归**：`scripts/ui_saved_views_test.py`，**23 / 0 通过**。
+
+### 四、顺带修掉的两个真 bug
+
+1. **`NPopover` 没注册**（`frontend/src/naive.js`）。
+   naive-ui 按需导入，漏 import 会**静默不渲染且无报错** ——
+   文件头注释里就写着这个坑。`n-popover` 渲染成了一个字面量 `<n-popover>` 标签，
+   面板内容直接摊在工具条上，点「保存视图」毫无反应。
+   修法：在 `naive.js` 的 import 与 components 两处都补上 `NPopover`。
+2. **prop 名叫 `apply` 会跟 Vue 内部 helper 撞**。
+   `<button @click="apply(v)">` 里的 `apply` 解析到了 Vue 内部的
+   `v-on` 指令 helper（`withDirectives` 的 apply），不是我们传的 prop，
+   所以点了没反应。改名为 `onApply`。
+
+### 五、踩过的坑
+
+- **prop 名 `apply` 不能用**：Vue 模板表达式里 `apply` 是内部 helper 的名字。
+  传 prop 用 `apply` 会静默失效（不报错、点击无反应）。改名 `onApply`。
+- **`n-popover` 必须显式 import**：漏了会渲染成字面量标签 `<n-popover>`，
+  面板内容直接摊在页面上。查 DOM 才发现（`.sv-wrap` 存在但 `.sv-trigger` 不存在）。
+- **`watch(filters)` 与 `router.replace` 会互相覆盖**：
+  应用保存视图时如果直接改 `filters.q`，`watch(filters)` 会带着**旧的其它筛选**
+  反向写回 URL，把 `router.replace` 刚设的值冲掉。
+  修法：只改 URL（唯一真相源），让 `route.query` 的 watcher 去同步 `filters`。
+- **popover 点外面会关**：脚本里点完视图后要重新打开才能继续操作，
+  而且不能盲目点 trigger（toggle 会把开着的面板关掉）—— 先判断面板在不在。
+- **测试要用自己的新项目**：种子项目里已有一轮「待验收」，
+  而后端规定「同一项目同时只允许一轮待验收」，
+  在那个项目上点「提交验收」必然 409 —— 测的就不是界面而是运气。
