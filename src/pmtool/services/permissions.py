@@ -1,15 +1,22 @@
 """权限判定：角色 × 动作 × 数据范围矩阵。
 
-对应 docs/01-solution-v2.md 1.1 的表格。
+对应 docs/01-solution-v2.md 1.1 的表格，但角色已经按 2026-12-24 的用户口径
+改成四个：研发（dev）/ 测试（qa）/ 产品（product）/ 管理员（admin）。
+没有「负责人（PM）」这个角色 —— 原来的 pm 其实就是产品，只是名字没说清。
 
-| 动作 | 研发 | PM | 验收人 | lead |
+| 动作 | 研发 | 测试 | 产品 | 管理员 |
 |---|---|---|---|---|
-| 提交验收（新建 test_round） | ✔ 仅自己 assignment | ✔ | — | ✔ |
-| 判打回 / 判通过 | — | — | ✔ | ✔ |
-| 填 / 改责任归属 | — | — | ✔ 首次 | ✔ 纠错 |
+| 提交验收（新建 test_round） | ✔ 仅自己 assignment | ✔ | ✔ | ✔ |
+| 判打回 / 判通过 | — | ✔ | ✔ | ✔ |
+| 填 / 改责任归属 | — | ✔ 首次 | ✔ 首次 | ✔ 纠错 |
 | 改 rejected_at / verified_at | — | — | — | ✔ 仅纠错并留痕 |
-| 看团队层指标 | — | ✔ | ✔ | ✔ |
-| 看个人事实清单 | ✔ 仅自己 | ✔ 所管项目 | ✔ | ✔ |
+| 看团队层指标 | — | — | ✔ | ✔ |
+| 看个人事实清单 | ✔ 仅自己 | ✔ | ✔ | ✔ |
+| 建项目 / 指派研发 | — | — | — | ✔ |
+| 看空间（只读） | — | — | ✔ | ✔ |
+
+菜单可见性是**另一件事**，在 frontend/src/menuMatrix.js 里；
+这里只管「API 允许不允许」。
 
 设计要点：这是「谁能做什么」的业务规则，**不放在状态机里**（状态机只管转移合法性）。
 """
@@ -21,23 +28,22 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from pmtool.models import DevAssignment, Project, SpaceMember, User
+from pmtool.models import DevAssignment, Project, ProjectMember, SpaceMember, User
 
 
 class PermissionDenied(Exception):
     """越权。API 层转成 403。"""
 
 
-ROLES = ("dev", "pm", "qa", "lead")
+ROLES = ("dev", "qa", "product", "admin")
 
 # 角色代码 → 界面上说给人听的说法。
-# 错误提示里直接写「仅 lead 可纠错」对不熟悉内部角色代码的人零信息量：
-# lead 在界面上叫「管理员」，pm 叫「PM」，qa 叫「验收」。
+# 错误提示里直接写「仅 admin 可纠错」对不熟悉内部角色代码的人零信息量。
 ROLE_NAMES: dict[str, str] = {
     "dev": "研发",
-    "pm": "PM",
-    "qa": "验收",
-    "lead": "管理员",
+    "qa": "测试",
+    "product": "产品",
+    "admin": "管理员",
 }
 
 
@@ -54,14 +60,14 @@ def is_admin(user: User | None) -> bool:
     """是不是管理员。
 
     管理员有两种来源，缺一不可：
-    - role='lead'（老口径，历史上管理员就是 lead，不回填数据也不影响）；
-    - users.is_admin=True（新口径：**任何角色成员都可以被设为管理员** ——
-      他是研发也好、验收也好，被设为管理员后就能管人员与空间，
+    - role='admin'（管理员这个角色本身就是管理员）；
+    - users.is_admin=True（**任何角色成员都可以被设为管理员** ——
+      他是研发也好、测试也好，被设为管理员后就能管人员与空间，
       但流程里的角色（谁能提交验收、谁能判打回）不看这个标记）。
     """
     if user is None:
         return False
-    return user.role == "lead" or bool(getattr(user, "is_admin", False))
+    return user.role == "admin" or bool(getattr(user, "is_admin", False))
 
 
 def assert_is_admin(user: User, what: str = "这个操作") -> None:
@@ -72,7 +78,50 @@ def assert_is_admin(user: User, what: str = "这个操作") -> None:
 
 
 # ---------------------------------------------------------------------------
-# 建卡片（= 建需求）：项目负责人 / 空间成员 / 管理员
+# 项目级角色（权限随项目走）
+# ---------------------------------------------------------------------------
+def project_role(session: Session, project_id: str, user_id: str) -> str | None:
+    """这个人在这个项目里的角色；不是这个项目的人返回 None。
+
+    项目级角色**优先于**全局角色：
+    全局角色是「你是谁」，项目级角色是「在这个项目里你是什么身份」。
+    同一个人在 A 项目是主责研发、在 B 项目是验收人 —— 这是项目级角色才表达得了的。
+    """
+    row = session.execute(
+        select(ProjectMember.role).where(
+            ProjectMember.project_id == project_id,
+            ProjectMember.user_id == user_id,
+        )
+    ).first()
+    return row[0] if row else None
+
+
+def effective_project_roles(
+    session: Session, project_id: str, user_id: str
+) -> set[str]:
+    """这个人在这个项目里的**全部**角色。
+
+    一个人在一个项目里可能既是项目级成员（product），又是被指派的研发（dev）。
+    两个都要留着：产品能管需求、研发能提验收，两件事不冲突。
+    """
+    roles: set[str] = set()
+    pr = project_role(session, project_id, user_id)
+    if pr:
+        roles.add(pr)
+    assigned = session.execute(
+        select(DevAssignment.id).where(
+            DevAssignment.project_id == project_id,
+            DevAssignment.dev_id == user_id,
+            DevAssignment.ended_at.is_(None),
+        )
+    ).first()
+    if assigned is not None:
+        roles.add("dev")
+    return roles
+
+
+# ---------------------------------------------------------------------------
+# 建卡片（= 建需求）：项目成员 / 被指派研发 / 管理员
 # ---------------------------------------------------------------------------
 def can_create_card(
     session: Session,
@@ -82,12 +131,12 @@ def can_create_card(
 ) -> bool:
     """能不能在这个项目下建一张卡片（卡片 = 需求，需求 : 卡片 = 1 : 1）。
 
-    为什么不是「只有 PM」：
+    为什么不是「只有产品」：
         卡片就是需求在看板上的那张脸，而看板卡片一直是**登录成员都能登记**
         的（日常 / 线上 / 客户来源）。以前建卡不碰需求，所以没权限问题；
         现在建卡会顺带建一条需求，如果沿用需求的 PM-only 口径，
         研发在看板上点「＋ 添加卡片」就直接 403 了 —— 那就把原来能用的路堵死了。
-        所以这里按「能不能进这个空间」判：项目负责人、空间成员、管理员都行。
+        所以这里按「能不能进这个项目」判：项目成员、被指派研发、管理员都行。
     """
     if is_admin(user):
         return True
@@ -95,6 +144,9 @@ def can_create_card(
     if project is None:
         return False
     if project.pm_id and project.pm_id == user.id:
+        return True
+    # 项目级成员：权限随项目走
+    if project_role(session, project_id, user.id):
         return True
     # 被指派到这个项目的研发（不管项目属于哪个空间）
     assigned = session.execute(
@@ -127,39 +179,51 @@ def can_create_card(
 
 
 # ---------------------------------------------------------------------------
-# 提交验收：研发（仅自己的 assignment）/ PM / lead
+# 提交验收：研发（仅自己的 assignment）/ 测试 / 产品 / 管理员
 # ---------------------------------------------------------------------------
 def can_submit_acceptance(user: User, assignment: DevAssignment, project: Project) -> bool:
+    """能不能提交验收。
+
+    按角色判定，不看 is_admin：管理员标记给的是「管人、管空间、纠错」的权限，
+    不是流程里的位置（同 can_verdict）。
+    """
     role = _role(user)
-    if role == "lead":
+    if role == "admin":
         return True
-    if role == "pm":
-        return project.pm_id == user.id
+    if role in ("qa", "product"):
+        return True
     if role == "dev":
         return assignment.dev_id == user.id
     return False
 
 
 # ---------------------------------------------------------------------------
-# 判打回 / 判通过：只有验收人（qa）与 lead
+# 判打回 / 判通过：测试 / 产品 / 管理员
 # ---------------------------------------------------------------------------
 def can_verdict(user: User) -> bool:
-    return _role(user) in ("qa", "lead")
+    """能不能判打回 / 判通过。
+
+    **只看角色，不看 is_admin**：管理员标记给的是「管人、管空间、纠错」的权限，
+    不是流程里的位置。被设为管理员的研发仍然不能判结论 ——
+    否则「角色」和「管理员」就混成一件事，流程责任就说不清了。
+    """
+    return _role(user) in ("qa", "product", "admin")
 
 
 # ---------------------------------------------------------------------------
-# 填责任归属：验收人首次填写，lead 可改（纠错）
+# 填责任归属：测试/产品首次填写，管理员可改（纠错）
 # ---------------------------------------------------------------------------
 def can_set_responsibility_first(user: User) -> bool:
-    return _role(user) in ("qa", "lead")
+    """能不能首次填「这个问题该谁负责」。按角色，不看 is_admin（同 can_verdict）。"""
+    return _role(user) in ("qa", "product", "admin")
 
 
 def can_correct_responsibility(user: User) -> bool:
     """已经是填过的值，再改就要管理员纠错。
 
-    管理员有两种来源：role='lead' 或 users.is_admin（任何角色都能被设为管理员，
+    管理员有两种来源：role='admin' 或 users.is_admin（任何角色都能被设为管理员，
     见 is_admin）。前端工单弹窗的「改这条记录」就按 is_admin 显隐，
-    这里不能只看 role='lead'，否则被设为管理员的研发看得到按钮却会被 403 拒。
+    这里不能只看 role='admin'，否则被设为管理员的研发看得到按钮却会被 403 拒。
     """
     return is_admin(user)
 
@@ -172,37 +236,56 @@ def can_correct_timestamps(user: User) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# 看团队层指标：PM / 验收人 / lead
+# 看团队层指标：产品 / 管理员
 # ---------------------------------------------------------------------------
 def can_view_team_metrics(user: User) -> bool:
-    return _role(user) in ("pm", "qa", "lead")
+    """能不能看团队层指标。按角色，不看 is_admin（同 can_verdict）。"""
+    return _role(user) in ("product", "admin")
 
 
 # ---------------------------------------------------------------------------
-# 看个人事实清单：研发仅自己 / PM 所管项目 / 验收人 / lead
+# 看空间：产品只读可见，管理员能管
 # ---------------------------------------------------------------------------
-def can_view_personal_facts(viewer: User, target_dev: User, pm_project_ids: set[str] | None = None) -> bool:
+def can_view_spaces(user: User) -> bool:
+    """能不能看到空间列表。
+
+    产品对空间是**只读可见**（能看到有哪些空间、里面有哪些项目），
+    但加人删空间这些写操作仍然只有管理员能做 —— 见 assert_is_admin。
+    按角色判定，不看 is_admin：被设为管理员的研发照样不该看空间列表。
+    """
+    return _role(user) in ("product", "admin")
+
+
+# ---------------------------------------------------------------------------
+# 看个人事实清单：研发仅自己 / 测试 / 产品 / 管理员
+# ---------------------------------------------------------------------------
+def can_view_personal_facts(
+    viewer: User, target_dev: User, pm_project_ids: set[str] | None = None
+) -> bool:
     role = _role(viewer)
-    if role == "lead":
+    if role == "admin":
         return True
     if role == "qa":
         return True
     if role == "dev":
         return viewer.id == target_dev.id
-    if role == "pm":
-        # PM 只能看自己管的项目里的研发；由调用方传入其项目集合
+    if role == "product":
+        # 产品只能看「所管项目」里的人；由调用方传入其项目集合。
+        # 为什么保留这个范围：审计员实测过泄露路径 ——
+        # 只做「有无共管项目」的门禁、不过滤 payload，
+        # 于是别人管的项目的名称、轮次、打回问题全出现在响应里。
         return pm_project_ids is not None and len(pm_project_ids) > 0
     return False
 
 
 def assert_can_submit(user: User, assignment: DevAssignment, project: Project) -> None:
     if not can_submit_acceptance(user, assignment, project):
-        raise PermissionDenied("只有这个项目当前的负责人能提交验收")
+        raise PermissionDenied("只有被指派的研发、测试、产品或管理员能提交验收")
 
 
 def assert_can_verdict(user: User) -> None:
     if not can_verdict(user):
-        raise PermissionDenied("只有验收人能判通过或打回")
+        raise PermissionDenied("只有测试、产品或管理员能判通过或打回")
 
 
 def assert_can_correct_timestamps(user: User) -> None:
@@ -211,10 +294,10 @@ def assert_can_correct_timestamps(user: User) -> None:
 
 
 def assert_can_specify_timestamps(user: User, *values: object) -> None:
-    """命令里「显式指定业绩时间戳」的校验：只有 lead 可以（矩阵 1.1）。
+    """命令里「显式指定业绩时间戳」的校验：只有管理员可以（矩阵 1.1）。
 
     resolved_at / verified_at 是修复时长 / 返工周期的输入，
-    研发或验收人自己传一个时间 = 伪造口径，所以一律拒。
+    研发或测试自己传一个时间 = 伪造口径，所以一律拒。
     没传值（命令自己取当前时间）不受影响。
     """
     if any(v is not None for v in values) and not can_correct_timestamps(user):
@@ -222,32 +305,10 @@ def assert_can_specify_timestamps(user: User, *values: object) -> None:
             "只有管理员能直接填写修好和验收时间"
         )
 
-__all__ = [
-    "PermissionDenied",
-    "ROLE_NAMES",
-    "role_name",
-    "is_admin",
-    "can_submit_acceptance",
-    "can_verdict",
-    "can_set_responsibility_first",
-    "can_correct_responsibility",
-    "can_correct_timestamps",
-    "can_view_team_metrics",
-    "can_view_personal_facts",
-    "assert_can_submit",
-    "assert_can_verdict",
-    "assert_can_correct_timestamps",
-    "assert_can_specify_timestamps",
-    "assert_can_set_responsibility_first",
-    "assert_can_correct_responsibility",
-    "assert_can_view_team_metrics",
-    "assert_can_view_personal_facts",
-]
-
 
 def assert_can_set_responsibility_first(user: User) -> None:
     if not can_set_responsibility_first(user):
-        raise PermissionDenied("只有验收人能填这个问题该谁负责")
+        raise PermissionDenied("只有测试、产品或管理员能填这个问题该谁负责")
 
 
 def assert_can_correct_responsibility(user: User) -> None:
@@ -267,3 +328,31 @@ def assert_can_view_personal_facts(
         raise PermissionDenied(
             f"你看不了 {target_dev.name} 的记录"
         )
+
+
+__all__ = [
+    "PermissionDenied",
+    "ROLES",
+    "ROLE_NAMES",
+    "role_name",
+    "is_admin",
+    "project_role",
+    "effective_project_roles",
+    "can_create_card",
+    "can_submit_acceptance",
+    "can_verdict",
+    "can_set_responsibility_first",
+    "can_correct_responsibility",
+    "can_correct_timestamps",
+    "can_view_team_metrics",
+    "can_view_spaces",
+    "can_view_personal_facts",
+    "assert_can_submit",
+    "assert_can_verdict",
+    "assert_can_correct_timestamps",
+    "assert_can_specify_timestamps",
+    "assert_can_set_responsibility_first",
+    "assert_can_correct_responsibility",
+    "assert_can_view_team_metrics",
+    "assert_can_view_personal_facts",
+]
