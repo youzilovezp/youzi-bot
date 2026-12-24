@@ -3424,7 +3424,7 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 
 ### 四、证据
 
-- 后端：`pytest tests` **592 passed / 1 skipped**。
+- 后端：`pytest tests` **599 passed / 1 skipped**。
   新增 `tests/test_t42_requirement_stats.py`（4 例）、`tests/test_t43_followup_timing_stats.py`（3 例）。
   改口径连带改了 6 个既有测试文件（`test_t24` / `test_t29` / `test_t31` / `test_t37` / `test_t39` / `test_t41`）——
   它们原先断言的是「一条需求挂多张卡片」的旧模型。
@@ -3534,3 +3534,76 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 - **测试要用自己的新项目**：种子项目里已有一轮「待验收」，
   而后端规定「同一项目同时只允许一轮待验收」，
   在那个项目上点「提交验收」必然 409 —— 测的就不是界面而是运气。
+
+---
+
+## 2026-12-24 角色模型改造（dev / qa / product / admin）
+
+### 一、改了什么
+
+| 维度 | 改前 | 改后 |
+|---|---|---|
+| 角色 | `dev / pm / qa / lead` | `dev / qa / product / admin` |
+| 侧栏矩阵 | 研发=负责人；测试多「验收」；管理员多「人员」「空间」 | 见下表 |
+| 建项目 / 指派研发 | PM 或管理员 | **只有管理员** |
+| 判结论 | qa / lead | **测试 / 产品 / 管理员** |
+| 团队层指标 | pm / qa / lead | **产品 / 管理员** |
+| 空间 | 管理员 | **管理员可管，产品只读可见** |
+
+侧栏矩阵（用户给定）：
+
+| 角色 | 侧栏 |
+|---|---|
+| 研发 dev | 看板、项目、缺陷、设置、通知 |
+| 测试 qa | 项目、缺陷、验收、设置、通知 |
+| 产品 product | 项目、缺陷、验收、设置、通知、空间、度量 |
+| 管理员 admin | 全部 |
+
+菜单可见性是**产品口径**，写在 `frontend/src/menuMatrix.js`；
+权限实现在后端 `services/permissions.py`。两者分开是因为变化节奏不同：
+后端权限跟着流程走，菜单跟着「这个人每天要干什么」走。
+
+### 二、A2：验收页的「待复验工单」
+
+**问题**：测试与产品都没有看板菜单，而工单复验（待确认 → 已关闭）的按钮
+原来只在看板卡片上 —— 没有看板就没人能复验，工单永远卡在「待确认」。
+
+**做法**：在验收页加「待复验工单」区块（列表 + 通过 / 不通过）。
+那里本来就是验收人的工作台。复验表单抽成 `VerifyFollowUpModal`，
+看板与验收页共用一套逻辑。**不通过必须填原因**（服务端也会拦）。
+
+### 三、踩过的坑
+
+- **`has_text="通过"` 会同时命中「不通过」**：Playwright 的 `has_text` 是子串匹配。
+  第一次写 `has_text="通过"` 时，`.first` 点的其实是「不通过」，
+  测试反而「通过」了 —— 但验的是错的那条路。
+  改成正则 `^\s*通过\s*$`（naive-ui 的按钮文本带空格，`^通过$` 也匹配不上）。
+- **`n-select` 的 aria-label 挂两处**：外层 div 与内部 input 各有一个。
+  `locator('[aria-label="x"]')` 在 strict mode 下报「resolved to 2 elements」。
+  要用 `.n-select[aria-label="x"]` 限定到外层。
+- **id 挂在 n-input 的外层 div 上**：`#vf-reason` 命中的是 div 不是 textarea，
+  `fill()` 报「not an <input>」。要 `locator("#vf-reason textarea")`。
+- **「不通过」时提交按钮是禁用的**：没填原因时 `:disabled="!passed && !reason.trim()"`。
+  这是有意的（前端先拦一遍），但测试要显式断言「填了原因才能提交」。
+- **指派研发后研发自己就能点「提交验收」**：原来的断言写着
+  「界面无『提交验收』入口」—— 那是在指派**失败**的前提下写的。
+  指派改成管理员做之后，指派成功，断言反而变错了。
+- **前端菜单藏了不等于权限拦住**：菜单矩阵是产品口径，
+  后端还要再判一次。测试要同时验「按钮看不到」与「直连接口被拒」。
+- **`is_admin` 不能当万能钥匙**：它是「管人、管空间、纠错」的权限，
+  不是流程里的位置。第一版把它折进 `can_verdict`，
+  结果「被设为管理员的研发」也能判结论 —— 角色与管理员混成一件事了。
+  改回只看 role。
+
+### 四、验证
+
+- 后端：`pytest tests` **599 passed / 1 skipped**。
+- 前端：`vite build` 通过。
+- 浏览器：新增 `scripts/ui_role_matrix_test.py` **26 / 0**
+  （四角色菜单矩阵、越权直连被拒、测试在验收页真的复验一张卡变「已关闭」、
+  产品在验收页真的打回一张卡回「处理中」、全程无 JS 异常）。
+- 顺带修好的真 bug：`POST /api/commands/create-follow-up` 遇到越权时
+  抛的是 `PermissionDenied`，但路由没接这个异常 —— 冒成 **500** 而不是 403。
+  前端拿到的是「服务器错误」而不是「你没有这个权限」，用户和排查的人都被误导。
+  已补 `tests/test_t6_permissions_api.py::test_create_follow_up_permission_denied_is_403_not_500`
+  （去掉修复会红）。
