@@ -1,7 +1,7 @@
 <template>
   <div>
     <!--
-      验收轮次是验收人 / PM 的工作台（判通过、判打回、看已超时）。
+      验收轮次是验收人 / 产品 / 管理员的工作台（判通过、判打回、看已超时）。
       研发的活全部在「看板 → 我负责的」里，这一页对他只是干扰。
       后端本来就不允许研发判结论，所以这里根本没必要拉数据。
     -->
@@ -14,7 +14,7 @@
     <template v-else>
     <header class="pm-page-head">
       <div class="pm-page-head-main">
-        <h2 id="page-title">验收轮次</h2>
+        <h2 id="page-title">验收</h2>
         <p class="pm-page-sub">研发提交后，验收人在这里判「通过」或「打回」。</p>
       </div>
       <div class="pm-page-actions">
@@ -167,6 +167,76 @@
       :assignee-options="assigneeOptions"
       @submitted="reload"
     />
+
+    <!--
+      待复验工单（2026-12-24 角色改造的 A2 决策）。
+
+      为什么要这块：测试与产品两个角色都没有「看板」菜单，
+      而工单复验（待确认 → 已关闭）的按钮原来只在看板卡片上 ——
+      没有看板就没人能复验，工单永远卡在「待确认」。
+      所以把复验入口放到验收页：这里本来就是验收人的工作台。
+
+      这一块与上面的「验收轮次」是两件事：
+      轮次 = 提交验收后等人判结论；工单 = 研发修完等人复验。
+    -->
+    <section class="pm-verify-section" aria-labelledby="verify-section-title">
+      <header class="pm-verify-head">
+        <div>
+          <h3 id="verify-section-title">待复验工单</h3>
+          <p class="pm-page-sub">研发说改好了，等你确认能不能关掉。</p>
+        </div>
+        <n-button :loading="pendingLoading" @click="loadPending">刷新</n-button>
+      </header>
+
+      <div v-if="pendingError" class="error-banner" role="alert">
+        <span>加载失败：{{ errorText(pendingError) }}</span>
+        <n-button size="small" @click="loadPending">重试</n-button>
+      </div>
+
+      <n-spin :show="pendingLoading" :delay="SPIN_DELAY_MS">
+        <div v-if="!pendingLoading && !pendingError && !pendingRows.length" class="pm-verify-empty">
+          <EmptyState
+            title="没有待复验的工单"
+            description="研发提交复验后，工单会出现在这里等你确认。"
+          />
+        </div>
+        <div v-else class="pm-verify-list">
+          <article
+            v-for="row in pendingRows"
+            :key="row.id"
+            class="pm-verify-item"
+          >
+            <div class="pm-verify-item-main">
+              <span class="mono-code">{{ row.code || '—' }}</span>
+              <span class="pm-verify-title">{{ row.title }}</span>
+              <span v-if="row.project_name" class="pm-verify-project">{{ row.project_name }}</span>
+            </div>
+            <div class="pm-verify-item-meta">
+              <span v-if="row.assignee_name">负责人 {{ row.assignee_name }}</span>
+              <span v-if="row.resolved_at">修好于 {{ formatDateTime(row.resolved_at) }}</span>
+            </div>
+            <div class="pm-verify-item-actions">
+              <n-button size="small" @click="openVerify(row, false)">不通过</n-button>
+              <n-button
+                size="small"
+                type="primary"
+                :disabled="busyId === row.id"
+                @click="openVerify(row, true)"
+              >
+                通过
+              </n-button>
+            </div>
+          </article>
+        </div>
+      </n-spin>
+    </section>
+
+    <VerifyFollowUpModal
+      v-model:show="verifyModal"
+      :item="verifyTarget"
+      :passed="verifyPassed"
+      @done="onVerified"
+    />
     </template>
   </div>
 </template>
@@ -183,6 +253,7 @@ import { SPIN_DELAY_MS } from '../utils/spin.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import { passConfirmText } from '../roundVerdict.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
+import VerifyFollowUpModal from '../components/VerifyFollowUpModal.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { currentUser } from '../auth.js'
 
@@ -191,7 +262,10 @@ const router = useRouter()
 
 // 研发判不了结论（后端也不会答应），菜单里不露、直接敲 URL 也只看到一段说明。
 // 「能不能判结论」与「能不能看轮次」是两件事：qa / lead 能判；pm 能看但不能判。
-const canVerdict = computed(() => ['qa', 'lead'].includes(currentUser.value?.role))
+const canVerdict = computed(() =>
+  ['qa', 'product', 'admin'].includes(currentUser.value?.role) ||
+  Boolean(currentUser.value?.is_admin)
+)
 // 研发进这一页只会看到「去看板干活」的说明，看不到轮次列表 ——
 // 后端 assert_can_verdict 只放 qa/lead，而 pm 的角色是「看得到但点不了」，
 // 所以研发不该拿到任何轮次数据（避免看见别人的验收排队情况）。
@@ -229,6 +303,41 @@ const currentRound = ref(null)
 const busyId = ref(null)
 /** 判打回时每条问题可选的负责人候选 */
 const assigneeOptions = ref([])
+
+// ---------------------------------------------------------------------------
+// 待复验工单（状态 = 待确认，等验收人确认能不能关掉）
+// ---------------------------------------------------------------------------
+const pendingRows = ref([])
+const pendingLoading = ref(false)
+const pendingError = ref(null)
+const verifyModal = ref(false)
+const verifyTarget = ref(null)
+const verifyPassed = ref(true)
+
+async function loadPending() {
+  pendingLoading.value = true
+  pendingError.value = null
+  try {
+    const rows = await api.followUps({ status: '待确认' })
+    pendingRows.value = rows || []
+  } catch (e) {
+    pendingError.value = e
+    pendingRows.value = []
+  } finally {
+    pendingLoading.value = false
+  }
+}
+
+function openVerify(row, passed) {
+  verifyTarget.value = row
+  verifyPassed.value = passed
+  verifyModal.value = true
+}
+
+function onVerified() {
+  loadPending()
+  reload()
+}
 
 const emptyText = computed(() => {
   if (loading.value) return '加载中…'
@@ -300,6 +409,7 @@ onMounted(() => {
   if (!canReview.value) return
   run()
   loadAssignees()
+  loadPending()
 })
 </script>
 
@@ -326,5 +436,70 @@ onMounted(() => {
   outline: 2px solid var(--pm-accent);
   outline-offset: 2px;
   border-radius: 3px;
+}
+
+/* 待复验工单区块 */
+.pm-verify-section {
+  margin-top: var(--pm-gap-24);
+  padding-top: var(--pm-gap-16);
+  border-top: 1px solid var(--pm-line);
+}
+.pm-verify-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-12);
+}
+.pm-verify-head h3 {
+  margin: 0 0 var(--pm-gap-4);
+  font-size: var(--pm-text-card-title);
+  color: var(--pm-ink);
+}
+.pm-verify-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pm-gap-8);
+}
+.pm-verify-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--pm-gap-12);
+  flex-wrap: wrap;
+  padding: var(--pm-gap-10) var(--pm-gap-12);
+  background: var(--pm-surface);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius);
+}
+.pm-verify-item-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--pm-gap-8);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.pm-verify-title {
+  font-weight: 600;
+  color: var(--pm-ink);
+}
+.pm-verify-project {
+  color: var(--pm-ink-ghost);
+  font-size: var(--pm-text-caption);
+}
+.pm-verify-item-meta {
+  display: flex;
+  gap: var(--pm-gap-12);
+  flex-wrap: wrap;
+  color: var(--pm-ink-ghost);
+  font-size: var(--pm-text-caption);
+}
+.pm-verify-item-actions {
+  display: flex;
+  gap: var(--pm-gap-8);
+  flex-shrink: 0;
+}
+.pm-verify-empty {
+  padding: var(--pm-gap-16) 0;
 }
 </style>
