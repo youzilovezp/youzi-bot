@@ -48,7 +48,8 @@ const route = useRoute()
 const router = useRouter()
 
 const BASE_TABS = ['requirements', 'followups']
-/** 团队层要权限（pm / qa / lead）：没有权限的账号连页签都不出现。 */
+/** 团队层要角色权限（产品 / 管理员）：没有权限的账号连页签都不出现。
+ *  管理员标记不解锁它 —— 后端 can_view_team_metrics 只看 role。 */
 const canTeam = computed(() => canSeeTeamMetrics(currentUser.value?.role, Boolean(currentUser.value?.is_admin)))
 const ALL_TABS = computed(() => (canTeam.value ? [...BASE_TABS, 'team'] : BASE_TABS))
 

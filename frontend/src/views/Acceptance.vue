@@ -262,9 +262,12 @@ const router = useRouter()
 
 // 研发判不了结论（后端也不会答应），菜单里不露、直接敲 URL 也只看到一段说明。
 // 「能不能判结论」与「能不能看轮次」是两件事：qa / lead 能判；pm 能看但不能判。
+//
+// 管理员标记（users.is_admin）**不解锁**判结论：
+// 后端 can_verdict 只看 role —— 标记给的是「管人、管空间、纠错」，
+// 不是流程里的位置。前端多给这个按钮 = 点了必定 403。
 const canVerdict = computed(() =>
-  ['qa', 'product', 'admin'].includes(currentUser.value?.role) ||
-  Boolean(currentUser.value?.is_admin)
+  ['qa', 'product', 'admin'].includes(currentUser.value?.role)
 )
 // 研发进这一页只会看到「去看板干活」的说明，看不到轮次列表 ——
 // 后端 assert_can_verdict 只放 qa/lead，而 pm 的角色是「看得到但点不了」，

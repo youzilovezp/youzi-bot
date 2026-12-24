@@ -470,3 +470,60 @@ def test_activity_hides_internal_fields_and_translates_values(client, db):
         assert any("修复时间" in t and "12-22 18:01" in t for t in texts), texts
     finally:
         s.rollback()
+
+
+# ---------------------------------------------------------------------------
+# 管理员标记的前后端语义必须一致（2026-12-24 第三轮审计补）
+# ---------------------------------------------------------------------------
+def test_flagged_admin_can_read_spaces_just_like_write(client):
+    """标记持有者读空间与写空间必须一致。
+
+    之前的自相矛盾：POST /api/spaces 的门禁是 assert_is_admin（含标记），
+    GET /api/spaces 的门禁是 can_view_spaces（只看 role）——
+    于是「能建空间却看不到空间」。
+    标记给的权限里就包含「管空间」，读也必须认标记。
+    """
+    c, w = client
+    c.post(
+        f"/api/admin/users/{w['dev'].id}/admin",
+        headers=_h(w["lead"]),
+        json={"is_admin": True},
+    )
+    # 研发被设为管理员后：能建，也能看
+    r = c.post("/api/spaces", headers=_h(w["dev"]), json={"name": _u("标记空间")})
+    assert r.status_code == 201, r.text
+    assert c.get("/api/spaces", headers=_h(w["dev"])).status_code == 200
+
+
+def test_flagged_admin_does_not_gain_flow_powers(client, engine):
+    """标记**不**给流程能力：判结论与团队指标仍然只看 role。
+
+    这是前端菜单与后端门禁对齐后的口径：
+    标记持有者（role=dev）看得到「人员」「空间」，看不到「验收」「度量」——
+    因为后端 can_verdict / can_view_team_metrics 只看 role。
+    前端多给他一个入口 = 给他一堆必然 403 的入口。
+    """
+    c, w = client
+    from pmtool.services import permissions as perm
+
+    c.post(
+        f"/api/admin/users/{w['dev'].id}/admin",
+        headers=_h(w["lead"]),
+        json={"is_admin": True},
+    )
+    # 接口层先确认标记真的生效了
+    me = c.get("/api/auth/me", headers=_h(w["dev"])).json()
+    assert me["is_admin"] is True and me["role"] == "dev"
+
+    # 权限判定要读库里的最新状态（API 用的是另一个 session）
+    factory = make_session_factory(engine)
+    with factory() as s:
+        dev = s.get(User, w["dev"].id)
+        assert perm.can_verdict(s, dev) is False
+        assert perm.can_view_team_metrics(dev) is False
+        # 但管人、管空间、纠错是有的
+        assert perm.is_admin(dev) is True
+        assert perm.can_view_spaces(dev) is True
+        assert perm.can_correct_timestamps(dev) is True
+    # 团队指标接口真的拒
+    assert c.get("/api/metrics/team", headers=_h(w["dev"])).status_code == 403

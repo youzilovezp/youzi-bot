@@ -61,25 +61,43 @@ export const MENU_BY_ROLE = {
 }
 
 /**
+ * 管理员标记额外解锁的入口。
+ *
+ * 为什么要单独一份名单：管理员标记（users.is_admin）给的是
+ * **「管人、管空间、纠错」**，不是流程里的位置（判结论、提交验收、
+ * 团队层指标都是角色能力）。所以标记只能加这两个入口 ——
+ * 加多了会出现「菜单看得见，点进去必定 403」。
+ */
+const ADMIN_FLAG_PATHS = ['/users', '/spaces']
+
+/**
  * 这个角色能不能看到某个入口。
  *
- * 管理员走 is_admin 标记（任何角色都能被设为管理员），
- * 所以 admin 之外的角色被设为管理员后，也能看到全部入口。
+ * role='admin'（管理员这个角色）看得到全部。
+ * 管理员标记只额外解锁「人员」「空间」两个入口 —— 理由见 ADMIN_FLAG_PATHS。
+ *
+ * 为什么不能把标记当万能钥匙：后端 can_verdict / can_view_team_metrics
+ * 只看 role，被设为管理员的研发判不了结论、看不了团队指标。
+ * 前端给他全部菜单 = 给他一堆必然 403 的入口。
  */
 export function canSeeMenu(role, path, isAdmin = false) {
-  if (isAdmin || role === 'admin') return true
+  if (role === 'admin') return true
   const list = MENU_BY_ROLE[role]
   if (!list) return false
-  return list.includes(path)
+  if (list.includes(path)) return true
+  return Boolean(isAdmin) && ADMIN_FLAG_PATHS.includes(path)
 }
 
 /**
  * 「团队」度量页签：只有产品和管理员看得到。
  *
  * 个人层只出事实、不出比率；比率只在团队层出（docs/01 5.3）。
+ *
+ * 管理员标记**不解锁**这个页签：团队层指标是产品这个角色的能力，
+ * 后端 can_view_team_metrics 只看 role。前端多给一个页签 = 必然 403。
  */
 export function canSeeTeamMetrics(role, isAdmin = false) {
-  if (isAdmin || role === 'admin') return true
+  if (role === 'admin') return true
   return role === 'product'
 }
 
@@ -88,8 +106,13 @@ export function canSeeTeamMetrics(role, isAdmin = false) {
  *
  * 产品看得到空间列表（有哪些空间、里面有哪些项目），
  * 但加人删空间这些写操作仍然只有管理员能做 —— 后端也这么判。
+ *
+ * 管理员标记**能**解锁空间（标记给的就是「管空间」）：
+ * 后端 POST /api/spaces 的门禁是 assert_is_admin（含标记），
+ * 所以读也必须认标记 —— 否则会出现「能建不能看」的自相矛盾。
  */
 export function canSeeSpaces(role, isAdmin = false) {
-  if (isAdmin || role === 'admin') return true
+  if (role === 'admin') return true
+  if (isAdmin) return true
   return role === 'product'
 }

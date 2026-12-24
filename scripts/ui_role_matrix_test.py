@@ -449,6 +449,76 @@ def main() -> int:
         )
 
         # ---------------------------------------------------------------
+        print("\n### 5f. 「提交验收」按钮跟后端同一套规则")
+        # ---------------------------------------------------------------
+        # 前端曾按**全局** role 判能不能提交，而后端按**项目级**角色判
+        # （权限随项目走）——两边规则不一样，前端就会给一个点了必定 403 的按钮。
+        # 现在规则只有一份，在后端：overview 接口每行带 can_submit。
+        # 这里盯两件事：按钮显隐与后端一致；真的能提交成功。
+        as_user(page, ADMIN, f"/projects/{proj2}")
+        page.wait_for_timeout(1800)
+        admin_rows = api(f"/api/projects/{proj2}/overview", ADMIN).get("assignments", [])
+        ok(
+            any(r.get("can_submit") for r in admin_rows),
+            "管理员在概览里看得到 can_submit（后端算的）",
+        )
+        # 研发（项目内角色 dev）在概览里也能提交自己那条
+        dev_rows = api(f"/api/projects/{proj2}/overview", "dev").get("assignments", [])
+        own = [r for r in dev_rows if r.get("dev_id") == dev_id]
+        ok(
+            own and all(r.get("can_submit") for r in own),
+            f"研发对自己的接手记录 can_submit=True（实际 {[r.get('can_submit') for r in own]}）",
+        )
+        # 研发看不到别人的那条
+        others = [r for r in dev_rows if r.get("dev_id") != dev_id]
+        ok(
+            all(not r.get("can_submit") for r in others),
+            "研发对别人的接手记录 can_submit=False",
+        )
+        # 项目级角色改成 qa 后，原本不能提交的也能提交了（后端说了算）
+        api(f"/api/project-members/{proj2}/{dev_id}/role", ADMIN, "POST", {"role": "qa"})
+        dev_rows2 = api(f"/api/projects/{proj2}/overview", "dev").get("assignments", [])
+        ok(
+            all(r.get("can_submit") for r in dev_rows2),
+            f"标成项目内测试后所有接手记录都能提交（实际 {[r.get('can_submit') for r in dev_rows2]}）",
+        )
+
+        # ---------------------------------------------------------------
+        print("\n### 5e. 管理员标记（users.is_admin）前后端语义一致")
+        # ---------------------------------------------------------------
+        # 标记持有者（role=dev + is_admin=True）看得到的每个入口，后端都得真允许。
+        # 之前的偏差：前端把标记当万能钥匙（给全部菜单），后端却只看 role ——
+        # 于是他看到「验收」「度量」入口，进去必定 403；空间更是「能建不能看」。
+        ok(
+            api_status(f"/api/admin/users/{dev_id}/admin", ADMIN, "POST",
+                       {"is_admin": True})[0] == 200,
+            "把研发设为管理员成功",
+        )
+        me_flagged = api("/api/auth/me", "dev")
+        ok(me_flagged.get("is_admin") is True and me_flagged.get("role") == "dev",
+           f"标记生效但角色不变（role={me_flagged.get('role')}）")
+
+        as_user(page, "dev", "/projects")
+        page.wait_for_timeout(1600)
+        flagged_menu = sidebar_labels(page)
+        ok("人员" in flagged_menu, "标记持有者能看到「人员」入口（管人是标记给的权限）")
+        ok("空间" in flagged_menu, "标记持有者能看到「空间」入口（管空间是标记给的权限）")
+        ok("验收" not in flagged_menu,
+           f"标记持有者**看不到**「验收」入口（判结论是角色能力，后端只放 qa/product/admin）")
+        ok("度量" not in flagged_menu,
+           f"标记持有者**看不到**「度量」入口（团队指标是角色能力，后端只放 product/admin）")
+
+        # 后端也要真的对得上：空间能读能写，团队指标与判结论被拒
+        st_space, _ = api_status("/api/spaces", "dev", "GET")
+        ok(st_space == 200, f"标记持有者能读空间列表（实际 {st_space}）")
+        st_team, _ = api_status("/api/metrics/team", "dev", "GET")
+        ok(st_team == 403, f"标记持有者看不了团队指标（实际 {st_team}，期望 403）")
+
+        # 恢复原状（免得影响后面的用例）
+        api_status(f"/api/admin/users/{dev_id}/admin", ADMIN, "POST",
+                   {"is_admin": False})
+
+        # ---------------------------------------------------------------
         print("\n### 6. 没有 JS 异常")
         # ---------------------------------------------------------------
         ok(not errs, f"全程无 JS 异常（{errs}）")
