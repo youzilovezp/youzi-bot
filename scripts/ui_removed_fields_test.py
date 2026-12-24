@@ -76,11 +76,22 @@ def main() -> int:
         page.wait_for_timeout(1500)
         ok("按验收轮次" not in page.locator("body").inner_text(), "空间页不再有按验收轮次计算的说明")
 
-        # 老链接 /acceptance 跳转回看板
+        # /acceptance：2026-12-24 恢复了验收界面（原始需求 3）。
+        # 这个脚本当初锁的是「界面已移除」，现在锁的是「界面已恢复且权限对」：
+        #   - qa / lead 能进，能看到轮次表；
+        #   - pm / 研发进不去，侧栏也没有这个入口。
         page.goto(f"{UI}/acceptance")
         page.wait_for_timeout(1200)
-        ok(page.url.split("?")[0].endswith("/board"), f"/acceptance 跳回看板（{page.url}）")
-        ok("验收" not in page.locator(".n-menu").inner_text().replace("验收人", ""), "侧栏无验收入口")
+        ok(page.url.split("?")[0].endswith("/acceptance"), f"/acceptance 是独立页面（{page.url}）")
+        # 当前身份是 pm（这个脚本全程用 pm）：不是 qa / lead → 只看到权限说明
+        ok(
+            page.locator(".notice-banner").count() > 0,
+            "pm 访问 /acceptance 看到「没有验收权限」说明",
+        )
+        ok(
+            page.locator(".n-menu").get_by_text("验收", exact=True).count() == 0,
+            "pm 侧栏无验收入口（只有 qa / lead 能判结论）",
+        )
 
         ok(not errs, f"全程无 JS 异常（{errs[:3]}）")
         ctx.close()

@@ -434,8 +434,11 @@ def main() -> None:
         ok(page.locator(".health-grid .kpi-value").count() >= 3, "概览显示健康度数值卡")
         ok(page.locator("#progress-body").count() == 0 and "进展流水" not in page.locator(".ov-root").inner_text(),
            "概览不再显示「进展流水」区块（已按用户要求移除）")
-        ok(page.locator(".ov-root button", has_text="提交验收").count() == 0,
-           "概览不再有「提交验收」按钮")
+        # 2026-12-24：验收流程的界面恢复了（原始需求 3）。
+        # 可见性条件与后端 assert_can_submit 一致：本项目在手的研发 / 本项目 PM / 管理员。
+        # 这里是 pm 且本人是项目负责人 → 按钮该在。
+        ok(page.locator(".ov-root button", has_text="提交验收").count() >= 1,
+           "概览有「提交验收」按钮（验收流程界面已恢复）")
 
         # 加里程碑（里程碑默认收在折叠区里，先展开）
         ms_before = len(api(f"/api/projects/{proj}/overview", pm)["milestones"])
@@ -659,11 +662,18 @@ def main() -> None:
         action_btn = page.locator(".bl-card .bl-card-act")
         ok(action_btn.count() >= 1, "看板卡片直出主操作按钮（键盘替代路径）")
 
-        print("\n### 9. 独立验收页已移除：/acceptance 老链接跳回看板")
+        print("\n### 9. 验收页：/acceptance 是真实页面（2026-12-24 恢复）")
+        # 2026-12-23 曾把验收界面整个移除，导致「研发提交验收 → 验收人判结论」
+        # 这条原始需求只剩 API 没入口。2026-12-24 恢复并加了浏览器回归
+        # （scripts/ui_acceptance_flow_test.py）。
         page.goto(f"{UI}/acceptance?filter=all")
         page.wait_for_timeout(1500)
-        ok(page.url.split("?")[0].endswith("/board"), f"/acceptance 跳转回看板（{page.url}）")
-        ok(page.locator(".n-menu").get_by_text("验收", exact=True).count() == 0, "侧栏没有验收轮次入口")
+        ok(page.url.split("?")[0].endswith("/acceptance"), f"/acceptance 是独立页面（{page.url}）")
+        ok(page.locator("h2", has_text="验收轮次").count() > 0, "验收页打开了（标题是「验收轮次」）")
+        # 侧栏「验收」入口只给 qa / lead —— 走到这一步时身份是 qa（步骤 8 切过来的），
+        # 所以应该看到。pm / 研发看不到，由 ui_acceptance_flow_test.py 盯。
+        ok(page.locator(".n-menu").get_by_text("验收", exact=True).count() >= 1,
+           "qa 侧栏有「验收」入口（只有 qa / lead 能判结论）")
 
         print("\n### 10. 度量页")
         check_metrics(Ctx(

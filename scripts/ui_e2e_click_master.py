@@ -164,8 +164,8 @@ def main() -> int:
         page.wait_for_timeout(800)
         ok(f"project={pid}" in page.url, f"打开的是这个项目自己的看板（{page.url}）")
 
-        # ==================== 2. 指派研发 → 验收打回生成工单（界面已移除验收入口，后端接口造轮次） ====================
-        print("\n### 2. 概览指派研发 → 后端验收打回生成工单（验收轮次界面已移除）")
+        # ==================== 2. 指派研发 → 提交验收 → 验收打回生成工单 ====================
+        print("\n### 2. 概览指派研发 → 点「提交验收」→ 验收人判打回生成工单")
         # 概览真实点击「指派」
         as_user(page, "dev", f"/projects/{pid}?tab=overview")
         page.wait_for_selector("#ms-name", timeout=10000)
@@ -174,16 +174,36 @@ def main() -> int:
         pick_in(asg_area, "研发", "xiaoquer")
         asg_area.locator("button", has_text="指派").click()
         page.wait_for_timeout(1500)
-        ok(page.locator(".ov-root button", has_text="提交验收").count() == 0, "概览不再有「提交验收」按钮")
 
-        # 后端接口提交验收并判打回（历史轮次接口保留）
+        # 2026-12-24：验收流程的界面恢复了（原始需求 3）。
+        # 这里改成**真实点击**，不再走后端接口 —— 2026-12-23 移除界面时这段是
+        # api("/api/commands/submit-acceptance", ...)，直接绕过了界面，
+        # 所以「界面能不能发起验收」从来没被测过。
+        ok(page.locator(".ov-root button", has_text="提交验收").count() >= 1,
+           "概览有「提交验收」按钮（验收流程界面已恢复）")
+        page.locator(".ov-root button", has_text="提交验收").first.click()
+        page.wait_for_timeout(2000)
+
+        # 回读后端：轮次真的建出来了
         ov = api(f"/api/projects/{pid}/overview", "dev")
         asg = next(a for a in ov["assignments"] if a["dev_id"] and a["in_hand"])
-        rnd = api("/api/commands/submit-acceptance", "dev", "POST", {"project_id": pid, "assignment_id": asg["id"]})
-        api(f"/api/commands/reject-round?round_id={rnd['round_id']}", "qa", "POST", {
-            "summary": "登录主流程验收不通过",
-            "issues": [{"title": ISSUE_TITLE, "severity": "P2", "responsibility": "研发", "assignee_id": asg["dev_id"]}],
-        })
+        rounds = api(f"/api/projects/{pid}/rounds", "dev")
+        ok(len(rounds) == 1 and rounds[0]["result"] == "待验收",
+           f"点「提交验收」后建出了待验收轮次（{len(rounds)} 条）")
+
+        # 切到验收人，在「验收」页点「判打回」
+        as_user(page, "qa", "/acceptance")
+        page.wait_for_timeout(1500)
+        target = page.locator(".vxe-body--row").filter(
+            has=page.locator("button", has_text="判打回")
+        ).first
+        ok(target.count() > 0, "验收页看到待验收轮次")
+        target.locator("button", has_text="判打回").first.click()
+        page.wait_for_timeout(900)
+        page.locator("input[id^='issue-title-']").first.fill(ISSUE_TITLE)
+        page.locator(".rej-foot button", has_text="打回并生成工单").first.click()
+        page.wait_for_timeout(2000)
+
         fus = api(f"/api/follow-ups?project_id={pid}", "qa")
         fu = next((x for x in fus if x["title"] == ISSUE_TITLE), None)
         ok(fu is not None and fu["status"] == "待处理", f"判打回自动生成了待处理工单「{ISSUE_TITLE}」")
