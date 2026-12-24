@@ -314,9 +314,18 @@
         min-width="180"
         :formatter="({ cellValue }) => formatDateTime(cellValue)"
       />
-      <vxe-column title="操作" width="190">
+      <vxe-column title="操作" width="230">
         <template #default="{ row }">
           <div class="action-cell">
+            <n-button
+              v-if="row.in_hand && canSubmit(row)"
+              size="small"
+              type="primary"
+              :disabled="busyId === row.id"
+              @click="submitAcceptance(row)"
+            >
+              提交验收
+            </n-button>
             <n-button
               v-if="row.in_hand"
               size="small"
@@ -560,6 +569,50 @@ async function submitAssignment() {
 
 async function endAsg(row) {
   await runRowWrite(row, () => api.endAssignment(row.id), '接手已结束')
+}
+
+/** 谁能提交验收：与后端 assert_can_submit 一致（本项目研发 / 本项目 PM / 管理员） */
+function canSubmit(row) {
+  const u = currentUser.value
+  if (!u || !row.in_hand) return false
+  const role = u.role
+  const uid = u.user_id || u.id
+  if (role === 'lead') return true
+  if (role === 'pm') return data.value?.project?.pm_id === uid
+  if (role === 'dev') return row.dev_id === uid
+  return false
+}
+
+/** 取最新一份需求文档的版本号，随这一轮一起记下来 */
+async function latestDocVersion() {
+  try {
+    const docs = await api.projectDocs(props.projectId)
+    const row = docs.find((d) => d.version)
+    return row?.version || null
+  } catch {
+    // 文档版本只是快照，拉不到不挡提交
+    return null
+  }
+}
+
+async function submitAcceptance(row) {
+  if (busy.value || busyId.value) return
+  const docVersion = await latestDocVersion()
+  busyId.value = row.id
+  try {
+    const res = await api.submitAcceptance({
+      project_id: props.projectId,
+      assignment_id: row.id,
+      doc_version: docVersion,
+    })
+    notify.success(`已提交第 ${res.round_no} 轮验收，等验收人判结论`)
+    await load()
+    emit('changed')
+  } catch (e) {
+    notify.error(e)
+  } finally {
+    busyId.value = null
+  }
 }
 
 watch(

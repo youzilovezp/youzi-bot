@@ -318,6 +318,12 @@ const menuOptions = computed(() => {
     { label: '项目', key: '/projects', icon: () => navIcon('projects') },
     { label: '缺陷', key: '/defects', icon: () => navIcon('defects') },
   ]
+  // 「验收」只有验收人（qa）与管理员看得到：后端 assert_can_verdict 只放这两人，
+  // 研发看到入口点下去必然 403，不如不露。lead 是管理员，天然包含在内。
+  const canVerdict = ['qa', 'lead'].includes(currentUser.value?.role)
+  if (canVerdict) {
+    business.splice(2, 0, { label: '验收', key: '/acceptance', icon: () => navIcon('acceptance') })
+  }
   const manage = [{ label: '度量', key: '/metrics', icon: () => navIcon('metrics') }]
   // 人员 / 空间是管理员专属：其他人连菜单入口都不该看到。
   // 管理员不再只看 role='lead'：任何角色成员都可以被设为管理员
