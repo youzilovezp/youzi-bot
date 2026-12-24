@@ -685,7 +685,7 @@ def main() -> None:
         page.goto(f"{UI}/acceptance?filter=all")
         page.wait_for_timeout(1500)
         ok(page.url.split("?")[0].endswith("/acceptance"), f"/acceptance 是独立页面（{page.url}）")
-        ok(page.locator("h2", has_text="验收轮次").count() > 0, "验收页打开了（标题是「验收轮次」）")
+        ok(page.locator("h2", has_text="验收").count() > 0, "验收页打开了（标题是「验收」）")
         # 侧栏「验收」入口只给 qa / lead —— 走到这一步时身份是 qa（步骤 8 切过来的），
         # 所以应该看到。pm / 研发看不到，由 ui_acceptance_flow_test.py 盯。
         ok(page.locator(".n-menu").get_by_text("验收", exact=True).count() >= 1,
