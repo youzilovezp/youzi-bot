@@ -11,6 +11,9 @@
         <p class="pm-page-sub">
           管理员可新建账号、调整角色、停用或启用账号、重置密码。
         </p>
+        <!-- 权限类说明是「首次进入即知」的那一类：管理员进来也要知道自己管的是全局台账，
+             不是某个项目的人。非管理员看的是上面那条横幅（更直接的「你没这个权限」）。 -->
+        <p class="note users-perm-note">只有管理员能管这里；管理员的任何改动都会记进审计。</p>
       </div>
       <div class="pm-page-actions">
         <n-checkbox v-model:checked="showInactive" aria-label="显示已停用">显示已停用</n-checkbox>
