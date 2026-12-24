@@ -240,10 +240,10 @@ onMounted(load)
 }
 /* 缺陷入口：需求行上的「缺陷 N」就是去缺陷页看这条需求的缺陷 */
 .req-defect-link {
-  border: 1px solid var(--bl-warn-soft, #f0a020);
+  border: 1px solid var(--bl-warn-soft);
   border-radius: var(--pm-radius, 4px);
-  background: var(--bl-warn-soft, #f0a020);
-  color: var(--bl-warn, #b96a00);
+  background: var(--bl-warn-soft);
+  color: var(--bl-warn);
   font-size: var(--pm-text-caption, 12px);
   font-weight: 500;
   padding: 0 8px;
@@ -251,6 +251,6 @@ onMounted(load)
   cursor: pointer;
   white-space: nowrap;
 }
-.req-defect-link:hover { border-color: var(--bl-warn, #b96a00); }
-.req-defect-link:focus-visible { outline: 2px solid var(--pm-accent, #1677ff); outline-offset: 2px; }
+.req-defect-link:hover { border-color: var(--bl-warn); }
+.req-defect-link:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 2px; }
 </style>

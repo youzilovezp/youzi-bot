@@ -283,8 +283,8 @@ onMounted(load)
   cursor: pointer;
 }
 .sv-del:hover {
-  background: var(--pm-danger-soft, #fdecea);
-  color: var(--pm-danger, #d03050);
+  background: var(--pm-danger-soft);
+  color: var(--pm-danger);
 }
 .sv-del:focus-visible {
   outline: 2px solid var(--pm-accent);
