@@ -94,6 +94,7 @@
           清空筛选
         </button>
         <span class="bl-tools-spacer"></span>
+        <SavedViews :config="savedViewConfig" :on-apply="applySavedView" />
         <n-button size="small" quaternary :loading="loading" @click="reload">刷新</n-button>
       </div>
     </header>
@@ -192,6 +193,7 @@ import CreateFollowUpModal from '../components/CreateFollowUpModal.vue'
 import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
 import RejectFollowUpModal from '../components/RejectFollowUpModal.vue'
 import { currentUser } from '../auth.js'
+import SavedViews from '../components/SavedViews.vue'
 
 const TABS = [
   { key: 'board', label: '看板' },
@@ -397,6 +399,53 @@ function clearFilters() {
   filters.q = ''
   filters.assignee = null
   router.replace({ query: { ...route.query, mine: undefined, requirement: undefined } })
+}
+
+// ---- 保存视图 ----
+// 存的是「怎么筛」而不是「筛出哪几行」：行会变，筛选条件才是可复用的。
+// 连人名 / 空间名一起存，列表里不用反查 id 就能看懂这个视图是什么。
+const savedViewConfig = computed(() => {
+  const assigneeName =
+    assigneeOptions.value.find((o) => o.value === filters.assignee)?.label || null
+  const spaceName =
+    mySpaces.value.find((s) => s.id === spaceId.value)?.name || null
+  const projectName =
+    spaceProjects.value.find((p) => p.id === scopeId.value)?.name || null
+  return {
+    q: filters.q || null,
+    assignee: filters.assignee || null,
+    assigneeName,
+    space: spaceId.value || null,
+    spaceName,
+    project: scopeId.value === 'all' ? null : scopeId.value,
+    projectName,
+    mine: myScope.value === 'mine' ? '1' : null,
+    view: view.value,
+  }
+})
+
+/** 点视图：把 config 里的筛选回填成当前筛选，并把范围切到视图指定的范围。
+ *
+ * 只改 URL，不直接改 filters —— filters 变了会触发 watch(filters) 反向写回 URL，
+ * 两边同时改就会互相覆盖（先写 URL 的那次带着旧的其它筛选，被 watch 冲掉）。
+ * 只走 URL 这条路：URL 是唯一真相源，route.query 的 watcher 会把 filters 同步过来。
+ */
+function applySavedView(v) {
+  const c = v.config || {}
+  const next = { ...route.query }
+  next.q = c.q || undefined
+  next.assignee = c.assignee || undefined
+  next.mine = c.mine || undefined
+  next.view = c.view || undefined
+  // 需求筛选是「从卡片点进来」的临时上下文，换视图时应该丢掉
+  next.requirement = undefined
+  if (c.space) {
+    next.space = c.space
+    next.project = c.project || undefined
+  } else if (c.project) {
+    next.project = c.project
+  }
+  router.replace({ query: next })
 }
 
 function uniqueOptions(key) {
