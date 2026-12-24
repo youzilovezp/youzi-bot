@@ -13,9 +13,9 @@
 - 空间「示例空间」：四个默认账号都是成员
 - 项目「官网改版（示例）」：负责人 sunhuaxiu（PM）、看板状态「正常进度」、
   指派 xiaoquer（研发）主责；看板与表格由 项目 1:1 自动配好
-- 需求 2 条（各带 1 篇需求文档，1:1）：「首页改版」「登录与注册」
+- 需求 6 条（各带 1 篇需求文档，1:1）：「首页改版」「登录与注册」+ 4 条带卡片的
 - 缺陷 3 条：待处理 / 处理中 / 已关闭 各一
-- 看板卡片 4 张：「待处理 / 处理中 / 待确认 / 已关闭」各一，挂在需求上
+- 看板卡片 4 张（需求自带的那张）：「待处理 / 处理中 / 待确认 / 已关闭」各一
 - 里程碑 2 个：「需求评审」已完成、「首次上线」未开始
 
 入口：
@@ -52,6 +52,22 @@ def _has_any_business_data(session: Session) -> bool:
         if session.query(model).first() is not None:
             return True
     return False
+
+
+def _card(session: Session, req: dict) -> fu_create_svc.CreateFollowUpResult:
+    """需求自带的那张卡片（需求 : 卡片 = 1 : 1）。
+
+    建需求时卡片就自动生成了，这里只是把它取出来给后续推进用。
+    """
+    card_id = req.get("card_id")
+    if not card_id:
+        raise RuntimeError(f"需求「{req.get('title')}」没有自动带上卡片")
+    card = session.get(FollowUp, card_id)
+    if card is None:
+        raise RuntimeError(f"需求「{req.get('title')}」的卡片找不到")
+    return fu_create_svc.CreateFollowUpResult(
+        follow_up_id=card.id, code=card.code, status=card.status
+    )
 
 
 def seed_sample_data(session: Session) -> dict | None:
@@ -109,7 +125,11 @@ def seed_sample_data(session: Session) -> dict | None:
         session, pm, pid, "首次上线", planned_at=today + timedelta(days=14)
     )
 
-    # 4) 需求：每条需求自带它唯一的需求文档（1:1）
+    # 4) 需求：每条需求自带它唯一的需求文档（1:1）+ 它自己那张卡片
+    #
+    # 卡片就是需求的另一种展示（需求 : 卡片 = 1 : 1），所以下面每建一条需求，
+    # 它那张卡片就自动有了；卡片的状态（待处理 / 处理中 / 待确认 / 已关闭）
+    # 由这条需求自己那张卡推进。
     req_home = req_svc.create_requirement(
         session,
         pm,
@@ -117,6 +137,8 @@ def seed_sample_data(session: Session) -> dict | None:
         title="首页改版",
         doc_url="https://example.com/docs/homepage",
         doc_version="v1.0",
+        assignee_id=dev.id,
+        severity="P2",
     )
     req_login = req_svc.create_requirement(
         session,
@@ -125,6 +147,46 @@ def seed_sample_data(session: Session) -> dict | None:
         title="登录与注册",
         doc_url="https://example.com/docs/login",
         doc_version="v1.0",
+        assignee_id=dev.id,
+        severity="P2",
+    )
+    req_pending = req_svc.create_requirement(
+        session,
+        pm,
+        project_id=pid,
+        title="首页大图加载很慢",
+        detail="首屏大图 3MB，要 5 秒才出来",
+        assignee_id=dev.id,
+        severity="P2",
+        source="线上",
+    )
+    req_doing = req_svc.create_requirement(
+        session,
+        pm,
+        project_id=pid,
+        title="导航栏在 1366 宽度下折行",
+        detail="笔记本常见宽度下菜单掉到第二行",
+        assignee_id=dev.id,
+        severity="P2",
+    )
+    req_checking = req_svc.create_requirement(
+        session,
+        pm,
+        project_id=pid,
+        title="联系表单在 Safari 下点不动",
+        detail="Safari 浏览器里提交按钮没有响应",
+        assignee_id=dev.id,
+        severity="P1",
+        source="客户",
+    )
+    req_closed = req_svc.create_requirement(
+        session,
+        pm,
+        project_id=pid,
+        title="页脚版权年份写错了",
+        detail="页脚还是去年的年份",
+        assignee_id=dev.id,
+        severity="P3",
     )
 
     # 5) 缺陷：待处理 / 处理中 / 已关闭 各一
@@ -158,56 +220,16 @@ def seed_sample_data(session: Session) -> dict | None:
     )
     defects_svc.update_defect(session, qa, d_closed["id"], {"status": "已关闭"})
 
-    # 6) 看板卡片：四种状态各一张，各自挂到需求上
-    f_pending = fu_create_svc.create_follow_up(
-        session,
-        pm,
-        title="首页大图加载很慢",
-        detail="首屏大图 3MB，要 5 秒才出来",
-        source="线上",
-        severity="P2",
-        project_id=pid,
-        assignee_id=dev.id,
-        requirement_id=req_home["id"],
-    )
-    f_doing = fu_create_svc.create_follow_up(
-        session,
-        pm,
-        title="导航栏在 1366 宽度下折行",
-        detail="笔记本常见宽度下菜单掉到第二行",
-        source="日常",
-        severity="P2",
-        project_id=pid,
-        assignee_id=dev.id,
-        requirement_id=req_home["id"],
-    )
+    # 6) 看板卡片：需求自带的那张卡片推进到四种状态各一
+    f_pending = _card(session, req_pending)
+    f_doing = _card(session, req_doing)
     fu_start_svc.start_follow_up(session, dev, f_doing.follow_up_id)
 
-    f_checking = fu_create_svc.create_follow_up(
-        session,
-        pm,
-        title="联系表单在 Safari 下点不动",
-        detail="Safari 浏览器里提交按钮没有响应",
-        source="客户",
-        severity="P1",
-        project_id=pid,
-        assignee_id=dev.id,
-        requirement_id=req_login["id"],
-    )
+    f_checking = _card(session, req_checking)
     fu_start_svc.start_follow_up(session, dev, f_checking.follow_up_id)
     cmd_svc.resolve_follow_up(session, dev, f_checking.follow_up_id)
 
-    f_closed = fu_create_svc.create_follow_up(
-        session,
-        pm,
-        title="页脚版权年份写错了",
-        detail="页脚还是去年的年份",
-        source="日常",
-        severity="P3",
-        project_id=pid,
-        assignee_id=dev.id,
-        requirement_id=req_login["id"],
-    )
+    f_closed = _card(session, req_closed)
     fu_start_svc.start_follow_up(session, dev, f_closed.follow_up_id)
     cmd_svc.resolve_follow_up(session, dev, f_closed.follow_up_id)
     cmd_svc.verify_follow_up(session, qa, f_closed.follow_up_id, passed=True)
