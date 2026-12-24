@@ -40,9 +40,9 @@ def start_follow_up(session: Session, actor: User, follow_up_id: str) -> StartRe
         raise NotFound(f"工单不存在: {follow_up_id}")
     _reject_superseded(session, fu)
 
-    # 权限：与 resolve_follow_up 一致（被指派的研发 / 验收人 / lead）
+    # 权限：与 resolve_follow_up 一致（被指派的研发 / 测试 / 管理员）
     role = actor.role
-    if role not in ("qa", "lead") and fu.assignee_id != actor.id:
+    if role not in ("qa", "admin") and fu.assignee_id != actor.id:
         raise perm.PermissionDenied("只有这张工单的负责人能开始处理")
 
     if not follow_up_can_transition(fu.status, "处理中"):

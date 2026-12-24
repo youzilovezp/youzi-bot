@@ -35,6 +35,7 @@ from pmtool.models import (
 )
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
+from pmtool.services import project_members as pm_svc
 from pmtool.services.commands_base import enqueue_notice
 
 # 需求文档正文快照的字数上限（纯文本，防把整本需求书塞进来）
@@ -57,8 +58,13 @@ class LedgerNotFound(LedgerError):
 def assert_can_maintain(session: Session, actor: User, project_id: str) -> Project:
     """校验「能否维护这个项目的台账」。返回项目对象。
 
-    规则：项目负责人（projects.pm_id，不论本人角色）维护自己负责的项目；
-    管理员（lead / is_admin）全部可以。其它人越权 403。
+    规则（2026-12-24 角色改造后）：
+    - 管理员（admin / is_admin）全部可以；
+    - 项目负责人（projects.pm_id，不论本人角色）可以；
+    - **项目级成员**（project_members 里有他）也可以 ——
+      权限随项目走：他在项目里是什么身份，就能在项目里做什么。
+      没有这条的话，权限只能全局一刀切，换个项目就得换个人。
+    - 其它人越权 403。
     """
     project = session.get(Project, project_id)
     if project is None:
@@ -68,8 +74,10 @@ def assert_can_maintain(session: Session, actor: User, project_id: str) -> Proje
         return project
     if project.pm_id and project.pm_id == actor.id:
         return project
+    if perm.project_role(session, project_id, actor.id):
+        return project
     raise perm.PermissionDenied(
-        "只有项目负责人或管理员能维护这个项目的台账"
+        "只有项目成员、项目负责人或管理员能维护这个项目的台账"
     )
 
 
@@ -93,7 +101,7 @@ def create_project(
     end_date: date | None = None,
     space_id: str | None = None,
 ) -> ProjectResult:
-    """建项目。只有项目负责人角色（PM）/ 管理员能建（与既有权限矩阵一致）。
+    """建项目。只有管理员能建（B1 决策：去掉 pm 角色后，建项目归管理员）。
 
     负责人默认创建人自己（不选 pm_id 时一律回落到 actor.id，不再出现空负责人），
     负责人候选不限角色；建完项目的人对自己负责的项目的台账有维护权限。
@@ -101,9 +109,9 @@ def create_project(
     space_id 可选：从看板的「添加卡片 → 新建项目」建项目时直接落到当前空间，
     不用分两步建完再挪（权限仍按建项目规则，不因传了 space_id 放宽）。
     """
-    if actor.role != "pm" and not perm.is_admin(actor):
+    if not perm.is_admin(actor):
         raise perm.PermissionDenied(
-            "只有 PM 和管理员能建项目"
+            "只有管理员能建项目"
         )
 
     space = None
@@ -148,7 +156,18 @@ def create_project(
         },
         actor.id,
     )
+    _init_project_members(session, proj.id, owner_id, actor.id)
     return ProjectResult(id=proj.id, name=proj.name, pm_id=proj.pm_id)
+
+
+def _init_project_members(
+    session: Session,
+    project_id: str,
+    owner_id: str | None,
+    creator_id: str | None = None,
+) -> None:
+    """建项目时初始化项目级成员（权限随项目走）。"""
+    pm_svc.init_project_members(session, project_id, owner_id, creator_id)
 
 
 # ---------------------------------------------------------------------------
@@ -170,11 +189,17 @@ def assign_dev(
     role: str = "主责",
     assigned_at: datetime | None = None,
 ) -> AssignmentResult:
-    """指派研发（新建 dev_assignment）。PM 所管项目 / lead。
+    """指派研发（新建 dev_assignment）。**仅管理员**。
+
+    B1 决策（2026-12-24）：去掉 pm 角色后，建项目与指派研发都归管理员。
+    这里不用 assert_can_maintain（那个允许项目成员维护台账）——
+    指派是**业绩归属单元**，谁能指派谁负责，权限必须收紧到管理员。
 
     注意：dev_assignment 是业绩归属单元，`origin_assignment_id` 指向它，
     所以这里**不覆盖**已有接手记录（转手 = 先结束旧记录再建新的）。
     """
+    if not perm.is_admin(actor):
+        raise perm.PermissionDenied("只有管理员能指派研发")
     assert_can_maintain(session, actor, project_id)
 
     if role not in ("主责", "协作"):
@@ -209,6 +234,10 @@ def assign_dev(
     )
     session.add(asg)
     session.flush()
+
+    # 被指派 = 他在这个项目里是研发：项目成员表要跟上，
+    # 否则他在项目里没有身份，提交验收会被门禁拦掉。
+    pm_svc.sync_assignment(session, project_id, dev_id)
 
     audit_svc.record_changes(
         session,

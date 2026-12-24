@@ -21,7 +21,7 @@ from pmtool.services import audit as audit_svc
 from pmtool.services.commands_base import CommandError, NotFound
 from pmtool.services.permissions import PermissionDenied
 
-EDITOR_ROLES = ("pm", "qa", "lead")
+EDITOR_ROLES = ("qa", "product", "admin")
 
 
 @dataclass(frozen=True)
@@ -56,7 +56,7 @@ def set_follow_up_due(
     if fu.superseded_by:
         raise CommandError("这条记录已被纠正替代，改它的截止日期没有意义")
     if actor.id != fu.assignee_id and actor.role not in EDITOR_ROLES:
-        raise PermissionDenied("只有负责人本人或 pm / qa / lead 能定截止日期")
+        raise PermissionDenied("只有负责人本人或测试、产品、管理员能定截止日期")
 
     new_due = _parse_due(due_at)
     old_due = fu.due_at

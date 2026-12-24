@@ -52,8 +52,8 @@ DEFAULT_ROUTES: dict[str, EventRoute] = {
     "dev.assigned": EventRoute(),
     # 指派工单负责人 → 只通知被指派的负责人本人（payload 里带 assignee_id）
     "follow_up.assigned": EventRoute(),
-    # 投递失败告警 → 只给 lead（系统告警，给运维看的）
-    "system.notify_failed": EventRoute(roles=("lead",)),
+    # 投递失败告警 → 只给管理员（系统告警，给运维看的）
+    "system.notify_failed": EventRoute(roles=("admin",)),
 }
 
 

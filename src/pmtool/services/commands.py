@@ -137,12 +137,12 @@ def resolve_follow_up(
         raise NotFound(f"工单不存在: {follow_up_id}")
     _reject_superseded(session, fu)
 
-    # 权限：被指派的研发 / 验收人 / lead
+    # 权限：被指派的研发 / 测试 / 管理员
     role = actor.role
-    if role not in ("qa", "lead") and fu.assignee_id != actor.id:
+    if role not in ("qa", "admin") and fu.assignee_id != actor.id:
         raise perm.PermissionDenied("只有这张工单的负责人能提交复验")
 
-    # 业绩字段不得由非 lead 指定：resolved_at 是修复时长的输入（矩阵 1.1）
+    # 业绩字段不得由非管理员指定：resolved_at 是修复时长的输入（矩阵 1.1）
     perm.assert_can_specify_timestamps(actor, resolved_at)
 
     if not follow_up_can_transition(fu.status, "待确认"):

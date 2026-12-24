@@ -309,15 +309,15 @@ def resolve_mock_identity(session: Session, as_user: str | None = None) -> MockI
     if admin is not None:
         return _by_user(admin)
 
-    # 没有 admin（自定义库）：退到唯一一个 lead，再退到唯一用户
-    leads = (
+    # 没有 admin（自定义库）：退到唯一一个管理员，再退到唯一用户
+    admins = (
         session.query(User)
-        .filter(User.role == "lead", User.active.is_(True))
+        .filter(User.role == "admin", User.active.is_(True))
         .order_by(User.created_at)
         .all()
     )
-    if len(leads) == 1:
-        return _by_user(leads[0])
+    if len(admins) == 1:
+        return _by_user(admins[0])
 
     all_users = session.query(User).order_by(User.created_at).all()
     if len(all_users) == 1:

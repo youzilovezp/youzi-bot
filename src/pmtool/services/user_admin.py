@@ -5,16 +5,16 @@
 建号只能跑 SQL 脚本，界面上完全无法维护。
 
 权限（矩阵 1.1 的延伸，写在 docs/01 §2.9 之后）：
-- 建号 / 改角色 / 停用 / 设管理员：管理员（role='lead' 或 users.is_admin，
+- 建号 / 改角色 / 停用 / 设管理员：管理员（role='admin' 或 users.is_admin，
   任何角色成员都可以被设为管理员 —— 见 permissions.is_admin）
-- PM：可以建号与改**自己团队的**普通成员吗？**不能**。
-  矩阵里 PM 的权限范围是「自己管的项目」，人员管理是全局台账，
-  混进来会让 PM 能给自己升权（把自己改成 lead）。所以只有 lead 能管人。
+- 产品：可以建号与改**自己团队的**普通成员吗？**不能**。
+  矩阵里产品的权限范围是「自己管的项目」，人员管理是全局台账，
+  混进来会让产品能给自己升权（把自己改成 admin）。所以只有管理员能管人。
 - 改自己的密码：任何登录用户（本人）
-- lead 可以重置别人的密码
+- 管理员可以重置别人的密码
 
-**为什么 PM 不能建号**：角色是权限的根。PM 若能建号并指定 role='lead'，
-就等于自己给自己提权，矩阵形同虚设。所以人员管理是 lead 单点职责。
+**为什么产品不能建号**：角色是权限的根。产品若能建号并指定 role='admin'，
+就等于自己给自己提权，矩阵形同虚设。所以人员管理是管理员单点职责。
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from pmtool.services import audit as audit_svc
 from pmtool.services import passwords as pwd
 from pmtool.services import permissions as perm
 
-VALID_ROLES = ("dev", "pm", "qa", "lead")
+VALID_ROLES = ("dev", "qa", "product", "admin")
 
 
 class UserManagementError(Exception):
@@ -72,7 +72,7 @@ def _to_result(u: User) -> UserResult:
 def assert_can_manage_users(actor: User) -> None:
     """人员管理是全局台账，只有管理员能做。
 
-    管理员 = role='lead' 或 is_admin=True（任何角色都可以被设为管理员）。
+    管理员 = role='admin' 或 is_admin=True（任何角色都可以被设为管理员）。
     PM 不会被默认放进来：他只是流程里的角色，不是管理员。
     """
     if not perm.is_admin(actor):
@@ -103,7 +103,7 @@ def set_admin(
         if u.id == actor.id:
             raise UserManagementError("不能取消自己的管理员（会锁死管理员入口）")
         # lead 去掉标记后仍然按管理员对待（role 兜底），只有非 lead 才可能失去管理员身份
-        if u.role != "lead" and not _has_other_active_admin(session, u.id):
+        if u.role != "admin" and not _has_other_active_admin(session, u.id):
             raise UserManagementError("系统至少要保留一个启用的管理员")
 
     old = bool(u.is_admin)
@@ -230,7 +230,7 @@ def update_user(
         if role != u.role:
             # 降级 lead 时要确认「除了他之外还有别的启用管理员」（lead 或 is_admin），
             # 否则系统会失去最后一个管理员
-            if u.role == "lead" and not _has_other_active_admin(session, u.id):
+            if u.role == "admin" and not _has_other_active_admin(session, u.id):
                 raise UserManagementError("系统至少要保留一个启用的管理员")
             changes["role"] = (u.role, role)
             u.role = role
@@ -293,12 +293,12 @@ def set_active(session: Session, actor: User, user_id: str, active: bool) -> Use
 
 
 def _has_other_active_admin(session: Session, exclude_id: str) -> bool:
-    """除 exclude_id 之外是否还有别的启用管理员（lead 或 is_admin）。"""
+    """除 exclude_id 之外是否还有别的启用管理员（admin 或 is_admin）。"""
     from sqlalchemy import or_
 
     rows = session.execute(
         select(User).where(
-            or_(User.role == "lead", User.is_admin.is_(True)),
+            or_(User.role == "admin", User.is_admin.is_(True)),
             User.active.is_(True),
             User.id != exclude_id,
         )

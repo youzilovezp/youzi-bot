@@ -11,7 +11,7 @@
 
 写入的内容（全部走服务，审计、事件与状态机口径和真人操作一致）：
 - 空间「示例空间」：四个默认账号都是成员
-- 项目「官网改版（示例）」：负责人 sunhuaxiu（PM）、看板状态「正常进度」、
+- 项目「官网改版（示例）」：负责人 sunhuaxiu（产品）、看板状态「正常进度」、
   指派 xiaoquer（研发）主责；看板与表格由 项目 1:1 自动配好
 - 需求 6 条（各带 1 篇需求文档，1:1）：「首页改版」「登录与注册」+ 4 条带卡片的
 - 缺陷 3 条：待处理 / 处理中 / 已关闭 各一
@@ -81,7 +81,7 @@ def seed_sample_data(session: Session) -> dict | None:
     }
     if len(users) != len(DEFAULT_USERNAMES):
         return None
-    admin, pm, qa, dev = (
+    admin, product, qa, dev = (
         users["admin"],
         users["sunhuaxiu"],
         users["zhaoyuchun"],
@@ -93,36 +93,39 @@ def seed_sample_data(session: Session) -> dict | None:
     # 1) 空间：四个默认账号都是成员（创建者 admin 由 create_space 自动加入）
     space = space_svc.create_space(session, admin, SAMPLE_SPACE_NAME)
     space_id = space["id"]
-    for member in (pm, qa, dev):
+    for member in (product, qa, dev):
         space_svc.add_member(session, admin, space_id, member.id)
 
     # 2) 项目：建在示例空间里；看板与表格由 项目 1:1 钩子自动配好
+    #
+    # 建项目与指派研发都只有管理员能做（B1 决策：去掉 pm 角色后归管理员），
+    # 所以这里由 admin 出手，负责人仍然是 sunhuaxiu（产品）。
     project = ledger_svc.create_project(
         session,
-        pm,
+        admin,
         SAMPLE_PROJECT_NAME,
         description=(
             "示例项目：把公司官网重新设计一版。"
             "用它熟悉空间 → 需求（带需求文档）→ 看板卡片 / 缺陷 的关系，"
             "可以直接修改或删除。"
         ),
-        pm_id=pm.id,
+        pm_id=product.id,
         start_date=today - timedelta(days=7),
         end_date=today + timedelta(days=21),
         space_id=space_id,
     )
     pid = project.id
-    space_svc.set_board_status(session, pm, pid, "正常进度")
-    ledger_svc.assign_dev(session, pm, pid, dev.id, role="主责")
+    space_svc.set_board_status(session, admin, pid, "正常进度")
+    ledger_svc.assign_dev(session, admin, pid, dev.id, role="主责")
 
     # 3) 里程碑：一个已完成、一个未开始
     ms_done = ledger_svc.add_milestone(
-        session, pm, pid, "需求评审", planned_at=today - timedelta(days=5)
+        session, admin, pid, "需求评审", planned_at=today - timedelta(days=5)
     )
-    progress_svc.transition_milestone(session, pm, ms_done.id, "进行中")
-    progress_svc.transition_milestone(session, pm, ms_done.id, "已完成")
+    progress_svc.transition_milestone(session, admin, ms_done.id, "进行中")
+    progress_svc.transition_milestone(session, admin, ms_done.id, "已完成")
     ledger_svc.add_milestone(
-        session, pm, pid, "首次上线", planned_at=today + timedelta(days=14)
+        session, admin, pid, "首次上线", planned_at=today + timedelta(days=14)
     )
 
     # 4) 需求：每条需求自带它唯一的需求文档（1:1）+ 它自己那张卡片
@@ -132,7 +135,7 @@ def seed_sample_data(session: Session) -> dict | None:
     # 由这条需求自己那张卡推进。
     req_home = req_svc.create_requirement(
         session,
-        pm,
+        product,
         project_id=pid,
         title="首页改版",
         doc_url="https://example.com/docs/homepage",
@@ -142,7 +145,7 @@ def seed_sample_data(session: Session) -> dict | None:
     )
     req_login = req_svc.create_requirement(
         session,
-        pm,
+        product,
         project_id=pid,
         title="登录与注册",
         doc_url="https://example.com/docs/login",
@@ -152,7 +155,7 @@ def seed_sample_data(session: Session) -> dict | None:
     )
     req_pending = req_svc.create_requirement(
         session,
-        pm,
+        product,
         project_id=pid,
         title="首页大图加载很慢",
         detail="首屏大图 3MB，要 5 秒才出来",
@@ -162,7 +165,7 @@ def seed_sample_data(session: Session) -> dict | None:
     )
     req_doing = req_svc.create_requirement(
         session,
-        pm,
+        product,
         project_id=pid,
         title="导航栏在 1366 宽度下折行",
         detail="笔记本常见宽度下菜单掉到第二行",
@@ -171,7 +174,7 @@ def seed_sample_data(session: Session) -> dict | None:
     )
     req_checking = req_svc.create_requirement(
         session,
-        pm,
+        product,
         project_id=pid,
         title="联系表单在 Safari 下点不动",
         detail="Safari 浏览器里提交按钮没有响应",
@@ -181,7 +184,7 @@ def seed_sample_data(session: Session) -> dict | None:
     )
     req_closed = req_svc.create_requirement(
         session,
-        pm,
+        product,
         project_id=pid,
         title="页脚版权年份写错了",
         detail="页脚还是去年的年份",

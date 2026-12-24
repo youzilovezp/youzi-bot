@@ -37,9 +37,9 @@ VALID_TYPES = ("自测", "验收", "自动化")
 
 # 哪些角色能登记哪种类型
 TYPE_ROLES: dict[str, tuple[str, ...]] = {
-    "自测": ("dev", "qa", "lead"),
-    "验收": ("qa", "lead"),
-    "自动化": ("qa", "lead"),
+    "自测": ("dev", "qa", "admin"),
+    "验收": ("qa", "admin"),
+    "自动化": ("qa", "admin"),
 }
 
 

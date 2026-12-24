@@ -241,8 +241,15 @@ def _get_project(session: Session, project_id: str) -> Project:
 # 空间：列 / 建 / 改名 / 删
 # ---------------------------------------------------------------------------
 def list_spaces(session: Session, actor: User) -> list[dict]:
-    """空间管理页的数据。仅管理员。"""
-    _assert_admin(actor)
+    """空间列表。产品（product）只读可见，管理员能管。
+
+    读与写分开：产品能看到有哪些空间、里面有哪些项目与成员，
+    但改不动（加人、删空间、改归属仍只有管理员能做 —— 见各个写函数）。
+    """
+    if not perm.can_view_spaces(actor):
+        raise perm.PermissionDenied(
+            f"你看不了空间列表，你当前是{perm.role_name(actor.role)}"
+        )
     rows = session.execute(select(Space).order_by(Space.created_at, Space.name)).scalars().all()
     return [space_payload(session, sp, actor) for sp in rows]
 
