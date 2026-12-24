@@ -340,6 +340,12 @@
       </vxe-column>
     </vxe-table>
     </div>
+
+    <!-- 项目级成员：谁在这个项目里、是什么身份（权限随项目走的落地界面） -->
+    <ProjectMembers
+      :project-id="projectId"
+      :project-name="data.project?.name"
+    />
   </div>
 
   <!-- 失败：保留上一次数据 + 可重试入口（原来是 alert 后界面不动） -->
@@ -359,6 +365,7 @@ import { formatDate, formatDateTime } from '../../utils/format.js'
 import { isStalled, STALL_DAYS } from '../../utils/health.js'
 import { tableHeightFor } from '../../utils/tableHeight.js'
 import { BOARD_STATUSES, boardStatusClass } from '../../boardStatus.js'
+import ProjectMembers from '../../components/ProjectMembers.vue'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])

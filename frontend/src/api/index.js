@@ -304,6 +304,16 @@ export const api = {
   verifyFollowUp: (id, body) => post(`/commands/verify-follow-up/${id}`, body),
   // 看板移动可逆：撤销上一次状态变更（理由必填，服务端会留审计）
   undoFollowUp: (id, body) => post(`/commands/undo-follow-up/${id}`, body),
+
+  // 项目级成员：谁在这个项目里、是什么身份（权限随项目走）
+  projectMembers: (projectId, opts = {}) =>
+    request(`/project-members/${projectId}`, { signal: opts.signal }),
+  addProjectMember: (projectId, body) =>
+    post(`/project-members/${projectId}`, body),
+  setProjectMemberRole: (projectId, userId, role) =>
+    post(`/project-members/${projectId}/${userId}/role`, { role }),
+  removeProjectMember: (projectId, userId) =>
+    del(`/project-members/${projectId}/${userId}`),
 }
 
 export default api

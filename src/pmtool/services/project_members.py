@@ -182,6 +182,11 @@ def list_members(session: Session, project_id: str) -> list[dict]:
             "username": u.username,
             "role": m.role,
             "role_name": perm.role_name(m.role),
+            # 全局角色：项目级角色是**在这个项目里**的身份，
+            # 全局角色是「他本来是谁」。两个都显示出来，
+            # 管理员才能看出「这个人在这个项目里换了个身份」。
+            "global_role": u.role,
+            "global_role_name": perm.role_name(u.role),
             "is_admin": bool(u.is_admin),
             "created_at": m.created_at.isoformat() if m.created_at else None,
         }
