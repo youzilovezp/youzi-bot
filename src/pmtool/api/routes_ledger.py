@@ -245,6 +245,12 @@ def api_project_overview(project_id: str, session: SessionDep, user: UserDep):
                 "assigned_at": a.assigned_at.isoformat() if a.assigned_at else None,
                 "ended_at": a.ended_at.isoformat() if a.ended_at else None,
                 "in_hand": a.ended_at is None,
+                # 「提交验收」能不能点，由后端算。
+                # 为什么不让前端自己判：前端的 canSubmit 曾经只看**全局** role，
+                # 而后端按**项目级**角色判（权限随项目走）——两边规则不一样，
+                # 前端就会给一个点了必定 403 的按钮。
+                # 规则只有一份，在后端；前端只照着显示。
+                "can_submit": perm.can_submit_acceptance(session, user, a, proj),
             }
             for a in asg_rows
         ],

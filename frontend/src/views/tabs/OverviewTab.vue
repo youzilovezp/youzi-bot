@@ -578,17 +578,15 @@ async function endAsg(row) {
   await runRowWrite(row, () => api.endAssignment(row.id), '接手已结束')
 }
 
-/** 谁能提交验收：与后端 assert_can_submit 一致（本项目研发 / 本项目 PM / 管理员） */
+/**
+ * 谁能提交验收：**后端算好了**（overview 接口每行带 can_submit）。
+ *
+ * 为什么不由前端自己判：前端曾按**全局** role 判，而后端按**项目级**角色判
+ * （权限随项目走）——两边规则不一样，前端就会给一个点了必定 403 的按钮。
+ * 规则只有一份，在后端；前端只照着显示。
+ */
 function canSubmit(row) {
-  const u = currentUser.value
-  if (!u || !row.in_hand) return false
-  const role = u.role
-  const uid = u.user_id || u.id
-  if (role === 'admin') return true
-  // 测试与产品都能提交验收（后端 can_submit_acceptance 同口径）
-  if (role === 'qa' || role === 'product') return true
-  if (role === 'dev') return row.dev_id === uid
-  return false
+  return Boolean(row?.in_hand && row?.can_submit)
 }
 
 /** 取最新一份需求文档的版本号，随这一轮一起记下来 */
