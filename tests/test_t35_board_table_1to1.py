@@ -42,7 +42,7 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="pm", username=_u("t35"))
+    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="product", username=_u("t35"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t35"))
     session.add_all([pm, dev])
     session.flush()

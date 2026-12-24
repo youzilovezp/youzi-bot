@@ -40,10 +40,10 @@ def _dt(y, m, d):
 @pytest.fixture()
 def world(db):
     """一个项目：第一轮打回，登记 1 条 P0 研发责任的问题（origin=张三的接手）。"""
-    pm = User(feishu_open_id="ou_c_pm", name="张敏", role="pm")
+    pm = User(feishu_open_id="ou_c_pm", name="张敏", role="product")
     dev = User(feishu_open_id="ou_c_dev", name="张三", role="dev")
     qa = User(feishu_open_id="ou_c_qa", name="王芳", role="qa")
-    lead = User(feishu_open_id="ou_c_lead", name="李总", role="lead")
+    lead = User(feishu_open_id="ou_c_lead", name="李总", role="admin")
     db.add_all([pm, dev, qa, lead])
     db.flush()
 

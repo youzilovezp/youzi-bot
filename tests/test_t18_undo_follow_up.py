@@ -62,11 +62,11 @@ def w(engine):
     factory = make_session_factory(engine)
     session = factory()
     accounts = [
-        ("pm", "张敏", "pm"),
+        ("pm", "张敏", "product"),
         ("dev", "李四", "dev"),
         ("dev2", "王五", "dev"),
         ("qa", "王芳", "qa"),
-        ("lead", "李总", "lead"),
+        ("lead", "李总", "admin"),
     ]
     users = []
     for key, name, role in accounts:

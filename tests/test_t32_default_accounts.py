@@ -4,7 +4,7 @@
 - 随工程第一部署初始化、只初始化一次 —— 真实首次部署就是 backend 容器启动时的
   `alembic upgrade head`；所以这里建一个全新空库、跑一遍 upgrade head 再断言，
   不依赖共享测试库（别的用例收尾会整表 `DELETE FROM users`）。
-- admin 是管理员（role='lead'）；sunhuaxiu 产品（pm）、zhaoyuchun 测试（qa）、
+- admin 是管理员（role='admin'）；sunhuaxiu 产品（pm）、zhaoyuchun 测试（qa）、
   xiaoquer 研发（dev）都不是管理员（is_admin=false，permissions.is_admin=False）。
 """
 
@@ -36,8 +36,8 @@ from pmtool.services import permissions as perm  # noqa: E402
 from conftest import default_test_dsn  # noqa: E402
 
 EXPECTED = {
-    "admin": "lead",
-    "sunhuaxiu": "pm",
+    "admin": "admin",
+    "sunhuaxiu": "product",
     "zhaoyuchun": "qa",
     "xiaoquer": "dev",
 }
@@ -151,9 +151,9 @@ def test_migration_does_not_overwrite_existing_binding_or_collide(engine):
         # 再模拟「另一个用户占用了这个 open_id」的场景。
         s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE feishu_open_id = :oid"), {"oid": "ou_6d68f4dfa2431c75d3322242f2ca81db"})
         s.flush()
-        u1 = User(name="已有绑定", username=f"{prefix}_s1", role="pm", feishu_open_id=f"ou_existing_{prefix}")
-        u2 = User(name="占用者", username=f"{prefix}_s2", role="pm", feishu_open_id="ou_6d68f4dfa2431c75d3322242f2ca81db")
-        u3 = User(name="空绑定", username=f"{prefix}_s3", role="pm", feishu_open_id=None)
+        u1 = User(name="已有绑定", username=f"{prefix}_s1", role="product", feishu_open_id=f"ou_existing_{prefix}")
+        u2 = User(name="占用者", username=f"{prefix}_s2", role="product", feishu_open_id="ou_6d68f4dfa2431c75d3322242f2ca81db")
+        u3 = User(name="空绑定", username=f"{prefix}_s3", role="product", feishu_open_id=None)
         s.add_all([u1, u2, u3])
         s.flush()
 
@@ -237,12 +237,12 @@ def test_admin_default_open_id_migration_moves_from_sunhuaxiu_and_respects_admin
         # 兼容共享测试库里前序用例清掉了预置 admin 的情况：不存在就按初始字段补建
         admin_u = s.query(User).filter(User.username == "admin").first()
         if admin_u is None:
-            admin_u = User(name="管理员", username="admin", role="lead")
+            admin_u = User(name="管理员", username="admin", role="admin")
             s.add(admin_u)
             s.flush()
         sun_u = s.query(User).filter(User.username == "sunhuaxiu").first()
         if sun_u is None:
-            sun_u = User(name="孙华袖", username="sunhuaxiu", role="pm")
+            sun_u = User(name="孙华袖", username="sunhuaxiu", role="product")
             s.add(sun_u)
             s.flush()
         s.execute(text("UPDATE users SET feishu_open_id = NULL WHERE feishu_open_id = :oid"), {"oid": oid})

@@ -33,7 +33,7 @@ from conftest import attach_tokens, auth_headers  # noqa: E402
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
     session.add_all([pm, dev])
     session.flush()
@@ -84,7 +84,7 @@ def test_x_user_id_header_does_not_work_on_auth_me(client):
 def test_x_user_id_header_cannot_impersonate_a_lead(client):
     """伪造 lead 身份的 X-User-Id 必须无效。"""
     c, w = client
-    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     # 直接落库（不经 fixture，避免动到别的用例数据）
     with c.app.state.session_factory() as s:
         s.add(lead)
@@ -128,7 +128,7 @@ def test_bearer_and_cookie_both_accepted(client):
     c, w = client
     r1 = c.get("/api/auth/me", headers=auth_headers(w["pm"]))
     assert r1.status_code == 200
-    assert r1.json()["role"] == "pm"
+    assert r1.json()["role"] == "product"
     assert r1.json()["via"] == "session"
 
     r2 = c.get("/api/auth/me", cookies={"pmtool_session": w["pm"].test_token})

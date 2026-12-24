@@ -41,11 +41,11 @@ def w(engine):
     """造一个项目 + 一个接手记录 + 一轮验收，返回 (client, factory, ctx)。"""
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(name="张敏", role="pm", username="pm_t13", password_hash=pwd.hash_password("pm123456"))
+    pm = User(name="张敏", role="product", username="pm_t13", password_hash=pwd.hash_password("pm123456"))
     dev = User(name="李四", role="dev", username="dev_t13", password_hash=pwd.hash_password("dev123456"))
     dev2 = User(name="王五", role="dev", username="dev2_t13", password_hash=pwd.hash_password("dev123456"))
     qa = User(name="王芳", role="qa", username="qa_t13", password_hash=pwd.hash_password("qa123456"))
-    lead = User(name="李总", role="lead", username="lead_t13", password_hash=pwd.hash_password("lead123456"))
+    lead = User(name="李总", role="admin", username="lead_t13", password_hash=pwd.hash_password("lead123456"))
     session.add_all([pm, dev, dev2, qa, lead])
     session.flush()
     proj = Project(name="口径项目", pm_id=pm.id)

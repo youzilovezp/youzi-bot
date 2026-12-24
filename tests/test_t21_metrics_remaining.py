@@ -32,7 +32,7 @@ def _dt(*args):
 @pytest.fixture()
 def abc(db):
     """docs/11 §4.1–4.3 的示例数据（A 一次通过 / B 打回 1 次 / C 打回 2 次）。"""
-    pm = User(feishu_open_id="ou_pm_mr", name="张敏", role="pm")
+    pm = User(feishu_open_id="ou_pm_mr", name="张敏", role="product")
     lisi = User(feishu_open_id="ou_lisi_mr", name="李四", role="dev")
     zhangsan = User(feishu_open_id="ou_zs_mr", name="张三", role="dev")
     wangwu = User(feishu_open_id="ou_ww_mr", name="王五", role="dev")

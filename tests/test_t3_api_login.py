@@ -51,7 +51,7 @@ def app_and_world(engine):
     factory = make_session_factory(engine)
     session = factory()
     # 造人（open_id 白名单）
-    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="张三", role="dev")
     qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
     session.add_all([pm, dev, qa])
@@ -154,14 +154,15 @@ def test_submit_acceptance_endpoint(app_and_world):
     assert r.json()["round_no"] == 1
 
 
-def test_submit_denied_for_qa(app_and_world):
+def test_submit_allowed_for_qa(app_and_world):
+    """2026-12-24 角色改造：测试能提交验收（不再 403）。"""
     client, w = app_and_world
     r = client.post(
         "/api/commands/submit-acceptance",
         headers=auth_headers(w["qa"]),
         json={"project_id": w["project"].id, "assignment_id": w["assignment"].id},
     )
-    assert r.status_code == 403
+    assert r.status_code == 201, r.text
 
 
 def test_reject_endpoint_full(app_and_world):

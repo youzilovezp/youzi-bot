@@ -29,8 +29,8 @@ def w(engine):
     """建 lead / pm / dev 三个人，返回 (client, factory, dict)。"""
     factory = make_session_factory(engine)
     session = factory()
-    lead = User(name="李总", role="lead", username="lead_t12", password_hash=pwd.hash_password("lead123"))
-    pm = User(name="张敏", role="pm", username="pm_t12", password_hash=pwd.hash_password("pm123456"))
+    lead = User(name="李总", role="admin", username="lead_t12", password_hash=pwd.hash_password("lead123"))
+    pm = User(name="张敏", role="product", username="pm_t12", password_hash=pwd.hash_password("pm123456"))
     dev = User(name="李四", role="dev", username="dev_t12", password_hash=pwd.hash_password("dev123456"))
     session.add_all([lead, pm, dev])
     session.commit()
@@ -128,12 +128,12 @@ def test_create_user_validates_input(w):
 
 
 def test_non_lead_cannot_create_user(w):
-    """PM 不能建号，否则能建一个 role=lead 的号给自己提权。"""
+    """产品不能建号，否则能建一个 role=admin 的号给自己提权。"""
     client, _f, users = w
     auth(client, users["pm"])
     r = client.post(
         "/api/admin/users",
-        json={"name": "自造", "username": "fake_lead", "password": "xxxxxx", "role": "lead"},
+        json={"name": "自造", "username": "fake_admin", "password": "xxxxxx", "role": "admin"},
     )
     assert r.status_code == 403
     assert "管理员" in r.json()["detail"]
@@ -184,7 +184,7 @@ def test_cannot_demote_last_active_lead(w):
 def test_non_lead_cannot_change_role(w):
     client, _f, users = w
     auth(client, users["pm"])
-    r = client.post(f"/api/admin/users/{users['dev'].id}/update", json={"role": "lead"})
+    r = client.post(f"/api/admin/users/{users['dev'].id}/update", json={"role": "admin"})
     assert r.status_code == 403
 
 

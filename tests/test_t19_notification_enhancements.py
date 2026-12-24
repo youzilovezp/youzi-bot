@@ -34,10 +34,10 @@ from pmtool.services import notify  # noqa: E402
 
 @pytest.fixture()
 def world(db):
-    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="张三", role="dev")
     qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     db.add_all([pm, dev, qa, lead])
     db.flush()
 
@@ -276,7 +276,7 @@ def test_alert_route_targets_lead(db, world):
 # ---------------------------------------------------------------------------
 def test_assign_dev_enqueues_notification(db, world):
     """指派研发要通知被指派的本人。"""
-    res = ledger.assign_dev(db, world["pm"], world["project"].id, world["dev"].id)
+    res = ledger.assign_dev(db, world["lead"], world["project"].id, world["dev"].id)
     db.flush()
 
     outs = _mine(db, "dev.assigned", res.id)
@@ -288,7 +288,7 @@ def test_assign_dev_enqueues_notification(db, world):
 
 def test_dev_assigned_recipient_is_the_assigned_dev(db, world):
     """只有被指派的那个研发收到（不是全员广播）。"""
-    res = ledger.assign_dev(db, world["pm"], world["project"].id, world["dev"].id)
+    res = ledger.assign_dev(db, world["lead"], world["project"].id, world["dev"].id)
     db.flush()
 
     payload = json.loads(_mine(db, "dev.assigned", res.id)[0].payload)
@@ -299,7 +299,7 @@ def test_dev_assigned_recipient_is_the_assigned_dev(db, world):
 
 def test_dev_assigned_body_readable(db, world):
     """指派通知的正文要写清项目与角色。"""
-    res = ledger.assign_dev(db, world["pm"], world["project"].id, world["dev"].id)
+    res = ledger.assign_dev(db, world["lead"], world["project"].id, world["dev"].id)
     db.flush()
     _isolate_pending(db, _mine(db, "dev.assigned", res.id)[0].id)
 

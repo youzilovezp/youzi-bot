@@ -44,10 +44,10 @@ def _uid() -> str:
 @pytest.fixture()
 def world(db):
     """一套完整的人与项目：PM 张敏、研发张三、验收人王芳、lead 李总。"""
-    pm = User(id=_uid(), name="张敏", role="pm")
+    pm = User(id=_uid(), name="张敏", role="product")
     dev = User(id=_uid(), name="张三", role="dev")
     qa = User(id=_uid(), name="王芳", role="qa")
-    lead = User(id=_uid(), name="李总", role="lead")
+    lead = User(id=_uid(), name="李总", role="admin")
     db.add_all([pm, dev, qa, lead])
     db.flush()
 
@@ -104,9 +104,20 @@ def test_submit_acceptance_denied_for_other_dev(db, world):
         cmd.submit_acceptance(db, other, world["project"].id, world["assignment"].id)
 
 
-def test_submit_acceptance_denied_for_qa(db, world):
-    with pytest.raises(PermissionDenied):
-        cmd.submit_acceptance(db, world["qa"], world["project"].id, world["assignment"].id)
+def test_submit_acceptance_allowed_for_qa_and_product(db, world):
+    """2026-12-24 角色改造：测试与产品都能提交验收。"""
+    res = cmd.submit_acceptance(
+        db, world["qa"], world["project"].id, world["assignment"].id
+    )
+    assert res.round_id
+    db.flush()
+    # 清掉这一轮，下一个角色才能再提交（同一项目同时只允许一轮待验收）
+    cmd.pass_round(db, world["qa"], res.round_id)
+    db.flush()
+    res2 = cmd.submit_acceptance(
+        db, world["pm"], world["project"].id, world["assignment"].id
+    )
+    assert res2.round_id
 
 
 def test_submit_acceptance_queues_no_notification(db, world):
@@ -256,12 +267,12 @@ def test_reject_round_requires_at_least_one_issue(db, world):
         cmd.reject_round(db, world["qa"], rnd.round_id, [])
 
 
-def test_reject_round_denied_for_dev_and_pm(db, world):
+def test_reject_round_denied_for_dev(db, world):
+    """研发不能判打回；测试 / 产品 / 管理员可以。"""
     rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
     db.flush()
-    for actor in (world["dev"], world["pm"]):
-        with pytest.raises(PermissionDenied):
-            cmd.reject_round(db, actor, rnd.round_id, [cmd.IssueInput(title="问题")])
+    with pytest.raises(PermissionDenied):
+        cmd.reject_round(db, world["dev"], rnd.round_id, [cmd.IssueInput(title="问题")])
 
 
 def test_reject_round_validates_responsibility(db, world):
@@ -465,12 +476,12 @@ def test_pass_round_moves_to_pass(db, world):
     assert any(l.field == "result" and l.new_value == "通过" for l in logs)
 
 
-def test_pass_round_denied_for_dev_and_pm(db, world):
+def test_pass_round_denied_for_dev(db, world):
+    """研发不能判通过；测试 / 产品 / 管理员可以。"""
     rnd = cmd.submit_acceptance(db, world["dev"], world["project"].id, world["assignment"].id)
     db.flush()
-    for actor in (world["dev"], world["pm"]):
-        with pytest.raises(perm.PermissionDenied):
-            cmd.pass_round(db, actor, rnd.round_id)
+    with pytest.raises(perm.PermissionDenied):
+        cmd.pass_round(db, world["dev"], rnd.round_id)
 
 
 def test_pass_round_rejects_already_rejected(db, world):

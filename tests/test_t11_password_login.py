@@ -150,7 +150,7 @@ def test_default_admin_account_exists_and_can_login(engine):
     if admin is None:
         admin = User(
             name="管理员",
-            role="lead",
+            role="admin",
             username="admin",
             password_hash=pwd.hash_password("admin"),
         )

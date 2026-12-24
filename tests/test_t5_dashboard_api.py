@@ -29,10 +29,10 @@ TEST_DSN = default_test_dsn()
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
     qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     session.add_all([pm, dev, qa, lead])
     session.flush()
     proj = Project(name="看板测试项目", pm_id=pm.id)
@@ -74,9 +74,10 @@ def test_health(client):
 # ---------------------------------------------------------------------------
 # 团队层指标
 # ---------------------------------------------------------------------------
-def test_team_metrics_allowed_for_pm_qa_lead(client):
+def test_team_metrics_allowed_for_product_and_admin(client):
+    """2026-12-24 角色改造：团队指标只给产品与管理员（测试看不到）。"""
     c, w = client
-    for role in ("pm", "qa", "lead"):
+    for role in ("pm", "lead"):
         r = c.get("/api/metrics/team", headers=auth_headers(w[role]))
         assert r.status_code == 200, f"{role} 应可看团队指标"
         body = r.json()
@@ -87,11 +88,12 @@ def test_team_metrics_allowed_for_pm_qa_lead(client):
         assert "avg_acceptance_rounds" in body
 
 
-def test_team_metrics_denied_for_dev(client):
-    """研发无权看团队层指标（权限矩阵）。"""
+def test_team_metrics_denied_for_dev_and_qa(client):
+    """研发与测试无权看团队层指标（权限矩阵）。"""
     c, w = client
-    r = c.get("/api/metrics/team", headers=auth_headers(w["dev"]))
-    assert r.status_code == 403
+    for role in ("dev", "qa"):
+        r = c.get("/api/metrics/team", headers=auth_headers(w[role]))
+        assert r.status_code == 403, f"{role} 不应能看团队指标"
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +208,7 @@ def test_personal_facts_pm_sees_only_managed_projects(client, engine):
 
     factory = make_session_factory(engine)
     s = factory()
-    other_pm = User(feishu_open_id=f"ou_pm2_{uuid.uuid4().hex[:6]}", name="别的 PM", role="pm")
+    other_pm = User(feishu_open_id=f"ou_pm2_{uuid.uuid4().hex[:6]}", name="别的 PM", role="product")
     s.add(other_pm)
     s.flush()
     secret_proj = Project(name="乙的机密项目", pm_id=other_pm.id)
@@ -256,7 +258,7 @@ def test_personal_facts_pm_without_shared_project_403(client, engine):
     factory = make_session_factory(engine)
     s = factory()
     outsider = User(
-        feishu_open_id=f"ou_pm3_{uuid.uuid4().hex[:6]}", name="无共管 PM", role="pm"
+        feishu_open_id=f"ou_pm3_{uuid.uuid4().hex[:6]}", name="无共管 PM", role="product"
     )
     s.add(outsider)
     s.flush()

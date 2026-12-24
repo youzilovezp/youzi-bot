@@ -37,17 +37,19 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="pm", username=_u("t37"))
+    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="product", username=_u("t37"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t37"))
-    session.add_all([pm, dev])
+    # 建项目只有管理员能做（B1）；产品建好项目后是项目成员，能在项目里建需求
+    admin = User(feishu_open_id=_u("ou_admin"), name="李总", role="admin", username=_u("t37a"))
+    session.add_all([pm, dev, admin])
     session.flush()
     session.commit()
-    attach_tokens(session, [pm, dev])
+    attach_tokens(session, [pm, dev, admin])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     c = TestClient(app)
     try:
-        yield c, {"pm": pm, "dev": dev, "factory": factory}
+        yield c, {"pm": pm, "dev": dev, "admin": admin, "factory": factory}
     finally:
         with engine.begin() as conn:
             for t in (
@@ -74,8 +76,8 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
     c, w = client
     pm, dev = w["pm"], w["dev"]
 
-    pid = c.post("/api/projects", headers=_h(pm), json={"name": "需求模型项目"}).json()["id"]
-    pid2 = c.post("/api/projects", headers=_h(pm), json={"name": "别的项目"}).json()["id"]
+    pid = c.post("/api/projects", headers=_h(w["admin"]), json={"name": "需求模型项目", "pm_id": pm.id}).json()["id"]
+    pid2 = c.post("/api/projects", headers=_h(w["admin"]), json={"name": "别的项目", "pm_id": pm.id}).json()["id"]
 
     # 1. 不关联需求文档也能直接建需求（新建项目还没传文档时不存在「无数据」）
     r1 = c.post(
@@ -178,7 +180,7 @@ def test_migration_backfills_existing_docs_and_defects(engine):
     from pmtool.services import requirements as req_svc
 
     s = make_session_factory(engine)()
-    u = User(name=_u("u"), username=_u("t37m"), role="pm")
+    u = User(name=_u("u"), username=_u("t37m"), role="product")
     s.add(u)
     s.flush()
     try:

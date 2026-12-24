@@ -36,11 +36,11 @@ TEST_DSN = default_test_dsn()
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=f"ou_l_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
-    pm2 = User(feishu_open_id=f"ou_l_pm2_{uuid.uuid4().hex[:6]}", name="赵PM", role="pm")
+    pm = User(feishu_open_id=f"ou_l_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
+    pm2 = User(feishu_open_id=f"ou_l_pm2_{uuid.uuid4().hex[:6]}", name="赵PM", role="product")
     dev = User(feishu_open_id=f"ou_l_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
     qa = User(feishu_open_id=f"ou_l_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_l_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_l_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     session.add_all([pm, pm2, dev, qa, lead])
     session.flush()
     proj = Project(name="台账测试项目", pm_id=pm.id)
@@ -78,19 +78,21 @@ def _h(user) -> dict:
 # ---------------------------------------------------------------------------
 # 建项目
 # ---------------------------------------------------------------------------
-def test_pm_can_create_project(client):
+def test_admin_can_create_project(client):
+    """B1 决策（2026-12-24）：建项目只有管理员能做。"""
     c, w = client
-    r = c.post("/api/projects", headers=_h(w["pm"]), json={"name": "新项目"})
+    r = c.post("/api/projects", headers=_h(w["lead"]), json={"name": "新项目"})
     assert r.status_code == 201, r.text
     body = r.json()
     assert body["name"] == "新项目"
-    # PM 自己建的项目默认自己是 PM
-    assert body["pm_id"] == w["pm"].id
+    # 管理员自己建的项目默认自己是负责人
+    assert body["pm_id"] == w["lead"].id
 
 
-def test_dev_and_qa_cannot_create_project(client):
+def test_dev_qa_and_product_cannot_create_project(client):
+    """研发 / 测试 / 产品都不能建项目（B1）。"""
     c, w = client
-    for actor in ("dev", "qa"):
+    for actor in ("dev", "qa", "pm"):
         r = c.post("/api/projects", headers=_h(w[actor]), json={"name": "越权项目"})
         assert r.status_code == 403, f"{actor} 不应能建项目：{r.text}"
 
@@ -128,11 +130,12 @@ def test_create_project_allows_any_active_member_as_owner(client):
 # ---------------------------------------------------------------------------
 # 指派研发
 # ---------------------------------------------------------------------------
-def test_pm_assigns_dev_and_cannot_duplicate(client):
+def test_admin_assigns_dev_and_cannot_duplicate(client):
+    """B1 决策：指派研发只有管理员能做。"""
     c, w = client
     ok = c.post(
         f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"dev_id": w["dev"].id, "role": "主责"},
     )
     assert ok.status_code == 201, ok.text
@@ -140,7 +143,7 @@ def test_pm_assigns_dev_and_cannot_duplicate(client):
     # 同一人在办的重复指派 → 400（避免两条在办记录把归属搞乱）
     dup = c.post(
         f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"dev_id": w["dev"].id, "role": "协作"},
     )
     assert dup.status_code == 400
@@ -151,31 +154,23 @@ def test_assign_rejects_non_dev_role(client):
     c, w = client
     r = c.post(
         f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"dev_id": w["qa"].id},
     )
     assert r.status_code == 400
     assert "角色不对" in r.json()["detail"]
 
 
-def test_other_pm_cannot_assign_to_my_project(client):
+def test_non_admin_cannot_assign(client):
+    """产品 / 测试 / 研发都不能指派研发（B1）。"""
     c, w = client
-    r = c.post(
-        f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["pm2"]),
-        json={"dev_id": w["dev"].id},
-    )
-    assert r.status_code == 403, r.text
-
-
-def test_dev_cannot_assign(client):
-    c, w = client
-    r = c.post(
-        f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["dev"]),
-        json={"dev_id": w["dev"].id},
-    )
-    assert r.status_code == 403
+    for actor in ("pm", "pm2", "dev", "qa"):
+        r = c.post(
+            f"/api/projects/{w['project'].id}/assignments",
+            headers=_h(w[actor]),
+            json={"dev_id": w["dev"].id},
+        )
+        assert r.status_code == 403, f"{actor} 不应能指派：{r.text}"
 
 
 def test_end_assignment_then_reassign(client):
@@ -183,20 +178,20 @@ def test_end_assignment_then_reassign(client):
     c, w = client
     first = c.post(
         f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"dev_id": w["dev"].id},
     ).json()
-    r = c.post(f"/api/assignments/{first['id']}/end", headers=_h(w["pm"]))
+    r = c.post(f"/api/assignments/{first['id']}/end", headers=_h(w["lead"]))
     assert r.status_code == 200, r.text
     # 结束后可再指派（在办记录已没有）
     again = c.post(
         f"/api/projects/{w['project'].id}/assignments",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"dev_id": w["dev"].id},
     )
     assert again.status_code == 201, again.text
     # 再结束同一条 → 400（已结束）
-    r2 = c.post(f"/api/assignments/{first['id']}/end", headers=_h(w["pm"]))
+    r2 = c.post(f"/api/assignments/{first['id']}/end", headers=_h(w["lead"]))
     assert r2.status_code == 400
 
 
@@ -292,7 +287,7 @@ def test_overview_returns_stage_and_health(client):
     )
     c.post(
         f"/api/projects/{pid}/assignments",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"dev_id": w["dev"].id},
     )
 

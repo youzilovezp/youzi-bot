@@ -39,7 +39,7 @@ def w(engine):
 
     factory = make_session_factory(engine)
     session = factory()
-    lead = User(name="李总", role="lead", username="lead_t15", password_hash=pwd.hash_password("lead123456"))
+    lead = User(name="李总", role="admin", username="lead_t15", password_hash=pwd.hash_password("lead123456"))
     qa = User(name="王芳", role="qa", username="qa_t15", password_hash=pwd.hash_password("qa123456"))
     dev = User(name="李四", role="dev", username="dev_t15", password_hash=pwd.hash_password("dev123456"))
     session.add_all([lead, qa, dev])

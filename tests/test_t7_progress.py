@@ -29,11 +29,11 @@ def _uid() -> str:
 
 @pytest.fixture()
 def world(db):
-    pm = User(id=_uid(), name="张敏", role="pm")
+    pm = User(id=_uid(), name="张敏", role="product")
     dev = User(id=_uid(), name="张三", role="dev")
     qa = User(id=_uid(), name="王芳", role="qa")
-    lead = User(id=_uid(), name="李总", role="lead")
-    outsider_pm = User(id=_uid(), name="别人的PM", role="pm")
+    lead = User(id=_uid(), name="李总", role="admin")
+    outsider_pm = User(id=_uid(), name="别人的PM", role="product")
     db.add_all([pm, dev, qa, lead, outsider_pm])
     db.flush()
 

@@ -10,7 +10,7 @@
 1. 主流程闭环：每个角色的合法动作成功、越权动作 403、指派通知只发给本人。
 2. 管理员身份（is_admin）：
    - 被设为管理员的研发能「改记录 / 改打回时间 / 撤销别人的状态变更」
-     （perm.can_correct_* 与 undo 都按 is_admin，不是只看 role='lead'）；
+     （perm.can_correct_* 与 undo 都按 is_admin，不是只看 role='admin'）；
    - 他的流程角色不变：仍不能判通过 / 打回（can_verdict 看 role）；
    - 非管理员（pm / qa）仍不能改记录。
 3. 纠错不丢字段：改责任归属后，截止日期（due_at）继承到新有效行，
@@ -50,8 +50,8 @@ def _u(tag: str) -> str:
 def world(engine):
     factory = make_session_factory(engine)
     session = factory()
-    lead = User(feishu_open_id=_u("ou_t31_lead"), name="李总", role="lead")
-    pm = User(feishu_open_id=_u("ou_t31_pm"), name="张敏", role="pm")
+    lead = User(feishu_open_id=_u("ou_t31_lead"), name="李总", role="admin")
+    pm = User(feishu_open_id=_u("ou_t31_pm"), name="张敏", role="product")
     dev = User(feishu_open_id=_u("ou_t31_dev"), name="李四", role="dev")
     qa = User(feishu_open_id=_u("ou_t31_qa"), name="王芳", role="qa")
     dev2 = User(feishu_open_id=_u("ou_t31_dev2"), name="王五", role="dev")
@@ -97,14 +97,14 @@ def test_main_loop_closed_across_roles(world):
     c, w = world
 
     # PM 建项目
-    r = c.post("/api/projects", headers=_h(w, "pm"), json={"name": "T31 闭环项目"})
+    r = c.post("/api/projects", headers=_h(w, "lead"), json={"name": "T31 闭环项目", "pm_id": w["pm"].id})
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
 
     # PM 指派研发 → 研发收到「指派」通知（通知页是个人口径：只看收件人是我的）
     r = c.post(
         f"/api/projects/{pid}/assignments",
-        headers=_h(w, "pm"),
+        headers=_h(w, "lead"),
         json={"dev_id": w["dev"].id, "role": "主责"},
     )
     assert r.status_code == 201, r.text
@@ -230,10 +230,10 @@ def test_flagged_admin_gets_admin_powers_without_changing_role(world):
     me = c.get("/api/auth/me", headers=_h(w, "dev")).json()
     assert me["is_admin"] is True and me["role"] == "dev"
 
-    pid = c.post("/api/projects", headers=_h(w, "pm"), json={"name": "T31 管理员项目"}).json()["id"]
+    pid = c.post("/api/projects", headers=_h(w, "lead"), json={"name": "T31 管理员项目", "pm_id": w["pm"].id}).json()["id"]
     aid = c.post(
         f"/api/projects/{pid}/assignments",
-        headers=_h(w, "pm"),
+        headers=_h(w, "lead"),
         json={"dev_id": w["dev"].id, "role": "主责"},
     ).json()["id"]
     rid = c.post(
@@ -312,7 +312,7 @@ def test_flagged_admin_gets_admin_powers_without_changing_role(world):
 # ---------------------------------------------------------------------------
 def test_correction_preserves_due_at_and_due_stats(world):
     c, w = world
-    pid = c.post("/api/projects", headers=_h(w, "pm"), json={"name": "T31 到期保留项目"}).json()["id"]
+    pid = c.post("/api/projects", headers=_h(w, "lead"), json={"name": "T31 到期保留项目", "pm_id": w["pm"].id}).json()["id"]
     fu = c.post(
         "/api/commands/create-follow-up",
         headers=_h(w, "pm"),
@@ -377,7 +377,7 @@ def test_inactive_users_only_visible_to_admin(world):
 def test_correction_event_payload_valid_json_and_legacy_normalized(world):
     c, w = world
     pid = c.post(
-        "/api/projects", headers=_h(w, "pm"), json={"name": "T31 事件 payload 项目"}
+        "/api/projects", headers=_h(w, "lead"), json={"name": "T31 事件 payload 项目", "pm_id": w["pm"].id}
     ).json()["id"]
     fid = c.post(
         "/api/commands/create-follow-up",

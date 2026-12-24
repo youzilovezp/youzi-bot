@@ -49,7 +49,7 @@ def ctx(engine):
     suffix = uuid.uuid4().hex[:8]
     pm = User(
         name="张敏",
-        role="pm",
+        role="product",
         username=f"pm_pl_{suffix}",
         password_hash="x",
     )

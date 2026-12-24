@@ -73,7 +73,7 @@ def test_session_cookie_works_without_headers(engine):
     """Cookie 方式也能鉴权（浏览器场景）。"""
     factory = make_session_factory(engine)
     session = factory()
-    user = User(feishu_open_id="ou_cookie_user", name="Cookie 用户", role="pm")
+    user = User(feishu_open_id="ou_cookie_user", name="Cookie 用户", role="product")
     session.add(user)
     session.commit()
 
@@ -150,7 +150,7 @@ def test_mock_login_with_as_user_logs_in_whitelisted_user(engine):
     """mock 模式 `?as_user=<open_id>` 能真正登录（按试运行指南建的 ou_me_pm）。"""
     factory = make_session_factory(engine)
     session = factory()
-    user = User(feishu_open_id="ou_me_pm", name="张敏", role="pm")
+    user = User(feishu_open_id="ou_me_pm", name="张敏", role="product")
     session.add(user)
     session.commit()
 
@@ -186,7 +186,7 @@ def test_mock_login_without_as_user_lands_on_admin(engine):
     # 别的测试可能删过它，所以这里保证它存在。
     session = factory()
     if session.query(User).filter(User.username == "admin").one_or_none() is None:
-        session.add(User(name="管理员", role="lead", username="admin"))
+        session.add(User(name="管理员", role="admin", username="admin"))
         session.commit()
     session.close()
 

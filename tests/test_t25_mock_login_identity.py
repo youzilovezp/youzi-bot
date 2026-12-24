@@ -57,7 +57,7 @@ def _admin(engine):
     session = factory()
     user = session.query(User).filter(User.username == "admin").one_or_none()
     if user is None:
-        user = User(name="管理员", role="lead", username="admin")
+        user = User(name="管理员", role="admin", username="admin")
         session.add(user)
         session.commit()
     uid = user.id
@@ -150,7 +150,7 @@ def test_mock_login_as_user_by_username(client, engine, monkeypatch):
     factory = make_session_factory(engine)
     session = factory()
     username = f"testuser_{uuid.uuid4().hex[:6]}"
-    u = User(name="测试用户", username=username, role="pm", feishu_open_id=f"ou_{uuid.uuid4().hex[:8]}")
+    u = User(name="测试用户", username=username, role="product", feishu_open_id=f"ou_{uuid.uuid4().hex[:8]}")
     session.add(u)
     session.flush()
     uid = u.id
@@ -235,7 +235,7 @@ def test_resolve_identity_prefers_as_user_over_admin(engine, monkeypatch):
     # 迁移已经预置了 admin，这里只加另一个人
     # 用户名要带随机后缀：测试库可能被上一轮残留占用（CLAUDE.md 里的老坑）
     username = f"testuser_{uuid.uuid4().hex[:6]}"
-    other = User(name="测试用户", username=username, role="pm", feishu_open_id="ou_other")
+    other = User(name="测试用户", username=username, role="product", feishu_open_id="ou_other")
     session.add(other)
     session.flush()
     admin = session.query(User).filter(User.username == "admin").one()
@@ -254,7 +254,7 @@ def test_resolve_identity_env_var_wins_over_admin(engine, monkeypatch):
     monkeypatch.setenv("MOCK_FEISHU_OPEN_ID", "ou_env")
     factory = make_session_factory(engine)
     session = factory()
-    env_user = User(name="环境人", role="pm", feishu_open_id="ou_env")
+    env_user = User(name="环境人", role="product", feishu_open_id="ou_env")
     session.add(env_user)
     session.flush()
     env_id = env_user.id
@@ -296,24 +296,24 @@ def test_resolve_identity_returns_none_when_ambiguous(engine, monkeypatch):
         assert feishu_auth.resolve_mock_identity(session, None) is None
     finally:
         admin.username = "admin"
-        admin.role = "lead"
+        admin.role = "admin"
         session.commit()
         session.close()
 
 
 def test_resolve_identity_falls_back_to_unique_lead(engine, monkeypatch):
-    """没有 admin、但只有一个 lead 时，落那个 lead 是对的（不是瞎挑）。"""
+    """没有默认身份、但只有一个管理员时，落那个管理员是对的（不是瞎挑）。"""
     monkeypatch.delenv("MOCK_FEISHU_OPEN_ID", raising=False)
     _admin(engine)  # 保证默认身份存在（别的测试可能删过它）
     factory = make_session_factory(engine)
     session = factory()
     admin = session.query(User).filter(User.username == "admin").one()
     admin.username = f"admin_hidden_{uuid.uuid4().hex[:6]}"
-    # admin 也要去掉 lead 身份：否则库里有两个 lead，「唯一 lead」规则不成立
+    # 也要去掉管理员身份：否则库里有两个管理员，「唯一管理员」规则不成立
     admin.role = "dev"
     session.add(User(name="甲", role="dev"))
     session.flush()
-    lead = User(name="唯一的lead", role="lead")
+    lead = User(name="唯一的管理员", role="admin")
     session.add(lead)
     session.flush()
     lead_id = lead.id
@@ -323,6 +323,6 @@ def test_resolve_identity_falls_back_to_unique_lead(engine, monkeypatch):
         assert ident is not None and ident.user_id == lead_id
     finally:
         admin.username = "admin"
-        admin.role = "lead"
+        admin.role = "admin"
         session.commit()
         session.close()

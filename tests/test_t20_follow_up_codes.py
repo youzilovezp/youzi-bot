@@ -191,7 +191,7 @@ def test_api_returns_code(engine):
     session = factory()
     user = User(
         name="短码用户", username=f"code_{_uid()[:8]}",
-        password_hash=pwd.hash_password("code123456"), role="lead", active=True,
+        password_hash=pwd.hash_password("code123456"), role="admin", active=True,
     )
     session.add(user)
     session.flush()
@@ -255,7 +255,7 @@ def reject_world(db):
     """造一套能判打回的世界：PM / 研发 / 验收人 + 项目 + 接手记录。"""
     from pmtool.models import DevAssignment
 
-    pm = User(id=_uid(), name="张敏", role="pm")
+    pm = User(id=_uid(), name="张敏", role="product")
     dev = User(id=_uid(), name="张三", role="dev")
     qa = User(id=_uid(), name="王芳", role="qa")
     db.add_all([pm, dev, qa])

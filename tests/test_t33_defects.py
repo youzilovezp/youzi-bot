@@ -50,8 +50,8 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    lead = User(feishu_open_id=_u("ou_lead"), name="李总", role="lead", username=_u("t33"))
-    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="pm", username=_u("t33"))
+    lead = User(feishu_open_id=_u("ou_lead"), name="李总", role="admin", username=_u("t33"))
+    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="product", username=_u("t33"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t33"))
     qa = User(feishu_open_id=_u("ou_qa"), name="王芳", role="qa", username=_u("t33"))
     session.add_all([lead, pm, dev, qa])
@@ -319,7 +319,7 @@ def test_project_board_is_one_to_one(client):
     p1 = w["p1"]
 
     # 新建项目（经接口）自动得到一块看板，且接口可查
-    r = c.post("/api/projects", headers=_h(w["pm"]), json={"name": "带看板的新项目"})
+    r = c.post("/api/projects", headers=_h(w["lead"]), json={"name": "带看板的新项目"})
     assert r.status_code == 201, r.text
     new_pid = r.json()["id"]
     b = c.get(f"/api/projects/{new_pid}/board", headers=_h(w["pm"]))

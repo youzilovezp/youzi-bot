@@ -46,7 +46,7 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    admin = User(feishu_open_id=_u("ou_admin"), name="管理员", role="lead", username=_u("t30"))
+    admin = User(feishu_open_id=_u("ou_admin"), name="管理员", role="admin", username=_u("t30"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t30"))
     other = User(feishu_open_id=_u("ou_qa"), name="王芳", role="qa", username=_u("t30"))
     session.add_all([admin, dev, other])
@@ -167,7 +167,7 @@ def test_my_spaces_includes_pm_who_owns_project_but_not_space_member(engine, cli
     c, w = client
     factory = make_session_factory(engine)
     with factory() as s:
-        pm = User(feishu_open_id=_u("ou_pm2"), name="孙七", role="pm", username=_u("t30pm"))
+        pm = User(feishu_open_id=_u("ou_pm2"), name="孙七", role="product", username=_u("t30pm"))
         s.add(pm)
         s.flush()
         p = Project(name=_u("PM自己看的看板"), pm_id=pm.id, space_id=w["theirs"].id)

@@ -53,7 +53,7 @@ def _uid() -> str:
 @pytest.fixture()
 def seed(db):
     """最小可用数据集：1 项目 / 1 研发 / 1 验收人 / 1 接手记录 / 1 轮次。"""
-    pm = User(id=_uid(), name="张敏", role="pm")
+    pm = User(id=_uid(), name="张敏", role="product")
     dev = User(id=_uid(), name="张三", role="dev")
     qa = User(id=_uid(), name="王芳", role="qa")
     db.add_all([pm, dev, qa])

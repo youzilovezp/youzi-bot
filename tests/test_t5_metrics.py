@@ -36,7 +36,7 @@ def _dt(y, m, d):
 @pytest.fixture()
 def seed_abc(db):
     """按 T0 第 4 节的示例数据灌库：项目 A/B/C + 人员。"""
-    pm = User(feishu_open_id="ou_pm", name="张敏", role="pm")
+    pm = User(feishu_open_id="ou_pm", name="张敏", role="product")
     lisi = User(feishu_open_id="ou_lisi", name="李四", role="dev")
     zhangsan = User(feishu_open_id="ou_zs", name="张三", role="dev")
     wangwu = User(feishu_open_id="ou_ww", name="王五", role="dev")

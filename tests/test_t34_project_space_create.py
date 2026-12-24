@@ -40,8 +40,8 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    lead = User(feishu_open_id=_u("ou_lead"), name="李总", role="lead", username=_u("t34"))
-    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="pm", username=_u("t34"))
+    lead = User(feishu_open_id=_u("ou_lead"), name="李总", role="admin", username=_u("t34"))
+    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="product", username=_u("t34"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t34"))
     session.add_all([lead, pm, dev])
     session.flush()
@@ -83,8 +83,8 @@ def test_create_project_with_space_and_add_card_visible(client):
     # 2. 建项目直接落到当前空间
     r = c.post(
         "/api/projects",
-        headers=_h(w["pm"]),
-        json={"name": "猎豹test项目", "space_id": sid},
+        headers=_h(w["lead"]),
+        json={"name": "猎豹test项目", "space_id": sid, "pm_id": w["pm"].id},
     )
     assert r.status_code == 201, r.text
     pid = r.json()["id"]
@@ -116,7 +116,7 @@ def test_create_project_space_permission_and_validation(client):
     # 不存在的空间 -> 400
     r = c.post(
         "/api/projects",
-        headers=_h(w["pm"]),
+        headers=_h(w["lead"]),
         json={"name": "孤儿项目", "space_id": _u("no-space")},
     )
     assert r.status_code == 400, r.text
@@ -130,5 +130,5 @@ def test_create_project_space_permission_and_validation(client):
     assert r.status_code == 403, r.text
 
     # 不传 space_id 的老行为不变（项目 space_id 为 None）
-    r = c.post("/api/projects", headers=_h(w["pm"]), json={"name": "默认无空间"})
+    r = c.post("/api/projects", headers=_h(w["lead"]), json={"name": "默认无空间"})
     assert r.status_code == 201 and r.json()["name"] == "默认无空间"

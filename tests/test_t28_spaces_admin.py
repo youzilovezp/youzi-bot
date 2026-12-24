@@ -3,7 +3,7 @@
 产品口径（对照板栗看板第六轮）：
 - 管理员标记独立于角色：**任何角色成员都可以被设为管理员**（dev 也行），
   被设为管理员后能管人员与空间；但流程里的角色不变（谁能提交验收仍看 role）。
-  role='lead' 继续按管理员对待（老数据不回填）。
+  role='admin' 继续按管理员对待（老数据不回填）。
 - 空间管理页仅管理员能看，接口也按管理员门禁（403），不只是前端隐藏菜单。
 - 看板的「负责人由空间创建者关联」：空间创建者即使不是管理员也能关联负责人；
   看板状态（四档人工表态）由负责人 / 空间创建者 / 管理员改。
@@ -42,8 +42,8 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    lead = User(feishu_open_id=_u("ou_lead"), name="李总", role="lead", username=_u("t28"))
-    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="pm", username=_u("t28"))
+    lead = User(feishu_open_id=_u("ou_lead"), name="李总", role="admin", username=_u("t28"))
+    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="product", username=_u("t28"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t28"))
     other = User(feishu_open_id=_u("ou_qa"), name="王芳", role="qa", username=_u("t28"))
     session.add_all([lead, pm, dev, other])
@@ -174,9 +174,15 @@ def test_any_role_becomes_admin_and_can_manage_users(client):
 # 空间管理门禁（仅管理员）
 # ---------------------------------------------------------------------------
 def test_space_endpoints_are_admin_only(client):
+    """产品对空间是**只读可见**（能看到有哪些空间），写操作仍只有管理员能做。"""
     c, w = client
-    assert c.get("/api/spaces", headers=_h(w["pm"])).status_code == 403
+    # 产品：列表可读（200），建空间不行（403）
+    assert c.get("/api/spaces", headers=_h(w["pm"])).status_code == 200
     assert c.post("/api/spaces", headers=_h(w["pm"]), json={"name": _u("x")}).status_code == 403
+    # 研发 / 测试：连列表都看不到
+    for who in ("dev", "other"):
+        assert c.get("/api/spaces", headers=_h(w[who])).status_code == 403, who
+    # 管理员：全部可以
     assert c.get("/api/spaces", headers=_h(w["lead"])).status_code == 200
 
 

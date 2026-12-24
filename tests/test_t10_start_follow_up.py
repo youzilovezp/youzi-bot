@@ -48,11 +48,11 @@ def _uid() -> str:
 
 @pytest.fixture()
 def world(db):
-    pm = User(id=_uid(), name="张敏", role="pm")
+    pm = User(id=_uid(), name="张敏", role="product")
     dev = User(id=_uid(), name="李四", role="dev")
     other_dev = User(id=_uid(), name="王五", role="dev")
     qa = User(id=_uid(), name="王芳", role="qa")
-    lead = User(id=_uid(), name="李总", role="lead")
+    lead = User(id=_uid(), name="李总", role="admin")
     db.add_all([pm, dev, other_dev, qa, lead])
     db.flush()
     proj = Project(id=_uid(), name="工单测试项目", pm_id=pm.id)
@@ -158,10 +158,10 @@ def test_start_rejects_superseded_row(db, world):
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=f"ou_st_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_st_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_st_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
     qa = User(feishu_open_id=f"ou_st_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_st_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_st_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     session.add_all([pm, dev, qa, lead])
     session.flush()
     proj = Project(name="列表健康度项目", pm_id=pm.id)

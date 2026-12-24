@@ -44,7 +44,7 @@ def _uid() -> str:
 
 def _world(db):
     lead = User(
-        id=_uid(), name="李总", role="lead",
+        id=_uid(), name="李总", role="admin",
         username=f"t24_{_uid()[:8]}", password_hash=pwd.hash_password("lead123456"),
     )
     dev = User(id=_uid(), name="李四", role="dev", username=f"t24_{_uid()[:8]}")

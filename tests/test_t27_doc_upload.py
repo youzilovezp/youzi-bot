@@ -35,7 +35,7 @@ from conftest import attach_tokens, auth_headers  # noqa: E402
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=f"ou_up_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_up_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_up_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
     session.add_all([pm, dev])
     session.flush()

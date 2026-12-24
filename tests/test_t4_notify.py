@@ -39,10 +39,10 @@ def _uid() -> str:
 
 @pytest.fixture()
 def world(db):
-    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="张三", role="dev")
     qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     db.add_all([pm, dev, qa, lead])
     db.flush()
 
@@ -128,9 +128,9 @@ def test_assignment_route_targets_only_the_assignee(db, world):
 
 def test_routes_are_configurable(db, world):
     """调用方可传入自定义映射覆盖默认（显式传 routes 才按角色广播）。"""
-    custom = {"round.submitted": notify.EventRoute(roles=("pm",))}
+    custom = {"round.submitted": notify.EventRoute(roles=("product",))}
     recipients = notify.resolve_recipients(db, "round.submitted", {}, routes=custom)
-    assert [u.role for u in recipients] == ["pm"]
+    assert [u.role for u in recipients] == ["product"]
 
 
 def test_unknown_event_has_no_recipients(db, world):

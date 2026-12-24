@@ -37,17 +37,19 @@ def _u(tag: str) -> str:
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="pm", username=_u("t39p"))
+    pm = User(feishu_open_id=_u("ou_pm"), name="张敏", role="product", username=_u("t39p"))
     dev = User(feishu_open_id=_u("ou_dev"), name="李四", role="dev", username=_u("t39d"))
-    session.add_all([pm, dev])
+    # 建项目只有管理员能做（B1）；产品建好项目后是项目成员，能在项目里建需求
+    admin = User(feishu_open_id=_u("ou_admin"), name="李总", role="admin", username=_u("t39a"))
+    session.add_all([pm, dev, admin])
     session.flush()
     session.commit()
-    attach_tokens(session, [pm, dev])
+    attach_tokens(session, [pm, dev, admin])
 
     app = create_app(session_factory=factory, backend=feishu_auth.MockAuthBackend())
     c = TestClient(app)
     try:
-        yield c, {"pm": pm, "dev": dev, "factory": factory}
+        yield c, {"pm": pm, "dev": dev, "admin": admin, "factory": factory}
     finally:
         with engine.begin() as conn:
             for t in (
@@ -78,7 +80,7 @@ def _h(u) -> dict:
 def test_requirement_doc_strict_one_to_one_lifecycle(client):
     c, w = client
     pm = w["pm"]
-    pid = c.post("/api/projects", headers=_h(pm), json={"name": "1对1项目"}).json()["id"]
+    pid = c.post("/api/projects", headers=_h(w["admin"]), json={"name": "1对1项目", "pm_id": pm.id}).json()["id"]
 
     # 1. 建需求时直接填它的文档链接与版本 → 需求与文档都建好，专属归属
     r1 = c.post(
@@ -157,7 +159,7 @@ def test_legacy_doc_endpoints_never_create_orphan_docs(client):
     """旧 POST /projects/{id}/docs 与上传接口也不会造出无主的游离需求文档。"""
     c, w = client
     pm = w["pm"]
-    pid = c.post("/api/projects", headers=_h(pm), json={"name": "文档兼容项目"}).json()["id"]
+    pid = c.post("/api/projects", headers=_h(w["admin"]), json={"name": "文档兼容项目", "pm_id": pm.id}).json()["id"]
     r = c.post(
         f"/api/projects/{pid}/docs",
         headers=_h(pm),

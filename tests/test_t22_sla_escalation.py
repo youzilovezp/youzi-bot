@@ -49,10 +49,10 @@ def setup(engine):
     factory = make_session_factory(engine)
     session = factory()
     tag = uuid.uuid4().hex[:6]
-    pm = User(feishu_open_id=f"ou_pm_{tag}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{tag}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{tag}", name="李四", role="dev")
     qa = User(feishu_open_id=f"ou_qa_{tag}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_lead_{tag}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_lead_{tag}", name="李总", role="admin")
     session.add_all([pm, dev, qa, lead])
     session.flush()
 

@@ -26,13 +26,13 @@ from conftest import attach_tokens, auth_headers  # noqa: E402
 def client(engine):
     factory = make_session_factory(engine)
     session = factory()
-    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="pm")
+    pm = User(feishu_open_id=f"ou_pm_{uuid.uuid4().hex[:6]}", name="张敏", role="product")
     dev = User(feishu_open_id=f"ou_dev_{uuid.uuid4().hex[:6]}", name="李四", role="dev")
     dev2 = User(feishu_open_id=f"ou_dev2_{uuid.uuid4().hex[:6]}", name="张三", role="dev")
     qa = User(feishu_open_id=f"ou_qa_{uuid.uuid4().hex[:6]}", name="王芳", role="qa")
-    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="lead")
+    lead = User(feishu_open_id=f"ou_lead_{uuid.uuid4().hex[:6]}", name="李总", role="admin")
     outsider = User(
-        feishu_open_id=f"ou_out_{uuid.uuid4().hex[:6]}", name="别的PM", role="pm"
+        feishu_open_id=f"ou_out_{uuid.uuid4().hex[:6]}", name="别的PM", role="product"
     )
     session.add_all([pm, dev, dev2, qa, lead, outsider])
     session.flush()
@@ -79,16 +79,28 @@ def _h(user) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 提交验收：越权 403
+# 提交验收：角色能力（测试 / 产品 / 管理员都能提交），研发仅限自己的 assignment
 # ---------------------------------------------------------------------------
-def test_submit_acceptance_qa_403(client):
+def test_submit_acceptance_qa_and_product_allowed(client):
+    """2026-12-24 角色改造：测试与产品都能提交验收（不再只限 PM）。"""
     c, w = client
-    r = c.post(
-        "/api/commands/submit-acceptance",
-        headers=_h(w["qa"]),
-        json={"project_id": w["project"].id, "assignment_id": w["asg"].id},
-    )
-    assert r.status_code == 403
+    for actor in ("qa", "pm"):
+        # 同一项目同时只能有一轮「待验收」：先让研发提交一轮并判完，
+        # 清空待验收队列，actor 自己才能再提交一轮。
+        rid = _submit(c, w)
+        c.post(f"/api/commands/pass-round/{rid}", headers=_h(w["lead"]), json={})
+        r = c.post(
+            "/api/commands/submit-acceptance",
+            headers=_h(w[actor]),
+            json={"project_id": w["project"].id, "assignment_id": w["asg"].id},
+        )
+        assert r.status_code == 201, f"{actor} 应能提交验收：{r.text}"
+        # 把这一轮也判掉，为下一轮腾位置
+        c.post(
+            f"/api/commands/pass-round/{r.json()['round_id']}",
+            headers=_h(w["lead"]),
+            json={},
+        )
 
 
 def test_submit_acceptance_dev_on_other_assignment_403(client):
@@ -101,18 +113,8 @@ def test_submit_acceptance_dev_on_other_assignment_403(client):
     assert r.status_code == 403
 
 
-def test_submit_acceptance_outsider_pm_403(client):
-    c, w = client
-    r = c.post(
-        "/api/commands/submit-acceptance",
-        headers=_h(w["outsider"]),
-        json={"project_id": w["project"].id, "assignment_id": w["asg"].id},
-    )
-    assert r.status_code == 403
-
-
 # ---------------------------------------------------------------------------
-# 判打回：PM / 研发 403
+# 判打回：研发 403（测试 / 产品 / 管理员都可以）
 # ---------------------------------------------------------------------------
 def _submit(client, w):
     r = client.post(
@@ -123,22 +125,38 @@ def _submit(client, w):
     return r.json()["round_id"]
 
 
-def test_reject_round_pm_and_dev_403(client):
+def test_reject_round_dev_403(client):
+    """研发不能判打回。"""
     c, w = client
     rid = _submit(c, w)
-    for actor in (w["pm"], w["dev"], w["outsider"]):
+    r = c.post(
+        f"/api/commands/reject-round?round_id={rid}",
+        headers=_h(w["dev"]),
+        json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+    )
+    assert r.status_code == 403, f"{r.text}"
+
+
+def test_reject_round_qa_product_admin_allowed(client):
+    """测试 / 产品 / 管理员都能判打回。"""
+    c, w = client
+    for actor in ("qa", "pm", "lead"):
+        rid = _submit(c, w)
         r = c.post(
             f"/api/commands/reject-round?round_id={rid}",
-            headers=_h(actor),
+            headers=_h(w[actor]),
             json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
         )
-        assert r.status_code == 403, f"{actor.role} 不应能判打回"
+        assert r.status_code == 201, f"{actor} 应能判打回：{r.text}"
+        # 判完这轮才能开下一轮（同一项目同时只允许一轮待验收）
+        c.post(f"/api/commands/pass-round/{rid}", headers=_h(w["lead"]), json={})
 
 
 # ---------------------------------------------------------------------------
-# 复验：PM / 旁人 403
+# 复验：测试 / 产品 / 管理员可以，研发（不是负责人）不行
 # ---------------------------------------------------------------------------
-def test_verify_follow_up_pm_403(client):
+def test_verify_follow_up_dev_403(client):
+    """研发不能复验别人的工单。"""
     c, w = client
     rid = _submit(c, w)
     rej = c.post(
@@ -151,10 +169,30 @@ def test_verify_follow_up_pm_403(client):
 
     r = c.post(
         f"/api/commands/verify-follow-up/{fid}",
-        headers=_h(w["pm"]),
+        headers=_h(w["dev2"]),
         json={"passed": True},
     )
     assert r.status_code == 403
+
+
+def test_verify_follow_up_qa_product_admin_allowed(client):
+    """测试 / 产品 / 管理员都能复验。"""
+    c, w = client
+    for actor in ("qa", "pm", "lead"):
+        rid = _submit(c, w)
+        rej = c.post(
+            f"/api/commands/reject-round?round_id={rid}",
+            headers=_h(w["qa"]),
+            json={"issues": [{"title": "问题", "assignee_id": w["dev"].id}]},
+        ).json()
+        fid = rej["follow_up_ids"][0]
+        c.post(f"/api/commands/resolve-follow-up/{fid}", headers=_h(w["dev"]), json={})
+        r = c.post(
+            f"/api/commands/verify-follow-up/{fid}",
+            headers=_h(w[actor]),
+            json={"passed": True},
+        )
+        assert r.status_code == 200, f"{actor} 应能复验：{r.text}"
 
 
 # ---------------------------------------------------------------------------
@@ -288,3 +326,35 @@ def test_reject_round_blank_title_is_400(client):
         json={"issues": [{"title": "   "}]},
     )
     assert r.status_code == 400, r.text[:200]
+
+
+# ---------------------------------------------------------------------------
+# 建卡被拒要回 403，不是 500（角色改造时踩到的真 bug）
+# ---------------------------------------------------------------------------
+def test_create_follow_up_permission_denied_is_403_not_500(client):
+    """非项目成员建卡 → 403，不是 500。
+
+    2026-12-24 角色改造后「建卡」要判项目成员，
+    结果 create-follow-up 这条命令没接 PermissionDenied，
+    越权时直接冒成 500 —— 前端拿到的是「服务器错误」而不是
+    「你没有这个权限」，用户和排查的人都被误导。
+    """
+    c, w = client
+    r = c.post(
+        "/api/commands/create-follow-up",
+        headers=_h(w["qa"]),  # 测试不是这个项目的成员
+        json={
+            "project_id": w["project"].id,
+            "title": "越权建卡",
+            "source": "日常",
+            "severity": "P2",
+        },
+    )
+    assert r.status_code == 403, f"应 403，实际 {r.status_code}: {r.text[:200]}"
+    assert "权限" in r.json()["detail"] or "成员" in r.json()["detail"]
+
+    # 事务没写脏：没落下这张卡
+    with c.app.state.session_factory() as s:
+        assert s.execute(
+            text("select count(*) from follow_ups where title = '越权建卡'")
+        ).scalar() == 0

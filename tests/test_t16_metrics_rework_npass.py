@@ -30,7 +30,7 @@ def abc(db):
     - B：第 1 轮打回（研发+需求两个问题），第 2 轮通过
     - C：第 1、2 轮打回（研发+环境），第 3 轮通过
     """
-    pm = User(feishu_open_id="ou_pm_rn", name="张敏", role="pm")
+    pm = User(feishu_open_id="ou_pm_rn", name="张敏", role="product")
     lisi = User(feishu_open_id="ou_lisi_rn", name="李四", role="dev")
     zhangsan = User(feishu_open_id="ou_zs_rn", name="张三", role="dev")
     wangwu = User(feishu_open_id="ou_ww_rn", name="王五", role="dev")
