@@ -32,6 +32,7 @@ from ui_testkit import (  # noqa: E402
     passed,
     reset_db as reset_db_shared,
     seed_path,
+    admin_alias,
     set_accounts,
     suppress_onboarding,
 )
@@ -51,12 +52,20 @@ def main() -> int:
     seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
+    # 建项目只有管理员能做（B1）：种子里的 "pm" 是产品角色，建不了项目
+    ADMIN = admin_alias(accounts)
     dev_uid = seed["dev"]
 
     print("\n### 1. 造需求与卡片：一条需求打完（1 次打回）/ 一条还没开始")
     proj = api(
-        "/api/projects", "pm", "POST", {"name": "度量验证项目", "description": "统计验证"}
+        "/api/projects", ADMIN, "POST", {"name": "度量验证项目", "description": "统计验证"}
     )["id"]
+    # 管理员建的项目默认只有管理员和项目负责人是成员。
+    # 需求归产品管，所以把产品加进项目（这正是 B1 之后的新流程：
+    # 管理员立项 → 把相关人加进项目 → 各人在项目里按自己的角色干活）。
+    pm_uid = api("/api/auth/me", "pm").get("user_id")
+    api(f"/api/project-members/{proj}", ADMIN, "POST",
+        {"user_id": pm_uid, "role": "product"})
 
     def mk_req(title: str) -> tuple[str, str]:
         """建需求并拿它自带的卡片 id（需求 : 卡片 = 1 : 1）。"""

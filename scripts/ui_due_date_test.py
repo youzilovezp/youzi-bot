@@ -27,6 +27,7 @@ from ui_testkit import (  # noqa: E402
     api,
     as_user,
     failed,
+    admin_alias,
     load_accounts,
     ok,
     passed,
@@ -60,12 +61,14 @@ def pick_day(page, day: int) -> None:
 def main() -> int:
     accounts = load_accounts()
     set_accounts(accounts)
+    ADMIN = admin_alias(accounts)
     suffix = str(int(time.time()))[-6:]
 
-    pid = api("/api/projects", "pm", "POST", {"name": f"截止日期回归项目-{suffix}"})["id"]
+    pid = api("/api/projects", ADMIN, "POST", {"name": f"截止日期回归项目-{suffix}"})["id"]
+    # 建卡用管理员：项目是管理员建的，管理员是项目成员。
     fu = api(
         "/api/commands/create-follow-up",
-        "pm",
+        ADMIN,
         "POST",
         {"title": "测试截止日", "project_id": pid},
     )["follow_up_id"]

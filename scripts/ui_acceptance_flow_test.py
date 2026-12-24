@@ -34,6 +34,7 @@ from ui_testkit import (  # noqa: E402
     api,
     as_user,
     failed,
+    admin_alias,
     load_accounts,
     ok,
     passed,
@@ -49,6 +50,7 @@ def main() -> int:
     seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
+    ADMIN = admin_alias(accounts)
 
     # 用**自己的新项目**，不用种子项目。
     # 原因：种子项目里已经有一轮「待验收」（ui_full_seed 造的），
@@ -64,14 +66,14 @@ def main() -> int:
     ok(bool(dev_id), f"拿到研发账号的 user_id（{dev_me.get('name')}）")
     new_proj = api(
         "/api/projects",
-        "pm",
+        ADMIN,
         "POST",
         {"name": f"验收流程验证项目-{TAG}"},
     )
     proj_id = new_proj["id"]
     asg = api(
         f"/api/projects/{proj_id}/assignments",
-        "pm",
+        ADMIN,
         "POST",
         {"dev_id": dev_id, "role": "主责"},
     )
@@ -262,10 +264,13 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n### 6. 团队度量页出现「团队」页签")
         # ---------------------------------------------------------------
-        as_user(page, "qa", "/metrics")
+        # 2026-12-24 角色改造后「团队」页签只看产品和管理员：
+        # 测试（qa）没有「度量」菜单，团队层比率出在产品那一层。
+        # 种子里的键还是 "pm"，但那个账号的角色现在是「产品」
+        as_user(page, "pm", "/metrics")
         suppress_onboarding(page)
         team_tab = page.locator(".metrics-tabs .n-tabs-tab", has_text="团队")
-        ok(team_tab.count() > 0, "度量页有「团队」页签（qa 可见）")
+        ok(team_tab.count() > 0, "度量页有「团队」页签（product 可见）")
 
         if team_tab.count():
             team_tab.first.click()
@@ -285,7 +290,8 @@ def main() -> int:
 
             # 界面数字与接口一致（一次通过率）
             ui_rate = page.locator(".stat-card", has_text="一次通过率").locator(".stat-value").inner_text().strip()
-            api_metrics = api("/api/metrics/team", "qa")
+            # 团队层指标现在只有产品和管理员能看（qa 调它会 403）
+            api_metrics = api("/api/metrics/team", "pm")
             fpr = api_metrics.get("first_pass_rate") or {}
             if fpr.get("value") is None:
                 ok(ui_rate == "—", f"接口无值时界面显示「—」（界面「{ui_rate}」）")

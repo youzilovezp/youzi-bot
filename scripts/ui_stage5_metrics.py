@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from ui_testkit import (  # noqa: E402
+    admin_alias,
     expand_password_form,
     reset_db as reset_db_shared,
     UI,
@@ -49,7 +50,7 @@ def new_follow_up(who: str, proj: str, title: str, assignee_id: str, **kw) -> st
     return api("/api/commands/create-follow-up", who, "POST", body)["follow_up_id"]
 
 
-def set_due(fu_id: str, when: datetime, who: str = "pm") -> None:
+def set_due(fu_id: str, when: datetime, who: str) -> None:
     api(
         f"/api/commands/set-follow-up-due/{fu_id}",
         who,
@@ -66,20 +67,24 @@ def main() -> int:
     dev_uid = seed["dev"]
 
     print("\n### 1. 造带截止日期的工单（1 条逾期 / 1 条明天到期 / 1 条关闭）")
+    # 建项目只有管理员能做（B1）
+    ADMIN = admin_alias(accounts)
     proj = api(
-        "/api/projects", "pm", "POST",
+        "/api/projects", ADMIN, "POST",
         {"name": "统计验证项目", "description": "度量页任务统计验证"},
     )["id"]
     now = datetime.now(timezone.utc)
 
-    fu_overdue = new_follow_up("pm", proj, "统计-已逾期", dev_uid)
-    set_due(fu_overdue, now - timedelta(hours=2))
+    # 建卡要项目成员身份；管理员建的项目默认带管理员成员，
+    # 所以这里统一用管理员建卡与改截止日期。
+    fu_overdue = new_follow_up(ADMIN, proj, "统计-已逾期", dev_uid)
+    set_due(fu_overdue, now - timedelta(hours=2), ADMIN)
 
-    fu_soon = new_follow_up("pm", proj, "统计-明天到期", dev_uid)
-    set_due(fu_soon, now + timedelta(hours=10))
+    fu_soon = new_follow_up(ADMIN, proj, "统计-明天到期", dev_uid)
+    set_due(fu_soon, now + timedelta(hours=10), ADMIN)
 
-    fu_done = new_follow_up("pm", proj, "统计-今天修好", dev_uid)
-    set_due(fu_done, now - timedelta(days=3))
+    fu_done = new_follow_up(ADMIN, proj, "统计-今天修好", dev_uid)
+    set_due(fu_done, now - timedelta(days=3), ADMIN)
     api(f"/api/commands/resolve-follow-up/{fu_done}", "dev", "POST", {})
     api(f"/api/commands/verify-follow-up/{fu_done}", "qa", "POST", {"passed": True})
 

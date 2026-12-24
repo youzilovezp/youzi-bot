@@ -12,11 +12,22 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import UI, api, as_user, failed, ok, passed, suppress_onboarding  # noqa: E402
+from ui_testkit import (  # noqa: E402
+    UI,
+    admin_alias,
+    api,
+    as_user,
+    failed,
+    load_accounts,
+    ok,
+    passed,
+    suppress_onboarding,
+)
 
 
 def main() -> int:
-    accounts = api("/api/users", "admin")
+    ADMIN = admin_alias()
+    accounts = api("/api/users", ADMIN)
     dev_id = next(u["id"] for u in accounts if u["role"] == "dev")
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
@@ -43,7 +54,7 @@ def main() -> int:
         ok("status=%E5%81%8F%E7%A6%BB" in page.url or "status=" in page.url, "点「偏离进度」KPI 写进 URL 筛选")
 
         # 项目详情：只有概览和需求两个 Tab
-        proj_id = api("/api/projects", "pm", "POST", {"name": "移除验证项目"})["id"]
+        proj_id = api("/api/projects", ADMIN, "POST", {"name": "移除验证项目"})["id"]
         page.goto(f"{UI}/projects/{proj_id}")
         page.wait_for_timeout(1500)
         tabs_text = page.locator(".pd-tabs").inner_text()
@@ -63,11 +74,16 @@ def main() -> int:
         ok("当前阶段" not in ov_text and "阶段：" not in ov_text, "概览不再显示「当前阶段」")
         ok("看板状态" in page.locator(".ov-meta-bar").inner_text(), "概览保留「看板状态」维护")
 
+        # 改看板状态要用能改的人：
+        # 建项目的是管理员（项目负责人就是管理员），
+        # 产品账号（种子里的 "pm"）既不是负责人也不是空间创建者，改不了。
+        as_user(page, ADMIN, f"/projects/{proj_id}")
+        page.wait_for_timeout(1500)
         page.locator('.ov-meta-bar .n-select[aria-label="看板状态"]').click()
         page.wait_for_timeout(300)
         page.locator(".n-base-select-option:visible", has_text="正常进度").first.click()
         page.wait_for_timeout(1000)
-        ov_api = api(f"/api/projects/{proj_id}/overview", "pm")
+        ov_api = api(f"/api/projects/{proj_id}/overview", ADMIN)
         ok(ov_api["project"]["board_status"] == "正常进度" and "stage" not in ov_api,
            "看板状态改成「正常进度」立即落库且闭环生效")
 
@@ -78,19 +94,35 @@ def main() -> int:
 
         # /acceptance：2026-12-24 恢复了验收界面（原始需求 3）。
         # 这个脚本当初锁的是「界面已移除」，现在锁的是「界面已恢复且权限对」：
-        #   - qa / lead 能进，能看到轮次表；
-        #   - pm / 研发进不去，侧栏也没有这个入口。
+        #   - 测试 / 产品 / 管理员能进，能看到轮次表；
+        #   - 研发进不去，侧栏也没有这个入口。
+        #
+        # 角色改造后「pm」这个账号是**产品**（种子里的键没改，角色变了），
+        # 产品有验收权限 —— 所以拿它验「进不去」是不成立的，
+        # 得换成研发才验得了「进不去」。
         page.goto(f"{UI}/acceptance")
         page.wait_for_timeout(1200)
         ok(page.url.split("?")[0].endswith("/acceptance"), f"/acceptance 是独立页面（{page.url}）")
-        # 当前身份是 pm（这个脚本全程用 pm）：不是 qa / lead → 只看到权限说明
+        # 当前身份是产品：有验收权限，能看到轮次表而不是权限说明
+        ok(
+            page.locator(".notice-banner").count() == 0,
+            "产品访问 /acceptance 能进（不再是无权限说明）",
+        )
+        ok(
+            page.locator(".n-menu").get_by_text("验收", exact=True).count() > 0,
+            "产品侧栏有验收入口",
+        )
+
+        # 研发才是真正进不去的那个
+        as_user(page, "dev", "/acceptance")
+        page.wait_for_timeout(1200)
         ok(
             page.locator(".notice-banner").count() > 0,
-            "pm 访问 /acceptance 看到「没有验收权限」说明",
+            "研发访问 /acceptance 看到「没有验收权限」说明",
         )
         ok(
             page.locator(".n-menu").get_by_text("验收", exact=True).count() == 0,
-            "pm 侧栏无验收入口（只有 qa / lead 能判结论）",
+            "研发侧栏无验收入口（只有测试 / 产品 / 管理员能判结论）",
         )
 
         ok(not errs, f"全程无 JS 异常（{errs[:3]}）")

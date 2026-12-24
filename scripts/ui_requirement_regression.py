@@ -21,6 +21,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
     UI,
+    admin_alias,
     api,
     as_user,
     failed,
@@ -85,6 +86,7 @@ def main() -> int:
     seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
+    ADMIN = admin_alias(accounts)
     proj = seed["project"]
     dev_uid = seed["dev"]
 
@@ -100,7 +102,13 @@ def main() -> int:
     check(len(projects) >= 2, "R1", f"项目列表能看到项目（{len(projects)} 个）")
     ov = api(f"/api/projects/{proj}/overview", "pm")
     check(bool(ov.get("project", {}).get("name")), "R1", "项目详情有项目名（项目是什么）")
-    check(bool(ov.get("stage")), "R1", f"项目详情有阶段（现在进展是什么）：{ov.get('stage')}")
+    # 「阶段」这个字段在 7b8871f 就删了（不能闭环的「当前阶段」），
+    # 留下来的替代是「看板状态」—— 那是人工表态、能闭环。
+    check(
+        bool(ov.get("project", {}).get("board_status")),
+        "R1",
+        f"项目详情有看板状态（现在进展是什么）：{ov.get('project', {}).get('board_status')}",
+    )
 
     # 「需求文档在哪」：需求行直接展示它的一对一文档链接
     reqs = api(f"/api/projects/{proj}/requirements", "pm")
@@ -272,9 +280,9 @@ def main() -> int:
     # =======================================================================
     print("\n--- C7 转手归属 ---")
     dev2_uid = seed["dev2"]
-    p2 = api("/api/projects", "pm", "POST",
+    p2 = api("/api/projects", ADMIN, "POST",
               {"name": "需求回归-转手项目", "description": "验证归属口径"})
-    asg_a = api(f"/api/projects/{p2['id']}/assignments", "pm", "POST",
+    asg_a = api(f"/api/projects/{p2['id']}/assignments", ADMIN, "POST",
                 {"dev_id": dev_uid, "role": "主责"})
     # 研发 A 提交验收 → 判打回（打回的引入人 = A 的接手记录）
     rr = api("/api/commands/submit-acceptance", "dev", "POST",
@@ -283,8 +291,10 @@ def main() -> int:
         {"issues": [{"title": "转手场景-研发的问题", "severity": "P0",
                      "responsibility": "研发", "assignee_id": dev_uid}]})
     # 转手：A 结束接手，B 接上
-    api(f"/api/assignments/{asg_a['id']}/end", "pm", "POST", {})
-    asg_b = api(f"/api/projects/{p2['id']}/assignments", "pm", "POST",
+    # 结束接手记录要能维护这个项目：管理员或项目成员。
+    # 这里的项目是管理员建的，产品账号不是成员 —— 用管理员。
+    api(f"/api/assignments/{asg_a['id']}/end", ADMIN, "POST", {})
+    asg_b = api(f"/api/projects/{p2['id']}/assignments", ADMIN, "POST",
                 {"dev_id": dev2_uid, "role": "主责"})
     check(bool(asg_b.get("id")), "C7", "能转手：新接手人有自己的接手记录")
 

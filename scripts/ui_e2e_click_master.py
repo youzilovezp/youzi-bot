@@ -102,9 +102,10 @@ def main() -> int:
         ok(all(n in member_names for n in ("sunhuaxiu", "xiaoquer", "zhaoyuchun")),
            f"三名成员都已加入空间（{member_names}）")
 
-        # ==================== 1. PM 建项目与需求 ====================
-        print("\n### 1. PM 建项目（选空间与负责人）并登记两条需求")
-        as_user(page, "pm", "/projects")
+        # ==================== 1. 建项目与需求 ====================
+        print("\n### 1. 管理员建项目（选空间与负责人）并登记两条需求")
+        # 建项目归管理员（B1）：产品账号没有「建项目」按钮。
+        as_user(page, "admin", "/projects")
         page.locator(".pm-page-actions button", has_text="建项目").click()
         page.wait_for_selector("#new-project-name", timeout=8000)
         modal = page.locator(".n-modal:visible").last
@@ -114,7 +115,15 @@ def main() -> int:
         modal.locator("button", has_text="建好项目").click()
         wait_modal_closed(page)
 
-        projs = api("/api/projects", "pm")
+        # 产品账号不该有建项目入口（B1）
+        as_user(page, "pm", "/projects")
+        page.wait_for_timeout(900)
+        ok(
+            page.locator(".pm-page-actions button", has_text="建项目").count() == 0,
+            "产品账号没有「建项目」按钮（建项目归管理员）",
+        )
+
+        projs = api("/api/projects", "admin")
         proj = next(p for p in projs if p["name"] == PROJ_NAME)
         pid = proj["id"]
         ok(proj["space_name"] == SP_NAME and proj["pm_name"] == "xiaoquer",
@@ -167,13 +176,20 @@ def main() -> int:
         # ==================== 2. 指派研发 → 提交验收 → 验收打回生成工单 ====================
         print("\n### 2. 概览指派研发 → 点「提交验收」→ 验收人判打回生成工单")
         # 概览真实点击「指派」
-        as_user(page, "dev", f"/projects/{pid}?tab=overview")
+        #
+        # 指派研发归管理员（B1）：产品账号不是项目成员，点不了「指派」，
+        # 所以这一段用管理员账号做。
+        as_user(page, "admin", f"/projects/{pid}?tab=overview")
         page.wait_for_selector("#ms-name", timeout=10000)
         page.wait_for_timeout(600)
         asg_area = page.locator(".ov-root .inline-form").filter(has=page.locator('.n-select[aria-label="研发"]')).first
         pick_in(asg_area, "研发", "xiaoquer")
         asg_area.locator("button", has_text="指派").click()
         page.wait_for_timeout(1500)
+
+        # 指派完之后回到研发身份：提交验收是研发的动作
+        as_user(page, "dev", f"/projects/{pid}?tab=overview")
+        page.wait_for_timeout(1200)
 
         # 2026-12-24：验收流程的界面恢复了（原始需求 3）。
         # 这里改成**真实点击**，不再走后端接口 —— 2026-12-23 移除界面时这段是

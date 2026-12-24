@@ -21,6 +21,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from ui_testkit import (  # noqa: E402
     API,
+    admin_alias,
     expand_password_form,
     reset_db as reset_db_shared,
     UI,
@@ -63,31 +64,32 @@ def main() -> int:
     seed = json.load(open(seed_path()))
     accounts = seed["accounts"]
     set_accounts(accounts)
+    ADMIN = admin_alias(accounts)
     dev_uid = seed["dev"]
     # 种子研发的真实姓名（旧脚本写死「张三」，现种子叫「李四」，按库里的名字核对）
-    users_all = api("/api/users", "pm")
+    users_all = api("/api/users", ADMIN)
     dev_name = next(u["name"] for u in users_all if u["id"] == dev_uid)
 
     print("\n### 1. 订阅矩阵的接口已经删掉")
-    st, _ = raw("/api/notification/event-types", "pm")
+    st, _ = raw("/api/notification/event-types", ADMIN)
     ok(st == 404, f"/api/notification/event-types 已删（实际 {st}）")
-    st, _ = raw("/api/notification/subscriptions", "pm")
+    st, _ = raw("/api/notification/subscriptions", ADMIN)
     ok(st == 404, f"/api/notification/subscriptions 已删（实际 {st}）")
 
     print("\n### 2. 指派别人 → 落一条通知给被指派的人")
     proj = api(
-        "/api/projects", "pm", "POST",
+        "/api/projects", ADMIN, "POST",
         {"name": "通知验证项目", "description": "指派通知"},
     )["id"]
     api(
-        f"/api/projects/{proj}/assignments", "pm", "POST",
+        f"/api/projects/{proj}/assignments", ADMIN, "POST",
         {"dev_id": dev_uid, "role": "主责"},
     )
-    before = api("/api/notification/outbox", "pm")
+    before = api("/api/notification/outbox", ADMIN)
     n_before = len(before)
 
     fu = api(
-        "/api/commands/create-follow-up", "pm", "POST",
+        "/api/commands/create-follow-up", ADMIN, "POST",
         {
             "project_id": proj,
             "title": "通知验证-指派给研发",
@@ -97,7 +99,7 @@ def main() -> int:
         },
     )["follow_up_id"]
 
-    rows = api("/api/notification/outbox", "pm")
+    rows = api("/api/notification/outbox", ADMIN)
     assigned = [
         r for r in rows
         if r["event_type"] == "follow_up.assigned"
@@ -165,11 +167,14 @@ def main() -> int:
         page.goto(f"{UI}/login")
         page.wait_for_timeout(600)
         expand_password_form(page)
-        page.locator("#login-username").fill(accounts["pm"]["username"])
-        page.locator("#login-password").fill(accounts["pm"]["password"])
+        # 用**被指派的那个研发**登录：通知是发给他的，
+        # 「我的通知记录」里当然只有他自己那条。
+        # （原来用 pm 看：那时通知记录按项目可见，现在按收件人可见。）
+        page.locator("#login-username").fill(accounts["dev"]["username"])
+        page.locator("#login-password").fill(accounts["dev"]["password"])
         page.locator("#login-password-submit").click()
         page.wait_for_timeout(2000)
-        ok("/login" not in page.url, f"PM 登录成功（{page.url}）")
+        ok("/login" not in page.url, f"研发登录成功（{page.url}）")
 
         page.goto(f"{UI}/notifications")
         page.wait_for_timeout(2500)

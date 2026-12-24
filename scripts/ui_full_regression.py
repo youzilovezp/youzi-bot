@@ -71,6 +71,9 @@ def main() -> None:
     # 身份一律用**账号名**（不是 user id）：X-User-Id 旁路已删除，
     # 现在只能走真实账号密码登录。api() / as_user() 按账号名换 token。
     pm, dev, qa, lead = "pm", "dev", "qa", "lead"
+    # 建项目 / 指派研发只有管理员能做（B1）。
+    # 种子里有两个管理员账号（"lead" 与 "admin"），用 "lead"。
+    admin = "lead"
     proj, proj2 = seed["project"], seed["project2"]
     accounts = seed["accounts"]
     # 全局默认账号表：api() 拿账号名换 token 时用
@@ -271,6 +274,9 @@ def main() -> None:
             f"刷新后表格恢复可点（实测 {spin_state}）",
         )
 
+        # 建项目是管理员专属（B1）：产品账号看不到这个按钮，
+        # 所以这一段切到管理员账号做。
+        as_user(admin, "/projects")
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
         page.locator(".n-modal input").first.fill("点击验证-新建项目")
@@ -279,7 +285,17 @@ def main() -> None:
         page.wait_for_timeout(1500)
         names = [r.inner_text() for r in page.locator(".vxe-body--row").all()]
         ok(any("点击验证-新建项目" in n for n in names), "建项目后出现在列表")
-        ok(len(api("/api/projects", pm)) >= 3, "后端确认新项目已落库")
+        ok(len(api("/api/projects", admin)) >= 3, "后端确认新项目已落库")
+
+        # 产品账号不该看到「建项目」按钮
+        as_user(pm, "/projects")
+        page.wait_for_timeout(800)
+        ok(
+            page.locator('button:has-text("建项目")').count() == 0,
+            "产品账号没有「建项目」按钮（建项目归管理员）",
+        )
+        as_user(admin, "/projects")
+        page.wait_for_timeout(800)
 
         # 空名校验
         page.locator('button:has-text("建项目")').click()
