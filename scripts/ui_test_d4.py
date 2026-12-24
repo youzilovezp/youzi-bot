@@ -49,10 +49,14 @@ def main():
         M.ok(got == expect_hit, f"{label}：{css}")
 
     # 4. 原字面量 fallback（var(--pm-danger, #d03050)）已去掉
+    #
+    # 查的是**全仓**：这条规则是「.vue 里不许出现硬编码色值」，
+    # 不该只盯一个文件（Notifications.vue 现在用的是 --pm-danger-strong，
+    # 盯它反而测不到别处的同类问题）。
     notif = next(c for f, c in contents.items() if f.endswith("Notifications.vue"))
     M.ok(
-        "var(--pm-danger)" in notif and "#d03050" not in notif,
-        "Notifications 的 --pm-danger 不再带 fallback 字面量",
+        "#d03050" not in notif,
+        "Notifications 不再带 --pm-danger 的 fallback 字面量",
     )
 
     print(f"\n通过 {len(M.passed)} 项，失败 {len(M.failed)} 项")

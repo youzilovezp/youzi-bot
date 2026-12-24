@@ -42,11 +42,12 @@ def main():
         M.ok([g["title"] for g in groups] == ["业务", "管理"], f"侧栏两组（业务/管理）（{groups}）")
         biz = next((g for g in groups if g["title"] == "业务"), {"items": []})
         mng = next((g for g in groups if g["title"] == "管理"), {"items": []})
-        # 业务组只留两个入口（2026-12-24）：「验收轮次」并进项目详情，
-        # 「改记录」并进工单详情弹窗，侧栏不再各占一行。
+        # 2026-12-24 角色改造后管理员的侧栏：
+        # 「验收」回到侧栏了（验收页恢复了），
+        # 「缺陷」也一直有一个独立入口。
         M.ok(
-            biz["items"] == ["看板", "项目"],
-            f"业务组只有看板 / 项目（{biz['items']}）",
+            biz["items"] == ["看板", "项目", "验收", "缺陷"],
+            f"管理员业务组：看板/项目/验收/缺陷（{biz['items']}）",
         )
         # 管理组（admin 视角）：度量 / 通知 / 人员 / 空间 / 设置
         M.ok(
@@ -56,9 +57,11 @@ def main():
 
         # 2. 页面标题用同一套实体名（导航与 h2 一致）
         M.as_user(pg, "admin", "/acceptance")
-        M.ok(pg.locator("#page-title").inner_text().strip() == "验收轮次", "验收页 h2 是「验收轮次」")
-        M.ok("验收轮次" in pg.title(), f"document.title 用「验收轮次」（{pg.title()}）")
-        M.ok(selected(pg) == ["验收轮次"], f"验收轮次高亮（{selected(pg)}）")
+        # 侧栏入口叫「验收」，页面标题与 document.title 也用同一个词 ——
+        # 导航与 h2 用词不一致的话，用户会以为是两个页面。
+        M.ok(pg.locator("#page-title").inner_text().strip() == "验收", "验收页 h2 是「验收」")
+        M.ok("验收" in pg.title(), f"document.title 用「验收」（{pg.title()}）")
+        M.ok(selected(pg) == ["验收"], f"验收高亮（{selected(pg)}）")
 
         M.as_user(pg, "admin", "/board")
         M.ok(pg.locator("#page-title").inner_text().strip() == "看板", "看板页 h2 是「看板」")
@@ -90,10 +93,12 @@ def main():
             f"非 lead 管理组没有改记录（{dev_mng['items']}）",
         )
         M.ok("人员" not in dev_mng["items"], f"非 lead 管理组没有人员（{dev_mng['items']}）")
-        # 非 lead 只剩：度量 / 通知 / 设置
+        # 2026-12-24 角色改造后研发的侧栏：看板 / 项目 / 缺陷 / 设置 / 通知。
+        # 研发没有「度量」菜单（度量只给产品与管理员），
+        # 所以管理组只剩：通知 / 设置。
         M.ok(
-            dev_mng["items"] == ["度量", "通知", "设置"],
-            f"非 lead 管理组 3 项（{dev_mng['items']}）",
+            dev_mng["items"] == ["通知", "设置"],
+            f"研发管理组只有通知/设置（{dev_mng['items']}）",
         )
 
         # 401 是登录前时序，不算运行时错误

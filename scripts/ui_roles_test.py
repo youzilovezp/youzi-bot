@@ -209,25 +209,28 @@ def main() -> int:
                 )
 
         # ================================================================
-        # 3. 度量：团队层对 dev 是 403
+        # 3. 度量：团队层只有产品与管理员看得到
         # ================================================================
         print("\n=== 3. 度量团队层权限 ===")
-        st, _ = api_raw("/api/metrics/team", "dev", "GET")
-        ok(st == 403, f"dev 看团队层度量被拒（实际 {st}）")
-        for who in ("pm", "qa", "lead"):
+        # 2026-12-24 角色改造：团队层比率归产品与管理员，
+        # 测试（qa）不再能看 —— 旧口径里 qa 是「验收人」所以能看。
+        for who in ("dev", "qa"):
+            st, _ = api_raw("/api/metrics/team", who, "GET")
+            ok(st == 403, f"{who} 看团队层度量被拒（实际 {st}）")
+        for who in ("pm", "lead"):
             st, _ = api_raw("/api/metrics/team", who, "GET")
             ok(st == 200, f"{who} 能看团队层度量（实际 {st}）")
 
         # ================================================================
-        # 4. 判通过 / 判打回：只有 qa 与 lead
+        # 4. 判通过 / 判打回：测试、产品与管理员
         # ================================================================
         print("\n=== 4. 判结论的权限 ===")
-        for who in ("dev", "pm"):
-            st, _ = api_raw(f"/api/commands/pass-round/{round_pending}", who, "POST")
-            ok(st == 403, f"{who} 判通过被拒（实际 {st}）")
-        # 真的判一下：qa 判通过，轮次进终态
-        st, _ = api_raw(f"/api/commands/pass-round/{round_pending}", "qa", "POST")
-        ok(st == 200, f"qa 判通过成功（实际 {st}）")
+        # 2026-12-24 角色改造：判结论的是测试 / 产品 / 管理员，
+        # 研发不行。旧口径里「pm」是产品所以能判，现在 pm 也是产品 —— 能判。
+        st, _ = api_raw(f"/api/commands/pass-round/{round_pending}", "dev", "POST")
+        ok(st == 403, f"dev 判通过被拒（实际 {st}）")
+        st, _ = api_raw(f"/api/commands/pass-round/{round_pending}", "pm", "POST")
+        ok(st == 200, f"产品判通过成功（实际 {st}）")
         st, rounds = api_raw(f"/api/projects/{proj}/rounds", "qa", "GET")
         done = [r for r in rounds if r["id"] == round_pending]
         ok(done and done[0]["result"] == "通过",

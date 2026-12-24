@@ -380,7 +380,13 @@ def main():
         status == 200 and as_dict(as_dict(ov).get("project")).get("id") == project_id,
         str(ov)[:200],
     )
-    check("概览含派生阶段", bool(as_dict(ov).get("stage")), str(as_dict(ov).get("stage")))
+    # 「阶段」字段在 7b8871f 删了（不能闭环的「当前阶段」），
+    # 留下来的替代是「看板状态」—— 人工表态、能闭环。
+    check(
+        "概览含看板状态",
+        bool(as_dict(as_dict(ov).get("project")).get("board_status")),
+        str(as_dict(as_dict(ov).get("project")).get("board_status")),
+    )
 
     print()
     if failures:

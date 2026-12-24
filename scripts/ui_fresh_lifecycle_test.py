@@ -234,17 +234,20 @@ def main() -> int:
         page.wait_for_selector("#create-fu-title", timeout=8000)
         fmodal = page.locator(".n-modal:visible").last
         fmodal.locator("#create-fu-title").fill(f"页面白屏问题-{TAG}")
-        pick_in(fmodal, "新建工单严重度", "P1")
-        pick_in(fmodal, "新建工单所属项目", PROJ_A)
-        pick_in(fmodal, "新建工单所属需求", f"需求-{TAG}")
-        fmodal.locator("button", has_text="建好工单").click()
+        pick_in(fmodal, "新建卡片严重度", "P1")
+        pick_in(fmodal, "新建卡片所属项目", PROJ_A)
+        # 不再有「所属需求」下拉：需求与卡片 1:1，
+        # 填的标题就是需求标题，建卡时自动生成它那张卡片。
+        fmodal.locator("button", has_text="建好卡片").click()
         page.wait_for_timeout(1600)
-        # 建好工单后不自动弹详情弹窗，卡片直接落在看板待处理列
-        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
+        # 建好卡片后不自动弹详情弹窗，卡片直接落在看板待处理列
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好卡片后不自动弹详情弹窗")
         ok(page.locator(".bl-card", has_text=f"页面白屏问题-{TAG}").count() >= 1, "新卡片直接出现在看板")
         fu_rows = api(f"/api/follow-ups?project_id={pid_a}", "admin")
-        ok(any(x["title"] == f"页面白屏问题-{TAG}" and x["project_id"] == pid_a and x["requirement_title"] == f"需求-{TAG}" for x in fu_rows),
-           f"看板添加的 P1 工单挂在项目 A 下（库内查到 {len(fu_rows)} 条）")
+        # 需求与卡片 1:1：建卡时自动生成它那条需求，
+        # 需求标题就是卡片标题（不再让用户单独填「所属需求」）。
+        ok(any(x["title"] == f"页面白屏问题-{TAG}" and x["project_id"] == pid_a and x["requirement_title"] == f"页面白屏问题-{TAG}" for x in fu_rows),
+           f"看板添加的 P1 卡片挂在项目 A 下且自带同名需求（库内查到 {len(fu_rows)} 条）")
 
         # 缺陷页登记 P1 缺陷
         page.goto(f"{UI}/defects")
@@ -302,11 +305,21 @@ def main() -> int:
            "负责人是研发角色时也能给自己项目加里程碑")
 
         # 在「谁在负责」里界面指派自己（研发下拉只列 dev 角色）
+        #
+        # 指派研发归管理员（B1）：研发自己点不了「指派」，
+        # 所以这里切到管理员账号做指派，再切回研发看后续动作。
+        as_user(page, "admin", f"/projects/{row_b['id']}?tab=overview")
+        page.wait_for_timeout(1200)
         asg_form = page.locator(".ov-root .inline-form").filter(has=page.locator('.n-select[aria-label="研发"]')).first
         pick_in(asg_form, "研发", "xiaoquer")
         asg_form.locator("button", has_text="指派").click()
         page.wait_for_timeout(1200)
-        ok(page.locator(".ov-root button", has_text="提交验收").count() == 0, "界面无「提交验收」入口")
+        as_user(page, "dev", f"/projects/{row_b['id']}?tab=overview")
+        page.wait_for_timeout(1200)
+        # 现在研发已被指派（管理员刚指派的），所以「提交验收」该出现 ——
+        # 这条断言原本锁的是「没被指派时不出现」，指派成功后还留着就是反的。
+        ok(page.locator(".ov-root button", has_text="提交验收").count() >= 1,
+           "被指派后研发看得到「提交验收」")
 
         # 历史验收轮次后端接口保留：接口提交验收、判打回，验证后端闭环仍对账
         ov_b = api(f"/api/projects/{row_b['id']}/overview", "dev")

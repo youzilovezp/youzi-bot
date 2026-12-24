@@ -18,7 +18,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import suppress_onboarding, wait_leave_login  # noqa: E402
+from ui_testkit import api, suppress_onboarding, wait_leave_login  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
 API = os.environ.get("PMTOOL_API", "http://127.0.0.1:5800")
@@ -190,11 +190,11 @@ def main():
         new_title = f"看板新建验证-{os.getpid()}"
         page.fill("#create-fu-title", new_title)
         page.fill("#create-fu-detail", "看板页的新增路径")
-        page.locator(".n-modal .n-button", has_text="建好工单").click()
+        page.locator(".n-modal .n-button", has_text="建好卡片").click()
         page.wait_for_timeout(2500)
-        # 建好工单后不再自动弹详情弹窗，新卡片直接出现在看板上
+        # 建好卡片后不再自动弹详情弹窗，新卡片直接出现在看板上
         ok(page.locator(".fu-modal:visible").count() == 0,
-           "建好工单后不自动弹详情弹窗")
+           "建好卡片后不自动弹详情弹窗")
         ok(page.locator(".bl-card-title", has_text=new_title).count() >= 1,
            "从列底新增的卡片出现在看板上")
 
@@ -278,6 +278,24 @@ def main():
            f"搜「分页」只留 1 行（{rows_all} → {page.locator('.bl-row').count()}）")
         page.locator(".bl-search input").fill("")
         page.wait_for_timeout(400)
+        # 先造一张 P0 的卡：种子里的卡全是 P2，
+        # 断言「排序后首行是 P0/P1」在没有 P0/P1 时是恒假的（实测一直失败）。
+        # 这里自己造一张，断言才有意义。
+        # 用当前看板上的项目（从 URL 的 project 参数拿），不写死 id
+        proj_id = (page.url.split("project=")[-1].split("&")[0]
+                   if "project=" in page.url else "")
+        if not proj_id:
+            projects = api("/api/projects", "admin")
+            proj_id = projects[0]["id"] if projects else ""
+        api("/api/commands/create-follow-up", "admin", "POST", {
+            "project_id": proj_id,
+            "title": "严重度排序验证-P0",
+            "source": "日常",
+            "severity": "P0",
+        })
+        page.reload(wait_until="networkidle")
+        page.wait_for_selector(".bl-table", timeout=10000)
+        page.wait_for_timeout(500)
         page.locator(".bl-sort").first.click()
         page.wait_for_timeout(400)
         page.locator(".n-base-select-option", has_text="严重度").first.click()

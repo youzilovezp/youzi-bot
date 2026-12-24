@@ -130,6 +130,18 @@ def goto_projects(pg):
     pg.wait_for_timeout(1500)
 
 
+def goto_acceptance(pg):
+    """回「验收」页（页内导航，不整页刷新 —— 整页刷新会丢掉滚动位置）。
+
+    用侧栏「项目」→ 再「验收」两步，避开直接 goto：
+    直接 goto 是整页刷新，浏览器自己会做滚动还原，跟路由的还原打架。
+    """
+    pg.locator(".n-menu-item-content", has_text="项目").first.click()
+    pg.wait_for_timeout(1500)
+    pg.locator(".n-menu-item-content", has_text="验收").first.click()
+    pg.wait_for_timeout(1500)
+
+
 def main():
     with sync_playwright() as pw:
         br = pw.chromium.launch()
@@ -152,14 +164,19 @@ def main():
         # ================= C2 =================
         print("C2 路由滚动位置按 fullPath", flush=True)
         pg.set_viewport_size({"width": 1440, "height": 420})
-        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        # 用「验收」页而不是「项目」页：
+        # 项目列表是定高表格（tableHeight），只有 2 行，页面只比视口高 7px，
+        # 滚到 20/60 根本设不上去 —— 那条用例从 22280cb 起就一直是坏的。
+        # 验收页行数多、页面够高，而且它有 filter 查询参数（待验收 / 全部轮次），
+        # 正好用来测「同一 path、不同 query 的滚动位置分开存」。
+        pg.goto(f"{UI}/acceptance", wait_until="networkidle")
         pg.wait_for_timeout(2500)
 
         # 清掉之前用例留下的位置，从干净状态开始
         pg.evaluate("(k)=>sessionStorage.removeItem(k)", SCROLL_KEY)
 
         # 造一个带 query 的位置，确认键是 fullPath
-        pg.goto(f"{UI}/projects?stage=%E9%AA%8C%E6%94%B6%E4%B8%AD", wait_until="networkidle")
+        pg.goto(f"{UI}/acceptance?filter=all", wait_until="networkidle")
         pg.wait_for_timeout(2000)
         pg.evaluate(
             """()=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
@@ -194,8 +211,8 @@ def main():
         #    行为，不是应用的行为。用原生 el.click()，它不滚。
         #    所以滚动量要小到选框仍在视口内。
         # 3. 起始 URL 必须干净：之前用例可能已经选了筛选，
-        #    /projects 会带着 stage 参数，测的就不是「无 query 的视图」。
-        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        #    /acceptance 会带着 filter 参数，测的就不是「无 query 的视图」。
+        pg.goto(f"{UI}/acceptance", wait_until="networkidle")
         pg.wait_for_timeout(2500)
 
         pending_scroll = [0]
@@ -221,47 +238,49 @@ def main():
                     return True
             return False
 
-        def pick_stage(text):
+        def pick_status(text):
             """把筛选条件写进 URL（页内导航，不刷新）。
 
             筛选条现在只有 项目名称 / 负责人 / 空间 三项，阶段不再是下拉；
             这个用例要的是「同一 path、不同 query 的滚动位置分开存」，
             所以用页内导航改 query 即可（下拉点击本身还会把页面滚走）。
+
+            用的是验收页的 filter（待验收 / 全部轮次）。
             """
             pg.evaluate(
                 """(v)=>{const app=document.querySelector('#app').__vue_app__;
                    app.config.globalProperties.$router.push(
-                     '/projects?stage='+encodeURIComponent(v));}""",
+                     '/acceptance?filter='+encodeURIComponent(v));}""",
                 text,
             )
             pg.wait_for_timeout(2500)
-            return "stage=" in pg.url
+            return "filter=" in pg.url
 
-        # 1) 在 /projects（无 query）滚到 20，然后改筛选 → beforeEach
-        #    会把 20 存到 '/projects' 这个键上
+        # 1) 在 /acceptance（无 query）滚到 20，然后改筛选 → beforeEach
+        #    会把 20 存到 '/acceptance' 这个键上
         set_page_scroll(20)
-        picked = pick_stage("验收中")
-        ok(picked, "筛选条件可写进 URL（stage=验收中）")
-        ok("stage=" in pg.url, "筛选写进了 URL", pg.url)
+        picked = pick_status("all")
+        ok(picked, "筛选条件可写进 URL（filter=all）")
+        ok("filter=" in pg.url, "筛选写进了 URL", pg.url)
 
-        # 2) 现在在 /projects?stage=验收中，滚到 60，然后离开 → 存到该 query 的键上
+        # 2) 现在在 /acceptance?filter=all，滚到 60，然后离开 → 存到该 query 的键上
         set_page_scroll(60)
         pg.locator(".n-menu-item-content", has_text="验收").first.click()
         pg.wait_for_timeout(2500)
         m = read_map(pg)
         ok(
-            saved_top(m.get("/projects")) == 20,
+            saved_top(m.get("/acceptance")) == 20,
             "无 query 的视图记了自己的位置",
-            f"/projects={m.get('/projects')}",
+            f"/acceptance={m.get('/acceptance')}",
         )
-        q_key = [k for k in m if k.startswith("/projects?")]
+        q_key = [k for k in m if k.startswith("/acceptance?")]
         ok(
             len(q_key) == 1 and saved_top(m[q_key[0]]) == 60,
             "带 query 的视图记了自己的位置（同一个 path，不同键）",
             f"{q_key}={m.get(q_key[0]) if q_key else None}",
         )
         # 两个视图的锚点必须不同：锚点不一样，还原才不会串。
-        a_plain = saved_anchor(m.get("/projects"))
+        a_plain = saved_anchor(m.get("/acceptance"))
         a_query = saved_anchor(m[q_key[0]]) if q_key else None
         ok(
             bool(a_plain) and bool(a_query) and a_plain.get("text") != a_query.get("text"),
@@ -269,9 +288,9 @@ def main():
             f"plain={a_plain} query={a_query}",
         )
 
-        # 3) 回 /projects（无 query）→ 必须还原它自己那条内容，不是另一个视图的
-        # 侧栏没有「项目」了：经 看板 → 面包屑「项目」回去（页内导航）
-        goto_projects(pg)
+        # 3) 回 /acceptance（无 query）→ 必须还原它自己那条内容，不是另一个视图的
+        # 用页内导航回去（直接 goto 是整页刷新，浏览器的滚动还原会跟路由打架）
+        goto_acceptance(pg)
         pg.wait_for_timeout(2500)
         back = page_scroll(pg)["scrollTop"]
         d_plain = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
@@ -288,7 +307,8 @@ def main():
         )
 
         # 4) 再进带 query 的视图 → 同样要还原它自己那条内容
-        pick_stage("验收中")
+        # 用跟存的时候一样的 query（filter=all），否则根本不是同一个视图
+        pick_status("all")
         q_back = page_scroll(pg)["scrollTop"]
         d_query2 = anchor_top_delta(pg, a_query.get("text")) if a_query else None
         d_plain2 = anchor_top_delta(pg, a_plain.get("text")) if a_plain else None
@@ -304,7 +324,7 @@ def main():
         )
 
         # 换 path 再回来，位置正常还原
-        pg.goto(f"{UI}/projects", wait_until="networkidle")
+        pg.goto(f"{UI}/acceptance", wait_until="networkidle")
         pg.wait_for_timeout(2000)
         pg.evaluate(
             """()=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
@@ -314,7 +334,10 @@ def main():
         p_mid = page_scroll(pg)["scrollTop"]
         # 判据是视口顶部的内容，不是 scrollTop 数值（见文件头的说明）
         p_top = scroll_top_text(pg)
-        pg.locator(".n-menu-item-content", has_text="验收").first.click()
+        # 换到**别的** path 再回来（原来点的是「验收」，
+        # 而这一段本来就在验收页上，点它等于没换 path，
+        # go_back 也就不是「换 path 再回来」了）。
+        pg.locator(".n-menu-item-content", has_text="看板").first.click()
         pg.wait_for_timeout(2500)
         pg.go_back(wait_until="networkidle")
         pg.wait_for_timeout(2500)

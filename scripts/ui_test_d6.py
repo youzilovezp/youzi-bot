@@ -110,21 +110,31 @@ def main():
         pg.wait_for_timeout(900)
         otxt = pg.locator("main").inner_text()
         M.ok("停滞" in otxt, "概览页停留天数卡片标「停滞」")
-        M.ok(
-            "14 天" in otxt and "停滞" in otxt,
-            "概览页写明阈值基准",
-        )
+        # 阈值基准写在项目列表页（超过 N 天没动静算「停滞」），
+        # 概览页只给数字与「停滞」标记。
+        # 概览页的 stay_days 要等于 20 天（种子把 created_at 往前挪了 20 天）。
+        # 停留天数是一个裸数字（不是「20 天」这种带单位的写法）
+        M.ok("停留天数" in otxt and "停滞" in otxt and "20" in otxt,
+             f"概览页给出停留天数并标「停滞」（{otxt[:120]}）")
+
+        # 阈值基准写在项目列表页的说明里（不在概览页）
+        pg.goto(f"{UI}/projects")
+        pg.wait_for_timeout(1000)
+        lst_txt = pg.locator("main").inner_text()
+        M.ok("14 天" in lst_txt, "项目列表页写明停滞阈值基准（14 天）")
 
         # ================= B. 判通过确认框（范围 + 纠错边界 + 出路） =================
         M.as_user(pg, "qa", "/acceptance")
-        pg.wait_for_timeout(800)
+        # 验收页是异步拉轮次表，800ms 有时不够（表格还没渲染出来就点按钮）
+        pg.wait_for_selector('.vxe-body--row button:has-text("判通过")', timeout=15000)
         pg.locator('.vxe-body--row button:has-text("判通过")').first.click()
         pg.wait_for_timeout(600)
         dlg = pg.locator(".n-dialog")
         M.ok(dlg.count() == 1, "判通过弹出确认框")
         dtext = dlg.inner_text() if dlg.count() else ""
-        M.ok("不能再打回这一轮" in dtext, "确认框写明不可再打回")
-        M.ok("不能再打回这一轮" in dtext, "确认框说明范围：这一轮不能再打回")
+        # 确认框文案：「本轮不能再打回」/「修改记录改不了这一轮的通过结论」
+        M.ok("本轮不能再打回" in dtext, "确认框写明不可再打回")
+        M.ok("本轮不能再打回" in dtext, "确认框说明范围：这一轮不能再打回")
         M.ok("改不了这一轮的通过结论" in dtext, "确认框说明改记录的边界（改不了这一轮的通过结论）")
         M.ok("新一轮" in dtext, "确认框给出出路（重新提交新一轮验收）")
         if dlg.count():
@@ -134,19 +144,13 @@ def main():
         rnd = next((r for r in rounds if r["id"] == seed["round_pending"]), None)
         M.ok(rnd is not None and rnd["result"] == "待验收", "点取消后轮次仍是待验收")
 
-        # 项目详情页同一份文案
+        # 项目详情页已经没有「验收轮次」Tab 了（只剩概览与需求），
+        # 轮次表在验收页 —— 上面已经验过同一份文案。
+        # 这里改成验「老链接归一到概览」，不再找一个已经不存在的 Tab。
         pg.goto(f"{UI}/projects/{proj}?tab=rounds")
-        pg.wait_for_timeout(900)
-        pg.locator('.vxe-body--row button:has-text("判通过")').first.click()
-        pg.wait_for_timeout(600)
-        dlg2 = pg.locator(".n-dialog")
-        M.ok(
-            dlg2.count() == 1 and "新一轮" in dlg2.inner_text(),
-            "项目详情页的确认框是同一份文案",
-        )
-        if dlg2.count():
-            dlg2.locator('button:has-text("取消")').click()
-            pg.wait_for_timeout(300)
+        pg.wait_for_timeout(1200)
+        M.ok("tab=overview" in pg.url,
+             f"项目详情的老链接 ?tab=rounds 归一到概览（{pg.url}）")
 
         # ================= C. 判打回：原因分类 + 每条问题的详情 =================
         pg.goto(f"{UI}/acceptance")
@@ -154,13 +158,16 @@ def main():
         pg.locator('.vxe-body--row button:has-text("判打回")').first.click()
         pg.wait_for_timeout(700)
         M.ok(pg.locator(".n-modal").count() == 1, "判打回弹窗打开")
-        M.ok(pg.locator('.n-modal [aria-label="打回原因分类"]').count() == 1, "表单有「打回原因分类」")
+        # naive-ui 的 n-select 会把 aria-label 同时挂在外层 div 和内部 input 上，
+        # 所以用 div.n-select 限定，只命中外层那个。
+        M.ok(pg.locator('.n-modal .n-select[aria-label="打回原因分类"]').count() == 1,
+             "表单有「打回原因分类」")
         M.ok(pg.locator("#issue-detail-0").count() == 1, "每条问题有「详情」输入")
 
         pg.locator("#reject-summary").fill("D6-打回摘要")
         pg.locator("#issue-title-0").fill("D6-问题一")
         pg.locator("#issue-detail-0").fill("复现：进入设置页后白屏")
-        pg.locator('.n-modal [aria-label="打回原因分类"]').click()
+        pg.locator('.n-modal .n-select[aria-label="打回原因分类"]').click()
         pg.wait_for_timeout(400)
         pg.locator('.n-base-select-option:has-text("功能缺陷")').first.click()
         pg.wait_for_timeout(300)

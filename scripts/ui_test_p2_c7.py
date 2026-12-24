@@ -111,9 +111,18 @@ def main():
             if not b or not m:
                 ok(False, f"{st}：看板与弹窗都出现", f"看板={bool(b)} 弹窗={bool(m)}")
                 continue
-            # 「撤销」是审计操作，不是状态流转，不参与语义比较。
-            b_verbs = [a for a in b.get("acts", []) if a != "撤销"]
-            m_verbs = [a for a in m.get("acts", []) if a != "关闭"]
+            # 只比**状态流转**动词（开始处理 / 提交复验 / 复验通过 / 复验不通过）。
+            #
+            # 不参与比较的：
+            #   - 「撤销」：审计操作，不是状态流转；
+            #   - 「关闭」：关弹窗；
+            #   - 「修改记录」「修改打回时间」：管理员专属的纠错入口，
+            #     看板卡片上不摆（卡片放不下，纠错本来就在弹窗里做）。
+            #     2026-12-24 角色改造后这个脚本用管理员登录，
+            #     这两个按钮只在弹窗里出现，所以要把它们排除掉才能比。
+            FLOW_VERBS = ("开始处理", "提交复验", "复验通过", "复验不通过")
+            b_verbs = [a for a in b.get("acts", []) if a in FLOW_VERBS]
+            m_verbs = [a for a in m.get("acts", []) if a in FLOW_VERBS]
             ok(
                 sorted(b_verbs) == sorted(m_verbs),
                 f"{st}：看板与弹窗动作动词一致",

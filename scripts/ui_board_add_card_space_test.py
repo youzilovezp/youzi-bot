@@ -82,7 +82,7 @@ def main() -> int:
         page.wait_for_selector("#create-fu-title", timeout=8000)
         modal = page.locator(".n-modal").first
         # 弹窗默认选中「新建项目」，预填项目名
-        proj_val = modal.locator('.n-select[aria-label="新建工单所属项目"]').inner_text()
+        proj_val = modal.locator('.n-select[aria-label="新建卡片所属项目"]').inner_text()
         ok("新建项目" in proj_val, f"空空间下默认选「新建项目」（{proj_val.strip()}）")
         ok(
             page.locator("#create-new-project-name").is_visible(),
@@ -93,14 +93,16 @@ def main() -> int:
             f"新项目名有默认预填（{page.locator('#create-new-project-name').input_value()}）",
         )
         # 所属需求必选：新项目还没有需求，默认落到「＋ 新建需求」，需要填新需求名
-        ok(page.locator("#create-new-req-title").is_visible(), "出现新需求名称输入框（必选）")
+        ok(page.locator("#create-fu-title").is_visible(), "出现新需求名称输入框（必选）")
 
-        title1 = "广告新建功能404"
+        # 一个输入框就是需求标题（需求与卡片 1:1）。
+        # 以前有两个字段（需求名 + 工单名），现在只剩一个 ——
+        # 留着两次 fill 会让标题被覆盖，断言查的却是另一个名字。
+        title1 = "新建功能需求"
         page.fill("#create-fu-title", title1)
-        page.fill("#create-new-req-title", "新建功能需求")
         page.fill("#create-fu-detail", "点击新建按钮返回 404")
         # 来源选「线上」（与截图里的线上工单一致）
-        modal.locator('.n-select[aria-label="新建工单来源"]').click()
+        modal.locator('.n-select[aria-label="新建卡片来源"]').click()
         page.wait_for_timeout(250)
         page.locator(".n-base-select-option:visible", has_text="线上").first.click()
         page.wait_for_timeout(250)
@@ -108,8 +110,8 @@ def main() -> int:
         modal.locator(".n-button--primary-type").click()
         page.wait_for_timeout(1600)
 
-        ok("已创建工单" in page.locator("body").inner_text(), "提示已创建工单")
-        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
+        ok("已创建卡片" in page.locator("body").inner_text(), "提示已创建卡片")
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好卡片后不自动弹详情弹窗")
 
         cards = page.locator('.bl-col[data-col="待处理"] .bl-card')
         ok(cards.count() >= 1, f"「待处理」列出现了新卡片（{cards.count()} 张）")
@@ -122,7 +124,7 @@ def main() -> int:
         proj_id = sp_now["projects"][0]["id"]
         in_space = api(f"/api/follow-ups?space_id={space_id}", "admin")
         ok(any(r["title"] == title1 and r["project_id"] == proj_id for r in in_space),
-           "空间口径接口能查到新工单且挂在新建项目上")
+           "空间口径接口能查到新卡片且挂在新建项目上")
         ok(any(r["title"] == title1 and r["source"] == "线上" for r in in_space), "来源记录为线上")
 
         # 刷新页面：仍然看得见（持久化，不是前端假数据）
@@ -137,13 +139,13 @@ def main() -> int:
         print("\n### 2. 空间已有项目时添加卡片默认挂进空间项目")
         page.locator('.bl-col[data-col="待处理"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
-        proj_val2 = page.locator('.n-select[aria-label="新建工单所属项目"]').inner_text()
+        proj_val2 = page.locator('.n-select[aria-label="新建卡片所属项目"]').inner_text()
         ok("猎豹test" in proj_val2, f"默认选中了空间里的项目（{proj_val2.strip()}）")
         title2 = "空间内第二张卡片"
         page.fill("#create-fu-title", title2)
-        page.locator('.n-button--primary-type', has_text="建好工单").first.click()
+        page.locator('.n-button--primary-type', has_text="建好卡片").first.click()
         page.wait_for_timeout(2500)
-        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好卡片后不自动弹详情弹窗")
         ok(page.locator('.bl-col[data-col="待处理"] .bl-card', has_text=title2).count() == 1,
            "第二张卡片也落在本空间看板")
 
@@ -152,9 +154,9 @@ def main() -> int:
         page.locator('.bl-col[data-col="处理中"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
         page.fill("#create-fu-title", "不应自动推进的卡片")
-        page.locator('.n-button--primary-type', has_text="建好工单").first.click()
+        page.locator('.n-button--primary-type', has_text="建好卡片").first.click()
         page.wait_for_timeout(3000)
-        ok(page.locator(".fu-modal:visible").count() == 0, "建好工单后不自动弹详情弹窗")
+        ok(page.locator(".fu-modal:visible").count() == 0, "建好卡片后不自动弹详情弹窗")
         ok(
             page.locator('.bl-col[data-col="待处理"] .bl-card', has_text="不应自动推进的卡片").count() == 1,
             "从「处理中」列点添加，新卡片也落在「待处理」",
@@ -174,7 +176,7 @@ def main() -> int:
         page.locator('.bl-col[data-col="待处理"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
         modal = page.locator(".n-modal").first
-        ok("新建项目" not in modal.locator('.n-select[aria-label="新建工单所属项目"]').inner_text(),
+        ok("新建项目" not in modal.locator('.n-select[aria-label="新建卡片所属项目"]').inner_text(),
            "研发不能建项目时不出现「新建项目」选项")
         ok("不会出现在本空间" in modal.inner_text() and "联系 PM 或管理员" in modal.inner_text(),
            "明确提示空间还没有项目、需联系 PM/管理员")

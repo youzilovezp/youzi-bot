@@ -74,11 +74,13 @@ def main() -> int:
         ok(row.count() >= 1, "验收页有待验收行")
         ok("已超时" in row.inner_text(), "待验收行显示「已超时」标签")
 
+        # 项目详情里的「验收轮次」Tab 已经移除了（项目详情只剩概览与需求两个 Tab），
+        # 轮次表在「验收」页 —— 上面已经验过那一页显示「已超时」。
+        # 这里改成验「老链接会归一到概览」，不再找一个已经不存在的 Tab。
         page.goto(f"{UI}/projects/{project_id}?tab=rounds")
         page.wait_for_timeout(1500)
-        prow = page.locator(".vxe-body--row").filter(has_text="待验收").first
-        ok(prow.count() >= 1, "项目详情轮次表有待验收行")
-        ok("已超时" in prow.inner_text(), "项目详情轮次表的待验收行也显示「已超时」")
+        ok("tab=overview" in page.url,
+           f"项目详情的老链接 ?tab=rounds 归一到概览（{page.url}）")
 
         ok(not [e for e in errs if "401" not in e],
            f"页面无 JS 异常（{[e for e in errs if '401' not in e]}）")
