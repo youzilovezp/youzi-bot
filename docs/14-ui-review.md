@@ -3910,17 +3910,22 @@ network service 起不来 ⇒ renderer 起不来 ⇒ **`new_page()` 永不返回
 连 `TimeoutError` 都不抛；`page.goto()` 自带 timeout 也救不了，因为它挂在更早的
 `new_page()` 上。
 
-### 修法：`scripts/ui_browser.py` 统一启动器
+### 当时的修法：`scripts/ui_browser.py` 统一启动器（单进程兜底）
 
-沙箱里唯一能跑的配置是 `--single-process --no-zygote`（全部在浏览器进程内跑，不需要跨进程
+> **已被同日稍后的根因修复取代**（见文末「2026-12-25 根因修复」）：沙箱 profile 补上
+> `mach-lookup` 之后多进程恢复正常，`launch_browser` 默认**不再**降级单进程。
+> 下面保留的是当时的记录 —— 单进程兜底仍然可用（`PMTOOL_CHROMIUM_MODE=single`），
+> 给沙箱 profile 还没更新的机器留退路。
+
+沙箱里当时唯一能跑的配置是 `--single-process --no-zygote`（全部在浏览器进程内跑，不需要跨进程
 rendezvous）。代价是**一个浏览器只能带一个 context**：第二个 context 的 `new_page()`
 直接 `TargetClosedError`，关掉唯一 context 之后这个浏览器也不能再开 context。
 所以多 context 的脚本必须**一个 context 独占一个浏览器**。
 
 `ui_browser.launch_browser(pw)` 封掉了这些：
 
-- 沙箱里（`AGENT_SANDBOX=1`）自动单进程 + 一个 context 一个真浏览器；沙箱外保持多进程原行为。
-  `PMTOOL_CHROMIUM_MODE=single|multi` 可强制。
+- 当时沙箱里（`AGENT_SANDBOX=1`）自动单进程 + 一个 context 一个真浏览器；沙箱外保持多进程原行为。
+  `PMTOOL_CHROMIUM_MODE=single|multi` 可强制。**现在默认一律多进程**，见文末。
 - 返回的 context 是薄代理：`new_page()` 套超时，`.browser` 指回逻辑浏览器
   （`ctx.browser.new_context()` 在单进程下会换新真浏览器），其余属性原样转发。
 - 「起浏览器 / 开 context / 开页面 / 关浏览器」都套 SIGALRM 看门狗，超过
@@ -3947,3 +3952,52 @@ rendezvous）。代价是**一个浏览器只能带一个 context**：第二个 
 单进程模式下实测可用：登录、鼠标拖拽（`mouse.down/move/up`）、键盘、`route` 的
 fulfill 与 abort、截图、`set_viewport_size`、cookie 读写与清空、`add_init_script`、
 console / pageerror 监听。`ruff check scripts/` 全绿。
+
+## 2026-12-25 根因修复：沙箱补上 `mach-lookup`，多进程 Chromium 回归
+
+上面那节把单进程当成了终点，其实它只是绕过：根因在沙箱 profile（agent-infra
+`agent-stack/scripts/agent_sandbox.py`），本仓库只是绕开它。
+
+**修法**：register 与 lookup **成对**放行，两个渲染器都补 ——
+
+- seatbelt：`build_profile()` 的浏览器块在 `mach-register` 之后追加 `(allow mach-lookup …)`，
+  用与 register 同一批三条锚定正则（`^org\.chromium\..+$`、
+  `^com\.google\.chrome\.for\.testing\.MachPortRendezvousServer\.[0-9]+$`、
+  `^com\.google\.chrome\.for\.testing\.apps\.[0-9A-F]{64}$`），**不额外放开任何服务名**；
+  `AGENT_SANDBOX_BROWSER=0` 照旧一起收回。
+- srt：`build_srt_settings()` 的 `network.allowMachLookup` 加三条前缀
+  （`org.chromium.*`、`com.google.chrome.for.testing.MachPortRendezvousServer*`、
+  `com.google.chrome.for.testing.apps*`）—— srt 的 zod 只接受「结尾单个 `*`」，
+  名字中间出现 `*` 会被拒，所以给前缀形式而不是正则。
+- `patch_srt_signals.py` 不用改：srt 的 lookup 来自 settings JSON，不来自 JS 补丁块。
+
+**实测**（真沙箱，探针 `bootstrap_check_in` + `bootstrap_look_up`）：
+
+| 场景 | register / lookup |
+|---|---|
+| 旧 profile（只有 register） | `0` / **`1100`** |
+| 新 profile，srt 与 seatbelt | `0` / `0` |
+| 新 profile + `AGENT_SANDBOX_BROWSER=0` | `1100`（收回） |
+
+默认多进程 Chromium（零 args，三个 context）：旧 profile 5/5 挂死（`rc=124`）；
+新 profile 在 **srt 与 seatbelt 两个后端都过**（1.5s / 1.2s）；
+`AGENT_SANDBOX_BROWSER=0` 仍挂（`rc=124`），证明授权确实是这一条在起作用。
+
+测试侧：新增 `test_real_sandbox_allows_chromium_mach_lookup_by_default`（真沙箱断言
+`(0, 0)`）、`test_srt_settings_browser_opt_out_removes_chromium_lookup`；既有
+`test_browser_grants_*` / `test_srt_settings_translate_path_policy` 加 lookup 断言。
+变异验证：去掉 seatbelt 的 lookup 授权 → `(0, 1100) != (0, 0)` 红；
+去掉 srt 前缀 → 断言红。全量 `test_agent_sandbox.py` + `test_patch_srt_signals.py`
+在沙箱外 **74 passed**（沙箱内跑时真实沙箱用例因嵌套不可用而 skip）。
+
+> opt-out 场景**不能**用 lookup 断言：register 被拒时名字根本没注册，lookup 对未注册的名字
+> 在沙箱内外都返回 1100，证明不了 lookup 授权在不在。opt-out 由 profile 文本断言与
+> register 断言盯。
+
+**本仓库同步**：`scripts/ui_browser.py` 的 `_mode()` 默认改回 `multi`（不再看
+`AGENT_SANDBOX`），单进程降级保留为 `PMTOOL_CHROMIUM_MODE=single`；SIGALRM 看门狗留着
+（它把静默挂死变成响亮 `TimeoutError`，与根因是否修好无关）。注意**本机 profile 要
+`agent-stack install` 或手动同步 `~/.agents/agent-parity/agent_sandbox.py` 才生效** ——
+shim 跑的是那份安装副本，不是仓库里的源码。
+
+agent-infra 提交：`50e0c3f fix(sandbox): 补上 Chromium 的 mach-lookup，让多进程 Chromium 回到沙箱`。

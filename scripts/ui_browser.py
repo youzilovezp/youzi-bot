@@ -1,33 +1,30 @@
 """UI 回归的浏览器启动器。
 
-为什么需要它（2026-12-25 实测，根因在沙箱，不在脚本）：
+**看门狗**：「起浏览器 / 开 context / 开页面 / 关浏览器」都套了 SIGALRM，超过
+`PMTOOL_BROWSER_TIMEOUT`（默认 60s）就抛 `TimeoutError` 并写明原因。playwright 的
+`new_context()` / `new_page()` 不受默认超时约束，连 `TimeoutError` 都不抛，脚本会
+静默挂到被外部强杀 —— 看门狗把这种挂死变成响亮失败。实测闹钟打断卡死的 `new_page()`
+之后进程能干净退出、不留孤儿浏览器。
 
-本机 agent 的 bash 跑在 seatbelt 沙箱里（`~/.agents/agent-parity/agent_sandbox.py`）。
-沙箱放行了 Chromium 的 `mach-register`，但**没有放行 `mach-lookup`**，多进程 Chromium 的
-子进程因此拿不到 rendezvous 端口：
+**多进程是默认**（一个浏览器带多个 context，脚本原行为）。
+
+2026-12-25 的历史：当时沙箱 profile（`~/.agents/agent-parity/agent_sandbox.py`）只发了
+Chromium 的 `mach-register`、没发 `mach-lookup`，子进程取不到 rendezvous 端口：
 
     bootstrap_look_up org.chromium.Chromium.MachPortRendezvousServer.<pid>:
         Permission denied (1100)
     Network service crashed or was terminated, restarting service.
 
-network service 无限重启 ⇒ renderer 起不来 ⇒ **`new_page()` 永不返回**（实测默认参数
-在沙箱里 5/5 全挂，`launch()` 与 `new_context()` 却都正常返回，所以看不出来）。
-playwright 的 `new_context()` / `new_page()` **不受默认超时约束**，连 `TimeoutError`
-都不抛，脚本就这么静默挂到被外部强杀；`page.goto()` 自带 timeout 也救不了，因为
-它挂在更早的 `new_page()` 上。
+network service 无限重启 ⇒ renderer 起不来 ⇒ `new_page()` 永不返回（`launch()` 与
+`new_context()` 都正常返回，所以看不出卡在哪一步；实测默认参数在沙箱里 5/5 全挂）。
+当时的兜底是 `--single-process --no-zygote`（全部在浏览器进程内跑，不需要跨进程
+rendezvous），代价是**一个浏览器只能带一个 context**：第二个 context 的 `new_page()`
+直接 `TargetClosedError`，关掉唯一 context 之后这个浏览器也不能再开 context。
 
-沙箱里唯一能跑的配置是 `--single-process --no-zygote`（全部在浏览器进程内跑，不需要
-跨进程 rendezvous）。代价是**一个浏览器只能带一个 context**：第二个 context 的
-`new_page()` 直接 `TargetClosedError`，关掉唯一 context 之后这个浏览器也不能再开
-context。所以多 context 的脚本必须**一个 context 独占一个浏览器**。
-
-沙箱外（`AGENT_SANDBOX` 未设）多进程一切正常，保持原行为：一个浏览器带多个 context。
-
-另外给「起浏览器 / 开 context / 开页面 / 关浏览器」都套了 SIGALRM 看门狗：超过
-`PMTOOL_BROWSER_TIMEOUT`（默认 60s）就抛 `TimeoutError` 并写明原因，不再静默挂死。
-实测闹钟打断卡死的 `new_page()` 之后进程能干净退出、不留孤儿浏览器。
-
-模式可用 `PMTOOL_CHROMIUM_MODE=single|multi` 强制指定，默认按 `AGENT_SANDBOX` 判断。
+**根因已在沙箱侧修好**（agent-infra `50e0c3f`：register 与 lookup 成对放行，srt 与
+seatbelt 两个后端都补了），沙箱里多进程恢复正常，所以这里默认不再降级。
+`PMTOOL_CHROMIUM_MODE=single` 留给沙箱 profile 还没更新的机器 —— 那种环境下多进程会
+挂，但看门狗会报出来，不会静默卡住。
 """
 
 from __future__ import annotations
@@ -36,7 +33,7 @@ import os
 import signal
 import threading
 
-#: 单进程模式的启动参数（沙箱里多进程起不来，见模块 docstring）。
+#: 单进程模式的启动参数（`PMTOOL_CHROMIUM_MODE=single` 时用，见模块 docstring）。
 SINGLE_PROCESS_ARGS = ["--single-process", "--no-zygote"]
 
 #: 起浏览器 / 开 context / 开页面 / 关浏览器的上限，超过就抛 TimeoutError。
@@ -44,11 +41,9 @@ LAUNCH_TIMEOUT_S = float(os.environ.get("PMTOOL_BROWSER_TIMEOUT", "60"))
 
 
 def _mode() -> str:
-    """`single`（沙箱里：一个 context 一个浏览器）还是 `multi`（沙箱外：原行为）。"""
+    """`multi`（默认，多进程）或 `single`（单进程兜底，一个 context 一个浏览器）。"""
     want = os.environ.get("PMTOOL_CHROMIUM_MODE", "").strip().lower()
-    if want in ("single", "multi"):
-        return want
-    return "single" if os.environ.get("AGENT_SANDBOX", "").strip() == "1" else "multi"
+    return want if want in ("single", "multi") else "multi"
 
 
 class _Deadline:
@@ -65,9 +60,10 @@ class _Deadline:
     def _fire(self, signum, frame):
         raise TimeoutError(
             f"{self._what} 超过 {LAUNCH_TIMEOUT_S:.0f}s 没返回。"
-            "沙箱里多进程 Chromium 的典型症状（mach-lookup 没放行，network service "
-            "无限重启，renderer 起不来）；确认脚本跑在带 AGENT_SANDBOX=1 的环境里，"
-            "或用 PMTOOL_CHROMIUM_MODE=single 强制单进程。"
+            "本机历史症状：沙箱 profile 只放 mach-register 没放 mach-lookup，多进程 Chromium "
+            "的 network service 无限重启、renderer 起不来（agent-infra 50e0c3f 已修，"
+            "本机 profile 需 agent-stack install 或手动同步才生效）。"
+            "若在还没更新 profile 的机器上跑，用 PMTOOL_CHROMIUM_MODE=single 走单进程兜底。"
         )
 
     def __enter__(self):
@@ -194,6 +190,7 @@ class Browser:
 def launch_browser(pw) -> Browser:
     """起一个「逻辑浏览器」。UI 回归脚本都用它，不要再直接 `pw.chromium.launch()`。
 
-    沙箱里（`AGENT_SANDBOX=1`）自动走单进程 + 一个 context 一个浏览器；沙箱外保持多进程原行为。
+    默认多进程（一个浏览器带多个 context）；`PMTOOL_CHROMIUM_MODE=single` 时降级为
+    单进程 + 一个 context 一个浏览器（给沙箱 profile 还没更新的机器兜底）。
     """
     return Browser(pw)
