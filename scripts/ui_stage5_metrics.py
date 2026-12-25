@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from playwright.sync_api import sync_playwright  # noqa: E402
+from ui_browser import launch_browser  # noqa: E402
 
 from ui_testkit import (  # noqa: E402
     admin_alias,
@@ -109,7 +110,7 @@ def main() -> int:
 
     print("\n### 4. 度量页在浏览器里渲染正确（研发也能进）")
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
+        b = launch_browser(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
         suppress_onboarding(ctx)
         page = ctx.new_page()

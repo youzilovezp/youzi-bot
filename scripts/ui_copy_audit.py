@@ -21,6 +21,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import suppress_onboarding  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
@@ -85,7 +86,7 @@ def main() -> int:
     errors: list[str] = []
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_browser(p)
         ctx = browser.new_context(viewport={"width": 1440, "height": 950})
         suppress_onboarding(ctx)
         page = ctx.new_page()

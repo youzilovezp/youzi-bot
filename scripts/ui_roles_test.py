@@ -33,6 +33,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import (  # noqa: E402
     API,
     UI,
@@ -136,7 +137,7 @@ def main() -> int:
     round_pending = seed["round_pending"]
 
     with sync_playwright() as p:
-        br = p.chromium.launch()
+        br = launch_browser(p)
         ctx = br.new_context(viewport={"width": 1440, "height": 950})
         page = ctx.new_page()
         errors: list[str] = []

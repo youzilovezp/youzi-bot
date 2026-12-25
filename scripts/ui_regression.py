@@ -23,6 +23,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_top_text, suppress_onboarding, wait_leave_login, wait_scroll_top  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
@@ -111,7 +112,7 @@ def main() -> None:
     project = seed["project"]
 
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = launch_browser(p)
         page = b.new_page(viewport={"width": 1440, "height": 900})
         suppress_onboarding(page)
         # 关掉浏览器自己的滚动恢复：go_back 是 history 导航，

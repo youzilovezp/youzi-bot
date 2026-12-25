@@ -19,6 +19,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from playwright.sync_api import sync_playwright  # noqa: E402
+from ui_browser import launch_browser  # noqa: E402
 
 from ui_testkit import (  # noqa: E402
     api,
@@ -46,7 +47,7 @@ def main() -> int:
     space_name = f"猎豹test-{suffix}"
 
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
+        b = launch_browser(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
         suppress_onboarding(page)

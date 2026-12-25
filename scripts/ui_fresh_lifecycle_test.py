@@ -26,6 +26,7 @@ from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 import ui_testkit as M  # noqa: E402
 from ui_testkit import api, ok  # noqa: E402
 
@@ -82,9 +83,7 @@ def space_card(page, sp_name: str):
 def main() -> int:
     M.set_accounts(M.load_accounts())
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=True, args=["--single-process", "--no-zygote"]
-        )
+        browser = launch_browser(p)
         ctx = browser.new_context(viewport={"width": 1440, "height": 960})
         M.suppress_onboarding(ctx)
         page = ctx.new_page()

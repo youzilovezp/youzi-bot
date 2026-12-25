@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import expand_password_form, reset_db as reset_db_shared, seed_path, suppress_onboarding  # noqa: E402
 
 from playwright.sync_api import sync_playwright  # noqa: E402
+from ui_browser import launch_browser  # noqa: E402
 
 # 端口可覆盖：本机可能有别的验证占着 18000/5173，抢端口会让它把自己的后端
 # 顶掉（表现为 401 / 「open_id 不在白名单」）。
@@ -118,7 +119,7 @@ def main() -> int:
     new_feishu = f"ou_t12_{int(time.time()) % 100000}"
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_browser(p)
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
         errors: list[str] = []

@@ -25,6 +25,7 @@ import urllib.request
 from ui_testkit import expand_password_form, reset_db as reset_db_shared, suppress_onboarding  # noqa: E402
 
 from playwright.sync_api import sync_playwright
+from ui_browser import launch_browser  # noqa: E402
 
 
 def seed_path() -> str:
@@ -106,7 +107,7 @@ def main() -> int:
     accounts = seed["accounts"]
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_browser(p)
 
         # ---------------------------------------------------------------
         print("\n[1] lead 登录，工单详情弹窗里有「改这条记录」")

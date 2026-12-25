@@ -3882,3 +3882,68 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 新增「删功能（用户定：不用就删干净）」一节：删功能要一趟删到底（前端 / 后端 / 库 /
 测试 / 文档），**不留无调用方的接口**，不写「后端接口仍在，需要时再加回来」，
 删完用 `rg` 自查命中数为 0、`api/index.js` 无零调用方方法、`frontend/src` 无没人 import 的 `.vue`。
+
+## 2026-12-25 修：UI 回归在沙箱里静默挂死（`ui_full_regression.py` 起不来）
+
+`bash scripts/ui_verify_isolated.sh ui_full_regression.py` 能起栈、能播种，但脚本进程
+在第一个 `page.goto` 处**永久挂起**：不发任何业务请求（API 日志只有启动那 5 行），
+1200 秒超时被强杀。三次复现都一样。
+
+### 根因：沙箱放行了 `mach-register` 但没放行 `mach-lookup`
+
+不是脚本问题，也不是当天删功能引起的。Chromium 的 browser / renderer / GPU / crashpad
+子进程靠向 bootstrap 注册 `*.MachPortRendezvousServer.<pid>` 拿对方的端口；沙箱
+（`~/.agents/agent-parity/agent_sandbox.py`）的 `BROWSER_MACH_REGISTER_PATTERNS` 放行了
+**注册**，但 `SYSTEM_MACH_LOOKUP` 里**没有 Chromium 命名空间**，子进程 lookup 时：
+
+```
+bootstrap_look_up org.chromium.Chromium.MachPortRendezvousServer.<pid>: Permission denied (1100)
+Network service crashed or was terminated, restarting service.   ← 无限重启
+```
+
+network service 起不来 ⇒ renderer 起不来 ⇒ **`new_page()` 永不返回**。
+
+实测（沙箱内，默认参数）：`launch()` 与 `new_context()` 都正常返回（所以看不出问题），
+挂的是 `ctx.new_page()`；5 次全部挂死（exit=124）。沙箱外同一个脚本三个 context 全过。
+
+为什么静默：playwright 的 `new_context()` / `new_page()` **不受默认超时约束**，
+连 `TimeoutError` 都不抛；`page.goto()` 自带 timeout 也救不了，因为它挂在更早的
+`new_page()` 上。
+
+### 修法：`scripts/ui_browser.py` 统一启动器
+
+沙箱里唯一能跑的配置是 `--single-process --no-zygote`（全部在浏览器进程内跑，不需要跨进程
+rendezvous）。代价是**一个浏览器只能带一个 context**：第二个 context 的 `new_page()`
+直接 `TargetClosedError`，关掉唯一 context 之后这个浏览器也不能再开 context。
+所以多 context 的脚本必须**一个 context 独占一个浏览器**。
+
+`ui_browser.launch_browser(pw)` 封掉了这些：
+
+- 沙箱里（`AGENT_SANDBOX=1`）自动单进程 + 一个 context 一个真浏览器；沙箱外保持多进程原行为。
+  `PMTOOL_CHROMIUM_MODE=single|multi` 可强制。
+- 返回的 context 是薄代理：`new_page()` 套超时，`.browser` 指回逻辑浏览器
+  （`ctx.browser.new_context()` 在单进程下会换新真浏览器），其余属性原样转发。
+- 「起浏览器 / 开 context / 开页面 / 关浏览器」都套 SIGALRM 看门狗，超过
+  `PMTOOL_BROWSER_TIMEOUT`（默认 60s）抛 `TimeoutError` 并写明原因 —— 不再静默挂死。
+  实测闹钟打断卡死的 `new_page()` 后进程干净退出，不留孤儿浏览器。
+
+37 个 `p.chromium.launch()` 站点全部改为 `launch_browser(p)`（此前只有 3 个脚本硬编码了
+单进程参数，等于只有它们能在沙箱里跑）。
+
+### 验证
+
+| 脚本 | 结果 |
+|---|---|
+| `ui_full_regression.py` | **126 / 0**（此前永久挂死） |
+| `ui_fresh_lifecycle_test.py` | 34 / 0 |
+| `ui_stage1_users.py`（6 个 context） | 34 / 0 |
+| `ui_onboarding_test.py`（3 个 context） | 47 / 0 |
+| `ui_stage4_correct.py`（2 个 context） | 30 / 0 |
+| `ui_stage5_metrics.py`（2 个 context） | 31 / 0 |
+| `ui_e2e_click_master.py` | 33 / 0 |
+| `ui_board_kanban_test.py`（截图） | 47 / 0 |
+| `ui_test_d3.py` / `ui_saved_views_test.py`（`browser.new_page()` 风格） | 24 / 0、23 / 0 |
+
+单进程模式下实测可用：登录、鼠标拖拽（`mouse.down/move/up`）、键盘、`route` 的
+fulfill 与 abort、截图、`set_viewport_size`、cookie 读写与清空、`add_init_script`、
+console / pageerror 监听。`ruff check scripts/` 全绿。

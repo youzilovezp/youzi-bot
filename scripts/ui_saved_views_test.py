@@ -25,6 +25,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import (  # noqa: E402
     api,
     api_status,
@@ -46,7 +47,7 @@ def main() -> int:
     set_accounts(accounts)
 
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
+        b = launch_browser(p)
         page = b.new_page(viewport={"width": 1440, "height": 900})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))

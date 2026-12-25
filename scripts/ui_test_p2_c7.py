@@ -18,6 +18,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import as_user  # noqa: E402
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
@@ -75,7 +76,7 @@ MODAL_JS = """
 
 def main():
     with sync_playwright() as pw:
-        br = pw.chromium.launch()
+        br = launch_browser(pw)
         pg = br.new_page(viewport={"width": 1440, "height": 900})
         as_user(pg, "lead", "/board?view=board")
         pg.wait_for_selector(".bl-card", timeout=15000)

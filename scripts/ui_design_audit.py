@@ -35,6 +35,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import expand_password_form, API, UI, seed_path, set_accounts, suppress_onboarding  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -273,7 +274,7 @@ def main() -> int:
     print("\n=== 浏览器实测 ===")
 
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
+        b = launch_browser(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
         suppress_onboarding(ctx)
         page = ctx.new_page()

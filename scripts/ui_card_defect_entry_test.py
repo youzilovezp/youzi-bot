@@ -24,6 +24,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import (  # noqa: E402
     api,
     api_status,
@@ -83,7 +84,7 @@ def main() -> int:
     ok(bool(d1.get("id")) and bool(d2.get("id")), "两条缺陷都登记成功")
 
     with sync_playwright() as p:
-        b = p.chromium.launch(headless=True)
+        b = launch_browser(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 1000})
         suppress_onboarding(ctx)
         page = ctx.new_page()

@@ -25,6 +25,7 @@ import sys
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import UI, expand_password_form, failed, load_accounts, ok, passed  # noqa: E402
 
 BANNED = ("口径", "派生", "终态", "泳道", "lead", "Lead", "业绩字段")
@@ -273,7 +274,7 @@ def main() -> int:
     with sync_playwright() as p:
         # 每个场景单开一个浏览器：上下文彼此隔离，互不影响
         for check in (check_desktop_flow, check_admin_sees_toggle, check_mobile_fallback):
-            browser = p.chromium.launch(headless=True)
+            browser = launch_browser(p)
             try:
                 check(browser, accounts)
             finally:

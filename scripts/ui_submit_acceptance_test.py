@@ -22,6 +22,7 @@ import urllib.error
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
+from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import (  # noqa: E402
     admin_alias,
     api,
@@ -71,7 +72,7 @@ def main() -> int:
     bare_pid = make_project("pm", f"未指派项目 {TAG}")
 
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = launch_browser(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 960})
         page = ctx.new_page()
 

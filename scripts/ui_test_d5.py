@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from playwright.sync_api import sync_playwright
+from ui_browser import launch_browser  # noqa: E402
 
 import ui_testkit as M
 
@@ -29,7 +30,7 @@ def selected(pg):
 
 def main():
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = launch_browser(p)
         pg = b.new_page(viewport={"width": 1440, "height": 900})
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
