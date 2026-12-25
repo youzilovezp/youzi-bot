@@ -86,16 +86,6 @@ class RequirementDocIn(BaseModel):
     url: str
     version: str | None = None
     owner_id: str | None = None
-    # 可选：纯文本正文快照（在线预览 / 版本 diff 用）
-    content: str | None = None
-
-
-class DocVersionIn(BaseModel):
-    version: str | None = None
-    title: str | None = None
-    url: str | None = None
-    content: str | None = None
-    note: str | None = None
 
 
 class ProgressEntryIn(BaseModel):
@@ -451,7 +441,6 @@ def api_add_doc(
             body.url,
             version=body.version,
             owner_id=body.owner_id,
-            content=body.content,
         )
     except perm.PermissionDenied as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
@@ -518,116 +507,6 @@ def api_doc_file(project_id: str, doc_id: str, session: SessionDep, user: UserDe
         media_type=doc.file_content_type or "application/octet-stream",
         headers=headers,
     )
-
-
-# ---------------------------------------------------------------------------
-# 需求文档版本历史 / 在线预览 / 版本 diff（docs/README 需求 1 缺口补齐）
-# ---------------------------------------------------------------------------
-def _doc_version_payload(session: Session, v) -> dict:
-    uname = None
-    if v.created_by:
-        u = session.get(User, v.created_by)
-        uname = u.name if u else None
-    return {
-        "id": v.id,
-        "version": v.version,
-        "title": v.title,
-        "url": v.url,
-        "note": v.note,
-        "created_by": v.created_by,
-        "created_by_name": uname,
-        "created_at": v.created_at.isoformat() if v.created_at else None,
-        "has_content": bool(v.content),
-    }
-
-
-@router.get("/projects/{project_id}/docs/{doc_id}/versions")
-def api_doc_versions(
-    project_id: str, doc_id: str, session: SessionDep, user: UserDep
-):
-    """需求文档的版本快照列表（新的在前）。"""
-    from pmtool.services import doc_versions as dv_svc
-
-    try:
-        doc = dv_svc.get_doc_for_project(session, project_id, doc_id)
-    except ledger_svc.LedgerNotFound as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    rows = dv_svc.list_versions(session, doc.id)
-    return [_doc_version_payload(session, v) for v in rows]
-
-
-@router.get("/projects/{project_id}/docs/{doc_id}/versions/{version_id}")
-def api_doc_version_detail(
-    project_id: str, doc_id: str, version_id: str, session: SessionDep, user: UserDep
-):
-    """单个版本快照的详情（含正文快照，供在线预览）。"""
-    from pmtool.services import doc_versions as dv_svc
-
-    try:
-        doc = dv_svc.get_doc_for_project(session, project_id, doc_id)
-        v = dv_svc.get_version(session, doc.id, version_id)
-    except ledger_svc.LedgerNotFound as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    return {**_doc_version_payload(session, v), "content": v.content}
-
-
-@router.post("/projects/{project_id}/docs/{doc_id}/versions", status_code=201)
-def api_add_doc_version(
-    project_id: str,
-    doc_id: str,
-    body: DocVersionIn,
-    session: SessionDep,
-    user: UserDep,
-):
-    """登记需求文档新版本：追加版本快照 + 更新文档当前字段（仅 PM / lead）。"""
-    from pmtool.services import doc_versions as dv_svc
-
-    try:
-        v = dv_svc.add_version(
-            session,
-            user,
-            project_id,
-            doc_id,
-            version=body.version,
-            title=body.title,
-            url=body.url,
-            content=body.content,
-            note=body.note,
-        )
-    except perm.PermissionDenied as e:
-        raise HTTPException(status_code=403, detail=str(e)) from e
-    except ledger_svc.LedgerNotFound as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    except ledger_svc.LedgerError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from e
-    return _doc_version_payload(session, v)
-
-
-@router.get("/projects/{project_id}/docs/{doc_id}/diff")
-def api_doc_version_diff(
-    project_id: str,
-    doc_id: str,
-    from_id: str,
-    to_id: str,
-    session: SessionDep,
-    user: UserDep,
-):
-    """对比两个版本快照：字段级 + 正文按行 diff。"""
-    from pmtool.services import doc_versions as dv_svc
-
-    try:
-        doc = dv_svc.get_doc_for_project(session, project_id, doc_id)
-        a = dv_svc.get_version(session, doc.id, from_id)
-        b = dv_svc.get_version(session, doc.id, to_id)
-    except ledger_svc.LedgerNotFound as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
-    diff = dv_svc.diff_versions(a, b)
-    return {
-        "from": {"id": a.id, "version": a.version},
-        "to": {"id": b.id, "version": b.version},
-        "fields": diff["fields"],
-        "content": diff["content"],
-    }
 
 
 @router.get("/projects/{project_id}/progress")

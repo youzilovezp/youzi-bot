@@ -220,12 +220,10 @@ def main() -> int:
         reqs_a = api(f"/api/projects/{pid_a}/requirements", "admin")
         ok(len(reqs_a) == 1 and reqs_a[0]["doc_url"] == f"https://example.com/spec-{TAG}", "需求与其专属需求文档一对一建好并落库")
 
-        # 版本历史弹窗从需求行直接打开（原来在需求文档 Tab）
-        page.locator(".vxe-body--row", has_text=f"需求-{TAG}").locator("button", has_text="版本").click()
-        page.wait_for_selector(".docv-modal", state="visible", timeout=6000)
-        ok("v1.0" in page.locator(".docv-modal").inner_text(), "需求行「版本」按钮打开版本历史并看到 v1.0")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(500)
+        # 需求行显示文档版本号；版本历史弹窗已删（2026-12-25），行上不该再有「版本」按钮
+        row_req = page.locator(".vxe-body--row", has_text=f"需求-{TAG}")
+        ok("v1.0" in row_req.inner_text(), "需求行显示文档版本号 v1.0")
+        ok(row_req.locator("button", has_text="版本").count() == 0, "需求行没有「版本」按钮（版本历史已删）")
 
         # 看板加卡片：选项目 A、严重度 P1
         page.goto(f"{UI}/board?space={row_a_now['space_id']}")

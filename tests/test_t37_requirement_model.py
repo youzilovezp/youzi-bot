@@ -59,7 +59,6 @@ def client(engine):
                 "defects",
                 "boards",
                 "requirements",
-                "requirement_doc_versions",
                 "requirement_docs",
                 "projects",
                 "users",

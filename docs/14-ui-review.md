@@ -3838,3 +3838,47 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 
 - `ui_sample_data_test.py` 的失败只是种子传错（它要 `seed_sample_data.py`，
   默认的 `ui_full_seed.py` 没有示例项目），不是产品问题 —— 用对种子后 27 / 0。
+
+## 2026-12-25 删功能：需求文档版本历史整套下线
+
+用户看到需求行上的「版本」按钮，问「这个功能不知道怎么用，它是做什么的」。
+解释完（给需求文档留版本台账：哪一版、什么时候、谁登记、改了什么）之后用户定：
+**「删，不用的就删，不要再出现类似的情况」** —— 昨天只是把弹窗里的正文快照 /
+在线预览 / 版本 diff 去掉、留了「登记新版本 + 版本列表」和后端三个接口，
+这次连根删掉。
+
+### 删掉的
+
+| 层 | 内容 |
+|---|---|
+| 前端 | 需求行「版本」按钮、`components/DocVersionsModal.vue`、`views/tabs/DocsTab.vue`（整页没人 import）、`api/index.js` 里 `docVersions` / `addDocVersion` / `docVersionDetail` / `docVersionDiff` |
+| 后端 | `GET/POST .../docs/{doc_id}/versions`、`GET .../versions/{vid}`、`GET .../diff` 三个端点、`DocVersionIn` / `RequirementDocIn.content`、`services/doc_versions.py`、`models.RequirementDocVersion`、登记文档时写初始快照的代码、`MAX_DOC_CONTENT_LEN` |
+| 库 | 迁移 `c6d7e8f9a0b1`：`DROP TABLE requirement_doc_versions`（`downgrade` 重建） |
+| 测试 | `tests/test_t23_doc_versions.py`、`scripts/ui_test_doc_versions.py`；其余测试去掉对这张表的清理；`test_t39` 改成断言「改链接/版本只更新原行」 |
+| 文档 | `README.md`、`docs/README.md`、`docs/01-solution-v2.md`、`docs/06-ui-reference.md`、`docs/16-data-relations.md`、`PRODUCT.md` 里描述版本历史 / 快照 / diff 的话 |
+
+行为变化：改需求里的文档链接或版本号**就地覆盖** `requirement_docs` 那一行（照旧留审计），
+不再追加快照行。需求行仍然显示版本号，`test_rounds.doc_version` 仍是提交那一刻的字符串备注。
+
+### 顺带清掉的同类死代码
+
+用户那句「不要再出现类似的情况」按「全仓扫一遍」执行，不止这一个功能：
+
+- 前端没人 import 的组件：`components/WorkItemCard.vue`、`components/banli/BanliStats.vue`、
+  `views/tabs/DocsTab.vue`
+- `api/index.js` 里零调用方的方法 16 个：`projectRounds` `audit` `projectBoard` `addDoc`
+  `uploadDoc` `docVersions` `addDocVersion` `docVersionDetail` `docVersionDiff`
+  `projectProgress` `addProgress` `recordTestRun` `roundRuns` `projectTestCounts`
+  `rejections` `createFollowUp`（88 → 72 个方法，剩下每个都有调用方）
+- 只服务这些死组件的 CSS：`banli.css` / `banli-views.css` 里 38 个零引用类、
+  `global.css` 5 个、`plane.css` 9 个（含 8 个 `--pm-src-*` token）
+
+后端 `services/` 下没有零 import 的模块。`models.py` 里 `Comment` / `Attachment` 两张表
+有表有迁移但没有 service —— 那是 2026-12-24 决定「不做评论 / 附件」时留下的，
+属另一件事，本次没动（删它们要另写迁移，且 `16-data-relations.md` §6.2 记着这个决定）。
+
+### 规则写进 CLAUDE.md
+
+新增「删功能（用户定：不用就删干净）」一节：删功能要一趟删到底（前端 / 后端 / 库 /
+测试 / 文档），**不留无调用方的接口**，不写「后端接口仍在，需要时再加回来」，
+删完用 `rg` 自查命中数为 0、`api/index.js` 无零调用方方法、`frontend/src` 无没人 import 的 `.vue`。

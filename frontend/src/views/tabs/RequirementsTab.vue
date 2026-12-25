@@ -1,6 +1,6 @@
 <template>
   <!-- 需求 Tab：项目 1:N 需求；需求与它的需求文档一对一（1:1）。
-       需求文档是需求自带的字段：在这里直接填链接或上传文件、看版本历史，
+       需求文档是需求自带的字段：在这里直接填链接或上传文件，
        不再单独维护一个「需求文档」池去下拉关联。
        需求下挂任务卡片（看板卡片）和缺陷。 -->
   <div>
@@ -76,7 +76,6 @@
           <template #default="{ row }">
             <div class="action-cell">
               <n-button size="small" @click="goCard(row)">看卡片</n-button>
-              <n-button v-if="row.doc_id" size="small" @click="openVersions(row)">版本</n-button>
               <n-button size="small" @click="openEdit(row)">编辑</n-button>
               <n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button>
             </div>
@@ -91,13 +90,6 @@
       :requirement="editing"
       @saved="onSaved"
     />
-
-    <DocVersionsModal
-      v-model:show="versionsOpen"
-      :project-id="projectId"
-      :doc="versionsDoc"
-      @changed="load"
-    />
   </div>
 </template>
 
@@ -106,7 +98,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../../api/index.js'
 import RequirementModal from '../../components/RequirementModal.vue'
-import DocVersionsModal from '../../components/DocVersionsModal.vue'
 import { confirm, errorText, notify } from '../../feedback.js'
 import { tableHeightFor } from '../../utils/tableHeight.js'
 
@@ -117,8 +108,6 @@ const error = ref(null)
 const loading = ref(false)
 const modalOpen = ref(false)
 const editing = ref(null)
-const versionsOpen = ref(false)
-const versionsDoc = ref(null)
 
 const tableHeight = computed(() =>
   rows.value.length ? tableHeightFor(rows.value, { row: 40, header: 40, min: 120 }) : 200
@@ -158,15 +147,6 @@ function openCreate() {
 function openEdit(row) {
   editing.value = row
   modalOpen.value = true
-}
-
-function openVersions(row) {
-  versionsDoc.value = {
-    id: row.doc_id,
-    title: row.doc_file_name || row.title,
-    url: row.doc_url,
-  }
-  versionsOpen.value = true
 }
 
 async function confirmDelete(row) {

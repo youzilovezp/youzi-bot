@@ -53,7 +53,6 @@ def client(engine):
             from sqlalchemy import text
 
             for t in (
-                "requirement_doc_versions",
                 "requirement_docs",
                 "dev_assignments",
                 "projects",

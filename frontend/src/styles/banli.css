@@ -78,12 +78,6 @@
   letter-spacing: -0.02em;
   color: var(--bl-ink);
 }
-.bl-head-desc {
-  margin: 0 0 var(--pm-gap-10);
-  font-size: var(--pm-text-caption);
-  line-height: 1.5;
-  color: var(--bl-ink-ghost);
-}
 .bl-head-spacer, .bl-tools-spacer { flex: 1; }
 .bl-tabs-row {
   display: flex;
@@ -172,7 +166,7 @@
  * 这里用复合选择器把筛选控件宽度锁住，避免搜索框撑满整行。 */
 .bl-filters .n-input.bl-search, .bl-head .n-input.bl-search { width: 13rem; }
 .bl-filters .n-select.bl-filter, .bl-head .n-select.bl-filter { width: 11.5rem; max-width: 100%; }
-.bl-filters .n-select.bl-project-filter, .bl-filters .n-select.bl-filter--project { width: 13.5rem; }
+.bl-filters .n-select.bl-filter--project { width: 13.5rem; }
 .bl-sort { width: 9.5rem; }
 /* ------------------------------------------------------------------ 看板 */
 .bl-board-wrap { min-width: 0; }

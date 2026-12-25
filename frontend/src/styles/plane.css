@@ -62,16 +62,6 @@
   --pm-status-done-fg: #2f7a3f;
   --pm-status-done-bg: #e9f4ec;
 
-  /* 来源图标：淡色方块 + 同色系图标 */
-  --pm-src-reject-bg: #f4ecdc;
-  --pm-src-reject-fg: #a2601f;
-  --pm-src-daily-bg: #e2f0f1;
-  --pm-src-daily-fg: #2f6f78;
-  --pm-src-live-bg: #e7eefb;
-  --pm-src-live-fg: #3a5fa8;
-  --pm-src-client-bg: #f3e6ee;
-  --pm-src-client-fg: #8c4a6b;
-
   /* Tag / 优先级药丸的文字与底色（对比度 ≥4.5:1） */
   --pm-tag-warning-fg: #975b00;
   --pm-tag-warning-bg: rgba(178, 107, 0, 0.15);
@@ -237,12 +227,6 @@ h4 {
 .pm-dot--P2 { background: var(--pm-state-active); }
 .pm-dot--P3 { background: var(--pm-state-idle); }
 
-/* 状态色前景（列头圆点等） */
-.pm-state--待处理 { color: var(--pm-state-idle); }
-.pm-state--处理中 { color: var(--pm-state-active); }
-.pm-state--待确认 { color: var(--pm-state-pending); }
-.pm-state--已关闭 { color: var(--pm-state-done); }
-
 /* 状态药丸（表格/弹窗用）：文字 + 浅色底 */
 .pm-status-pill--待处理 {
   color: var(--pm-status-idle-fg);
@@ -294,18 +278,6 @@ h4 {
   color: var(--pm-tag-default-fg);
   background: var(--pm-tag-default-bg);
   border-color: var(--pm-tag-default-border);
-}
-
-/* 来源标识：淡色方块 + 同色系图标 */
-.pm-src--reject { background: var(--pm-src-reject-bg); color: var(--pm-src-reject-fg); }
-.pm-src--daily { background: var(--pm-src-daily-bg); color: var(--pm-src-daily-fg); }
-.pm-src--live { background: var(--pm-src-live-bg); color: var(--pm-src-live-fg); }
-.pm-src--client { background: var(--pm-src-client-bg); color: var(--pm-src-client-fg); }
-
-/* 焦点可见：只在键盘操作时出现 */
-.pm-focus:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

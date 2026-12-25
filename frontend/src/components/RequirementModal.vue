@@ -73,7 +73,7 @@
         <n-input
           aria-label="需求文档版本"
           v-model:value="form.doc_version"
-          placeholder="如 v1.0（填链接或换版本时会记入版本历史）"
+          placeholder="如 v1.0"
           clearable
           class="req-version-input"
         />

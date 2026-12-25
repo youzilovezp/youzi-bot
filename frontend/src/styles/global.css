@@ -101,14 +101,6 @@ textarea {
   align-items: center;
 }
 
-/* 终态说明：没有下一步动作时说清事实，而不是留一个 disabled 的按钮。
- * 措辞与弹窗同一句（terminalNote），三处说同一件事。 */
-.action-terminal {
-  color: var(--pm-ink-ghost);
-  font-size: var(--pm-text-caption);
-  line-height: 1.5;
-}
-
 .action-cell .n-button {
   position: relative;
 }
@@ -368,30 +360,15 @@ textarea {
 }
 
 /* 行内表单条：筛选/输入 + 按钮 排一行的容器。
-   5 个视图（Metrics / DocsTab / OverviewTab / ProgressTab / TestRunsTab）
-   原来各抄了一份一样的 .inline-form，只有下间距不同（8/12/10）——
-   同一个视觉单元 3 种间距。收到这里、统一用 --pm-gap-12 一档。 */
+   几个视图（Metrics / OverviewTab / ProgressTab / TestRunsTab）原来各抄了一份
+   一样的 .inline-form，只有下间距不同（8/12/10）——同一个视觉单元 3 种间距。
+   收到这里、统一用 --pm-gap-12 一档。 */
 .inline-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--pm-gap-8);
   margin-bottom: var(--pm-gap-12);
-}
-
-/* 状态色圆点（图底关系：不靠颜色单独传意，旁边的文字仍然锚定语义） */
-.status-dot {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  margin-right: var(--pm-gap-4);
-  vertical-align: middle;
-}
-
-/* 表格行可点击时的指针与悬停提示 */
-.row-clickable {
-  cursor: pointer;
 }
 
 /* 弱网/失败重试条 */
@@ -478,9 +455,6 @@ textarea {
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-card);
   min-width: 0;
-}
-.kpi--tint {
-  background: var(--pm-ground);
 }
 .kpi-label {
   font-size: var(--pm-text-caption);
@@ -786,13 +760,6 @@ code:not([class]) {
     margin-left: 0 !important;
   }
 }
-.pm-toolbar-check {
-  display: inline-flex;
-  align-items: center;
-  height: var(--pm-control-h);
-  padding-bottom: 2px;
-}
-
 /* 分段控件：视图/维度切换（看板/表格、团队层/个人层、待验收/全部）。
  * 与 FollowUps 的 .segmented/.seg-btn 同一形态，跨页复用同一套类名。 */
 .segmented {

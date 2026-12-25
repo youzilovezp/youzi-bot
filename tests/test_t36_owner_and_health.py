@@ -97,8 +97,6 @@ def client(engine):
                     "boards",
                 ):
                     conn.execute(text(f"DELETE FROM {t} WHERE project_id = ANY(:ids)"), {"ids": pids})
-                if rids:
-                    conn.execute(text("DELETE FROM requirement_doc_versions WHERE doc_id = ANY(:ids)"), {"ids": rids})
                 conn.execute(text("DELETE FROM requirement_docs WHERE project_id = ANY(:ids)"), {"ids": pids})
                 conn.execute(text("DELETE FROM projects WHERE id = ANY(:ids)"), {"ids": pids})
             conn.execute(

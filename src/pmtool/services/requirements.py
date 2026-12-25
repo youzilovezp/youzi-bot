@@ -9,8 +9,6 @@
 「需求文档」是需求身上的一个字段，不再单独维护一个文档池去关联：
 - 新建/更新需求时可直接传文档链接（doc_url）或文件（走 update_requirement_file），
   服务层为这条需求创建或更新它专属的那一行 requirement_docs；
-- 首次填文档写初始版本快照；后续改链接/版本走 doc_versions.add_version 追加新版本快照，
-  保留验收轮次 doc_version 快照的追溯能力；
 - 一份文档只能属于一条需求（数据库 UNIQUE + 服务层双重校验）；
 - 删除需求时级联删掉它专属的那份文档（外键 CASCADE）。
 """
@@ -31,7 +29,6 @@ from pmtool.models import (
     User,
 )
 from pmtool.services import audit as audit_svc
-from pmtool.services import doc_versions as dv_svc
 from pmtool.services import ledger as ledger_svc
 from pmtool.services import permissions as perm
 from pmtool.services import requirement_cards as req_cards_svc
@@ -160,11 +157,13 @@ def _write_link_doc(
     *,
     url: str,
     version: str | None,
-    content: str | None = None,
-    note: str | None = None,
 ) -> None:
     """为需求创建或更新它的专属链接文档（1:1）。"""
     url = (url or "").strip()
+    if not url:
+        raise RequirementError("文档链接不能为空")
+    if len(url) > 500:
+        raise RequirementError(f"文档链接过长（{len(url)} 字，上限 500）")
     version = _validate_version(version)
     doc = session.get(RequirementDoc, r.doc_id) if r.doc_id else None
     if doc is None:
@@ -177,27 +176,26 @@ def _write_link_doc(
                 url,
                 version=version,
                 owner_id=r.created_by or actor.id,
-                content=content,
                 bind_requirement_id=r.id,
             )
         except ledger_svc.LedgerError as e:
             raise RequirementError(str(e)) from e
         r.doc_id = doc.id
     else:
-        try:
-            dv_svc.add_version(
-                session,
-                actor,
-                r.project_id,
-                doc.id,
-                version=version if version is not None else doc.version,
-                title=r.title,
-                url=url,
-                content=content,
-                note=note or "在需求里更新了文档",
-            )
-        except ledger_svc.LedgerError as e:
-            raise RequirementError(str(e)) from e
+        old = {"title": doc.title, "url": doc.url, "version": doc.version}
+        doc.title = r.title
+        doc.url = url
+        if version is not None:
+            doc.version = version
+        # 文档列表按 updated_at 倒序，不刷它改链接后顺序就不动了
+        doc.updated_at = datetime.now(timezone.utc)
+        audit_svc.record_changes(
+            session,
+            "requirement_doc",
+            doc.id,
+            {k: (old[k], getattr(doc, k)) for k in old if old[k] != getattr(doc, k)},
+            actor.id,
+        )
     session.flush()
 
 
@@ -214,7 +212,7 @@ def _write_file_doc(
     """为需求创建或替换它专属的上传文档（1:1）。"""
     version = _validate_version(version)
     old_doc = session.get(RequirementDoc, r.doc_id) if r.doc_id else None
-    # 先解除旧绑定再新建，避免 UNIQUE(doc_id) 冲突；删除旧文档（版本快照随之级联删除）
+    # 先解除旧绑定再新建，避免 UNIQUE(doc_id) 冲突；旧文档直接删掉
     try:
         doc = ledger_svc.add_requirement_doc_file(
             session,

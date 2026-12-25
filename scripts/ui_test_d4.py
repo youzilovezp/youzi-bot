@@ -19,16 +19,7 @@ def main():
     hits = A.d04_hardcoded_colors(contents)
     M.ok(not hits, f"全仓 .vue 无硬编码色值（{hits[:3]}）")
 
-    # 2. D4 原始证据那条：WorkItemCard 无硬编码色值，来源色在 token 层
-    wic = {f: c for f, c in contents.items() if f.endswith("WorkItemCard.vue")}
-    M.ok(bool(wic) and not A.d04_hardcoded_colors(wic), "WorkItemCard 无硬编码色值")
-    plane = open(os.path.join(A.SRC, "styles", "plane.css")).read()
-    M.ok(
-        "--pm-src-reject-bg" in plane and "--pm-src-reject-fg" in plane,
-        "来源色已提进 token 层（plane.css 的 --pm-src-*）",
-    )
-
-    # 3. 原正则三个盲区都补上了：合成用例（命中 = 真问题，不命中 = 不误报）
+    # 2. 原正则三个盲区都补上了：合成用例（命中 = 真问题，不误报）
     cases = [
         ("background: #fff;", True, "3 位 hex 在 background 里（原正则盲区）"),
         ("border: 1px solid #000;", True, "border 里的 hex（原正则盲区）"),
@@ -48,7 +39,7 @@ def main():
         got = bool(A.d04_hardcoded_colors({"T.vue": css}))
         M.ok(got == expect_hit, f"{label}：{css}")
 
-    # 4. 原字面量 fallback（var(--pm-danger, #d03050)）已去掉
+    # 3. 原字面量 fallback（var(--pm-danger, #d03050)）已去掉
     #
     # 查的是**全仓**：这条规则是「.vue 里不许出现硬编码色值」，
     # 不该只盯一个文件（Notifications.vue 现在用的是 --pm-danger-strong，

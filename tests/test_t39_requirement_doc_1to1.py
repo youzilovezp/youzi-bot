@@ -24,7 +24,7 @@ os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
-from pmtool.models import FollowUp, Project, Requirement, RequirementDoc, RequirementDocVersion, User  # noqa: E402
+from pmtool.models import FollowUp, Project, Requirement, RequirementDoc, User  # noqa: E402
 from pmtool.services import feishu_auth, ledger as ledger_svc, spaces as space_svc  # noqa: E402
 from conftest import attach_tokens, auth_headers  # noqa: E402
 
@@ -59,7 +59,6 @@ def client(engine):
                 "defects",
                 "boards",
                 "requirements",
-                "requirement_doc_versions",
                 "requirement_docs",
                 "milestones",
                 "progress_entries",
@@ -109,7 +108,7 @@ def test_requirement_doc_strict_one_to_one_lifecycle(client):
     finally:
         s.close()
 
-    # 3. 更新需求里的文档链接/版本 → 文档行不新增第二条，版本历史多一条快照（旧快照保留）
+    # 3. 更新需求里的文档链接/版本 → 就地覆盖它专属的那一行文档，不新增文档行
     upd = c.post(
         f"/api/requirements/{d1['id']}/update",
         headers=_h(pm),
@@ -118,19 +117,22 @@ def test_requirement_doc_strict_one_to_one_lifecycle(client):
     assert upd.status_code == 200, upd.text
     assert upd.json()["doc_id"] == d1["doc_id"]
     assert upd.json()["doc_url"] == "https://example.com/login-v2"
+    assert upd.json()["doc_version"] == "v1.1"
+    s = w["factory"]()
+    try:
+        assert s.query(RequirementDoc).filter(RequirementDoc.project_id == pid).count() == 1, (
+            "改文档链接/版本只更新原行，不能再插一条文档"
+        )
+    finally:
+        s.close()
 
-    vers = c.get(f"/api/projects/{pid}/docs/{d1['doc_id']}/versions", headers=_h(pm)).json()
-    assert len(vers) == 2 and vers[0]["version"] == "v1.1"
-
-    # 4. 级联：删除需求 → 需求行与它的专属文档、版本快照一并删除；若旗下有缺陷则拒删保护数据
+    # 4. 级联：删除需求 → 需求行与它的专属文档一并删除；若旗下有缺陷则拒删保护数据
     dele = c.post(f"/api/requirements/{d1['id']}/delete", headers=_h(pm))
     assert dele.status_code == 200, dele.text
     s = w["factory"]()
     try:
         assert s.get(Requirement, d1["id"]) is None, "删除需求后需求行本身也必须删掉（不能留空壳）"
         assert s.get(RequirementDoc, d1["doc_id"]) is None, "专属需求文档一并删除"
-        cnt = s.query(RequirementDocVersion).filter(RequirementDocVersion.doc_id == d1["doc_id"]).count()
-        assert cnt == 0
     finally:
         s.close()
 

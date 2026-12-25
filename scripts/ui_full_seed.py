@@ -133,7 +133,6 @@ def main() -> None:
     doc_primary = ledger_svc.add_requirement_doc(
         s, pm, proj.id, req_primary.title, "https://example.com/doc",
         version="v1.0", owner_id=pm.id,
-        content="第一版需求：登录、项目台账、验收轮次。",
         bind_requirement_id=req_primary.id,
     )
     # 缺陷管理：需求 1:N 缺陷（挂在需求下）

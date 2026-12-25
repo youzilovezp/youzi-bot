@@ -146,8 +146,8 @@ def main():
         return 1
     assignment_id = as_dict(asg)["id"]
 
-    # ---------- 3. 需求文档 + 版本 ----------
-    print("\n[3] 需求文档与版本")
+    # ---------- 3. 需求文档 ----------
+    print("\n[3] 需求文档")
     status, doc = api(
         "POST",
         f"/api/projects/{project_id}/docs",
@@ -157,20 +157,6 @@ def main():
     check("登记需求文档", status == 201 and bool(as_dict(doc).get("id")), f"status={status} {doc}")
     if status != 201:
         return 1
-    doc_id = as_dict(doc)["id"]
-
-    status, ver = api(
-        "POST",
-        f"/api/projects/{project_id}/docs/{doc_id}/versions",
-        {"version": "v1.1", "note": "闭环回归加的版本"},
-        expect=201,
-    )
-    check("登记文档新版本", status == 201 and bool(as_dict(ver).get("id")), f"status={status} {ver}")
-    if status != 201:
-        return 1
-
-    status, dversions = api("GET", f"/api/projects/{project_id}/docs/{doc_id}/versions", expect=200)
-    check("文档版本可查", status == 200 and len(as_list(dversions)) >= 2, f"{len(as_list(dversions))} 个版本")
 
     # ---------- 4. 提交验收 ----------
     print("\n[4] 研发提交验收")

@@ -285,7 +285,7 @@ class Requirement(Base):
     - 需求是主实体：挂在项目下（空间 1:N 项目 1:N 需求），下挂任务卡片（follow_ups）与缺陷（defects）；
     - 需求文档（requirement_docs）是这条需求自带的资料字段：
       `requirements.doc_id` 有 UNIQUE 约束，一份文档只能属于一条需求，一条需求最多一份文档（也可暂未填文档）；
-      删掉需求时级联删掉它专属的那份文档与版本快照（ON DELETE CASCADE），不留游离文档。
+      删掉需求时级联删掉它专属的那份文档（ON DELETE CASCADE），不留游离文档。
     """
 
     __tablename__ = "requirements"
@@ -342,40 +342,6 @@ class RequirementDoc(Base):
     )
 
     __table_args__ = (Index("ix_requirement_docs_project", "project_id"),)
-
-
-# ---------------------------------------------------------------------------
-# requirement_doc_versions（需求文档版本快照：在线预览 + 版本 diff）
-# ---------------------------------------------------------------------------
-class RequirementDocVersion(Base):
-    """需求文档的版本快照。
-
-    正文在外部系统（飞书文档 / GitHub），本系统存「某个版本长什么样」的快照：
-    标题 / 链接 / 版本号 + 可选的正文快照（纯文本）/ 变更说明。
-    每次登记新版本追加一行，旧行不覆盖 —— 旧轮次仍指向旧版本快照（docs/01 1.3）。
-    """
-
-    __tablename__ = "requirement_doc_versions"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    doc_id: Mapped[str] = mapped_column(
-        ForeignKey("requirement_docs.id", ondelete="CASCADE"), nullable=False
-    )
-    version: Mapped[str | None] = mapped_column(String(64))
-    title: Mapped[str] = mapped_column(String(200), nullable=False)
-    url: Mapped[str] = mapped_column(String(500), nullable=False)
-    # 可选：纯文本正文快照（在线预览 / 版本 diff 的输入）
-    content: Mapped[str | None] = mapped_column(Text)
-    # 变更说明（这版改了什么，可选）
-    note: Mapped[str | None] = mapped_column(Text)
-    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-
-    __table_args__ = (
-        Index("ix_requirement_doc_versions_doc", "doc_id"),
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -488,7 +454,7 @@ class TestRound(Base):
     tester_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
     # 待验收 -> 通过 | 打回（终态不可逆）
     result: Mapped[str] = mapped_column(String(16), nullable=False, default="待验收")
-    # 验收依据的文档版本快照（需求变更打回可举证）
+    # 提交验收那一刻的文档版本号（字符串备注，不是外键）
     doc_version: Mapped[str | None] = mapped_column(String(64))
 
     project: Mapped["Project"] = relationship(back_populates="rounds")

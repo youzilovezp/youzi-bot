@@ -550,12 +550,8 @@ def main() -> None:
             docs_now = api(f"/api/projects/{proj}/docs", pm)
             ok(any(d["id"] == req_new["doc_id"] for d in docs_now), "专属文档落库且归这条需求")
         row_new = page.locator(".vxe-body--row", has_text="点击验证-新需求").first
-        row_new.locator("button", has_text="版本").click()
-        page.wait_for_selector(".docv-modal", state="visible", timeout=6000)
-        modal_v = page.locator(".docv-modal")
-        ok("v2.0" in modal_v.inner_text(), "版本历史弹窗打开且看到初始版本 v2.0")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(400)
+        ok("v2.0" in row_new.inner_text(), "需求行显示文档版本号 v2.0")
+        ok(row_new.locator("button", has_text="版本").count() == 0, "需求行没有「版本」按钮（版本历史已删）")
 
         print("\n### 6. 验收轮次界面已移除：老链接跳回看板 + 后端轮次接口仍可对账")
         ok(page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0, "验收轮次 Tab 不存在")

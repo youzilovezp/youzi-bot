@@ -134,7 +134,6 @@ export const api = {
 
   // 读接口都接一个可选的 signal：切筛选/离开页面时取消上一笔（见 useAsyncList）
   projects: (opts = {}) => request('/projects', opts),
-  projectRounds: (id, opts = {}) => request(`/projects/${id}/rounds`, opts),
   rounds: (filter = 'all', opts = {}) =>
     request(`/rounds?filter=${filter}`, opts),
   followUps: (params = {}, opts = {}) => {
@@ -144,8 +143,6 @@ export const api = {
     return request(`/follow-ups${q ? `?${q}` : ''}`, opts)
   },
   followUpEvents: (id) => request(`/follow-ups/${id}/events`),
-  audit: (entity, entityId) =>
-    request(`/audit?entity=${entity}&entity_id=${entityId}`),
 
   // 缺陷管理（需求 1:N 缺陷；缺陷挂在需求文档下）
   defects: (params = {}, opts = {}) => {
@@ -156,7 +153,6 @@ export const api = {
   },
   createDefect: (body) => post('/defects', body),
   updateDefect: (id, body) => post(`/defects/${id}/update`, body),
-  projectBoard: (id, opts = {}) => request(`/projects/${id}/board`, opts),
   projectTable: (id, opts = {}) => request(`/projects/${id}/table`, opts),
   updateProjectTable: (id, body) => post(`/projects/${id}/table/update`, body),
 
@@ -194,7 +190,7 @@ export const api = {
   createSavedView: (body) => post('/saved-views', body),
   deleteSavedView: (id) => del(`/saved-views/${id}`),
 
-  // 项目台账（建项目 / 指派 / 里程碑 / 文档 / 流水 / 阻塞）
+  // 项目台账（建项目 / 需求 / 指派 / 里程碑 / 文档列表 / 阻塞）
   users: (role) => request(`/users${role ? `?role=${role}` : ''}`),
   createProject: (body) => post('/projects', body),
   projectOverview: (id, opts = {}) => request(`/projects/${id}/overview`, opts),
@@ -208,21 +204,6 @@ export const api = {
   deleteRequirement: (id) => post(`/requirements/${id}/delete`, {}),
   // 存量需求补一张卡片（需求 : 卡片 = 1 : 1；新需求建的时候已经自带）
   ensureRequirementCard: (id) => post(`/requirements/${id}/card`, {}),
-  addDoc: (id, body) => post(`/projects/${id}/docs`, body),
-  uploadDoc: (id, formData) => postForm(`/projects/${id}/docs/upload`, formData),
-  docVersions: (projectId, docId, opts = {}) =>
-    request(`/projects/${projectId}/docs/${docId}/versions`, opts),
-  addDocVersion: (projectId, docId, body) =>
-    post(`/projects/${projectId}/docs/${docId}/versions`, body),
-  docVersionDetail: (projectId, docId, versionId, opts = {}) =>
-    request(`/projects/${projectId}/docs/${docId}/versions/${versionId}`, opts),
-  docVersionDiff: (projectId, docId, fromId, toId, opts = {}) =>
-    request(
-      `/projects/${projectId}/docs/${docId}/diff?from_id=${encodeURIComponent(fromId)}&to_id=${encodeURIComponent(toId)}`,
-      opts
-    ),
-  projectProgress: (id, opts = {}) => request(`/projects/${id}/progress`, opts),
-  addProgress: (id, body) => post(`/projects/${id}/progress`, body),
   assignDev: (projectId, body) => post(`/projects/${projectId}/assignments`, body),
   endAssignment: (id) => post(`/assignments/${id}/end`, {}),
   addMilestone: (projectId, body) => post(`/projects/${projectId}/milestones`, body),
@@ -264,11 +245,6 @@ export const api = {
   setBoardStatus: (projectId, status) =>
     post(`/projects/${projectId}/board-status`, { status }),
 
-  // 测试执行记录（test_runs）
-  recordTestRun: (body) => post('/test-runs', body),
-  roundRuns: (roundId, opts = {}) => request(`/rounds/${roundId}/runs`, opts),
-  projectTestCounts: (id, opts = {}) => request(`/projects/${id}/test-counts`, opts),
-
   // lead 纠错（仅 lead，必须填理由）
   /** 设工单截止日期（负责人本人或 pm/qa/lead）；null 表示清掉 */
   setFollowUpDue: (id, dueAt) =>
@@ -276,12 +252,6 @@ export const api = {
   correctFollowUp: (id, body) => post(`/commands/correct-follow-up/${id}`, body),
   correctRejectionTime: (id, body) =>
     post(`/commands/correct-rejection-time/${id}`, body),
-  rejections: (params = {}, opts = {}) => {
-    const q = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v != null && v !== '')
-    ).toString()
-    return request(`/rejections${q ? `?${q}` : ''}`, opts)
-  },
 
   // 发送记录（通知只在指派时发，没有订阅矩阵）
   notificationOutbox: (params = {}, opts = {}) => {
@@ -292,8 +262,7 @@ export const api = {
   },
   retryNotification: (id) => post(`/notification/outbox/${id}/retry`, {}),
 
-  // 四个命令（业绩字段只能经这些写入）
-  createFollowUp: (body) => post('/commands/create-follow-up', body),
+  // 验收与工单命令（业绩字段只能经这些写入）
   submitAcceptance: (body) => post('/commands/submit-acceptance', body),
   rejectRound: (roundId, body) =>
     post(`/commands/reject-round?round_id=${roundId}`, body),
