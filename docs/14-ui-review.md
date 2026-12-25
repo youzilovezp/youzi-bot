@@ -3802,3 +3802,39 @@ seatbelt 不放 mach 服务注册），所以本轮是用 Playwright MCP 的真�
 `docs.find(d => d.version)` 取的是**列表里第一份带版本号的文档**，与这一轮验了什么无关；
 而且验收页只显示这个字符串，点不进去。`pmtool_dev` 现存的 5 条轮次里 `doc_version`
 全是 NULL（没人填过）。将来真要对账，先想清「轮次绑不绑需求」，再谈外键。
+
+## 2026-12-25 全量功能回归（41 个 UI 脚本 + pytest + vite build）
+
+一轮全量跑：后端单测、前端构建、**41 个浏览器/HTTP 回归脚本全跑一遍**
+（不是抽跑，每个脚本都在独立隔离栈上：冷端口 + 按端口隔离的库 + 各自播种）。
+
+### 结果
+
+- 后端 `pytest tests -q`：**607 passed / 1 skipped**。
+- 前端 `vite build`：通过（仅 chunk 体积告警）。
+- UI 回归：**41 个脚本，1321 条断言全绿**，无 JS 异常。
+  - 大头：`ui_requirement_regression` 128、`ui_full_regression` 125、
+    `ui_roles_test` 122、`ui_role_matrix_test` 58、`ui_requirement_stats_test` 53、
+    `ui_board_kanban_test` 48、`ui_defects_test` 47、`ui_onboarding_test` 47、
+    `ui_workflow_e2e_test` 42、`ui_design_audit` 36 项检查 0 问题。
+- 跑的顺序与端口：`/tmp/fullreg.sh`，每个脚本独占 `API=base / UI=base+500`，
+  5 个一波并行；`ui_sample_data_test.py` 要用 `PMTOOL_SEED_SCRIPT=seed_sample_data.py`，
+  `ui_fresh_lifecycle_test.py` / `ui_e2e_click_master.py` 要用 `ui_zero_seed.py`。
+
+### 跑出来的 4 个真问题（已修）
+
+| 问题 | 原因 | 修法 |
+|---|---|---|
+| `SavedViews.vue` 有一处 `font-size: 15px` | 硬编码 px，不跟随浏览器字号；`ui_design_audit.py` 的 D02 抓到 | 改用 `var(--pm-text-title)`（0.9375rem） |
+| `ui_stage1_users.py` 卡在建号 | 角色文案在 2026-12-24 改造后是「测试」，脚本还点「验收」 | 断言改成点「测试」 |
+| `ui_regression.py` A2 卡在「建项目」 | 建项目已归管理员（`create_project` 先判 `is_admin`），脚本还用产品账号 | A2 改用 lead 登录 |
+| `ui_regression.py` A4/B2/C3 卡住 | 项目详情页的「验收轮次」Tab 已移除（2026-12-23），验收页表头是「对照的需求版本」、筛选是 `.seg-btn` | A4/C3 改走 `/acceptance`，B1 的 `?tab=docs` 断言改成「需求」Tab，筛选按钮加 `.seg-btn` 限定（原来会同时匹配到空态里的「查看全部轮次」按钮） |
+
+`ui_design_audit.py` 里 D09 原来探的「度量页保存视图 → 删除 → 确认框」
+随度量页改版失效（保存视图搬到看板、删视图不弹确认框）。改成探
+验收页「判通过」的确认框（同走 `feedback.confirm`），36 项 0 问题。
+
+### 没修但记下的
+
+- `ui_sample_data_test.py` 的失败只是种子传错（它要 `seed_sample_data.py`，
+  默认的 `ui_full_seed.py` 没有示例项目），不是产品问题 —— 用对种子后 27 / 0。
