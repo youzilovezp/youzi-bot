@@ -414,23 +414,27 @@ def main() -> int:
                  f"vxe / naive 独立分包（{len(vxe)} / {len(naive)}）")
 
         # D09 交互一致性：确认框用词是否统一
-        page.goto(f"{UI}/metrics")
+        # 保存视图已搬到看板（components/SavedViews.vue），删视图不再弹确认框；
+        # 这里改探验收页「判通过」的确认框（同一边 feedback.confirm）。
+        page.goto(f"{UI}/acceptance")
         page.wait_for_timeout(1500)
-        page.locator("#view-name").fill("审查用视图")
-        page.locator('button:has-text("保存当前视图")').click()
-        page.wait_for_timeout(1200)
-        page.locator(".saved-view button:has-text('删除')").click()
-        page.wait_for_timeout(600)
-        dlg = page.locator(".n-dialog")
-        if dlg.count():
-            dlg_text = dlg.inner_text()
-            btns = dlg.locator("button").all_inner_texts()
-            has_positive = any(t.strip() == "删除" for t in btns)
-            has_negative = any(t.strip() == "取消" for t in btns)
-            note("D09", "pass" if (has_positive and has_negative) else "issue",
-                 f"危险操作确认框：正按钮明确、取消可选（{btns}）")
+        pass_btn = page.locator('.action-cell button:has-text("判通过")')
+        if pass_btn.count():
+            pass_btn.first.click()
+            page.wait_for_timeout(600)
+            dlg = page.locator(".n-dialog")
+            if dlg.count():
+                btns = dlg.locator("button").all_inner_texts()
+                has_positive = any(t.strip() == "判通过" for t in btns)
+                has_negative = any(t.strip() == "取消" for t in btns)
+                note("D09", "pass" if (has_positive and has_negative) else "issue",
+                     f"确认框：正按钮明确、取消可选（{btns}）")
+                dlg.locator('button:has-text("取消")').first.click()
+                page.wait_for_timeout(300)
+            else:
+                note("D09", "issue", "判通过没有确认框")
         else:
-            note("D09", "issue", "危险操作没有确认框")
+            note("D09", "manual", "验收页没有待验收轮次，确认框未测")
 
         real_errors = [e for e in errors if "401" not in e]
         note("D07", "pass" if not real_errors else "issue",

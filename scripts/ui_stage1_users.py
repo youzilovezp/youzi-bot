@@ -148,10 +148,10 @@ def main() -> int:
         page.locator("#new-username").fill(new_username)
         page.locator("#new-password").fill(new_password)
         page.locator("#new-feishu").fill(new_feishu)
-        # 角色选 qa
+        # 角色选 qa（角色文案 2026-12-24 改造后是「测试」，旧文案「验收」已不存在）
         page.locator('[aria-label="新建角色"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-base-select-option", has_text="验收").first.click()
+        page.locator(".n-base-select-option", has_text="测试").first.click()
         page.wait_for_timeout(200)
         page.locator(".n-modal button", has_text="开好账号").first.click()
         page.wait_for_timeout(1200)

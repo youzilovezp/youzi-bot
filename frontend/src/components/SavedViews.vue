@@ -278,7 +278,7 @@ onMounted(load)
   border-radius: 3px;
   background: none;
   color: var(--pm-ink-ghost);
-  font-size: 15px;
+  font-size: var(--pm-text-title);
   line-height: 1;
   cursor: pointer;
 }

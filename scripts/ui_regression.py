@@ -171,7 +171,9 @@ def main() -> None:
 
         # ------------------------------------------------------------------
         print("\n== A2 提交按钮并发防重（同一 tick 连点只发 1 个 POST） ==")
-        login_page(page, pm)
+        # 2026-12-24 角色改造后建项目归管理员（后端 create_project 先判 is_admin），
+        # 产品角色看不到「建项目」按钮 —— 这里得用管理员（lead）登录。
+        login_page(page, lead)
         page.goto(f"{UI}/projects")
         page.wait_for_timeout(1400)
         page.locator('button:has-text("建项目")').click()
@@ -205,9 +207,9 @@ def main() -> None:
         login_page(page, qa)
         page.goto(f"{UI}/acceptance?filter=pending")
         page.wait_for_timeout(1400)
-        page.locator('button:has-text("全部轮次")').click()
+        page.locator(".seg-btn", has_text="全部轮次").click()
         page.wait_for_timeout(50)
-        page.locator('button:has-text("待验收")').click()
+        page.locator(".seg-btn", has_text="待验收").click()
         page.wait_for_timeout(2600)
         ok("filter=pending" in page.url, f"URL 停在 pending（{page.url.split('5173')[-1]}）")
         # pending 的结果集不含非待验收 → 行数应为 0（种子里两轮已打回）
@@ -223,7 +225,9 @@ def main() -> None:
         rounds = api(f"/api/projects/{project}/rounds", qa)
         pending_round = [r for r in rounds if r["result"] == "待验收"]
         if pending_round:
-            page.goto(f"{UI}/projects/{project}?tab=rounds")
+            # 验收轮次 Tab 已从项目详情页移除（2026-12-23 用户要求），
+            # 只在 /acceptance 页了。这里走验收页的「判打回」。
+            page.goto(f"{UI}/acceptance")
             page.wait_for_timeout(1800)
             page.locator('button:has-text("判打回")').first.click()
             page.wait_for_timeout(600)
@@ -272,7 +276,8 @@ def main() -> None:
         )
         page.goto(f"{UI}/projects/{project}?tab=docs")
         page.wait_for_timeout(1200)
-        ok(page.locator("h3:has-text('需求文档')").is_visible(), "?tab=docs 直接落在需求文档 Tab")
+        # 旧链接 ?tab=docs 落到「需求」Tab（需求文档已改为需求的一对一字段）
+        ok(page.locator("h3:has-text('需求')").is_visible(), "?tab=docs 直接落在需求 Tab")
 
         # ------------------------------------------------------------------
         print("\n== B2 面包屑 + 标题 + 焦点 ==")
@@ -419,12 +424,11 @@ def main() -> None:
 
         # ------------------------------------------------------------------
         print("\n== C3 日期格式统一 + 等宽数字 + 空状态文案 ==")
-        page.goto(f"{UI}/projects/{project}?tab=rounds")
+        # 验收轮次只在 /acceptance 页（项目详情页的「验收轮次」Tab 已移除）。
+        page.goto(f"{UI}/acceptance?filter=all")
         page.wait_for_timeout(1600)
-        # 验收轮次 Tab 现在有两个表（轮次表 + 测试执行记录表），
-        # 用表头定位轮次表，不要直接取第一个 .vxe-table
         txt = page.locator(".vxe-table").filter(
-            has=page.locator("th", has_text="依据文档版本")
+            has=page.locator("th", has_text="对照的需求版本")
         ).first.inner_text()
         ok("T" not in txt and "+00:00" not in txt, "提交时间已本地化（无 ISO 原始串）")
         ok("2026-" in txt, "日期形如 2026-12-18 18:36")
