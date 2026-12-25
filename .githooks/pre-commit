@@ -1,0 +1,110 @@
+#!/bin/sh
+# 提交闸门：暂存的 Python 过 ruff，动了前端就跑 vitest。
+#
+# 为什么装在 .git/hooks/pre-commit 而不是设 core.hooksPath：
+# 本机全局 core.hooksPath 指向 secret-guard，它的 pre-commit 先跑 gitleaks，
+# 然后 exec 仓库自己的 $git_dir/hooks/pre-commit。设本地 hooksPath 会把
+# 密钥守卫整个顶掉 —— 那不是加闸门，是拆闸门。
+# 安装：bash scripts/install_git_hooks.sh
+#
+# 三个原则：
+#   1. 只查**暂存内容**（git show :path），不查工作树 —— 本机多 agent 共用
+#      工作树，别人未暂存的半成品不该拦我的提交。
+#   2. 工具找不到就**失败**，不静默跳过。静默跳过等于闸门又没了。
+#   3. 不用 `... | while read` 管道：那个循环在子 shell 里，exit 与变量赋值
+#      都传不回父 shell（踩过：拦是拦住了，但干净文件也被误拦）。
+# 逃生口：git commit --no-verify。
+
+set -u
+root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cd "$root" || exit 0
+
+staged="$(git diff --cached --name-only --diff-filter=ACMR)"
+[ -n "$staged" ] || exit 0
+
+fail=0
+ruff_hits=""
+
+# --------------------------------------------------------------------------
+# 1. ruff：逐个暂存的 .py，把暂存内容从 stdin 喂进去
+#    --stdin-filename 让 ruff 按该路径读 pyproject.toml 的 [tool.ruff]，
+#    所以行宽等配置与全量 `ruff check` 一致。
+# --------------------------------------------------------------------------
+py_files="$(printf '%s\n' "$staged" | grep '\.py$' || true)"
+if [ -n "$py_files" ]; then
+  ruff_bin=""
+  if [ -x ".venv/bin/ruff" ]; then
+    ruff_bin=".venv/bin/ruff"
+  elif command -v ruff >/dev/null 2>&1; then
+    ruff_bin="ruff"
+  fi
+
+  if [ -z "$ruff_bin" ]; then
+    cat >&2 <<'MSG'
+pre-commit: 找不到 ruff，Python 改动没法过闸门。
+
+  装上：  .venv/bin/pip install -e ".[dev]"     # 已把 ruff 写进 dev 依赖
+  或：    brew install ruff
+
+确实要跳过这一次：git commit --no-verify
+MSG
+    fail=1
+  else
+    # 用 for 而不是管道 while：循环体必须留在当前 shell，fail 才传得回来。
+    # 路径里有空格/换行时 IFS 切分会出问题，但暂存文件名带空格的项目本仓没有；
+    # 真要防就得上 NUL 分隔（git diff -z），代价是 POSIX sh 里可读性变差。
+    for f in $py_files; do
+      if ! git show ":$f" 2>/dev/null | "$ruff_bin" check --stdin-filename "$f" -; then
+        ruff_hits="$ruff_hits $f"
+        fail=1
+      fi
+    done
+    if [ -n "$ruff_hits" ]; then
+      echo "pre-commit: ruff 拦下了这些文件（上面是它的输出）：$ruff_hits" >&2
+    fi
+  fi
+fi
+
+# --------------------------------------------------------------------------
+# 2. vitest：暂存里动了 frontend/src 或 frontend/tests 才跑
+#    只跑纯逻辑单测（毫秒级）；组件与 composable 仍由 Playwright 脚本覆盖。
+# --------------------------------------------------------------------------
+fe_files="$(printf '%s\n' "$staged" | grep '^frontend/\(src\|tests\)/' || true)"
+if [ -n "$fe_files" ]; then
+  vitest_bin=""
+  if [ -x "frontend/node_modules/.bin/vitest" ]; then
+    vitest_bin="frontend/node_modules/.bin/vitest"
+  elif command -v vitest >/dev/null 2>&1; then
+    vitest_bin="vitest"
+  fi
+
+  if [ -z "$vitest_bin" ]; then
+    cat >&2 <<'MSG'
+pre-commit: 找不到 vitest，前端改动没法过闸门。
+
+  装上：  cd frontend && npm install
+
+确实要跳过这一次：git commit --no-verify
+MSG
+    fail=1
+  else
+    # 退出码取自 vitest 自己（管道会吞掉它），所以先落盘再 tail。
+    log="$(mktemp)"
+    if (cd frontend && "$vitest_bin" run --reporter=dot) >"$log" 2>&1; then
+      tail -3 "$log"
+    else
+      tail -30 "$log" >&2
+      rm -f "$log"
+      echo "pre-commit: vitest 有用例没过，提交被拦" >&2
+      fail=1
+    fi
+    [ -f "$log" ] && rm -f "$log"
+  fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "" >&2
+  echo "提交被 pre-commit 闸门拦下。修掉上面报的问题再提交。" >&2
+  exit 1
+fi
+exit 0

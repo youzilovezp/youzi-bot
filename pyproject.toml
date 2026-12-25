@@ -37,6 +37,9 @@ dev = [
     # 之前它只存在于本机 .venv 里、没写进任何依赖文件 —— 别人 clone 下来
     # 照 README 跑 UI 回归，直接 ModuleNotFoundError: No module named 'playwright'。
     "playwright>=1.47",
+    # 提交闸门（.githooks/pre-commit）对暂存的 .py 跑 ruff。钩子在 .venv 里
+    # 找不到就会失败（不静默跳过），所以 ruff 必须在这里声明，不能只靠本机全局装。
+    "ruff>=0.15",
 ]
 
 [tool.pytest.ini_options]

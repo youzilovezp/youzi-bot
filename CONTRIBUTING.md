@@ -75,6 +75,37 @@ PMTOOL_TEST_DSN="postgresql+psycopg://postgres:postgres@127.0.0.1:5433/pmtool_te
 UI 回归用隔离启动器 `scripts/ui_verify_isolated.sh`：它自己挑冷端口、
 建独立库（`pmtool_verify_iso_<端口>`）、跑完自动删，不碰你的开发库。
 
+## 提交闸门（pre-commit）
+
+仓库里有一份提交闸门 `.githooks/pre-commit`，**克隆后要自己装一次**（钩子不入库，
+所以不会跟着 clone 自动生效）：
+
+```bash
+bash scripts/install_git_hooks.sh          # 装进 .git/hooks/
+bash scripts/install_git_hooks.sh --check  # 只看装没装
+```
+
+它拦两件事：
+
+| 暂存了什么 | 跑什么 |
+|---|---|
+| 任何 `.py` | `ruff check`（逐个文件喂**暂存内容**，不是工作树） |
+| `frontend/src/**` 或 `frontend/tests/**` | `vitest run`（纯逻辑单测，毫秒级） |
+
+三条设计约束：
+
+- **只查暂存内容**（`git show :path`）。本机多 agent 共用工作树，别人未暂存的
+  半成品不该拦你的提交。
+- **工具找不到就失败**，不静默跳过 —— 静默跳过等于闸门又没了。
+  ruff 在 `.[dev]` 里；vitest 靠 `cd frontend && npm install`。
+- **装在 `.git/hooks/`，不设 `core.hooksPath`**。本机全局 hooksPath 指向
+  secret-guard，它的 pre-commit 跑完 gitleaks 会 exec 仓库自己的
+  `$git_dir/hooks/pre-commit` —— 装在那里是**追加**一道闸门；设本地 hooksPath
+  会把密钥守卫整个顶掉。
+
+逃生口：`git commit --no-verify`。闸门拦的是「明知有问题还提交」，
+不是「明知道要跳过还跳过」—— 但用了就在提交信息里说清为什么。
+
 ## 代码约定
 
 - **提交到 `master`，不要开分支、不要开 PR**（这是本项目的当前约定）。
