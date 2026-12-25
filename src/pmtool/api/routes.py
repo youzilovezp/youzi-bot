@@ -20,10 +20,7 @@ from sqlalchemy.orm import Session
 
 from pmtool.models import (
     AuditLog,
-    DevAssignment,
-    FollowUp,
     Project,
-    Rejection,
     TestRound,
     TestRun,
     User,
@@ -31,7 +28,6 @@ from pmtool.models import (
 from pmtool.services import audit as audit_svc
 from pmtool.services import commands as cmd
 from pmtool.services import permissions as perm
-from pmtool.services import names as names_svc
 from pmtool.state_machines import IllegalTransition
 
 router = APIRouter(prefix="/api", tags=["pmtool"])

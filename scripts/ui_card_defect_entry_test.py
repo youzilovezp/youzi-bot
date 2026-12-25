@@ -25,13 +25,10 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
-    API,
-    UI,
     api,
     api_status,
     as_user,
     failed,
-    load_accounts,
     ok,
     passed,
     seed_path,
@@ -47,7 +44,6 @@ def main() -> int:
     accounts = seed["accounts"]
     set_accounts(accounts)
     proj = seed["project"]
-    req_id = seed["requirement"]
 
     print("\n### 1. 建一条需求 → 它自动带上那张卡片（1:1）")
     body = api(
@@ -101,7 +97,7 @@ def main() -> int:
         print("\n### 3. 看板卡片上出现「缺陷 2」徽标")
         as_user(page, "pm", f"/board?project={proj}", accounts=accounts)
         page.wait_for_timeout(1800)
-        badge = page.locator(f".bl-card-defects:has-text('缺陷 2')")
+        badge = page.locator(".bl-card-defects:has-text('缺陷 2')")
         ok(badge.count() >= 1, f"看板上有「缺陷 2」徽标（找到 {badge.count()} 个）")
 
         # 徽标的 aria-label 要说清楚是几条缺陷
@@ -127,7 +123,7 @@ def main() -> int:
         print("\n### 5. 需求列表里的「缺陷 2」是同一个入口")
         as_user(page, "pm", f"/projects/{proj}?tab=requirements", accounts=accounts)
         page.wait_for_timeout(1800)
-        link = page.locator(f".req-defect-link:has-text('缺陷 2')")
+        link = page.locator(".req-defect-link:has-text('缺陷 2')")
         ok(link.count() >= 1, f"需求列表有「缺陷 2」入口（找到 {link.count()} 个）")
         # 点**我这条需求**那一行（种子里的需求也有 2 条缺陷，别点错行）
         my_row = page.locator("tr", has_text=f"带缺陷的需求-{TAG}").last

@@ -16,7 +16,6 @@ from pmtool.models import (
     Space,
     User,
 )
-from pmtool.services import progress as progress_svc
 from pmtool.services import project_health as health_svc
 
 

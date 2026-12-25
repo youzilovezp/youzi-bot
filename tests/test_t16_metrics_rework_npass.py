@@ -85,7 +85,7 @@ def abc(db):
     c1 = assignment(pc, wangwu, _dt(2026, 3, 1))
     cr1 = rnd(pc, c1, 1, _dt(2026, 3, 2), "打回")
     cr2 = rnd(pc, c1, 2, _dt(2026, 3, 10), "打回")
-    cr3 = rnd(pc, c1, 3, _dt(2026, 3, 20), "通过")
+    rnd(pc, c1, 3, _dt(2026, 3, 20), "通过")
     rc1 = Rejection(
         test_round_id=cr1.id, rejected_at=_dt(2026, 3, 3),
         rejected_by=wangfang.id, reason_category="功能缺陷",

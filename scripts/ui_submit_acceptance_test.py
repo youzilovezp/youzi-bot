@@ -14,7 +14,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 import time
@@ -24,8 +23,6 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(__file__))
 from ui_testkit import (  # noqa: E402
-    API,
-    UI,
     admin_alias,
     api,
     as_user,

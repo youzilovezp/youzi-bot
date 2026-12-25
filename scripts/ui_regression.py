@@ -106,7 +106,7 @@ def main() -> None:
     seed = json.load(open(SEED_PATH))
     ACCOUNTS = seed["accounts"]
     # 账号名（登录用）+ user id（比对 assignee_id 用）
-    qa, dev, pm, lead = "qa", "dev", "pm", "lead"
+    qa, dev, lead = "qa", "dev", "lead"
     dev_uid = seed["dev"]
     project = seed["project"]
 
@@ -137,9 +137,6 @@ def main() -> None:
             if r.method == "POST" and "/api/" in r.url
             else None,
         )
-        # 集预期内的 4xx 错误：用错身份的接口（如 dev 对别人的工单）会被后端拒，
-        # 这是权限设计，不算运行时错误
-        expected_4xx = 0
 
         # ------------------------------------------------------------------
         print("\n== A1 看板「待处理 → 处理中」真的能走通（原来必 409） ==")

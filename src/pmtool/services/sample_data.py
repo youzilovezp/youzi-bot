@@ -193,7 +193,7 @@ def seed_sample_data(session: Session) -> dict | None:
     )
 
     # 5) 缺陷：待处理 / 处理中 / 已关闭 各一
-    d_open = defects_svc.create_defect(
+    defects_svc.create_defect(
         session,
         qa,
         requirement_id=req_home["id"],

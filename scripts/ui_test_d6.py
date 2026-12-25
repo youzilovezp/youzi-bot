@@ -2,7 +2,6 @@
 """D6 实测：停留天数阈值基准 + 打回表单原因分类/详情 + 判通过确认框说明。"""
 import json
 import os
-import re
 import subprocess
 import sys
 

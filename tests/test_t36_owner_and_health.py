@@ -30,7 +30,7 @@ os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
-from pmtool.models import Defect, FollowUp, Project, Requirement, RequirementDoc, Space, User  # noqa: E402
+from pmtool.models import Defect, FollowUp, Requirement, RequirementDoc, Space, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 from conftest import attach_tokens, auth_headers  # noqa: E402
 

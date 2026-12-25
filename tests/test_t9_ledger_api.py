@@ -22,7 +22,7 @@ os.environ["PMTOOL_SKIP_APP_BOOTSTRAP"] = "1"
 os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
-from pmtool.db import make_engine, make_session_factory  # noqa: E402
+from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 from conftest import default_test_dsn, attach_tokens, auth_headers  # noqa: E402

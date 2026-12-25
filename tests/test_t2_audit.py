@@ -12,7 +12,6 @@ from __future__ import annotations
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select, text
@@ -20,7 +19,6 @@ from sqlalchemy import select, text
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from pmtool.models import (  # noqa: E402
-    AuditLog,
     DevAssignment,
     FollowUp,
     FollowUpEvent,
@@ -220,7 +218,7 @@ def test_correction_writes_event_and_audit(db, seed):
     assert "原判责任有误" in (events[0].payload or "")
 
     logs = audit_svc.trail(db, "follow_up", fu.id)
-    assert any(l.field == "superseded_by" and l.new_value == new.id for l in logs)
+    assert any(entry.field == "superseded_by" and entry.new_value == new.id for entry in logs)
 
 
 def test_corrected_record_gets_its_own_audit(db, seed):
@@ -231,11 +229,11 @@ def test_corrected_record_gets_its_own_audit(db, seed):
     )
     db.flush()
     logs = audit_svc.trail(db, "follow_up", new.id)
-    got = [l for l in logs if l.field == "responsibility"]
-    assert got, [l.field for l in logs]
+    got = [entry for entry in logs if entry.field == "responsibility"]
+    assert got, [entry.field for entry in logs]
     # 字段级审计写在新行上，new_value 带理由（docs/01 3.5 要求留痕）
-    assert any("需求" in (l.new_value or "") for l in got)
-    assert any("纠错" in (l.new_value or "") for l in got)
+    assert any("需求" in (entry.new_value or "") for entry in got)
+    assert any("纠错" in (entry.new_value or "") for entry in got)
 
 
 # ---------------------------------------------------------------------------

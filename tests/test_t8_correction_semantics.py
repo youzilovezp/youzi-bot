@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import os
 import sys
-import uuid
 from datetime import datetime, timezone
 
 import pytest
@@ -257,10 +256,10 @@ def test_correct_rejection_time_audits_with_reason(db, world):
     cmd.correct_rejection_time(db, world["lead"], rj.id, _dt(2026, 1, 5), "手工时间错了")
     db.flush()
     logs = audit_svc.trail(db, "rejection", rj.id)
-    got = [l for l in logs if l.field == "rejected_at"]
-    assert got, [l.field for l in logs]
-    assert any("手工时间错了" in (l.new_value or "") for l in got)
-    assert any(l.new_value and "2026-01-05" in l.new_value for l in got)
+    got = [entry for entry in logs if entry.field == "rejected_at"]
+    assert got, [entry.field for entry in logs]
+    assert any("手工时间错了" in (entry.new_value or "") for entry in got)
+    assert any(entry.new_value and "2026-01-05" in entry.new_value for entry in got)
 
 
 def test_correct_rejection_time_requires_lead(db, world):

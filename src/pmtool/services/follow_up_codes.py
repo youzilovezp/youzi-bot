@@ -21,7 +21,6 @@
 from __future__ import annotations
 
 from sqlalchemy import Integer, cast, func, select
-from sqlalchemy.orm import Session
 
 from pmtool.models import FollowUp
 

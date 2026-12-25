@@ -37,7 +37,6 @@ from pmtool.models import (
 )
 from pmtool.services import ledger as ledger_svc
 from pmtool.services import permissions as perm
-from pmtool.services import progress as progress_svc
 from pmtool.services import project_health as health_svc
 from pmtool.services import project_members as pm_svc
 from pmtool.services import spaces as space_svc

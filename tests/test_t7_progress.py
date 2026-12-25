@@ -16,7 +16,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from pmtool.models import DevAssignment, Milestone, Project, TestRound, User  # noqa: E402
+from pmtool.models import DevAssignment, Milestone, Project, User  # noqa: E402
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import permissions as perm  # noqa: E402
 from pmtool.services import progress as progress_svc  # noqa: E402
@@ -136,7 +136,7 @@ def test_milestone_transition_happy_path(db, world):
     assert res2.status == "已完成"
 
     logs = audit_svc.trail(db, "milestone", world["milestone"].id)
-    assert any(l.field == "status" for l in logs)
+    assert any(entry.field == "status" for entry in logs)
 
 
 def test_milestone_illegal_transition_rejected(db, world):

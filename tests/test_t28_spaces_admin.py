@@ -27,7 +27,7 @@ os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
-from pmtool.models import Project, Space, SpaceMember, User  # noqa: E402
+from pmtool.models import Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 from pmtool.services import project_list  # noqa: E402
 from pmtool.services import spaces as space_svc  # noqa: E402
@@ -437,7 +437,6 @@ def test_project_summary_uses_space_name(client, db):
 
 def test_activity_hides_internal_fields_and_translates_values(client, db):
     """看板动态是给人看的：不露出 undo_of / 外键 id / UUID，负责人与时间值翻成人话。"""
-    from datetime import datetime, timezone
     from pmtool.models import AuditLog, FollowUp
 
     s = db

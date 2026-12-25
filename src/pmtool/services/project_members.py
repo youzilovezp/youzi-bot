@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from pmtool.models import DevAssignment, Project, ProjectMember, User
+from pmtool.models import ProjectMember, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
 

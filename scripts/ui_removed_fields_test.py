@@ -18,7 +18,6 @@ from ui_testkit import (  # noqa: E402
     api,
     as_user,
     failed,
-    load_accounts,
     ok,
     passed,
     suppress_onboarding,
@@ -27,8 +26,6 @@ from ui_testkit import (  # noqa: E402
 
 def main() -> int:
     ADMIN = admin_alias()
-    accounts = api("/api/users", ADMIN)
-    dev_id = next(u["id"] for u in accounts if u["role"] == "dev")
     with sync_playwright() as p:
         b = p.chromium.launch(headless=True)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})

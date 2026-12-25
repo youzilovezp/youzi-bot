@@ -30,7 +30,6 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
-    UI,
     admin_alias,
     api,
     api_status,
@@ -504,9 +503,9 @@ def main() -> int:
         ok("人员" in flagged_menu, "标记持有者能看到「人员」入口（管人是标记给的权限）")
         ok("空间" in flagged_menu, "标记持有者能看到「空间」入口（管空间是标记给的权限）")
         ok("验收" not in flagged_menu,
-           f"标记持有者**看不到**「验收」入口（判结论是角色能力，后端只放 qa/product/admin）")
+           "标记持有者**看不到**「验收」入口（判结论是角色能力，后端只放 qa/product/admin）")
         ok("度量" not in flagged_menu,
-           f"标记持有者**看不到**「度量」入口（团队指标是角色能力，后端只放 product/admin）")
+           "标记持有者**看不到**「度量」入口（团队指标是角色能力，后端只放 product/admin）")
 
         # 后端也要真的对得上：空间能读能写，团队指标与判结论被拒
         st_space, _ = api_status("/api/spaces", "dev", "GET")

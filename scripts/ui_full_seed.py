@@ -25,19 +25,15 @@ from pmtool.models import (  # noqa: E402
     Defect,
     DevAssignment,
     FollowUp,
-    FollowUpEvent,
     Milestone,
     ProgressEntry,
     Project,
     Requirement,
-    Rejection,
-    TestRound,
     User,
 )
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import audit as audit_svc  # noqa: E402
 from pmtool.services import follow_up_codes as codes_svc  # noqa: E402
-from pmtool.services import progress as progress_svc  # noqa: E402
 from pmtool.services import ledger as ledger_svc  # noqa: E402
 from pmtool.services.passwords import hash_password  # noqa: E402
 

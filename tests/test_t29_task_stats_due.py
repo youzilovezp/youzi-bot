@@ -28,7 +28,6 @@ os.environ["FEISHU_MOCK"] = "1"
 from pmtool.api.app import create_app  # noqa: E402
 from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import AuditLog, FollowUp, Project, User  # noqa: E402
-from pmtool.services import follow_up_create  # noqa: E402
 from pmtool.services import follow_up_due as due_svc  # noqa: E402
 from pmtool.services import requirements as requirements_svc  # noqa: E402
 from pmtool.services import task_stats as stats_svc  # noqa: E402
@@ -87,7 +86,7 @@ def test_stats_count_total_closed_due_soon_and_overdue(db, world):
     _set_due(db, world, fu_soon, now + timedelta(hours=10))
     fu_later = _mk(db, world, assignee=world["dev2"], title="还早")
     _set_due(db, world, fu_later, now + timedelta(days=5))
-    fu_no_due = _mk(db, world, assignee=world["dev2"], title="没定日期")
+    _mk(db, world, assignee=world["dev2"], title="没定日期")
 
     # 一条已关闭的：即便截止日期已过也不算逾期
     fu_done = _mk(db, world, assignee=world["dev"], title="已修好")

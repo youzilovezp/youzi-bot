@@ -26,12 +26,10 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
-    API,
     UI,
     api,
     as_user,
     failed,
-    load_accounts,
     ok,
     passed,
     seed_path,
@@ -57,8 +55,6 @@ def main() -> int:
     accounts = seed["accounts"]
     set_accounts(accounts)
     proj_id = seed["project"]
-    doc_primary = seed["requirement_doc"]
-    req_primary_id = seed.get("requirement")
 
     # ---- 准备层级数据：建空间并把项目放进去；给项目加第二条需求 ----
     space = api("/api/spaces", "admin", "POST", {"name": "缺陷测试空间"})

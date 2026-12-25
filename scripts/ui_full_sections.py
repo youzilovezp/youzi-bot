@@ -12,7 +12,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
-from ui_testkit import api as _api
 from ui_testkit import ok
 
 

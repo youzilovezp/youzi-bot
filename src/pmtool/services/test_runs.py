@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pmtool.models import DevAssignment, Project, TestRound, TestRun, User
+from pmtool.models import DevAssignment, TestRound, TestRun, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
 

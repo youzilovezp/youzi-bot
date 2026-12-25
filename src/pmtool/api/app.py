@@ -10,7 +10,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 
-from pmtool.api.routes import get_current_user, get_session, router as pm_router
+from pmtool.api.routes import get_session, router as pm_router
 from pmtool.api.routes_dashboard import router as dashboard_router
 from pmtool.api.routes_corrections import router as corrections_router
 from pmtool.api.routes_defects import router as defects_router

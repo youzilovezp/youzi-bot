@@ -159,8 +159,6 @@ def test_migration_does_not_overwrite_existing_binding_or_collide(engine):
 
         # 用迁移里的同一个 UPDATE 逻辑（直接执行迁移的 SQL 分支）模拟升级
         import types
-        from alembic import command
-        from alembic.config import Config
         import importlib.util
         spec = importlib.util.spec_from_file_location(
             "m_b8c9",
@@ -175,7 +173,6 @@ def test_migration_does_not_overwrite_existing_binding_or_collide(engine):
         s.execute(text("UPDATE users SET username = 'sunhuaxiu' WHERE id = :id"), {"id": u3.id})
         s.flush()
 
-        import types
         mod.op = types.SimpleNamespace(get_bind=lambda: s.connection(), execute=lambda *a, **kw: None)
         mod.upgrade()
         s.flush()

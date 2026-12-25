@@ -12,8 +12,6 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-import sys
-import uuid
 
 COMPOSE_SERVICE = os.environ.get("COMPOSE_SERVICE", "backend")
 

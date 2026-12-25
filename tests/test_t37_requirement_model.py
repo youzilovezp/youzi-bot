@@ -175,7 +175,7 @@ def test_requirement_entity_with_optional_doc_and_tasks_and_defects(client):
 
 def test_migration_backfills_existing_docs_and_defects(engine):
     """模拟老库：升 head 后建的数据形态，直接验证 ORM 层关联 + 迁移回填规则可用。"""
-    from pmtool.models import Defect, FollowUp, Project, Requirement, RequirementDoc
+    from pmtool.models import FollowUp, Project, RequirementDoc
     from pmtool.services import requirements as req_svc
 
     s = make_session_factory(engine)()

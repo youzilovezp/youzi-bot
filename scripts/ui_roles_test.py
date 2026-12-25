@@ -27,7 +27,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-import time
 import urllib.error
 import urllib.request
 
@@ -37,7 +36,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
     API,
     UI,
-    as_user,
     failed,
     load_accounts,
     ok,
@@ -267,7 +265,6 @@ def main() -> int:
         # 6. 工单流转：开始处理只能被指派的负责人
         # ================================================================
         print("\n=== 6. 工单权限 ===")
-        fu_pending = seed["followups"]["pending"]
         # 工单开始处理：只能负责人做，无关的人 403。
         # 自己建一张干净的工单（指派给 dev），不依赖种子里那条的状态 ——
         # 种子那条可能已经被前面的用例动过（那就测不出「开始处理」了）。

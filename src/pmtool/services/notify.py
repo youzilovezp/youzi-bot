@@ -21,7 +21,7 @@ from typing import Protocol
 
 from sqlalchemy.orm import Session
 
-from pmtool.models import FollowUp, NotificationOutbox, Project, Rejection, TestRound, User
+from pmtool.models import FollowUp, NotificationOutbox, Project, User
 from pmtool.services import notification_text
 
 # 官方文档实测限频（doc-fetch/im-v1_message_create.md:13）
@@ -355,7 +355,6 @@ def probe_send(open_id: str, title: str, text: str) -> SendProbe:
 
     失败时把错误码翻成人话（_ERROR_HINTS），别让人对着数字猜。
     """
-    from pmtool.services import notification_text
 
     try:
         notifier = build_notifier()

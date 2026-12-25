@@ -28,7 +28,6 @@ from pmtool.models import (  # noqa: E402
     Project,
     Requirement,
     RequirementDoc,
-    TestRound,
     User,
 )
 from pmtool.services import commands as cmd  # noqa: E402

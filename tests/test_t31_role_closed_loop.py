@@ -200,7 +200,6 @@ def test_main_loop_closed_across_roles(world):
         json={"title": "T31 需求：头像不显示", "assignee_id": w["dev"].id},
     )
     assert r.status_code == 201, r.text
-    req_id = r.json()["id"]
     req_card = r.json()["card_id"]
     assert req_card, "建需求必须自动带上它那张卡片"
 

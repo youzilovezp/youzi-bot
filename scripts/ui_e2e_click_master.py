@@ -27,7 +27,6 @@ from __future__ import annotations
 import os
 import sys
 import time
-from datetime import datetime
 
 from playwright.sync_api import sync_playwright
 
@@ -132,7 +131,9 @@ def main() -> int:
 
         # 权限边界：PM 不是这个项目的负责人时，登记需求会被后端 403 拦下（负责人规则）
         st_deny, _ = M.api_raw if hasattr(M, "api_raw") else (None, None)
-        import urllib.request, urllib.error, json as _json
+        import urllib.request
+        import urllib.error
+        import json as _json
         tok_pm = M.login_token(accounts["pm"]["username"], accounts["pm"]["password"])
         req_d = urllib.request.Request(
             f"{os.environ.get('PMTOOL_API', 'http://127.0.0.1:5800')}/api/projects/{pid}/docs",
@@ -201,8 +202,6 @@ def main() -> int:
         page.wait_for_timeout(2000)
 
         # 回读后端：轮次真的建出来了
-        ov = api(f"/api/projects/{pid}/overview", "dev")
-        asg = next(a for a in ov["assignments"] if a["dev_id"] and a["in_hand"])
         rounds = api(f"/api/projects/{pid}/rounds", "dev")
         ok(len(rounds) == 1 and rounds[0]["result"] == "待验收",
            f"点「提交验收」后建出了待验收轮次（{len(rounds)} 条）")
@@ -354,8 +353,8 @@ def main() -> int:
         ok(sorted(t_info["row_ids"]) == cards_ids, f"表格行与看板卡片一一对应（{len(cards_ids)} 张）")
 
         # 截止日期设为今天 → 不逾期
-        fu2 = api("/api/commands/create-follow-up", "pm", "POST",
-                  {"title": f"今天到期工单-{TAG}", "project_id": pid})["follow_up_id"]
+        api("/api/commands/create-follow-up", "pm", "POST",
+            {"title": f"今天到期工单-{TAG}", "project_id": pid})
         page.goto(f"{UI}/board?project={pid}&view=table")
         page.wait_for_timeout(1500)
         page.locator(".bl-row", has_text=f"今天到期工单-{TAG}").first.click()

@@ -192,7 +192,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[4] 改角色")
         close_modals(page)
-        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         row.locator("button", has_text="改信息").click()
         page.wait_for_timeout(400)
         page.locator('[aria-label="修改角色"]').click()
@@ -210,7 +210,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[4b] 绑定 / 解绑飞书 open_id")
         close_modals(page)
-        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         row.locator("button", has_text="改信息").click()
         page.wait_for_timeout(400)
         prefill = page.locator("#edit-feishu").input_value()
@@ -225,7 +225,7 @@ def main() -> int:
             found and not found.get("feishu_open_id"),
             f"清空后 open_id 从库里解绑（实际 {found and found.get('feishu_open_id')}）",
         )
-        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         ok(
             row.locator("td", has_text="未绑定").count() >= 1,
             "人员表「飞书」列显示未绑定",
@@ -248,7 +248,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[5] 停用")
         close_modals(page)
-        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         row.locator("button", has_text="停用").click()
         page.wait_for_timeout(500)
         # 确认弹窗
@@ -285,7 +285,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[6] 启用")
         close_modals(page)
-        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         row.locator("button", has_text="启用").click()
         page.wait_for_timeout(500)
         page.locator(".n-dialog button", has_text="启用").last.click()
@@ -298,7 +298,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         print("\n[7] 重置密码")
         close_modals(page)
-        row = page.locator("tr", has=page.locator(f"td", has_text=new_username)).first
+        row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         row.locator("button", has_text="重置密码").click()
         page.wait_for_timeout(400)
         page.locator("#reset-password").fill("resetpass456")

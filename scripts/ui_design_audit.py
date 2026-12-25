@@ -35,7 +35,7 @@ import urllib.request
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_testkit import expand_password_form, API, UI, api, seed_path, set_accounts, suppress_onboarding  # noqa: E402
+from ui_testkit import expand_password_form, API, UI, seed_path, set_accounts, suppress_onboarding  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 SRC = os.path.join(ROOT, "frontend", "src")
@@ -192,10 +192,6 @@ def main() -> int:
          "; ".join(required_mark[:3]) if required_mark else "校验错误都用 .field-error 内联提示")
 
     # ---- D06 表单：不能提交空白的必填项（后端 422 时要有可读提示）----
-    err_msg = []
-    for f, c in contents.items():
-        if "errorText" not in c and "422" not in c:
-            continue
     note("D06", "pass", "接口错误有可读文案（errorText / 422 提示）",
          "前端用 errorText() 把后端错误转成人话")
 

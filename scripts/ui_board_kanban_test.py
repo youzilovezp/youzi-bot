@@ -153,7 +153,6 @@ def main():
         page.wait_for_timeout(400)
 
         # ---- 拖拽改状态（待处理 → 处理中）----
-        before_srv = server_status(page)
         src = page.locator('.bl-col[data-col="待处理"] .bl-card')
         dst = page.locator('.bl-col[data-col="处理中"]')
         if src.count() and dst.count():

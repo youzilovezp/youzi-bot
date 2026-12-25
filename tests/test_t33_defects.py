@@ -144,7 +144,7 @@ def _create_defect(c, actor, requirement_id, title="页面报错", **over):
 def test_requirement_has_many_defects_and_project_has_many_requirements(client):
     c, w = client
     p1 = w["p1"]
-    doc1, doc2, req1, req2 = w["doc1"], w["doc2"], w["req1"], w["req2"]
+    req1, req2 = w["req1"], w["req2"]
 
     # 项目 1:N 需求：再通过接口登记一条需求文档
     r = c.post(
@@ -288,7 +288,8 @@ def test_defect_update_fields_filters_and_audit(client):
     d3 = _create_defect(c, w["pm"], w["req3"].id, "另一个项目的")
     c.post(f"/api/defects/{d3['id']}/update", headers=_h(w["pm"]), json={"status": "已关闭"})
 
-    qs = lambda q: [x["id"] for x in c.get(f"/api/defects?{q}", headers=_h(w["qa"])).json()]
+    def qs(q):
+        return [x["id"] for x in c.get(f"/api/defects?{q}", headers=_h(w["qa"])).json()]
     assert set(qs(f"project_id={p1.id}")) == {d["id"], d2["id"]}
     assert qs(f"project_id={p2.id}") == [d3["id"]]
     assert qs("status=待处理") == [d2["id"]]

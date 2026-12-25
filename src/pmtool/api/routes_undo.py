@@ -18,7 +18,6 @@ from sqlalchemy.orm import Session
 
 from pmtool.api.routes import get_current_user, get_session
 from pmtool.models import User
-from pmtool.services import commands as cmd
 from pmtool.services import commands_undo as undo_svc
 from pmtool.services import permissions as perm
 from pmtool.services.commands_base import CommandError, NotFound

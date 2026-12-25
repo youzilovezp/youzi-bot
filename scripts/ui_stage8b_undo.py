@@ -22,11 +22,10 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from ui_testkit import api, as_user, load_accounts, ok as check, seed_path  # noqa: E402
+from ui_testkit import api, as_user, ok as check, seed_path  # noqa: E402
 
 
 def seed_ids() -> dict:
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     import json
 
     with open(seed_path()) as f:
@@ -35,7 +34,6 @@ def seed_ids() -> dict:
 
 def main() -> int:
     data = seed_ids()
-    accounts = load_accounts()
     fu_pending = data["followups"]["pending"]
     fu_in_progress = data["followups"]["in_progress"]
 
@@ -63,7 +61,7 @@ def main() -> int:
         moved = api(
             f"/api/commands/start-follow-up/{fu_pending}", "dev", method="POST", body={}
         )
-        check(bool(moved), f"研发先做了一次移动（开始处理）")
+        check(bool(moved), "研发先做了一次移动（开始处理）")
 
         as_user(page, "dev", "/board?view=board")
         page.wait_for_timeout(1200)

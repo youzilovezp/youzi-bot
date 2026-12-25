@@ -31,7 +31,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from ui_full_sections import Ctx, check_metrics, check_settings  # noqa: E402
 import ui_testkit as M  # noqa: E402
 from ui_testkit import (  # noqa: E402
-    API, UI, api, as_user as _as_user, failed, ok, passed,
+    UI, api, as_user as _as_user, failed, ok, passed,
     set_accounts, suppress_onboarding, switch_to as _switch_to, toast_text as _toast_text,
 )
 
@@ -74,7 +74,7 @@ def main() -> None:
     # 建项目 / 指派研发只有管理员能做（B1）。
     # 种子里有两个管理员账号（"lead" 与 "admin"），用 "lead"。
     admin = "lead"
-    proj, proj2 = seed["project"], seed["project2"]
+    proj = seed["project"]
     accounts = seed["accounts"]
     # 全局默认账号表：api() 拿账号名换 token 时用
     set_accounts(accounts)
@@ -557,7 +557,7 @@ def main() -> None:
         ok(page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0, "验收轮次 Tab 不存在")
         ok(len(api(f"/api/projects/{proj}/rounds", pm)) >= 1, "后端轮次记录仍可查（保留历史口径与对账）")
         M.set_accounts(accounts)
-        rej_res = M.api(f"/api/commands/reject-round?round_id={seed['round_pending']}", "qa", "POST", {
+        M.api(f"/api/commands/reject-round?round_id={seed['round_pending']}", "qa", "POST", {
             "summary": "点击验证-打回理由",
             "issues": [
                 {"title": "点击验证-问题一", "severity": "P1", "responsibility": "研发"},

@@ -15,7 +15,7 @@ os.environ["PMTOOL_SKIP_APP_BOOTSTRAP"] = "1"
 os.environ["FEISHU_MOCK"] = "1"
 
 from pmtool.api.app import create_app  # noqa: E402
-from pmtool.db import make_engine, make_session_factory  # noqa: E402
+from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import DevAssignment, Project, User  # noqa: E402
 from pmtool.services import feishu_auth  # noqa: E402
 from conftest import default_test_dsn, attach_tokens, auth_headers, issue_session  # noqa: E402
@@ -204,7 +204,7 @@ def test_personal_facts_pm_sees_only_managed_projects(client, engine):
 
     c, w = client
     from pmtool.db import make_session_factory
-    from pmtool.models import DevAssignment, Project, TestRound, User
+    from pmtool.models import DevAssignment, Project, User
 
     factory = make_session_factory(engine)
     s = factory()

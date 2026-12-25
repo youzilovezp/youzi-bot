@@ -26,12 +26,10 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_testkit import (  # noqa: E402
-    UI,
     api,
     api_status,
     as_user,
     failed,
-    load_accounts,
     ok,
     passed,
     seed_path,

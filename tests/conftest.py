@@ -55,7 +55,6 @@ def _ensure_database_exists(dsn: str) -> None:
     所以先连到 postgres 维护库再建。库已存在则什么都不做。
     """
     from sqlalchemy import create_engine
-    from sqlalchemy.engine import make_url
 
     url = make_url(dsn)
     target = url.database

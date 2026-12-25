@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from pmtool.api.routes import get_current_user, get_session
-from pmtool.models import Project, Rejection, TestRound, User
+from pmtool.models import Rejection, TestRound, User
 from pmtool.services import commands as cmd
 from pmtool.services import permissions as perm
 from pmtool.services import names as names_svc

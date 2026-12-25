@@ -35,7 +35,6 @@ from ui_testkit import (  # noqa: E402
     as_user,
     failed,
     admin_alias,
-    load_accounts,
     ok,
     passed,
     seed_path,
@@ -56,7 +55,6 @@ def main() -> int:
     # 原因：种子项目里已经有一轮「待验收」（ui_full_seed 造的），
     # 而后端规定「同一项目同时只允许一轮待验收」，
     # 在那个项目上点「提交验收」必然 409 —— 测的就不是界面而是运气。
-    users = api("/api/users", "pm")
     # 指派给**登录用的那个研发账号**：概览页的「提交验收」按钮只对
     # 「本项目在手的研发 / 本项目 PM / 管理员」显示。
     # 指派别人就看不到按钮，测的就不是界面了。
@@ -135,7 +133,7 @@ def main() -> int:
 
         # 找到刚建的那条轮次（按轮次号）
         round_no = new_round["round_no"] if new_round else None
-        row = page.locator(".vxe-body--row", has_text=f"项目").first
+        row = page.locator(".vxe-body--row", has_text="项目").first
         ok(row.count() > 0, "验收页表格有行")
 
         # 切到「全部轮次」看得更清楚

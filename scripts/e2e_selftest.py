@@ -21,10 +21,8 @@ from __future__ import annotations
 import json
 import os
 import sys
-import uuid
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
 
 BASE = os.environ.get("BASE", "http://127.0.0.1:18000").rstrip("/")
 
@@ -101,7 +99,7 @@ def main() -> None:
     ask(st == 200 and body.get("status") == "ok", f"health {st} {body}")
 
     ids = _load_ids()
-    dev, qa, pm, lead = ids["dev"], ids["qa"], ids["pm"], ids["lead"]
+    dev, qa = ids["dev"], ids["qa"]
     # 账号名 → (username, password)：调接口时换成真实会话 token
     _ACCOUNTS.update({
         "pm": (ids["E2E_PM_USERNAME"], ids["E2E_PASSWORD"]),

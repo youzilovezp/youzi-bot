@@ -11,15 +11,13 @@ from __future__ import annotations
 import os
 import sys
 import uuid
-from datetime import datetime, timezone
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from pmtool.models import (  # noqa: E402
-    AuditLog,
     DevAssignment,
     FollowUp,
     FollowUpEvent,
@@ -429,7 +427,7 @@ def test_full_flow_traceable(db, world):
 
     # 全程可追溯：审计里有状态转移、打回、复验；事件里有复验不通过
     round_logs = audit_svc.trail(db, "test_round", r1.round_id)
-    assert any(l.field == "result" and l.new_value == "打回" for l in round_logs)
+    assert any(entry.field == "result" and entry.new_value == "打回" for entry in round_logs)
     fu_logs = audit_svc.trail(db, "follow_up", dev_issue.id)
     assert len(fu_logs) >= 4  # 待处理→处理中→待确认→处理中→待确认→已关闭
     events = db.execute(
@@ -473,7 +471,7 @@ def test_pass_round_moves_to_pass(db, world):
     db.flush()
     assert res.result == "通过"
     logs = audit_svc.trail(db, "test_round", rnd.round_id)
-    assert any(l.field == "result" and l.new_value == "通过" for l in logs)
+    assert any(entry.field == "result" and entry.new_value == "通过" for entry in logs)
 
 
 def test_pass_round_denied_for_dev(db, world):
@@ -513,7 +511,7 @@ def test_reject_round_audits_performance_fields(db, world):
     fid = rej.follow_up_ids[0]
 
     logs = audit_svc.trail(db, "follow_up", fid)
-    fields = {l.field for l in logs}
+    fields = {entry.field for entry in logs}
     assert "responsibility" in fields, fields
     assert "origin_assignment_id" in fields, fields
     assert "severity" in fields, fields
@@ -535,8 +533,8 @@ def test_resolve_follow_up_audits_resolved_at(db, world):
     db.flush()
 
     logs = audit_svc.trail(db, "follow_up", fid)
-    assert any(l.field == "resolved_at" and l.new_value for l in logs), \
-        [l.field for l in logs]
+    assert any(entry.field == "resolved_at" and entry.new_value for entry in logs), \
+        [entry.field for entry in logs]
 
 
 def test_verify_follow_up_audits_verified_at(db, world):
@@ -556,8 +554,8 @@ def test_verify_follow_up_audits_verified_at(db, world):
     db.flush()
 
     logs = audit_svc.trail(db, "follow_up", fid)
-    assert any(l.field == "verified_at" and l.new_value for l in logs), \
-        [l.field for l in logs]
+    assert any(entry.field == "verified_at" and entry.new_value for entry in logs), \
+        [entry.field for entry in logs]
 
 
 def test_correct_follow_up_audits_every_corrected_field(db, world):
@@ -579,9 +577,9 @@ def test_correct_follow_up_audits_every_corrected_field(db, world):
 
     orig = db.get(FollowUpModel, fid)
     new_logs = audit_svc.trail(db, "follow_up", orig.superseded_by)
-    got = [l for l in new_logs if l.field == "responsibility"]
-    assert got, [l.field for l in new_logs]
-    assert any("需求" in (l.new_value or "") for l in got)
-    assert any("裁决：需求缺口" in (l.new_value or "") for l in got)
+    got = [entry for entry in new_logs if entry.field == "responsibility"]
+    assert got, [entry.field for entry in new_logs]
+    assert any("需求" in (entry.new_value or "") for entry in got)
+    assert any("裁决：需求缺口" in (entry.new_value or "") for entry in got)
     # 原行上只记也有一条 superseded_by 审计
-    assert any(l.field == "superseded_by" for l in logs)
+    assert any(entry.field == "superseded_by" for entry in logs)

@@ -38,7 +38,7 @@ from pmtool.db import make_session_factory  # noqa: E402
 from pmtool.models import FollowUp, FollowUpEvent, Project, Requirement, User  # noqa: E402
 from pmtool.services import commands as cmd_svc  # noqa: E402
 from pmtool.services import commands_correction as corr_svc  # noqa: E402
-from pmtool.services import follow_up_create, follow_up_start  # noqa: E402
+from pmtool.services import follow_up_start  # noqa: E402
 from pmtool.services import requirement_stats as stats_svc  # noqa: E402
 from pmtool.services import requirements as req_svc  # noqa: E402
 from pmtool.services.feishu_auth import MockAuthBackend  # noqa: E402

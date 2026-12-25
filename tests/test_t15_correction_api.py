@@ -34,7 +34,7 @@ PASSWORDS = {"lead_t15": "lead123456", "qa_t15": "qa123456", "dev_t15": "dev1234
 @pytest.fixture
 def w(engine):
     """造项目 + 一轮打回（带一条工单），返回 (client, factory, ctx)。"""
-    from pmtool.models import DevAssignment, Project, TestRound
+    from pmtool.models import DevAssignment, Project
     from pmtool.services import commands as cmd
 
     factory = make_session_factory(engine)

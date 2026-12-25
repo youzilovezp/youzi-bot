@@ -21,7 +21,6 @@ from sqlalchemy.exc import IntegrityError
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from pmtool.db import create_all, drop_all, make_engine, make_session_factory  # noqa: E402
 from pmtool.models import (  # noqa: E402
     DevAssignment,
     FollowUp,

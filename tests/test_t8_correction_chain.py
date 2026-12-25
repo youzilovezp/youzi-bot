@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import sys
-import uuid
 from datetime import datetime, timezone
 
 import pytest
@@ -25,7 +24,6 @@ from pmtool.models import (  # noqa: E402
 )
 from pmtool.services import commands as cmd  # noqa: E402
 from pmtool.services import metrics  # noqa: E402
-from pmtool.services import permissions as perm  # noqa: E402
 
 Q1_START = datetime(2026, 1, 1, tzinfo=timezone.utc)
 Q1_END = datetime(2026, 4, 1, tzinfo=timezone.utc)
@@ -235,7 +233,7 @@ def test_db_trigger_blocks_chain_fork(db, world):
     from sqlalchemy.exc import DBAPIError
 
     fu = world["follow_up"]
-    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
     db.flush()
     # 手工试图把旧行的 superseded_by 改回指向别的行
     with pytest.raises(DBAPIError) as exc:
@@ -253,7 +251,7 @@ def test_audit_superseded_by_record_is_truthful(db, world):
     fu = world["follow_up"]
     r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
     db.flush()
-    logs = [l for l in audit_svc.trail(db, "follow_up", fu.id) if l.field == "superseded_by"]
+    logs = [entry for entry in audit_svc.trail(db, "follow_up", fu.id) if entry.field == "superseded_by"]
     assert len(logs) == 1
     assert logs[0].old_value is None
     assert logs[0].new_value == r1.superseded_by
@@ -276,7 +274,7 @@ def test_resolve_against_superseded_row_is_rejected(db, world):
 def test_verify_against_superseded_row_is_rejected(db, world):
     """对已作废的行复验也必须被拒。"""
     fu = world["follow_up"]
-    r1 = cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
+    cmd.correct_follow_up(db, world["lead"], fu.id, {"responsibility": "需求"}, "裁决")
     db.flush()
 
     with pytest.raises(cmd.CommandError):
