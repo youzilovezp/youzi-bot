@@ -156,6 +156,22 @@ def undo_follow_up(
     if fu is None:
         raise NotFound(f"工单不存在: {follow_up_id}")
 
+    # 已作废（被纠错取代）的行不能再撤销。
+    #
+    # 为什么：纠错不覆盖原值，而是新写一行 + 旧行标 superseded_by。
+    # 旧行带着完整的状态审计，撤销若不拦它就会把状态写回**历史行** ——
+    # 可见的活跃行不动，历史行却变了；更糟的是撤销会连带把需求状态改错
+    # （需求该跟当前有效的那张卡走，不是作废行）。
+    #
+    # 与 commands.py 里的 reject_superseded 同一把尺：
+    # 已作废的行不再参与推进，也不能被回退。报错里给出当前有效行，
+    # 免得调用方拿着旧 id 反复试。
+    #
+    # 延迟导入：commands_correction 依赖 commands，函数内导入避免模块级成环。
+    from pmtool.services.commands_correction import reject_superseded
+
+    reject_superseded(session, fu)
+
     reason = (reason or "").strip()
     if not reason:
         raise CommandError("撤销必须填写理由")

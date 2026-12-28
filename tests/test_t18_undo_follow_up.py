@@ -485,3 +485,35 @@ def test_undo_syncs_requirement_status(w):
     row = next(x for x in rows if x["id"] == req["id"])
     assert row["status"] == "进行中", f"撤销后需求状态应回退，实际 {row['status']}"
     assert row["card_status"] == "待确认", row
+
+
+def test_undo_rejects_superseded_follow_up(w):
+    """已被纠错作废的工单不能再撤销。
+
+    背景：纠错不覆盖原值，而是新写一行 + 旧行标 superseded_by。
+    于是旧行（历史记录）也带着完整的状态审计 ——
+    撤销命令若不拦它，就会把状态写回历史行，
+    并且连带把**需求**的状态改错（需求该跟当前有效的那张卡走，不是作废行）。
+
+    与 commands.py 里的 reject_superseded 同一把尺：
+    已作废的行不再参与推进，也不能被回退。
+    """
+    client, ctx = w
+    fid = _make_fu(client, ctx)
+    auth(client, ctx["dev"])
+    client.post(f"/api/commands/start-follow-up/{fid}")
+
+    # 管理员纠错：写新行，旧行标作废
+    auth(client, ctx["lead"])
+    r = client.post(
+        f"/api/commands/correct-follow-up/{fid}",
+        json={"corrected_fields": {"severity": "P0"}, "reason": "严重度记错了"},
+    )
+    assert r.status_code == 200, r.text
+    live_id = r.json()["follow_up_id"]
+    assert live_id != fid
+
+    # 旧行（已作废）不该还能撤销
+    r = _undo(client, ctx["lead"], fid, reason="撤销一下")
+    assert r.status_code == 400, f"作废工单撤销应被拒，实际 {r.status_code}: {r.text}"
+    assert "改过" in r.text or "有效" in r.text, r.text
