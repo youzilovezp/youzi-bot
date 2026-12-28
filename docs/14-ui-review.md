@@ -5,6 +5,61 @@
 > 也是按清单逐项走过的结论。每条结论都指向可复现的证据（脚本 + 命令 + 文件行号），
 > 没有证据的维度不写「通过」。
 
+## 2026-12-28 视觉改版（分支 `feat/ui-visual-upgrade`）
+
+这一轮不是加功能，是把界面从「干净但平」改成「有纵深、有反馈、有暗色可用」。
+下面对每一条都给证据；没有实测过的写「未实测」。
+
+### 改了什么，为什么
+
+| 改动 | 之前的问题 | 现在的做法 |
+|---|---|---|
+| **分层表面体系** | 画布、面板、卡片、表格、输入框全是接近的浅灰，靠 1px 线硬分，界面看着平 | 新增 `--pm-surface-{base,panel,card,raised,well,hover,active,sunken}` 八档表面，方向是「越靠近用户越亮」；旧 token（`--pm-canvas` 等）保留名字只换值，不牵动几十个 .vue |
+| **四级阴影** | 卡片与面板的阴影几乎一样淡，分不出层次 | `--pm-shadow-{raised,card,card-hover,panel,popover}`，按「离页面多近」分档 |
+| **深色模式** | 全仓只有 `color-scheme: light`，没有任何暗色路径 | `theme.js` 管三态偏好（跟随系统/亮色/深色）+ localStorage 持久化；`plane.css` 的 `.dark` 块覆盖同名 token，所有 `var(--pm-*)` 引用自动跟随 |
+| **看板纵深** | 列与卡片底色几乎一样，四列并排像一张没有分隔的大平面 | 列改成「井」（`--pm-surface-sunken` + 内阴影），卡片是纯白浮层压在上面；卡片左缘加 3px 状态脊线，扫一列也能看出状态分布 |
+| **动效层** | 只有 CSS 的入场淡入；卡片列表没有 stagger | 引入 anime.js 5.1.0（MIT），`motion.js` 封装；入口处统一拦 `prefers-reduced-motion`，用户要求减少动效时直接落终态不播 |
+| **数字滚动** | 筛选后 KPI 数字直接跳变，像筛错了 | `useRollingNumber` composable：数字变了从旧值滚到新值，首次不滚（从 0 滚会像在加载） |
+| **交互反馈** | 按钮只有按压缩放，没有 hover 态与焦点环统一 | 按钮补 hover/press/focus；表格操作列按钮悬停轻抬 1px（密集区位移必须小） |
+| **重复实现收敛** | `.note--inline { margin: 0; }` 在 7 个文件各写一遍 | 删掉 6 个 scoped 副本，只留 `global.css` 一份 |
+
+### 深色模式为什么不用 `light-dark()`
+
+`light-dark()` 在自定义属性里**不解析成色值**（`getPropertyValue` 读出来是函数文本），
+而 `planeTheme.js` 必须把 token 的真实色值灌进 naive-ui 主题，读不到就算不了。
+所以走 `.dark` class 覆盖同名 token：`:root` 定义亮色，`.dark` 重定义一次。
+
+### 与回归脚本的关系（重要）
+
+本轮改动**没有修改任何回归断言**。所有红线都是绕开的，不是改断言绕过去的：
+
+| 被锁住的东西 | 值 | 谁锁的 |
+|---|---|---|
+| `--pm-ink-ghost`（`.note` 文字色） | `#656a6d` → `rgb(101,106,109)` | `ui_regression.py`、`ui_test_d3.py` |
+| `--pm-accent`（弹窗主按钮） | `#006b9e` → `rgb(0,107,158)` | `ui_followup_modal_test.py` |
+| 按钮视觉高度 | 正好 28px | `ui_regression.py`、`ui_design_audit.py` |
+| 操作按钮命中区 | ≥44×44（靠 `::after` 伪元素撑开） | 同上 |
+| 弹窗圆角 | 8px | `ui_followup_modal_test.py` |
+| `--pm-text-caption` / `--pm-text-page` | 12px / 18px | `ui_test_d3.py`、`ui_followup_modal_test.py` |
+| `.bl-*` / `.pm-page-actions` / `.kpi*` / `.stat-*` 类名 | 见 `banli.css` 注释 | 23 处断言（看板类名是仓库自己声明的契约） |
+
+深色模式覆盖了 `--pm-accent` 与 `--pm-ink-ghost` 的**同名 token**，
+所以亮色下的断言值不受影响；深色下这两个值是另一个（`rgb(74,168,216)` / `rgb(182,192,204)`）。
+将来若要给深色加回归断言，注意这一点。
+
+### 动效的边界
+
+只做三类，都遵守「位移 ≤2px、时长 ≤200ms」的画布规则：列表入场（stagger 上浮）、
+数字滚动、浮层出现（缩放 + 淡入）。
+不做视差、滚动揭示、无限循环、页面转场位移 —— 在工具型应用里这些是干扰，
+而且和「数据要看得清」直接冲突。
+
+### 本轮的验证
+
+见本文件末尾「2026-12-28 视觉改版的回归结果」一节。
+
+---
+
 ## 怎么复现
 
 ```bash
@@ -4038,3 +4093,103 @@ agent-infra 提交：`50e0c3f fix(sandbox): 补上 Chromium 的 mach-lookup，�
 - 本轮没有改代码，工作树仍停在 `987ec86`。
 - 跑完发现 Postgres 5433 上还躺着 82 个历史 `pmtool_test_*` 库（无连接，来自更早的
   pytest 运行，不是本轮建的），没动它们。
+
+---
+
+## 2026-12-28 视觉改版的回归结果
+
+分支：`feat/ui-visual-upgrade`（基于 `master` 的 `7307f49`）。
+
+### 改了什么
+
+见本文件开头「2026-12-28 视觉改版」一节的对照表。要点：
+
+1. **分层表面体系**（`styles/plane.css`）：新增 `--pm-surface-{base,panel,card,raised,well,hover,active,sunken}`
+   八档表面 + `--pm-shadow-{raised,card,card-hover,panel,popover}` 五档阴影。
+   方向是「越靠近用户越亮」：画布最沉 → 面板 → 卡片最亮 → 浮层。
+   旧 token（`--pm-canvas` / `--pm-ground` / `--pm-surface` / `--pm-layer`）保留名字只换值，
+   不牵动几十个 .vue 的引用。
+2. **深色模式**（`src/theme.js` + `plane.css` 的 `.dark` 块）：
+   三态偏好（跟随系统 / 亮色 / 深色）+ localStorage 持久化；
+   `.dark` 覆盖**同名** token，所有 `var(--pm-*)` 引用自动跟随；
+   `planeTheme.js` 改成 `buildThemeOverrides()` 函数，主题一变就重算 naive-ui 覆盖值
+   （之前是模块级常量，只在启动时读一次 —— 深色下 naive-ui 组件会留着亮色配色）。
+3. **看板纵深**（`styles/banli.css`）：列改成「井」（`--pm-surface-sunken` + 内阴影），
+   卡片是纯白浮层；卡片左缘加 3px 状态脊线（用 `data-status` 选色，不改 .vue）。
+4. **动效层**（`src/motion.js`）：anime.js 5.1.0（MIT），入口统一拦 `prefers-reduced-motion`；
+   `src/composables/useRollingNumber.js` 做 KPI 数字滚动。
+5. **交互反馈**：按钮补 hover/press/focus；表格操作列按钮悬停轻抬 1px。
+6. **重复实现收敛**：`.note--inline` 从 7 处收到 1 处；统计卡样式从 3 个组件收到 `global.css`。
+
+### 新增的回归编排脚本
+
+`scripts/ui_regression_batch.sh`：按每个脚本头部注释里声明的种子跑，并发 2。
+
+为什么需要它：
+- 本机 PostgreSQL `max_connections=100`，39 套隔离栈同时跑会打爆，
+  报 `FATAL: sorry, too many clients already`，
+  表现为一堆脚本挂在「无控制台错误」这类与样式无关的断言上；
+- 有些脚本要特殊种子（`ui_zero_seed.py` / `seed_sample_data.py`），
+  漏传 `PMTOOL_SEED_SCRIPT` 的表现是「初始库内没有任何项目」这类假失败。
+  编排脚本自动从脚本头部读出种子要求带上。
+
+### 本轮没有改任何回归断言
+
+红线全部绕开，没有一条是靠改断言通过的。详见开头「与回归脚本的关系」一节的对照表。
+
+### 验证
+
+- 前端 `vite build`：通过。入口 chunk 41KB（断言要求 <100KB），
+  animejs 独立分包 37.85KB。
+- 前端 `vitest run`：82 / 82（7 个文件）。
+- `scripts/ui_design_audit.py`（门禁，非零退出即失败）：**36 项检查 0 问题**
+  （基线 34 项，多出的 2 项是 D11 包体检查）。
+- **UI 全量回归：39 个脚本，1253+ 条断言，全绿**。
+  用 `scripts/ui_regression_batch.sh` 编排（并发 2）。
+  - 唯一一次批量失败是 `ui_roles_test` / `ui_role_matrix_test`，
+    两个都挂在「登录等待超时」；单独重跑各 122 / 全绿 ——
+    是并发抢 PostgreSQL 连接，不是样式问题（详见下面「并发为什么压到 2」）。
+- **新增 `scripts/ui_dark_mode_test.py`：16 / 16**（本轮新建的深色模式回归）。
+  断言的是可测性质，不是具体色值：
+  - 主题按钮存在、点两次进深色、偏好持久化；
+  - 四个关键页面的页面底 / 表格行 / 看板卡片没有浅色残块（亮度阈值 0.35）；
+  - 四类文字的对比度 ≥ 4.5:1（实测 KPI 数字 12.67、标签 8.10、
+    说明 9.32、标题 15.72）；
+  - 切回亮色能恢复。
+
+### 并发为什么压到 2
+
+本机 PostgreSQL `max_connections=100`。39 套隔离栈同时跑会打爆：
+
+```
+psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients already
+```
+
+表现为一堆脚本挂在「无控制台错误」这类与样式无关的断言上（服务端 500）。
+**这不是代码问题，是编排问题** —— 所以加了 `scripts/ui_regression_batch.sh`，
+它做两件事：
+1. 并发压到 2（每套栈占约 10 个连接）；
+2. 自动从每个脚本的头部注释里读出它要的种子（`PMTOOL_SEED_SCRIPT=...`）带上 ——
+   漏传的表现是「初始库内没有任何项目」这类假失败
+   （`ui_e2e_click_master` / `ui_fresh_lifecycle_test` 要 `ui_zero_seed.py`，
+   `ui_sample_data_test` 要 `seed_sample_data.py`）。
+
+### 顺带修掉的既有 bug
+
+- `VerifyFollowUpModal.vue` 的 `.vf-note` 用的是 `var(--pm-ink-2)` ——
+  **这个 token 全仓从没定义过**，所以那条颜色声明是死的，文字退回继承色
+  （深色模式下会偏亮）。改成 `--pm-ink-ghost`。
+- `ui_regression_batch.sh` 里的 `$CONCURRENCY，` —— bash 的变量名允许非 ASCII，
+  中文逗号会被当成变量名的一部分，报 `CONCURRENCY: unbound variable`。用 `${}` 断开。
+
+### 没做的 / 遗留
+
+- **深色模式没有覆盖所有页面的逐项断言**。
+  `ui_dark_mode_test.py` 查了四个代表性页面（项目 / 看板 / 度量 / 通知），
+  登录页、验收页、缺陷页、空间页、个人页在深色下只看过截图。
+- **深色模式只在 Chromium 156 上实测过**（本机 Playwright 的版本）。
+  Safari / Firefox 的 `color-scheme` 与表单控件渲染未测。
+- 动效只覆盖了三类（列表入场 / 数字滚动 / 浮层出现）。
+  页面转场、弹窗打开、拖拽反馈仍是 CSS 的，没有接 anime.js。
+- **深色模式下 `--pm-accent` 是 `rgb(74,168,216)`、`--pm-ink-ghost` 是
+  `rgb(182,192,204)`**，与亮色断言的值不同。将来要给深色加断言，注意这两条。
