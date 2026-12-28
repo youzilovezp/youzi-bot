@@ -1,5 +1,5 @@
 <template>
-  <div class="bl-board-wrap">
+  <div ref="boardWrap" class="bl-board-wrap">
     <div v-if="onlyCol" class="bl-tools">
       <span class="bl-tools-spacer"></span>
       <button
@@ -77,10 +77,11 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { notify } from '../../feedback.js'
 import { FOLLOW_UP_STATUSES, canTransition, nextTransitions } from '../../followUpState.js'
+import { enterList } from '../../motion.js'
 import BanliCard from './BanliCard.vue'
 
 const props = defineProps({
@@ -117,6 +118,36 @@ function syncBoard() {
 }
 
 watch(() => props.rows, syncBoard, { immediate: true })
+
+/**
+ * 卡片入场动效：数据第一次到齐后，卡片从下方 6px 处依次淡入。
+ *
+ * 只在「从空到有」时播：拖拽、筛选、翻页都会改 rows，
+ * 每次都重播会让整个看板闪一下，反而看不清当前状态。
+ * 用 firstLoaded 记住是不是第一次。
+ *
+ * 初始态不靠 CSS：anime.js 的 opacity: [0, 1] 会在播放时自己设起始值，
+ * 所以不需要「先藏起来再放出来」那套。CSS 里若写 opacity: 0，
+ * 脚本一旦没跑起来卡片就永远看不见 —— 不能拿可见性去换动效。
+ *
+ * reduced-motion 时 enterList 直接把终态写回去，不播动画
+ * （见 motion.js）。
+ */
+const boardWrap = ref(null)
+const firstLoaded = ref(false)
+
+watch(
+  () => props.rows,
+  async () => {
+    if (firstLoaded.value) return
+    if (!props.rows.length) return
+    firstLoaded.value = true
+    // 等 DOM 里卡片真的渲染出来再取元素
+    await nextTick()
+    const cards = boardWrap.value?.querySelectorAll('.bl-card')
+    if (cards?.length) enterList(cards)
+  },
+)
 
 const shownColumns = computed(() =>
   onlyCol.value ? STATUSES.filter((s) => s === onlyCol.value) : STATUSES,

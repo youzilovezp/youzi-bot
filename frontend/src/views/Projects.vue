@@ -29,7 +29,7 @@
         @click="mineOnly = !mineOnly"
       >
         <span class="kpi-label">我接手的</span>
-        <span class="kpi-value">{{ myProjectCount }}</span>
+        <span class="kpi-value">{{ rolledMyCount }}</span>
         <span class="kpi-sub">我当前负责的项目</span>
       </button>
       <button
@@ -40,7 +40,7 @@
         @click="applyKpi('all')"
       >
         <span class="kpi-label">全部项目</span>
-        <span class="kpi-value">{{ allRows.length }}</span>
+        <span class="kpi-value">{{ rolledAllCount }}</span>
         <span class="kpi-sub">当前全部在库项目</span>
       </button>
       <button
@@ -52,7 +52,7 @@
       >
         <span class="kpi-label">有风险的</span>
         <span class="kpi-value" :class="{ 'kpi-value--danger': summary.risk > 0 }">
-          {{ summary.risk }}
+          {{ rolledRisk }}
         </span>
         <span class="kpi-sub">高优先级问题没关 · 里程碑逾期 · 停滞</span>
       </button>
@@ -64,7 +64,7 @@
         @click="toggleBoardStatus('偏离进度')"
       >
         <span class="kpi-label">偏离进度</span>
-        <span class="kpi-value">{{ summary.offTrack }}</span>
+        <span class="kpi-value">{{ rolledOffTrack }}</span>
         <span class="kpi-sub">看板状态为偏离进度</span>
       </button>
     </div>
@@ -399,6 +399,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import EmptyState from '../components/EmptyState.vue'
 import { useAsyncList } from '../composables/useAsyncList.js'
+import { useRollingNumber } from '../composables/useRollingNumber.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { boardStatusClass } from '../boardStatus.js'
 import { confirm, errorText, notify } from '../feedback.js'
@@ -704,6 +705,17 @@ const summary = computed(() => {
     offTrack: list.filter((r) => r.board_status === '偏离进度').length,
   }
 })
+
+/* 顶部 KPI 卡的数字滚动：数字变了从旧值滚到新值。
+ *
+ * 这四张卡是快捷筛选（点了会筛表格），所以数字变了用户正盯着它 ——
+ * 数字直接跳过去会让人怀疑「是不是筛错了」，滚一下就清楚了。
+ *
+ * 首次不滚（useRollingNumber 的 watch 不 immediate），从 0 滚会像在加载。 */
+const rolledMyCount = useRollingNumber(() => myProjectCount.value)
+const rolledAllCount = useRollingNumber(() => allRows.value.length)
+const rolledRisk = useRollingNumber(() => summary.value.risk)
+const rolledOffTrack = useRollingNumber(() => summary.value.offTrack)
 
 function projectInitial(name) {
   return String(name || '').trim().charAt(0) || '·'
@@ -1025,5 +1037,4 @@ onMounted(() => {
 .table-panel :deep(.vxe-body--row) {
   cursor: pointer;
 }
-.note--inline { margin: 0; }
 </style>
