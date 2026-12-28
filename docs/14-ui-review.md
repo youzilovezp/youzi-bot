@@ -4185,8 +4185,10 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 
 ### 没做的 / 遗留
 
-- **深色模式只在 Chromium 156 上实测过**（本机 Playwright 的版本）。
-  Safari / Firefox 的 `color-scheme` 与表单控件渲染未测。
+- **深色模式已在 Chromium / Firefox / WebKit 三引擎实测**（2026-12-29，
+  各 95 / 95 项通过，见下面「跨浏览器验证」）。
+  但 **webkit 是 Safari 的开源 WebKit，不是真 Safari** ——
+  Safari 独有的外壳行为（扩展、App Store、钥匙串）没覆盖到。
 - 动效只覆盖了三类（列表入场 / 数字滚动 / 浮层出现）。
   页面转场、弹窗打开、拖拽反馈仍是 CSS 的，没有接 anime.js。
 - **深色模式下 `--pm-accent` 是 `rgb(74,168,216)`、`--pm-ink-ghost` 是
@@ -4258,8 +4260,93 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 ### 顺手修的既有回归失败
 
 `ui_workflow_e2e_test.py` 的「撤销工单操作成功」在 `6d8ac84`
-（撤销命令拦下已被纠错作废的工单）之后一直失败 ——
+（撤销命令会拦下已被纠错作废的工单）之后一直失败 ——
 脚本拿纠错前的旧 id 去撤销，后端正确地拒了。
 把撤销段挪到纠错**之前**（两条断言各自独立），
 并补一条「撤销已被纠错作废的工单被拒绝」锁住新语义。
 **这不是本轮改动引入的**，是测试脚本没跟上后端语义。
+
+---
+
+## 跨浏览器验证（2026-12-29）
+
+深色模式是最容易被 Safari / Firefox 挑出问题的领域 ——
+它们对 `color-scheme`、原生控件绘制、CSS 颜色合成的处理与 Chromium 不一样，
+**Chromium 通过不代表别的引擎通过**。
+
+### 怎么跑
+
+```bash
+bash scripts/ui_cross_browser_test.sh              # 三引擎
+bash scripts/ui_cross_browser_test.sh firefox      # 只跑指定引擎
+```
+
+底层是 `ui_dark_mode_test.py` 加 `--engine`（或环境变量
+`PMTOOL_BROWSER_ENGINE`）—— `ui_browser.py` 的 `launch_browser()`
+原本写死 `pw.chromium`，现在按引擎取 `pw.firefox` / `pw.webkit`。
+
+⚠️ **Firefox / WebKit 必须在 agent 沙箱外跑**（用 eval 的 host 环境，
+别用 bash 工具）：它们启动时要写自己的安装目录
+（Firefox 的 sandbox extension issue file、WebKit 的 profile 目录），
+agent 沙箱只放行 workspace，于是报「Could not find profile folder」
+或超时。Chromium 在沙箱里能跑（agent-infra `50e0c3f` 已放行 mach-lookup）。
+`ui_browser.py` 的看门狗现在按引擎给不同的提示，不会再让人误以为是产品问题。
+
+### 结果
+
+| 引擎 | 版本 | 结果 |
+|---|---|---|
+| chromium | playwright chromium 1248 | 95 / 95 |
+| firefox | Firefox 157.0 | 95 / 95 |
+| webkit | WebKit 27.2 | 95 / 95 |
+
+**webkit 是 Safari 的开源 WebKit，不是真 Safari。** Safari 独有的外壳行为
+（扩展、App Store、钥匙串）测不到；能测到的恰恰是 Safari 最容易与其它
+浏览器分歧的地方 —— CSS 颜色合成、`color-scheme`、原生表单控件渲染，
+而深色模式全靠这些。
+
+### 新增的原生控件断言
+
+跨浏览器最容易出问题的三类错之一是 `color-scheme` 没生效：
+浏览器会给原生控件（input、select、滚动条）画**亮色外观** ——
+白底黑字浮在深色页面上，特别刺眼。
+
+所以加了三条断言（登录页的原生 `<input>`）：
+
+- `color-scheme` 生效为 `dark`；
+- 原生输入框**文字是浅色**（实测 `rgb(232,237,243)`）；
+- 原生输入框**插入符不是暗色**（实测 `rgb(74,168,216)`）。
+
+最后一条用低阈值 `DARK_TEXT_MAX_L = 0.15` 判「不是暗到看不见」，
+而不是用 `LIGHT_BLOCK_MAX_L`（0.35）—— 后者是给大面积底色用的，
+强调色 `#4aa8d8` 的 WCAG 相对亮度约 0.34，正好卡在它下面会误报。
+
+### WebKit 独有的 dev-only 噪音
+
+WebKit 下「全程无 JS 异常」这条会红：
+
+```
+TypeError: Importing a module script failed.
+/127.0.0.1:PORT/api/auth/mode due to access control checks.
+```
+
+**根因是 vite dev server，不是产品代码**：dev server 对 304（命中缓存）
+的响应不补 `Access-Control-Allow-Origin`，而 WebKit 对 module script 的
+import 与 fetch 的 CORS 检查比 Chromium / Firefox 严格，
+于是同源请求也会被判「跨源拒绝」。
+
+证据两条：
+
+1. 同一份代码三引擎对比 —— chromium / firefox 各 0 个 module 加载失败，
+   webkit 有 2 个；把本轮改动 stash 掉再跑，**基线同样有这个错误**；
+2. 用 `vite build` 的生产产物起 `vite preview`，**webkit 下两个错误都消失**。
+
+所以断言里只精确排除这两条文本（且只在 webkit 引擎下排除），
+不放宽其它异常。
+
+### 顺带发现的一个真 bug
+
+第一版断言把「文字是浅色」写反了方向（用了 `not is_light`），
+结果 `rgb(232,237,243)` 报「不是浅色」。
+**深色底上的文字必须是浅色** —— `is_light` 的语义是「浅色残块」
+（给大面积底色用的），用在文字上正好相反。

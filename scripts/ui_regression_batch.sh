@@ -15,6 +15,10 @@
 #
 # 用法：bash scripts/ui_regression_batch.sh [脚本名 ...]
 # 不给参数就跑「本轮需要复跑」的清单。
+#
+# 注意：深色模式的**跨浏览器**验证不在这里 —— 它要跑三套引擎，
+# 用 scripts/ui_cross_browser_test.sh（且必须在 agent 沙箱外跑，
+# Firefox / WebKit 起不来，详见那个脚本的头注释）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -115,9 +119,8 @@ for s in "${SCRIPTS[@]}"; do
   pids+=($!)
   idx=$((idx + 1))
   # 并发数用数组长度判断，不维护单独的计数器。
-  # 之前用 running=$((running+1)) 计数，但它是个普通变量，
-  # 在并发子进程里也可能被看到并写坏（实测报过
-  # "unning - 1)): syntax error near unexpected token `)'"）。
+  # 之前用普通变量计数，它在并发子进程里也可能被看到并写坏
+  # （实测报过算术展开的语法错误，变量名被截断成半个词）。
   # 数组是每次 fork 时拷贝的快照，子进程改不到父进程的。
   while [ "${#pids[@]}" -ge "$CONCURRENCY" ]; do
     wait "${pids[0]}"
