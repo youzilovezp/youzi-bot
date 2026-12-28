@@ -4001,3 +4001,40 @@ console / pageerror 监听。`ruff check scripts/` 全绿。
 shim 跑的是那份安装副本，不是仓库里的源码。
 
 agent-infra 提交：`50e0c3f fix(sandbox): 补上 Chromium 的 mach-lookup，让多进程 Chromium 回到沙箱`。
+
+## 2026-12-28 全功能回归（40 个 UI 脚本 + pytest + vite build）
+
+一轮全量跑（基线 `987ec86`，工作树干净）：后端单测、前端构建、**40 个 UI 回归脚本全跑一遍**。
+启动器自动挑冷端口、按端口隔离库名/种子/日志，每个脚本独立一套栈，5 个一波并行。
+注意本轮没有改代码，是「验证现状」的一轮。
+
+### 结果
+
+- 后端 `pytest tests -q`（独立库 `pmtool_test_fr_1613`，跑完已删）：**595 passed / 1 skipped**。
+- 前端 `vite build`：通过（仅 chunk 体积告警）。
+- 前端 `vitest run`：**82 / 82**（7 个文件）。
+- `ruff check scripts/ src/ tests/`：All checks passed。
+- UI 回归：**40 个脚本全绿，1253 条断言，0 失败**，无 JS 异常。
+  - 大头：`ui_full_regression` 126、`ui_roles_test` 122、`ui_requirement_regression` 67、
+    `ui_role_matrix_test` 58、`ui_requirement_stats_test` 53、`ui_board_kanban_test` 47、
+    `ui_defects_test` 47、`ui_onboarding_test` 47、`ui_workflow_e2e_test` 42、
+    `ui_design_audit` 36 项检查 0 问题。
+  - 特殊种子：`ui_sample_data_test` 用 `seed_sample_data.py`（27/0）、
+    `ui_fresh_lifecycle_test` / `ui_e2e_click_master` 用 `ui_zero_seed.py`（34/0、33/0）。
+
+### 与 2026-12-25 那轮的差异
+
+| 项 | 2026-12-25 | 2026-12-28 |
+|---|---|---|
+| UI 脚本数 | 41 | **40** |
+| UI 断言数 | 1321 | **1253** |
+| pytest | 607 passed / 1 skipped | **595 passed / 1 skipped** |
+
+少的一个脚本是 `ui_test_doc_versions.py` —— 它在 `90e4494`（删需求文档版本历史整套）时
+连功能带脚本（15 条断言）一起删了；其余 40 个全数通过，无脚本漂移需要修。
+
+### 没做的 / 遗留
+
+- 本轮没有改代码，工作树仍停在 `987ec86`。
+- 跑完发现 Postgres 5433 上还躺着 82 个历史 `pmtool_test_*` 库（无连接，来自更早的
+  pytest 运行，不是本轮建的），没动它们。
