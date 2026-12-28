@@ -255,10 +255,41 @@ def _login_in_page(page, username: str, password: str) -> None:
     except Exception:
         pass
     page.goto(f"{UI}/login")
-    page.evaluate("() => { localStorage.clear(); sessionStorage.clear(); }")
+    # 只清会话相关的键，**保留主题偏好**（youzi.theme）。
+    #
+    # 为什么不能整块 clear：localStorage.clear() 会把主题偏好一起抹掉，
+    # 于是登录后主题回到「跟随系统」（在亮色机器上就是亮色）。
+    # 深色模式的回归就靠这个偏好走深色 —— 实测踩过：
+    # 一切换身份，后续所有页面的底色都变回亮色，断言集体变红。
+    page.evaluate(
+        """() => {
+            // 只删会话键（pmtool_*），其余（youzi.theme 等偏好）留着。
+            for (const k of Object.keys(window.localStorage)) {
+                if (k.startsWith('pmtool_')) window.localStorage.removeItem(k);
+            }
+            window.sessionStorage.clear();
+        }"""
+    )
     page.goto(f"{UI}/login")
     # 等表单真的在：登录页渲染完、且没有被 resolveAuth 弹走
-    page.wait_for_selector("#login-username", state="attached", timeout=15000)
+    #
+    # 上面注释说的竞态会偶发「#login-username 等待超时」——
+    # 旧会话晚到一步，Login.vue 直接 router.replace 弹去业务页。
+    # 这里重试一次：再登出、重新进 /login，第二次通常就干净了。
+    # 竞态不是我的改动引入的，但它让回归随机红，得在这里兜住。
+    for attempt in range(2):
+        try:
+            page.wait_for_selector("#login-username", state="attached", timeout=15000)
+            break
+        except Exception:
+            if attempt == 1:
+                raise
+            try:
+                page.request.post(f"{API}/api/auth/logout", timeout=5000)
+                page.context.clear_cookies()
+            except Exception:
+                pass
+            page.goto(f"{UI}/login")
     page.wait_for_timeout(400)
 
     # 输入框不可见 = 折叠着，先点开备用登录入口

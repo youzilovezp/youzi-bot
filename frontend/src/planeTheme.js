@@ -68,6 +68,7 @@ const TOKEN_NAMES = [
   '--pm-accent',
   '--pm-accent-hover',
   '--pm-accent-subtle',
+  '--pm-on-accent',
   // 错误语义色（global.css 的 --pm-danger），不是严重度状态色
   // --pm-state-danger —— 后者只给 P0 圆点用。之前这里读的是状态色，
   // 两个语义共用一个值，改一个另一个跟着变。
@@ -126,6 +127,7 @@ function buildOverrides(T) {
   const ACCENT = T['--pm-accent']
   const ACCENT_HOVER = T['--pm-accent-hover']
   const ACCENT_SUBTLE = T['--pm-accent-subtle']
+  const ON_ACCENT = T['--pm-on-accent']
   const DANGER = T['--pm-danger']
   const RADIUS = T['--pm-radius']
   const RADIUS_LG = T['--pm-radius-lg']
@@ -232,10 +234,13 @@ function buildOverrides(T) {
       borderPressed: `1px solid ${LINE_STRONG}`,
       borderFocus: `1px solid ${ACCENT}`,
       borderDisabled: `1px solid ${LINE}`,
-      textColorPrimary: GROUND,
-      textColorHoverPrimary: GROUND,
-      textColorPressedPrimary: GROUND,
-      textColorFocusPrimary: GROUND,
+      // 主按钮的文字色：强调色之上的对比色，不是「地面色」。
+      // 亮色下两者都是白；深色下 --pm-ground 是深色卡片色，
+      // 拿来当按钮文字就变成深底压深字（实测对比度 1.00:1）。
+      textColorPrimary: ON_ACCENT,
+      textColorHoverPrimary: ON_ACCENT,
+      textColorPressedPrimary: ON_ACCENT,
+      textColorFocusPrimary: ON_ACCENT,
       borderPrimary: `1px solid ${ACCENT}`,
       borderHoverPrimary: `1px solid ${ACCENT_HOVER}`,
       borderPressedPrimary: `1px solid ${ACCENT_HOVER}`,
