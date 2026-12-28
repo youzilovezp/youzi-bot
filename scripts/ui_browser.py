@@ -46,6 +46,23 @@ def _mode() -> str:
     return want if want in ("single", "multi") else "multi"
 
 
+def _engine() -> str:
+    """要测的浏览器引擎：`chromium`（默认）/ `firefox` / `webkit`。
+
+    用 `PMTOOL_BROWSER_ENGINE` 选。深色模式的跨浏览器验证要用它
+    （见 scripts/ui_dark_mode_test.py 的 --engine 参数）。
+
+    webkit 是 **Safari 的开源 WebKit**，不是真 Safari：
+    Safari 独有的 Chrome 扩展、App Store 等外壳行为无法覆盖，
+    但 CSS 颜色合成、`color-scheme`、表单控件渲染这些
+    **Safari 与其它浏览器最容易分歧的地方**能测到 ——
+    而深色模式恰好依赖它们（-webkit-color-scheme、
+    color-scheme: dark 让原生控件变暗）。
+    """
+    want = os.environ.get("PMTOOL_BROWSER_ENGINE", "").strip().lower()
+    return want if want in ("chromium", "firefox", "webkit") else "chromium"
+
+
 class _Deadline:
     """SIGALRM 看门狗：把「静默挂死」变成响亮的 TimeoutError。
 
@@ -60,10 +77,21 @@ class _Deadline:
     def _fire(self, signum, frame):
         raise TimeoutError(
             f"{self._what} 超过 {LAUNCH_TIMEOUT_S:.0f}s 没返回。"
-            "本机历史症状：沙箱 profile 只放 mach-register 没放 mach-lookup，多进程 Chromium "
-            "的 network service 无限重启、renderer 起不来（agent-infra 50e0c3f 已修，"
-            "本机 profile 需 agent-stack install 或手动同步才生效）。"
-            "若在还没更新 profile 的机器上跑，用 PMTOOL_CHROMIUM_MODE=single 走单进程兜底。"
+            + (
+                "本机历史症状：沙箱 profile 只放 mach-register 没放 mach-lookup，"
+                "多进程 Chromium 的 network service 无限重启、renderer 起不来"
+                "（agent-infra 50e0c3f 已修，本机 profile 需 agent-stack install "
+                "或手动同步才生效）。若在还没更新 profile 的机器上跑，"
+                "用 PMTOOL_CHROMIUM_MODE=single 走单进程兜底。"
+                if "chromium" in self._what
+                else
+                "注意：Firefox / WebKit 在 agent 沙箱里起不来 —— 它们启动时要写"
+                "自己的安装目录（Firefox 的 sandbox extension issue file、"
+                "WebKit 的 profile 目录），沙箱只放行 workspace，"
+                "于是报「Could not find profile folder」或超时。"
+                "这两个引擎必须在沙箱外跑（用 eval / computer 的 host 环境），"
+                "别把这个当成产品问题。"
+            )
         )
 
     def __enter__(self):
@@ -121,6 +149,7 @@ class Browser:
     def __init__(self, pw) -> None:
         self._pw = pw
         self._mode = _mode()
+        self._engine = _engine()
         self._spawned: list = []  # 起过的所有真浏览器
         self._idle: list = []  # context 已关、可以回收的真浏览器
         self._shared = None  # multi 模式下复用的那个
@@ -128,10 +157,14 @@ class Browser:
     # -- 内部 ---------------------------------------------------------------
     def _spawn(self):
         kwargs: dict = {"headless": True}
-        if self._mode == "single":
+        # 单进程兜底是 Chromium 专属（--single-process / --no-zygote）。
+        # Firefox 与 WebKit 没有对应开关，传了会直接起不来 ——
+        # 那两个引擎在 agent 沙箱里本来就起不来（要写自己的安装目录），
+        # 单进程模式对它们没有意义。
+        if self._mode == "single" and self._engine == "chromium":
             kwargs["args"] = list(SINGLE_PROCESS_ARGS)
-        with _Deadline("起浏览器"):
-            browser = self._pw.chromium.launch(**kwargs)
+        with _Deadline(f"起浏览器（{self._engine}）"):
+            browser = getattr(self._pw, self._engine).launch(**kwargs)
         self._spawned.append(browser)
         return browser
 

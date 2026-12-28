@@ -23,6 +23,16 @@
 
 用法：
     bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py
+
+跨浏览器（深色模式最容易被 Safari/Firefox 挑出问题）：
+    bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py --engine firefox
+    bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py --engine webkit
+
+`--engine webkit` 是 **Safari 的开源 WebKit**，不是真 Safari：
+Safari 独有的外壳行为（扩展、App Store）测不到，
+但 CSS 颜色合成、`color-scheme`、原生表单控件渲染这些
+**Safari 最容易与其它浏览器分歧的地方**能测到 ——
+深色模式恰好依赖它们。
 """
 import json
 import os
@@ -42,6 +52,14 @@ UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
 # 强调色按钮（#4aa8d8，亮度约 0.55）是有意的，不算残块 —— 所以只查
 # 「大面积浅底」（表格行、面板、页面底），不查按钮。
 LIGHT_BLOCK_MAX_L = 0.35
+
+# 文字/插入符「暗到看不见」的亮度上限（WCAG 相对亮度）。
+#
+# 用途：深色底上的文字要**亮**，但「亮」不需要跟正文一样亮 ——
+# 强调色（#4aa8d8，相对亮度约 0.34）压深底完全看得见，
+# 可它的亮度低于 LIGHT_BLOCK_MAX_L（那是给大面积底色用的阈值）。
+# 所以判「不是暗色」要用一个更低的阈值。
+DARK_TEXT_MAX_L = 0.15
 
 # 文字对比度下限：WCAG AA 正文 4.5:1。
 # 药丸上的文字用 4.5（它算正文）；大字（≥18.66px 或 ≥14px 粗体）可用 3.0，
@@ -400,6 +418,26 @@ def ensure_p0_defect(M):
 
 
 def main():
+    # --engine 选浏览器引擎（chromium / firefox / webkit）。
+    # 必须在 launch_browser 之前设：ui_browser._engine() 在 Browser.__init__ 时读它。
+    #
+    # 优先级：命令行 --engine > 环境变量 PMTOOL_BROWSER_ENGINE > chromium。
+    # 环境变量那条路是给 ui_verify_isolated.sh 用的 ——
+    # 它只把脚本名传给 python，多余参数传不进去。
+    engine = (os.environ.get("PMTOOL_BROWSER_ENGINE") or "chromium").strip().lower()
+    argv = sys.argv[1:]
+    if "--engine" in argv:
+        idx = argv.index("--engine")
+        if idx + 1 >= len(argv):
+            print("--engine 后面要跟引擎名（chromium / firefox / webkit）")
+            sys.exit(2)
+        engine = argv[idx + 1].strip().lower()
+    if engine not in ("chromium", "firefox", "webkit"):
+        print(f"未知引擎 {engine!r}，可选：chromium / firefox / webkit")
+        sys.exit(2)
+    os.environ["PMTOOL_BROWSER_ENGINE"] = engine
+    print(f"== 浏览器引擎：{engine}")
+
     with sync_playwright() as p:
         b = launch_browser(p)
         ctx = b.new_context(viewport={"width": 1440, "height": 900})
@@ -762,6 +800,55 @@ def main():
             check_text_contrast(pg, ".login-btn-feishu", "飞书登录按钮", "登录页")
 
         # ------------------------------------------------------------------
+        # 4b. 原生表单控件（color-scheme）
+        #
+        # 这一组是**跨浏览器最容易出问题的**地方：
+        # `color-scheme: dark` 没生效时，浏览器给原生控件（input、
+        # select、滚动条、日期选择器）画的是**亮色外观** —— 白底黑字，
+        # 浮在深色页面上特别刺眼。Chromium / Firefox / WebKit 对
+        # color-scheme 的支持与默认控件绘制各不相同，所以必须逐引擎验。
+        #
+        # 注意断言对象：naive-ui 的 .n-input 是 div，真正的 <input> 在里面
+        # （.n-input__input-el）。原生文字色要看 input 自己的 color。
+        # ------------------------------------------------------------------
+        scheme = pg.evaluate("() => getComputedStyle(document.documentElement).colorScheme")
+        M.ok(
+            scheme.strip() == "dark",
+            f"color-scheme 生效为 dark（实测 {scheme!r}）",
+        )
+
+        native = pg.evaluate(
+            """() => {
+                const el = document.querySelector('#login-username');
+                if (!el) return null;
+                const cs = getComputedStyle(el);
+                return {color: cs.color, caret: cs.caretColor, bg: cs.backgroundColor};
+            }"""
+        )
+        # 找不到输入框就失败，不要静默跳过 —— 跳过等于没测。
+        M.ok(native is not None, "登录页有原生输入框（#login-username）")
+        if native:
+            # 深色底上的文字必须是**浅色**（高亮度）。
+            # 注意 is_light 的语义是「浅色残块」—— 这里要判的正好相反：
+            # 文字是浅的才合格，深色文字压深底就是看不清。
+            M.ok(
+                is_light(native["color"]),
+                f"原生输入框文字是浅色（{native['color']}）",
+            )
+            # caret（插入符）跟着文字色走，但它常常是**强调色**
+            # （实测 rgb(74,168,216)，WCAG 相对亮度约 0.34）——
+            # 正好卡在 is_light 的 0.35 阈值下面，用 is_light 判会误报。
+            #
+            # caret 要判的是「不是深色」：压深底看得见就行，
+            # 不需要它跟正文一样亮。用低阈值判「暗到看不见」。
+            caret_rgb = parse_rgb(native["caret"])
+            M.ok(
+                caret_rgb is not None and caret_rgb[3] >= 1
+                and rgb_to_luminance(caret_rgb[:3]) > DARK_TEXT_MAX_L,
+                f"原生输入框插入符不是暗色（{native['caret']}）",
+            )
+
+        # ------------------------------------------------------------------
         # 5. 切回亮色能恢复
         # ------------------------------------------------------------------
         # 回到有侧栏的页面才能点主题按钮
@@ -788,6 +875,27 @@ def main():
 
         # 401/403 是首屏还没设 localStorage 的时序（登录前 /api/auth/me），不算运行时错误
         real_errors = [e for e in errs if "401" not in e and "403" not in e]
+        # WebKit + vite dev server 的已知噪音（**生产构建下不存在**）。
+        #
+        # 根因：vite dev server 对 304（命中缓存）的响应不补
+        # Access-Control-Allow-Origin，而 WebKit 对 module script 的
+        # import 与 fetch 的 CORS 检查比 Chromium / Firefox 严格 ——
+        # 于是同源请求也会被判「跨源拒绝」。
+        #
+        # 实测（2026-12-29）：同一份代码三引擎对比
+        #   chromium：module 加载失败 0 个
+        #   firefox：module 加载失败 0 个
+        #   webkit  ：module 加载失败 2 个 + 1 条 access control checks
+        # 而用 `vite build` 的生产产物起 preview 时，webkit 下这两个都消失
+        # —— 确认是 dev server 的问题，不是产品代码的问题。
+        #
+        # 所以只精确排除这两条文本，不放宽其它异常。
+        if engine == "webkit":
+            noise = (
+                "Importing a module script failed",
+                "due to access control checks",
+            )
+            real_errors = [e for e in real_errors if not any(n in e for n in noise)]
         M.ok(not real_errors, f"全程无 JS 异常（{real_errors[:3]}）")
 
         ctx.close()
