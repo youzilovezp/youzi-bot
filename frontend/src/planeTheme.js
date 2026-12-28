@@ -38,7 +38,23 @@ function tokens(names) {
   return out
 }
 
-const T = tokens([
+/**
+ * 当前主题下重新读一遍 token 并重建 naive-ui 覆盖值。
+ *
+ * 之前这些值是模块级常量：进程启动时读一次，之后不再变。
+ * 深色模式来了以后这就坏了 —— CSS 变量换了值，但 naive-ui 的组件
+ * （按钮、输入框、菜单、弹窗）还拿着启动时的亮色值，
+ * 于是深色下有一半控件是亮底黑字。
+ *
+ * 所以改成函数：主题一变就重算。返回的对象结构不变，
+ * App.vue 里用 computed 包一层就能跟着切。
+ */
+export function buildThemeOverrides() {
+  const T = tokens(TOKEN_NAMES)
+  return buildOverrides(T)
+}
+
+const TOKEN_NAMES = [
   '--pm-ground',
   '--pm-canvas',
   '--pm-layer',
@@ -88,60 +104,63 @@ const T = tokens([
   '--pm-shadow-focus',
   '--pm-nav-active-bg',
   '--pm-nav-hover-bg',
-])
-
-const GROUND = T['--pm-ground']
-const CANVAS = T['--pm-canvas']
-const LAYER = T['--pm-layer']
-const SIDEBAR = T['--pm-sidebar']
-const INK = T['--pm-ink']
-const INK_SOFT = T['--pm-ink-soft']
-const INK_FAINT = T['--pm-ink-faint']
-const INK_GHOST = T['--pm-ink-ghost']
-const LINE = T['--pm-line']
-const LINE_STRONG = T['--pm-line-strong']
-const ACCENT = T['--pm-accent']
-const ACCENT_HOVER = T['--pm-accent-hover']
-const ACCENT_SUBTLE = T['--pm-accent-subtle']
-const DANGER = T['--pm-danger']
-const RADIUS = T['--pm-radius']
-const RADIUS_LG = T['--pm-radius-lg']
-const FONT = T['--pm-font']
-const FONT_MONO = T['--pm-font-mono']
-const CONTROL_H = T['--pm-control-h']
-const TEXT_CAPTION = T['--pm-text-caption']
-const TEXT_SM = T['--pm-text-sm']
-const TEXT_BODY = T['--pm-text-body']
-const TEXT_TITLE = T['--pm-text-title']
-const TEXT_CARD_TITLE = T['--pm-text-card-title']
-const SHADOW_POPOVER = T['--pm-shadow-popover']
-const SHADOW_FOCUS = T['--pm-shadow-focus']
-const NAV_ACTIVE = T['--pm-nav-active-bg']
-const NAV_HOVER = T['--pm-nav-hover-bg']
+]
 
 /**
- * 控件按钮（默认/次要）：白底、发丝线、6px 圆角、28px 高。
- * naive-ui 的 secondary 默认是灰底（--n-color），Plane 的次要按钮是描边的。
+ * naive-ui 的组件覆盖值。
  *
- * 高度来自 --pm-control-h（rem）：字阶已经换成 rem，控件高度跟着走，
- * 用户把字号调大时按钮会一起长高，字不会被 28px 的固定高裁掉。
+ * 值的唯一出处是 styles/plane.css 的 :root —— 这里**不抄第二份**：
+ * 运行时从 documentElement 读 CSS 变量的实际计算值。
  */
-const controlCommon = {
-  fontSizeMedium: TEXT_SM,
-  fontSizeSmall: TEXT_CAPTION,
-  heightMedium: CONTROL_H,
-  heightSmall: CONTROL_H,
-  borderRadiusMedium: RADIUS,
-  borderRadiusSmall: RADIUS,
-  borderRadiusLarge: RADIUS,
-  fontWeight: '500',
-}
+function buildOverrides(T) {
+  const GROUND = T['--pm-ground']
+  const CANVAS = T['--pm-canvas']
+  const LAYER = T['--pm-layer']
+  const SIDEBAR = T['--pm-sidebar']
+  const INK = T['--pm-ink']
+  const INK_SOFT = T['--pm-ink-soft']
+  const INK_FAINT = T['--pm-ink-faint']
+  const INK_GHOST = T['--pm-ink-ghost']
+  const LINE = T['--pm-line']
+  const LINE_STRONG = T['--pm-line-strong']
+  const ACCENT = T['--pm-accent']
+  const ACCENT_HOVER = T['--pm-accent-hover']
+  const ACCENT_SUBTLE = T['--pm-accent-subtle']
+  const DANGER = T['--pm-danger']
+  const RADIUS = T['--pm-radius']
+  const RADIUS_LG = T['--pm-radius-lg']
+  const FONT = T['--pm-font']
+  const FONT_MONO = T['--pm-font-mono']
+  const CONTROL_H = T['--pm-control-h']
+  const TEXT_CAPTION = T['--pm-text-caption']
+  const TEXT_SM = T['--pm-text-sm']
+  const TEXT_BODY = T['--pm-text-body']
+  const TEXT_TITLE = T['--pm-text-title']
+  const TEXT_CARD_TITLE = T['--pm-text-card-title']
+  const SHADOW_POPOVER = T['--pm-shadow-popover']
+  const SHADOW_FOCUS = T['--pm-shadow-focus']
+  const NAV_ACTIVE = T['--pm-nav-active-bg']
+  const NAV_HOVER = T['--pm-nav-hover-bg']
 
-/**
- * 主按钮：唯一的实心强调色。
- * naive-ui 的 primary 用 --n-color + 白色文字，这里换成 Plane 的冷蓝。
- */
-export function planeThemeOverrides() {
+  /**
+   * 控件按钮（默认/次要）：白底、发丝线、6px 圆角、28px 高。
+   *
+   * naive-ui 的 secondary 默认是灰底（--n-color），Plane 的次要按钮是描边的。
+   *
+   * 高度来自 --pm-control-h（rem）：字阶已经换成 rem，控件高度跟着走，
+   * 用户把字号调大时按钮会一起长高，字不会被 28px 的固定高裁掉。
+   */
+  const controlCommon = {
+    fontSizeMedium: TEXT_SM,
+    fontSizeSmall: TEXT_CAPTION,
+    heightMedium: CONTROL_H,
+    heightSmall: CONTROL_H,
+    borderRadiusMedium: RADIUS,
+    borderRadiusSmall: RADIUS,
+    borderRadiusLarge: RADIUS,
+    fontWeight: '500',
+  }
+
   return {
     common: {
       primaryColor: ACCENT,

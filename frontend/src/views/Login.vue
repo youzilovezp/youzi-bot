@@ -299,8 +299,11 @@ async function submit() {
   flex-direction: column;
   gap: var(--pm-gap-16);
   padding: var(--pm-gap-32) var(--pm-gap-28);
-  background: linear-gradient(155deg, var(--pm-accent) 0%, var(--pm-accent-hover) 100%);
-  color: var(--pm-ground);
+  /* 深色下强调色更亮（#4aa8d8），直接拿来做渐变会变成一块刺眼的亮蓝。
+     用 --pm-login-aside-bg 一个 token 承载：亮色是强调色渐变，
+     深色是深蓝渐变（见 styles/global.css 的 .dark 段）。 */
+  background: var(--pm-login-aside-bg);
+  color: var(--pm-login-aside-fg);
   overflow: hidden;
 }
 .login-aside::after {
@@ -332,7 +335,7 @@ async function submit() {
   box-sizing: border-box;
 }
 .login-aside-name {
-  font-size: 1.375rem;
+  font-size: var(--pm-text-brand);
   font-weight: 600;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -374,7 +377,7 @@ async function submit() {
 }
 /* 登录页标题：有正确的语义层级与可读的对比度 */
 .login-title {
-  font-size: 1.375rem;
+  font-size: var(--pm-text-brand);
   font-weight: 600;
   color: var(--pm-ink);
   margin-bottom: var(--pm-gap-6);

@@ -16,6 +16,13 @@ import './styles/banli-views.css'
 import App from './App.vue'
 import router from './router.js'
 import { setUnauthorizedHandler } from './api/index.js'
+import { applyStoredTheme } from './theme.js'
+
+// 首屏前把主题落到 <html> 上。
+// 放这里（而不是 App.vue 的 onMounted）是为了不闪：App 挂载后再改 class，
+// 用户会先看到一帧亮色再变深色（FOUC）。plane.css 已在此之前 import，
+// 所以 .dark 块的 token 覆盖已经就位。
+applyStoredTheme()
 
 // 任何接口报 401（会话过期/被吊销）都送去登录页，并记下当前地址。
 // 登录页是 public 的，不会递归。

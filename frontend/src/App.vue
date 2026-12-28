@@ -91,6 +91,63 @@
                 </div>
                 <button
                   type="button"
+                  class="sider-link sider-theme"
+                  :aria-label="themeButtonLabel"
+                  :title="themeButtonLabel"
+                  @click="cycleTheme"
+                >
+                  <!-- 三种状态三种图标：深色=满月，亮色=太阳，跟随系统=半圆。
+                       只留图标不写文字：侧栏底部一行要放「用法说明 / 主题 / 退出登录」
+                       三个操作，写上文字会把「退出登录」挤到换行（实测过）。
+                       主题状态放在 title 与 aria-label 里，鼠标悬停能看到。 -->
+                  <svg
+                    v-if="currentTheme === 'dark'"
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M13.5 9.6A5.6 5.6 0 0 1 6.4 2.5a5.6 5.6 0 1 0 7.1 7.1Z" />
+                  </svg>
+                  <svg
+                    v-else-if="currentTheme === 'light'"
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="3.1" />
+                    <path d="M8 1.6v1.3M8 13.1v1.3M1.6 8h1.3M13.1 8h1.3" />
+                    <path d="m3.5 3.5.9.9M11.6 11.6l.9.9M12.5 3.5l-.9.9M4.4 11.6l-.9.9" />
+                  </svg>
+                  <svg
+                    v-else
+                    viewBox="0 0 16 16"
+                    width="14"
+                    height="14"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="8" cy="8" r="5.4" />
+                    <path d="M8 2.6a5.4 5.4 0 0 0 0 10.8Z" fill="currentColor" stroke="none" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
                   class="sider-link sider-logout"
                   :disabled="loggingOut"
                   @click="logout"
@@ -199,7 +256,18 @@ import { zhCN, dateZhCN } from 'naive-ui'
 import { bindFeedback, notify } from './feedback.js'
 import { currentUser, clearUser } from './auth.js'
 import api from './api/index.js'
-import { planeThemeOverrides } from './planeTheme.js'
+import { buildThemeOverrides } from './planeTheme.js'
+import {
+  applyStoredTheme,
+  resolveTheme,
+  setTheme,
+  storedTheme,
+  systemPrefersDark,
+  watchSystemTheme,
+  THEME_DARK,
+  THEME_LIGHT,
+  THEME_SYSTEM,
+} from './theme.js'
 import HelpModal from './components/HelpModal.vue'
 import OnboardingTour from './components/OnboardingTour.vue'
 import { dismissOnboarding, maybeAutoStartOnboarding } from './onboarding.js'
@@ -301,8 +369,81 @@ async function logout() {
 /** 口径说明弹窗（统一帮助入口；侧栏底部按钮打开） */
 const helpOpen = ref(false)
 
-/** 主题：把 design token 灌进 naive-ui 组件 */
-const themeOverrides = planeThemeOverrides()
+/**
+ * 主题：把 design token 灌进 naive-ui 组件。
+ *
+ * 必须用 computed 而不是启动时算一次的值：深色模式换了 CSS 变量后，
+ * naive-ui 的组件（按钮、输入框、菜单、弹窗）还拿着启动时的亮色值，
+ * 于是深色下有一半控件是亮底黑字。themeVersion 一变就重算。
+ */
+const themeVersion = ref(0)
+const themeOverrides = computed(() => {
+  // 读一下 themeVersion 建立依赖：它的值不参与计算，只用来触发重算。
+  void themeVersion.value
+  return buildThemeOverrides()
+})
+
+/** 取消系统主题订阅（组件卸载时调） */
+let stopSystemWatch = null
+
+/** 当前实际主题（'light' / 'dark'）—— 只用于给切换按钮选图标与文案 */
+const currentTheme = ref(resolveTheme())
+
+/**
+ * 切换主题。
+ *
+ * 三态循环：跟随系统 → 亮色 → 深色 → 跟随系统。
+ *
+ * 为什么不是二元开关：'system' 这一档是「不锁死」的意思，
+ * 系统切了界面跟着切。把它塞进一个 on/off 开关里，用户就再也
+ * 表达不出「我想跟系统走」这个偏好了。
+ */
+function cycleTheme() {
+  const order = [THEME_SYSTEM, THEME_LIGHT, THEME_DARK]
+  const cur = storedTheme()
+  const next = order[(order.indexOf(cur) + 1) % order.length]
+  currentTheme.value = setTheme(next)
+  themeVersion.value++
+  notify.info(
+    next === THEME_SYSTEM
+      ? '主题：跟随系统'
+      : next === THEME_LIGHT
+        ? '主题：亮色'
+        : '主题：深色',
+  )
+}
+
+/**
+ * 主题切换按钮的无障碍名与悬浮提示。
+ *
+ * 按钮只留图标（侧栏底部一行放三个操作，写上文字会把「退出登录」挤到换行），
+ * 所以当前状态与「点击后会变成什么」都靠 title / aria-label 说明。
+ * 读屏用户靠 aria-label，鼠标用户靠 title。
+ */
+const themeButtonLabel = computed(() => {
+  const cur = storedTheme()
+  const next = cur === THEME_SYSTEM ? '亮色' : cur === THEME_LIGHT ? '深色' : '跟随系统'
+  const state =
+    cur === THEME_SYSTEM
+      ? `当前跟随系统（${systemPrefersDark() ? '深色' : '亮色'}）`
+      : `当前${cur === THEME_LIGHT ? '亮色' : '深色'}`
+  return `主题：${state}，点击切换到${next}`
+})
+
+/** 系统主题变了：只有偏好是「跟随系统」时才跟着变 */
+onMounted(() => {
+  applyStoredTheme()
+  currentTheme.value = resolveTheme()
+  themeVersion.value++
+  stopSystemWatch = watchSystemTheme((theme) => {
+    currentTheme.value = theme
+    themeVersion.value++
+  })
+})
+
+onUnmounted(() => {
+  stopSystemWatch?.()
+})
 
 /** 登录页等公开页面：不画侧边导航 */
 const isPublic = computed(() => Boolean(route.meta?.public))
@@ -582,6 +723,9 @@ watch(
 .app-sider {
   background: var(--pm-sidebar);
   border-right-color: var(--pm-line) !important;
+  /* 侧栏是 chrome 层：比画布略亮一档 + 一条边，让它和内容区明确分开。
+     原来侧栏与画布几乎同色，只靠 1px 线分，看起来像两块贴在一起的灰。 */
+  box-shadow: 1px 0 0 var(--pm-line);
 }
 
 .app-sider .n-layout-sider-scroll-container {
@@ -602,6 +746,8 @@ watch(
   height: 28px;
   border-radius: 7px;
   flex: none;
+  /* 品牌标记加一圈淡底，把它从侧栏底色里「拎」出来 */
+  box-shadow: var(--pm-shadow-raised);
 }
 .brand-text {
   display: flex;
@@ -663,6 +809,19 @@ watch(
 .app-sider .n-menu-item-content--selected::before {
   background: var(--pm-nav-active-bg);
 }
+/* 选中项左侧一道 2px 强调色竖条：淡蓝底在整屏里不够显眼，
+ * 加这道竖条后侧栏的当前位置一眼可见（不占横向空间）。 */
+.app-sider .n-menu-item-content--selected::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 14px;
+  border-radius: 0 2px 2px 0;
+  background: var(--pm-accent);
+}
 .app-sider .n-menu-item-content:focus-visible {
   outline: 2px solid var(--pm-accent);
   outline-offset: -2px;
@@ -673,6 +832,13 @@ watch(
   justify-content: center;
   width: 16px;
   height: 16px;
+  /* 图标跟着文字的墨色走：原来用 ink-ghost（最淡档），
+     在浅色画布上几乎看不见。改成 ink-faint，与次要标签同档。 */
+  color: var(--pm-ink-faint);
+  opacity: 1;
+}
+.app-sider .n-menu-item-content--selected .n-menu-item-content__icon {
+  color: var(--pm-accent);
 }
 .app-sider .n-menu-item-content-header {
   font-weight: 500;
@@ -705,9 +871,9 @@ watch(
   flex: none;
   display: grid;
   place-items: center;
-  background: var(--pm-layer);
-  border: 1px solid var(--pm-line);
-  color: var(--pm-ink-soft);
+  background: var(--pm-accent-subtle);
+  border: 1px solid var(--pm-accent-soft);
+  color: var(--pm-accent);
   font-size: var(--pm-text-micro);
   font-weight: 600;
 }
@@ -729,14 +895,22 @@ watch(
   color: var(--pm-ink-ghost);
   font-size: var(--pm-text-micro);
 }
+/* 侧栏底部操作行：「用法说明」在左，主题图标与「退出登录」在右。
+ *
+ * 三个操作挤一行时，文字会换行（「退出登录」被压成两行竖排）。
+ * 原因是三个 flex 子项各自按内容宽度撑开，超出侧栏宽度就换行。
+ * 修法：给带文字的按钮加 white-space: nowrap（不许折行），
+ * 并让主题按钮只占图标宽度；超宽时靠 flex-shrink 压缩留白而不是折行。 */
 .sider-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
+  min-width: 0;
 }
 .sider-help {
   padding: 0;
+  min-width: 0;
 }
 .help-link,
 .sider-link {
@@ -753,8 +927,15 @@ watch(
   font-weight: 500;
   color: var(--pm-ink-ghost);
   cursor: pointer;
+  /* 不许折行：折行会把「退出登录」压成竖排两行 */
+  white-space: nowrap;
+  flex: none;
   transition: background-color var(--pm-dur) var(--pm-ease),
     color var(--pm-dur) var(--pm-ease);
+}
+/* 主题按钮只有图标，宽度收紧一点 */
+.sider-theme {
+  padding: 0 5px;
 }
 .help-link:hover,
 .sider-link:hover {
