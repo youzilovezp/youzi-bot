@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session
 from pmtool.models import AuditLog, FollowUp, User
 from pmtool.services import audit as audit_svc
 from pmtool.services import permissions as perm
+from pmtool.services import requirement_cards as req_cards_svc
 from pmtool.services.commands_base import CommandError, NotFound
 
 # 工单状态的合法集合（与模型 CHECK 约束一致）
@@ -237,6 +238,16 @@ def undo_follow_up(
     # 6. 业绩时间戳（resolved_at / verified_at）**不动**
     #    它们是业绩口径的输入，只有 lead 纠错能改（矩阵 1.1）。
     #    撤销只回退状态；要修正时间戳走 correct-follow-up 纠错命令。
+
+    # 7. 卡片就是需求（1:1）：需求状态跟着卡片状态走。
+    #
+    # 卡片关掉时需求转「已完成」（commands.verify_follow_up 干的），
+    # 撤销把它退回「待确认」时需求必须回「进行中」——
+    # 否则需求说「已完成」而卡片还在改，两边对不上，
+    # 需求统计的处理时长也还按已完成算。
+    req_cards_svc.sync_requirement_status(
+        session, fu, actor, done=target.from_status == "已关闭"
+    )
 
     return UndoResult(
         follow_up_id=fu.id,

@@ -441,3 +441,47 @@ def test_undo_does_not_touch_performance_timestamps(w):
         r for r in client.get("/api/follow-ups").json() if r["id"] == fid
     )["resolved_at"]
     assert after == before, "撤销不该动 resolved_at"
+
+
+def test_undo_syncs_requirement_status(w):
+    """撤销卡片状态，绑定的需求状态必须跟着回退（卡片就是需求的两张皮）。
+
+    背景：卡片 : 需求 = 1 : 1。卡片关掉时需求转「已完成」（commands.verify_follow_up
+    里的 _sync_requirement_status 干的）。撤销把卡片退回「待确认」时，
+    需求也得回「进行中」——否则需求说「已完成」而卡片还在改，两边对不上，
+    需求统计的处理时长也会按已完成算。
+    """
+    client, ctx = w
+    # 建需求（自动带一张「待处理」的卡，指派给研发）
+    auth(client, ctx["pm"])
+    r = client.post(
+        f"/api/projects/{ctx['project'].id}/requirements",
+        json={"title": "撤销要同步的需求", "assignee_id": ctx["dev"].id},
+    )
+    assert r.status_code == 201, r.text
+    req = r.json()
+    fid = req["card_id"]
+
+    # 推进到已关闭：卡片「已关闭」，需求「已完成」
+    auth(client, ctx["dev"])
+    assert client.post(f"/api/commands/start-follow-up/{fid}").status_code == 200
+    assert client.post(f"/api/commands/resolve-follow-up/{fid}", json={}).status_code == 200
+    auth(client, ctx["qa"])
+    vr = client.post(f"/api/commands/verify-follow-up/{fid}", json={"passed": True})
+    assert vr.status_code == 200, vr.text
+
+    auth(client, ctx["pm"])
+    rows = client.get(f"/api/projects/{ctx['project'].id}/requirements").json()
+    row = next(x for x in rows if x["id"] == req["id"])
+    assert row["status"] == "已完成", f"verify 后需求应转已完成，实际 {row}"
+
+    # 撤销 → 卡片回「待确认」，需求必须回「进行中」
+    r = _undo(client, ctx["qa"], fid, reason="关错了")
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "待确认"
+
+    auth(client, ctx["pm"])
+    rows = client.get(f"/api/projects/{ctx['project'].id}/requirements").json()
+    row = next(x for x in rows if x["id"] == req["id"])
+    assert row["status"] == "进行中", f"撤销后需求状态应回退，实际 {row['status']}"
+    assert row["card_status"] == "待确认", row

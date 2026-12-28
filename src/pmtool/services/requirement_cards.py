@@ -16,10 +16,13 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from pmtool.models import FollowUp, Requirement, User
+from pmtool.services import audit as audit_svc
 
 
 def card_of(session: Session, requirement_id: str) -> FollowUp | None:
@@ -30,6 +33,42 @@ def card_of(session: Session, requirement_id: str) -> FollowUp | None:
             FollowUp.superseded_by.is_(None),
         )
     ).scalars().first()
+
+
+def sync_requirement_status(
+    session: Session, fu: FollowUp, actor: User, *, done: bool
+) -> None:
+    """卡片状态变了，同步它那条需求的状态（卡片就是需求的两张皮）。
+
+    为什么放在这里而不是 commands.py：
+        「需求 : 卡片 = 1 : 1」是这条关系的归属地，而**卡片状态怎么影响需求状态**
+        也属于这条关系，不该散在各个命令里各写一份。
+        之前的漏洞正是这么来的：commands.verify_follow_up 会调它（卡片关掉 →
+        需求「已完成」），而 commands_undo.py 撤销时没调 ——
+        撤销把卡片退回「待确认」，需求却还停在「已完成」，
+        两边对不上，需求统计的处理时长也按已完成算。
+
+    完成时间取卡片的关闭时间（verified_at 优先）——需求统计的「处理时长」
+    就是拿它跟需求创建时间相减。卡片回退时完成时间清空。
+    """
+    if not fu.requirement_id:
+        return
+    req = session.get(Requirement, fu.requirement_id)
+    if req is None:
+        return
+    target = "已完成" if done else "进行中"
+    if req.status == target:
+        return
+    old_status = req.status
+    req.status = target
+    if done:
+        req.completed_at = fu.verified_at or fu.resolved_at or datetime.now(timezone.utc)
+    else:
+        req.completed_at = None
+    session.flush()
+    audit_svc.record_transition(
+        session, "requirement", req.id, old_status, target, actor.id
+    )
 
 
 def ensure_card(
@@ -83,4 +122,4 @@ def delete_cards(session: Session, requirement_id: str) -> int:
     return len(cards)
 
 
-__all__ = ["card_of", "delete_cards", "ensure_card"]
+__all__ = ["card_of", "delete_cards", "ensure_card", "sync_requirement_status"]
