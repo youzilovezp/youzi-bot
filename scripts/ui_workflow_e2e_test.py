@@ -294,8 +294,17 @@ def main():
             f"facts={type(personal.get('facts')).__name__}",
         )
 
-    # ---------- 13. 纠错 ----------
-    print("\n[13] 纠错（改责任归属）")
+    # ---------- 13. 撤销 ----------
+    #
+    # 放在纠错**之前**：撤销要针对当前有效行，而纠错会写新记录、把旧记录
+    # 标作 superseded_by（6d8ac84 起撤销会拦下已作废的行）。先撤销再纠错，
+    # 两条断言各自独立。
+    print("\n[13] 撤销")
+    status, undone = api("POST", f"/api/commands/undo-follow-up/{follow_up_id}", {"reason": "E2E 撤销验证"}, expect=200)
+    check("撤销工单操作成功", status == 200, f"status={status} {undone}")
+
+    # ---------- 14. 纠错 ----------
+    print("\n[14] 纠错（改责任归属）")
     status, corr = api(
         "POST",
         f"/api/commands/correct-follow-up/{follow_up_id}",
@@ -322,8 +331,21 @@ def main():
         str(as_dict(corr))[:160],
     )
 
-    # ---------- 14. 打回时间纠错 ----------
-    print("\n[14] 打回时间纠错")
+    # 撤销已被纠错作废的工单必须被拒：纠错链是单向的，历史不可再改。
+    status, undone_old = api(
+        "POST",
+        f"/api/commands/undo-follow-up/{follow_up_id}",
+        {"reason": "E2E 撤销历史记录应被拒"},
+        expect=400,
+    )
+    check(
+        "撤销已被纠错作废的工单被拒绝",
+        status == 400,
+        f"status={status} {str(undone_old)[:120]}",
+    )
+
+    # ---------- 15. 打回时间纠错 ----------
+    print("\n[15] 打回时间纠错")
     status, rcorr = api(
         "POST",
         f"/api/commands/correct-rejection-time/{rejection_id}",
@@ -332,12 +354,6 @@ def main():
     )
     check("纠错打回时间成功", status == 200, f"status={status} {rcorr}")
 
-    # ---------- 15. 撤销 ----------
-    print("\n[15] 撤销")
-    status, undone = api("POST", f"/api/commands/undo-follow-up/{follow_up_id}", {"reason": "E2E 撤销验证"}, expect=200)
-    check("撤销工单操作成功", status == 200, f"status={status} {undone}")
-
-    # ---------- 16. 通知入队 ----------
     # ---------- 16. 通知：只在「指派」时发 ----------
     # 2026-12 口径：只有指派类事件（指派研发 / 指派工单负责人）入 outbox；
     # 打回、复验、通过不再发通知（旧断言还在等 round.rejected 等事件，已过期）。
@@ -355,7 +371,9 @@ def main():
 
     # ---------- 17. 事件时间线 ----------
     print("\n[17] 工单事件时间线")
-    status, evts = api("GET", f"/api/follow-ups/{follow_up_id}/events", expect=200)
+    # 查当前有效行（纠错后 id 变了；旧 id 是历史行，事件不在上面）。
+    live_fu_id = (fu2 or {}).get("id") or follow_up_id
+    status, evts = api("GET", f"/api/follow-ups/{live_fu_id}/events", expect=200)
     check("工单事件可查", status == 200 and len(as_list(evts)) > 0, f"{len(as_list(evts))} 条事件")
 
     # ---------- 18. 项目概览 ----------
