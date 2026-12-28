@@ -423,7 +423,6 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: var(--pm-gap-6);
 }
-.note--inline { margin: 0; }
 .table-panel :deep(.vxe-body--row) {
   cursor: pointer;
 }

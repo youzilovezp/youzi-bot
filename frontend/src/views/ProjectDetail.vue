@@ -150,7 +150,6 @@ onMounted(() => {
   outline-offset: 2px;
   border-radius: 2px;
 }
-.note--inline { margin: 0; }
 .pd-title-row {
   display: flex;
   align-items: center;

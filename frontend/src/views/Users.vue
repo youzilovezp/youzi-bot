@@ -586,7 +586,4 @@ watch(showInactive, () => reload())
 .user-state--off .pm-dot {
   background: var(--pm-state-idle);
 }
-.note--inline {
-  margin: 0;
-}
 </style>

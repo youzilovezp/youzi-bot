@@ -800,6 +800,5 @@ defineExpose({ load })
 .ov-level-select { width: 6.5rem; }
 .ov-dev-select { width: 11rem; max-width: 100%; }
 .ov-role-select { width: 7rem; }
-.note--inline { margin: 0; }
 .ov-fold-body { min-width: 0; }
 </style>

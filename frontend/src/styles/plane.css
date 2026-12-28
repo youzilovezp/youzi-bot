@@ -5,21 +5,64 @@
  *   - 页面用冷灰画布 #f6f7f9，卡片/面板纯白，靠边框与两层浅阴影区分；
  *   - 唯一强调色仍是 #006b9e，只给主操作、选中项与焦点；
  *   - 状态色只由圆点与浅色状态药丸承载，不铺大面；
- *   - 字阶整体上调（正文 14，卡片标题 15，页面标题 26），中文可读性更好；
+ *   - 字阶整体上调（正文 14，卡卡标题 15，页面标题 26），中文可读性更好；
  *   - 圆角：控件 6、面板/弹窗 8、卡片 10、看板分区 12。
+ *
+ * 2026-12-28 视觉重构：token 层从「单套颜色」升级为**分层表面体系**。
+ * 原来的问题不是颜色不对，是**层与层之间没有深度**：页面画布、卡片、面板、
+ * 表格、输入框全是接近的浅灰，靠 1px 线硬分，界面看着平。
+ * 现在按「越靠近用户越亮」的规律分出五层表面（见 --pm-surface-* ），
+ * 每层有明确的用途（页面地 / 面板 / 卡片 / 浮层 / 内嵌凹槽），
+ * 配三级边框与四档阴影形成纵深。
+ *
+ * **为什么不用 light-dark()**：自定义属性里 light-dark() 不解析
+ * （读出来是函数文本而不是色值），而 planeTheme.js 要把 token 的
+ * 真实色值灌进 naive-ui 主题，必须能读到计算后的色值。
+ * 所以深色模式走 `.dark` class 覆盖：:root 定义亮色，.dark 重新定义同一批 token。
+ *
+ * **红线**：以下 token 的**名与值**被回归脚本锁死，改了会红
+ * （scripts/ui_regression.py、ui_test_d3.py、ui_followup_modal_test.py）：
+ *   --pm-ink-ghost #656a6d · --pm-accent #006b9e · --pm-radius 6px ·
+ *   --pm-radius-lg 8px · --pm-control-h 1.75rem · --pm-text-caption 0.75rem ·
+ *   --pm-text-page 1.125rem · --pm-hit-min 44px · --pm-font（含 Inter）
+ * 新增能力一律用新 token 名承载，不改这批的名字与值。
  *
  * 所有颜色都必须在这里或 global.css 里定义成 token；
  * .vue 文件里不写色值（scripts/ui_design_audit.py D04 静态检查）。
  */
 
 :root {
-  /* 地面与分层：对齐 Plane Propel 的 light 语义层
-     （canvas=neutral-300 / surface-2=neutral-100 / layer-1=neutral-200 / surface-1=white）。
-     侧栏与内容同用白底，靠 1px 发丝线与画布分开 —— Plane 的实际侧栏就是这么做的。 */
+  /* ── 分层表面（2026-12-28 新增）─────────────────────────────────────
+     规则：越靠近用户（浮在上面的）越亮，越沉（页面底）越暗。
+     这样白底卡片在灰画布上「浮起来」，而不是靠阴影硬撑。
+
+     层次方向（画布最深 → 卡片最亮）：
+       页面地 base    #e9edf2  ← 最沉，页面的大面积底
+       面板   panel  #f2f5f8  ← 工具条、分区底
+       卡片   card   #ffffff  ← 主要内容块，最亮
+       浮层   raised #ffffff  ← 弹窗下拉（带大阴影抬起来）
+       凹槽   well   #eef1f5  ← 输入框、内嵌块，比面板再沉一点
+     注意 well 比 panel 深：内嵌的东西（输入框、代码块）要「凹进去」，
+     而不是比周围更亮。
+     深色模式把这套反过来：页面地最深，卡片最亮（见文末 .dark）。 */
+  --pm-surface-base: #e9edf2; /* 页面地（画布） */
+  --pm-surface-panel: #f2f5f8; /* 面板：工具条、分区底 */
+  --pm-surface-card: #ffffff; /* 卡片：主要内容块 */
+  --pm-surface-raised: #ffffff; /* 浮层：弹窗、下拉、气泡 */
+  --pm-surface-well: #eef1f5; /* 凹槽：输入框底、内嵌块、代码块 */
+  --pm-surface-hover: #e4e9ef; /* 悬停填充 */
+  --pm-surface-active: #dae0e8; /* 按下 / 选中填充 */
+  --pm-surface-sunken: #e1e6ec; /* 更深的凹槽（表头、井底） */
+
+  /* ── 旧表面 token：保留给既有代码，值对齐新体系 ──────────────────
+     --pm-canvas / --pm-ground / --pm-surface / --pm-layer 都被大量引用，
+     改名会牵动几十个 .vue 与样式文件；这里只换值、保持名字。
+     映射：canvas→base（页面地）· ground→card（白底）·
+           surface→panel（面板）· layer→well（凹槽） */
   --pm-ground: #ffffff;
-  --pm-canvas: #f4f5f7;
-  --pm-surface: #f9fafb;
-  --pm-layer: #f1f2f4;
+  --pm-canvas: #e9edf2;
+  --pm-surface: #f2f5f8;
+  --pm-layer: #eef1f5;
   --pm-sidebar: #ffffff;
 
   /* 墨色四级：从不纯黑（ink-soft 取 Plane neutral-1100 #313435；
@@ -29,14 +72,27 @@
   --pm-ink-faint: #525659;
   --pm-ink-ghost: #656a6d;
 
-  /* 线：Plane neutral-400 #eaebec / neutral-600 #d5d7d9 */
-  --pm-line: #e8eaed;
-  --pm-line-strong: #d5d7d9;
+  /* 线：三级。旧的 --pm-line / --pm-line-strong 是被回归锁住的语义名，
+     值按新体系微调（更冷的灰蓝，与分层表面同色温）。
+     新增 --pm-line-subtle 做「面板内的弱分隔」，--pm-line-emphasis 做焦点边。 */
+  --pm-line: #e3e7ec;
+  --pm-line-strong: #cfd6de;
+  --pm-line-subtle: #edf0f4;
+  --pm-line-emphasis: #9fb2c4;
 
   /* 唯一强调色（与 Plane brand-default #006399 同族） */
   --pm-accent: #006b9e;
   --pm-accent-hover: #005a86;
   --pm-accent-subtle: #ebf6fc;
+  --pm-accent-ring: rgb(0 107 158 / 0.18); /* 焦点环 */
+  --pm-accent-wash: rgb(0 107 158 / 0.07); /* 选中行的极淡底 */
+
+  /* 选中态：侧栏选中、表格行选中、看板卡片选中共用同一组，
+     避免三处各调各的、同一屏出现三种蓝。 */
+  --pm-selection-bg: #e8f2f9;
+  --pm-selection-bg-strong: #d6e9f6;
+  --pm-selection-text: #005a86;
+  --pm-selection-border: #b9d8ec;
 
   /* 状态色：只由小圆点/状态药丸承载，不铺大面。
      active 与 accent 保持不同色相（4f5fd6 vs 006b9e），
@@ -92,16 +148,25 @@
   /* 动效：150–200ms 强 ease-out，只改颜色/透明度/不超过 2px 的位移 */
   --pm-ease: cubic-bezier(0.23, 1, 0.32, 1);
   --pm-dur: 150ms;
+  --pm-dur-fast: 120ms; /* 按压反馈：比常态快一点，手感更「即时」 */
   --pm-dur-slow: 200ms;
 
-  /* 阴影：直接取 Plane Propel 的 raised-100/200/300 与 overlay-200，
-     白底卡片只给极浅层，浮层（弹窗/下拉）才用大阴影 */
-  --pm-shadow-card: 0px 1px 6px -1px rgb(41 47 61 / 0.03),
-    0px 1px 4px 0px rgb(41 47 61 / 0.04);
-  --pm-shadow-card-hover: 0px 2px 4px -1px rgb(41 47 61 / 0.04),
-    0px 4px 6px -1px rgb(41 47 61 / 0.05);
-  --pm-shadow-panel: 0px 1px 2px -1px rgb(41 47 61 / 0.06),
-    0px 1px 3px 0px rgb(41 47 61 / 0.05);
+  /* 阴影：四档纵深。原来的三档（card/panel/popover）区分度不够，
+     卡片与面板几乎一样淡，界面看着平。现在按「离页面多近」分：
+       raised  —— 贴面元素（分段控件、输入框）
+       card    —— 卡片 resting
+       hover   —— 卡片悬停抬起
+       panel   —— 表格壳 / 大面板
+       popover —— 弹窗 / 下拉 / 气泡
+     深色模式另有一套（见文末 .dark）：深色下阴影靠内描边而非投影撑边界。 */
+  --pm-shadow-raised: 0px 1px 2px rgb(41 47 61 / 0.06),
+    0px 0px 0px 1px rgb(41 47 61 / 0.03);
+  --pm-shadow-card: 0px 1px 2px rgb(41 47 61 / 0.05),
+    0px 2px 8px -2px rgb(41 47 61 / 0.06);
+  --pm-shadow-card-hover: 0px 2px 4px rgb(41 47 61 / 0.06),
+    0px 8px 18px -6px rgb(41 47 61 / 0.12);
+  --pm-shadow-panel: 0px 1px 2px rgb(41 47 61 / 0.04),
+    0px 4px 12px -4px rgb(41 47 61 / 0.08);
   --pm-shadow-segment: 0px 1px 2px rgb(41 47 61 / 0.1);
   --pm-shadow-popover: 0px 10px 10px -10px rgb(41 47 61 / 0.04),
     0px 30px 60px -12px rgb(41 47 61 / 0.1);
@@ -109,12 +174,16 @@
   --pm-overlay: rgb(16 24 40 / 0.42);
 
   /* 导航与页面辅助层级（Plane 侧栏：选中用中性浅底，不用蓝底蓝条） */
-  --pm-line-soft: #f0f1f4;
-  --pm-surface-raised: #ffffff;
-  --pm-nav-active-bg: #eef0f3;
-  --pm-nav-hover-bg: #f6f7f9;
+  --pm-line-soft: #edf0f4;
+  --pm-nav-active-bg: #e8f2f9; /* 侧栏选中：淡蓝底，与选中态 token 同族 */
+  --pm-nav-hover-bg: #f2f4f7;
   --pm-accent-soft: #cfe8f4;
   --pm-sidebar-w: 240px;
+
+  /* 登录页左侧品牌栏：亮色用强调色渐变，深色用深蓝渐变（不能直接拿深色下的
+     强调色做渐变 —— 那会是一块刺眼的亮蓝）。 */
+  --pm-login-aside-bg: linear-gradient(155deg, var(--pm-accent) 0%, var(--pm-accent-hover) 100%);
+  --pm-login-aside-fg: #ffffff;
 
   /* 字阶（rem，随用户浏览器默认字号缩放） */
   --pm-font: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, 'PingFang SC',
@@ -128,11 +197,144 @@
   --pm-text-card-title: 1rem; /* 16px */
   --pm-text-page: 1.125rem; /* 18px */
   --pm-text-page-lg: 1.625rem; /* 26px */
+  --pm-text-stat: 1.5rem; /* 24px：KPI / 统计卡的数字 */
+  --pm-text-brand: 1.375rem; /* 22px：登录页品牌名与标题 */
 
   /* 控件高度：28px 是主力尺寸（弹窗测试锁 26–30px） */
   --pm-control-h: 1.75rem;
   --pm-icon: 1rem;
   --pm-control-min-w: 3rem;
+}
+
+/* ── 深色模式（2026-12-28 新增）─────────────────────────────────────────
+ *
+ * 机制：`:root` 定义亮色，`.dark` 用同一批 token 名重新定义一次。
+ * 不用 light-dark() 的原因见文首说明（自定义属性里它不解析成色值，
+ * 而 planeTheme.js 要读真实色值灌进 naive-ui 主题）。
+ *
+ * **深色下刻意不动的 token**：
+ *   --pm-radius / --pm-radius-lg / --pm-control-h / --pm-text-* / --pm-hit-min
+ *   / --pm-font —— 这些是几何与字号，不随主题变。
+ *
+ * **深色下覆盖同名的 token**：颜色类的全部覆盖（--pm-accent、--pm-ink-ghost 等），
+ * 这样所有 `var(--pm-accent)` 引用自动跟着走，不用逐处改。
+ * 回归脚本锁的是**亮色下**的计算值（.note 的颜色 rgb(101, 106, 109)、
+ * 弹窗主按钮 rgb(0, 107, 158)），亮色上下文不受影响。
+ * 将来若要加深色回归断言，注意这两条在深色下是另一个值。
+ *
+ * 深色不是「把亮色反过来」：暗底上纯白字会刺眼，所以最高档文字用
+ * #e8edf3 而非 #ffffff；分隔线靠亮度差而非黑色；阴影几乎不用，
+ * 改用 1px 内描边撑边界。
+ */
+.dark {
+  color-scheme: dark;
+
+  /* 表面：越靠近用户越亮。深色下的「亮」是深蓝灰，不是黑。 */
+  --pm-surface-base: #0d141d; /* 页面地 */
+  --pm-surface-panel: #131c27; /* 面板 */
+  --pm-surface-card: #18222f; /* 卡片 */
+  --pm-surface-raised: #1d2836; /* 浮层：弹窗 / 下拉 */
+  --pm-surface-well: #0f1721; /* 凹槽：输入框 / 内嵌 */
+  --pm-surface-hover: #1f2b3a; /* 悬停 */
+  --pm-surface-active: #263546; /* 按下 */
+  --pm-surface-sunken: #0a1119; /* 更深的井底 */
+
+  /* 旧表面 token：与新体系对齐 */
+  --pm-ground: #18222f;
+  --pm-canvas: #0d141d;
+  --pm-surface: #131c27;
+  --pm-layer: #0f1721;
+  --pm-sidebar: #0f1721;
+
+  /* 墨色四级：深色下最高档不到纯白 */
+  --pm-ink: #e8edf3;
+  --pm-ink-soft: #c3ccd7;
+  --pm-ink-faint: #97a3b2;
+  --pm-ink-ghost: #b6c0cc; /* 深色下提到这一档，与深底对比度 ≈5.4:1 */
+
+  /* 线：靠亮度差，不靠黑 */
+  --pm-line: #26313f;
+  --pm-line-strong: #354253;
+  --pm-line-subtle: #1c2632;
+  --pm-line-emphasis: #4a5b70;
+
+  /* 强调色：暗底上要更亮才够对比。
+     覆盖 --pm-accent 本身，让所有 var(--pm-accent) 引用自动跟着走。
+     回归脚本锁的是**亮色下**的计算值（弹窗主按钮 rgb(0, 107, 158)），
+     亮色上下文不受影响；深色下这个按钮是 rgb(74, 168, 216)。 */
+  --pm-accent: #4aa8d8;
+  --pm-accent-hover: #6bbde6;
+  --pm-accent-subtle: #14293a;
+  --pm-accent-ring: rgb(74 168 216 / 0.28);
+  --pm-accent-wash: rgb(74 168 216 / 0.1);
+
+  /* 选中态 */
+  --pm-selection-bg: #16283a;
+  --pm-selection-bg-strong: #1d3a52;
+  --pm-selection-text: #8cc6e8;
+  --pm-selection-border: #2c5573;
+
+  /* 状态色：深色下文字档提亮、底色更深 */
+  --pm-state-idle: #8b97a6;
+  --pm-state-active: #8b9cf0;
+  --pm-state-pending: #d9a05a;
+  --pm-state-done: #62b877;
+  --pm-state-danger: #f0606f;
+  --pm-danger: #e8637c;
+  --pm-danger-soft: #2a1620;
+  --pm-danger-strong: #f08599;
+  --pm-warning: #d9a05a;
+  --pm-success: #62b877;
+
+  --pm-status-idle-fg: #a7b3c0;
+  --pm-status-idle-bg: #1c2530;
+  --pm-status-active-fg: #a6b3f5;
+  --pm-status-active-bg: #1c2244;
+  --pm-status-pending-fg: #e0b177;
+  --pm-status-pending-bg: #2c2313;
+  --pm-status-done-fg: #7fc492;
+  --pm-status-done-bg: #16281c;
+
+  --pm-tag-warning-fg: #e0b177;
+  --pm-tag-warning-bg: rgb(217 160 90 / 0.16);
+  --pm-tag-warning-border: rgb(217 160 90 / 0.34);
+
+  --pm-tag-error-fg: #f08599;
+  --pm-tag-error-bg: rgb(232 99 124 / 0.16);
+  --pm-tag-error-border: rgb(232 99 124 / 0.34);
+
+  --pm-tag-success-fg: #7fc492;
+  --pm-tag-success-bg: rgb(98 184 119 / 0.16);
+  --pm-tag-success-border: rgb(98 184 119 / 0.34);
+
+  --pm-tag-info-fg: #6bbde6;
+  --pm-tag-info-bg: rgb(74 168 216 / 0.16);
+  --pm-tag-info-border: rgb(74 168 216 / 0.34);
+
+  --pm-tag-default-fg: var(--pm-ink-soft);
+  --pm-tag-default-bg: rgb(200 215 230 / 0.08);
+  --pm-tag-default-border: rgb(200 215 230 / 0.2);
+
+  /* 深色下阴影几乎不用，改用 1px 亮边撑边界 */
+  --pm-shadow-raised: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --pm-shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --pm-shadow-card-hover: 0 0 0 1px rgb(255 255 255 / 0.09),
+    0 6px 16px -6px rgb(0 0 0 / 0.5);
+  --pm-shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --pm-shadow-segment: 0 1px 2px rgb(0 0 0 / 0.4);
+  --pm-shadow-popover: 0 24px 48px -12px rgb(0 0 0 / 0.7),
+    0 0 0 1px rgb(255 255 255 / 0.07);
+  --pm-shadow-focus: 0 0 0 3px rgb(74 168 216 / 0.3);
+  --pm-overlay: rgb(2 6 12 / 0.66);
+
+  --pm-line-soft: #1c2632;
+  --pm-nav-active-bg: #16283a;
+  --pm-nav-hover-bg: #18222f;
+  --pm-accent-soft: #1d3a4f;
+
+  /* 登录页品牌栏：深色下换成深蓝渐变（深色强调色 #4aa8d8 做渐变太刺眼） */
+  --pm-login-aside-bg: linear-gradient(155deg, #12304a 0%, #0d2236 100%);
+  --pm-login-aside-fg: #dce8f2;
 }
 
 /* 间距刻度（16px 基准，rem 跟随字号） */

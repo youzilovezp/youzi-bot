@@ -129,36 +129,6 @@ onMounted(load)
 </script>
 
 <style scoped>
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-12);
-}
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--pm-gap-12) var(--pm-gap-16);
-  background: var(--pm-ground);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-card);
-  box-shadow: var(--pm-shadow-panel);
-}
-.stat-label {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
-}
-.stat-value {
-  font-size: 1.5rem;
-  line-height: 1.15;
-  font-weight: 600;
-  color: var(--pm-ink);
-}
-.stat-sub {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
-}
 .req-note {
   margin: 0 0 var(--pm-gap-16);
   line-height: 1.6;

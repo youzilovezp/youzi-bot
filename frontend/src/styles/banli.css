@@ -20,6 +20,15 @@
   --bl-line: var(--pm-line);
   --bl-line-soft: var(--pm-line-soft);
 
+  /* 2026-12-28：看板列改成「井」，卡片浮在井里。
+     原来的列是 --pm-layer 灰底 + 发丝线，列和卡片底色几乎一样，
+     四列并排看过去像一张没有分隔的大平面 —— 这就是看板「平」的根源。
+     现在：列是凹槽（surface-sunken，稍深），卡片是纯白浮层，
+     列与列、列与卡片的层次一次拉开。 */
+  --bl-col-well: var(--pm-surface-sunken);
+  --bl-col-edge: var(--pm-line);
+  --bl-card-bg: var(--pm-surface-card);
+
   --bl-ink: var(--pm-ink);
   --bl-ink-soft: var(--pm-ink-soft);
   --bl-ink-ghost: var(--pm-ink-ghost);
@@ -192,13 +201,15 @@
 .bl-col {
   min-width: 0;
   width: 100%;
-  background: var(--bl-col-bg);
-  border: 1px solid var(--bl-line-soft);
+  background: var(--bl-col-well);
+  border: 1px solid var(--bl-col-edge);
   border-radius: var(--pm-radius-card);
   padding: var(--pm-gap-10);
   display: flex;
   flex-direction: column;
   gap: var(--pm-gap-8);
+  /* 井底的内阴影：让列读起来是「凹进去的一块」，而不是画上去的灰块 */
+  box-shadow: inset 0 1px 2px rgb(41 47 61 / 0.04);
 }
 @media (max-width: 1180px) {
   .bl-col { flex: 0 0 16.5rem; }
@@ -218,8 +229,8 @@
   height: 1.125rem;
   padding: 0 0.25rem;
   border-radius: 0.25rem;
-  background: var(--bl-surface);
-  border: 1px solid var(--bl-line);
+  background: var(--bl-surface-card);
+  border: 1px solid var(--pm-line);
   color: var(--bl-ink-soft);
   font-size: var(--pm-text-micro);
   font-weight: 600;
@@ -234,7 +245,8 @@
 .bl-col-count {
   padding: 0 var(--pm-gap-6);
   border-radius: 999px;
-  background: var(--bl-surface);
+  background: var(--bl-surface-card);
+  border: 1px solid var(--pm-line-subtle);
   color: var(--bl-ink-ghost);
   font-size: var(--pm-text-caption);
   line-height: 1.375rem;
@@ -291,14 +303,19 @@
 .bl-add:hover { background: var(--bl-surface); color: var(--bl-ink); }
 .bl-add:focus-visible { outline: 2px solid var(--pm-accent); }
 /* ------------------------------------------------------------------ 卡片 */
-.bl-card { background: var(--bl-surface); border: 1px solid var(--bl-line); border-radius: var(--pm-radius-card); box-shadow: var(--bl-shadow-card); }
+.bl-card { background: var(--bl-card-bg); border: 1px solid var(--bl-line); border-radius: var(--pm-radius-card); box-shadow: var(--bl-shadow-card); }
 
+/* 卡片：纯白浮层，压在井底列上。
+   左侧一道 3px 的状态色脊线 —— 状态原来只有文字（「处理中」），
+   扫一列卡片看不出分布；脊线让它一眼可辨，且不铺大面
+   （画布规则：状态色只由小色块承载）。 */
 .bl-cards .bl-card {
   position: relative;
-  background: var(--bl-surface);
+  background: var(--bl-card-bg);
   border: 1px solid var(--bl-line);
   border-radius: var(--pm-radius-card);
   padding: var(--pm-gap-12);
+  padding-left: calc(var(--pm-gap-12) + 3px);
   box-shadow: var(--bl-shadow-card);
   display: flex;
   flex-direction: column;
@@ -310,6 +327,37 @@
 .bl-cards .bl-card--pending { opacity: 0.65; }
 .bl-cards .bl-card--ghost { opacity: 0.4; }
 .bl-cards .bl-card--chosen { box-shadow: var(--bl-shadow-pop); }
+
+/* 状态脊线：卡片左缘 3px 的一道竖色，颜色由 data-status 决定。
+   状态原来只有文字，扫一列卡片看不出分布；这道脊线让它一眼可辨。
+   用 ::before 而不是 border-left：border-left 会把卡片内容整体右移，
+   而卡片内容左边距已经由 padding-left 让出来了。 */
+.bl-cards .bl-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--pm-gap-10);
+  bottom: var(--pm-gap-10);
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--pm-state-idle);
+}
+.bl-cards .bl-card[data-status='处理中']::before,
+.bl-cards .bl-card[data-status='进行中']::before {
+  background: var(--pm-state-active);
+}
+.bl-cards .bl-card[data-status='待确认']::before,
+.bl-cards .bl-card[data-status='待验收']::before {
+  background: var(--pm-state-pending);
+}
+.bl-cards .bl-card[data-status='已关闭']::before,
+.bl-cards .bl-card[data-status='已完成']::before {
+  background: var(--pm-state-done);
+}
+.bl-cards .bl-card[data-status='已逾期']::before,
+.bl-cards .bl-card[data-status='打回']::before {
+  background: var(--pm-state-danger);
+}
 .bl-cards .bl-card-head {
   display: flex;
   align-items: center;

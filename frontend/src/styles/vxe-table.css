@@ -37,11 +37,20 @@
   --vxe-ui-font-darken-color: var(--pm-ink-ghost);
   --vxe-ui-font-disabled-color: var(--pm-ink-ghost);
 
-  /* 表头：Plane 列表头是 12px/500 三级灰、无底色；背景透明，让白色面板透出来 */
+  /* 表头：Plane 列表头是 12px/500 三级灰、无底色；背景透明，让白色面板透出来。
+     底色改成 --pm-surface-well（凹槽）：表头比正文沉一行，
+     视线扫下来先落在数据上而不是表头上。 */
   --vxe-ui-table-header-font-weight: 500;
   --vxe-ui-table-header-font-color: var(--pm-ink-ghost);
-  --vxe-ui-table-header-background-color: transparent;
-  --vxe-ui-table-row-hover-background-color: var(--pm-surface);
+  --vxe-ui-table-header-background-color: var(--pm-surface-well);
+  --vxe-ui-table-row-hover-background-color: var(--pm-surface-hover);
+
+  /* 行底色：vxe 的数据行底色来自 --vxe-ui-layout-background-color（默认纯白）。
+     深色模式下不覆盖它，数据行会是一条白带、深色文字压在上面 ——
+     整张表看着像嵌了块白板。这里让它跟卡片同一档（surface-card）。 */
+  --vxe-ui-layout-background-color: var(--pm-surface-card);
+  --vxe-ui-table-row-background-color: var(--pm-surface-card);
+  --vxe-ui-table-border-background-color: var(--pm-surface-card);
 
   /* 行高：40px。原来 48px 是为了塞下 44px 的操作按钮，
      现在按钮改用伪元素撑命中区（视觉仍是 28px），行高可以降回来。
@@ -176,7 +185,7 @@
 }
 .vxe-table--render-default .vxe-body--row:hover,
 .vxe-table--render-default .vxe-body--row:hover > .vxe-body--column {
-  background-color: var(--pm-surface);
+  background-color: var(--pm-surface-hover);
 }
 
 /* 自定义 .sort-head 表头：关掉 vxe 自带的上下双箭头与默认 trigger，避免一套表头画两个箭头 */

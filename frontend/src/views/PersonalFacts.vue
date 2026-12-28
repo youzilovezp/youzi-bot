@@ -329,9 +329,6 @@ onMounted(() => {
 .personal-window {
   margin: 0 0 0 auto;
 }
-.note--inline {
-  margin: 0;
-}
 @media (max-width: 640px) {
   .personal-pick {
     flex: 1 1 100%;

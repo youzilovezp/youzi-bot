@@ -137,7 +137,10 @@ async function submit() {
 }
 .vf-note {
   margin: 0;
-  color: var(--pm-ink-2);
+  /* 之前写的是 var(--pm-ink-2) —— 这个 token 全仓从没定义过，
+     于是这条颜色声明是死的，文字退回继承色（深色模式下会偏亮）。
+     说明文字该用最淡档，与 .note 一致。 */
+  color: var(--pm-ink-ghost);
   line-height: 1.6;
 }
 .vf-field {
