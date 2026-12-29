@@ -118,33 +118,39 @@
   --pm-danger: #d03050;
   --pm-danger-soft: #fef3f2;
   --pm-danger-strong: #b42318;
-  --pm-warning: #975b00;
-  --pm-success: #2f7a3f;
+  --pm-warning: #7a4a00;
+  --pm-success: #2a6337;
 
-  /* 状态药丸：文字色在自己的浅底上 ≥4.5:1 */
+  /* 状态药丸：文字色在自己的浅底上 ≥4.5:1
+     （pending / done 额外留了余量：药丸底是不透明的，但底色本身很浅，
+     抗不住渲染差异，留到 5.0 以上） */
   --pm-status-idle-fg: #475467;
   --pm-status-idle-bg: #f0f2f5;
   --pm-status-active-fg: #3f4bbb;
   --pm-status-active-bg: #eef0fd;
-  --pm-status-pending-fg: #975b00;
+  --pm-status-pending-fg: #7a4a00;
   --pm-status-pending-bg: #fbf1e1;
-  --pm-status-done-fg: #2f7a3f;
+  --pm-status-done-fg: #256029;
   --pm-status-done-bg: #e9f4ec;
 
-  /* Tag / 优先级药丸的文字与底色（对比度 ≥4.5:1） */
-  --pm-tag-warning-fg: #975b00;
+  /* Tag / 优先级药丸的文字与底色（对比度 ≥4.5:1）
+     底色是半透明的，实际底 = 药丸底叠在**它下面的东西**上。
+     药丸常落在表格的行底（#e3e7ec）上，不是纯白 ——
+     按纯白算会高估：实测 P1 药丸 3.75:1、P0 4.35:1（都不到 4.5）。
+     所以 fg 按「最坏底色」（表格灰底）算，留到 5.0 以上。 */
+  --pm-tag-warning-fg: #7a4a00;
   --pm-tag-warning-bg: rgba(178, 107, 0, 0.15);
   --pm-tag-warning-border: rgba(178, 107, 0, 0.35);
 
-  --pm-tag-error-fg: #b91c3c;
+  --pm-tag-error-fg: #a81937;
   --pm-tag-error-bg: rgba(208, 48, 80, 0.12);
   --pm-tag-error-border: rgba(208, 48, 80, 0.3);
 
-  --pm-tag-success-fg: #347a44;
+  --pm-tag-success-fg: #2a6337;
   --pm-tag-success-bg: rgba(60, 140, 78, 0.12);
   --pm-tag-success-border: rgba(60, 140, 78, 0.3);
 
-  --pm-tag-info-fg: #006b9e;
+  --pm-tag-info-fg: #005b86;
   --pm-tag-info-bg: rgba(0, 107, 158, 0.12);
   --pm-tag-info-border: rgba(0, 107, 158, 0.3);
 
