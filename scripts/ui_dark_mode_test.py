@@ -458,9 +458,13 @@ def main():
         # 三态循环：跟随系统 → 亮色 → 深色。
         # 从「跟随系统」点两次到深色（第一次到亮色，第二次到深色）。
         # 不能假设起点：清掉存储后默认是 system，所以点两次到 dark。
+        #
+        # 不在这里 reload：下面的 as_user() 会做一次完整导航，
+        # 页面重新挂载时就会读到清空后的偏好。
+        # 多余的 reload 在 WebKit 下会打断正在拉取的模块图
+        # （路由组件是动态 import），报 "Importing a module script failed"。
         pg.evaluate("() => localStorage.removeItem('youzi.theme')")
-        pg.reload()
-        pg.wait_for_timeout(1200)
+        pg.wait_for_timeout(300)
         M.as_user(pg, "admin", "/projects")
         pg.wait_for_timeout(900)
 

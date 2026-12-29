@@ -43,6 +43,7 @@ DEFAULT_SCRIPTS=(
   ui_fresh_lifecycle_test.py
   ui_full_regression.py
   ui_login_flow_test.py
+  ui_light_mode_test.py
   ui_onboarding_test.py
   ui_regression.py
   ui_removed_fields_test.py
