@@ -66,6 +66,36 @@ DARK_TEXT_MAX_L = 0.15
 # 但为了简单统一，抽样到的都按 4.5 判 —— 实测都能过。
 MIN_CONTRAST = 4.5
 
+# JS 侧的颜色解析片段（浏览器里跑的那几处用它）。
+#
+# 为什么单独抽出来：浏览器的 getComputedStyle 会把颜色**规范化**成两种写法之一 ——
+# 老式逗号 'rgb(24, 34, 47)' / 'rgba(217, 160, 90, 0.16)'，
+# 或 CSS Color 4 的现代写法 'rgb(24 34 47)' / 'rgb(217 160 90 / 0.16)'。
+# 只按逗号切分，现代写法会得到 ['217 160 90 / 0.16'] 这种整串，
+# parseFloat 只取到 217、长度又不足 4 —— alpha 被当成 1，
+# 半透明底于是被误判成不透明，合成底色算错、对比度跟着算错。
+#
+# 与 Python 侧的 parse_rgb 保持同一套语义。
+JS_COLOR = """
+    const parseColor = (bg) => {
+        if (!bg) return null;
+        const m = bg.match(/rgba?\\(([^)]+)\\)/);
+        if (!m) return null;
+        let channels = m[1], alpha = null;
+        if (channels.includes('/')) {
+            const [ch, al] = channels.split('/');
+            channels = ch;
+            alpha = parseFloat(al);
+        }
+        const nums = channels.split(/[\\s,]+/).filter(Boolean).map(s => parseFloat(s));
+        if (nums.length < 3 || nums.some(n => Number.isNaN(n))) return null;
+        if (alpha === null || Number.isNaN(alpha)) {
+            alpha = nums.length > 3 ? nums[3] : 1;
+        }
+        return {r: nums[0], g: nums[1], b: nums[2], a: alpha};
+    };
+"""
+
 # 透明的背景色：不是残块（说明该元素没画底色，靠容器统一）。
 TRANSPARENT = ("rgba(0, 0, 0, 0)", "transparent")
 
@@ -174,15 +204,14 @@ def effective_bg(el):
     """
     return el.evaluate(
         """el => {
+            """ + JS_COLOR + """
             let node = el;
             while (node) {
                 const bg = getComputedStyle(node).backgroundColor;
                 if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
                     // 半透明的记下来，继续往上找不透明的底
-                    const m = bg.match(/rgba?\\(([^)]+)\\)/);
-                    const parts = m ? m[1].split(',').map(s => parseFloat(s)) : [];
-                    const alpha = parts.length > 3 ? parts[3] : 1;
-                    if (alpha >= 1) return bg;
+                    const c = parseColor(bg);
+                    if (c && c.a >= 1) return bg;
                 }
                 node = node.parentElement;
             }
@@ -235,6 +264,7 @@ def check_text_contrast(pg, selector, label, page_label, required=True):
         """sel => [...document.querySelectorAll(sel)]
             .slice(0, 6)
             .map(el => {
+                """ + JS_COLOR + """
                 const cs = getComputedStyle(el);
                 // 元素自己的底（可能半透明）
                 const own = cs.backgroundColor;
@@ -242,10 +272,8 @@ def check_text_contrast(pg, selector, label, page_label, required=True):
                 let node = el.parentElement, under = null;
                 while (node) {
                     const bg = getComputedStyle(node).backgroundColor;
-                    const m = bg.match(/rgba?\\(([^)]+)\\)/);
-                    const parts = m ? m[1].split(',').map(s => parseFloat(s)) : [];
-                    const alpha = parts.length > 3 ? parts[3] : 1;
-                    if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent' && alpha >= 1) {
+                    const c = parseColor(bg);
+                    if (c && c.a >= 1 && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
                         under = bg;
                         break;
                     }
