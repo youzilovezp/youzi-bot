@@ -4489,3 +4489,73 @@ page.goto(f"{UI}/login")
 结果 `rgb(232,237,243)` 报「不是浅色」。
 **深色底上的文字必须是浅色** —— `is_light` 的语义是「浅色残块」
 （给大面积底色用的），用在文字上正好相反。
+
+## 登录死循环：`/login?redirect=/login` 出不去（2026-12-29）
+
+### 症状
+
+Chromium 全量回归里 `ui_test_personal_page.py` 偶发失败（41 脚本里出现 1 次，
+单独跑 9 次全绿）。报错是登录后 15 秒仍停在登录页：
+
+```
+Page.wait_for_function: Timeout 15000ms exceeded
+```
+
+真实用户那边就是「点登录没反应」。
+
+### 根因
+
+`Login.vue` 的 `targetPath()` 决定登录成功后去哪，它优先读 URL 上的
+`?redirect=`：
+
+```js
+if (typeof r === 'string' && r.startsWith('/')) return r
+```
+
+而 `main.js` 里任何接口报 401 都会：
+
+```js
+router.replace({ path: '/login', query: { redirect: cur.fullPath } })
+```
+
+**当当前路由已经是 `/login` 时**（登录页自己发的接口报 401 就属于这种），
+`cur.fullPath` 就是 `/login`，于是 URL 变成 `/login?redirect=/login`。
+登录成功后 `targetPath()` 返回 `/login` → `router.replace('/login')` →
+**又回到登录页**，永远出不去。
+
+链条闭合了：一次 401 就能把登录页变成自己的死胡同。
+
+### 修法
+
+`targetPath()` 排除「`/login` 自身」作为跳转目标，落回默认首页。
+判断要精确，只排 `/login`、`/login?…`、`/login#…` —— 用前缀匹配会误伤
+`/logins` 这种同前缀的业务路径。
+
+顺带修掉一个**原本就有的开放重定向**：原判断只要求 `startsWith('/')`，
+而 `//example.com` 是**协议相对 URL**，会被当站内路径跳到外站。现在一并排除。
+
+抽成 `frontend/src/loginTarget.js`（纯函数，可单测），`Login.vue` 调用它。
+新增 `frontend/tests/loginTarget.test.js`（11 个用例）钉死行为。
+
+### 验证
+
+真实浏览器四个场景：
+
+| URL | 登录后落点 |
+|---|---|
+| `/login?redirect=/login` | `/board`（修前卡在 `/login`） |
+| `/login?redirect=/login?redirect=/x` | `/board` |
+| `/login?redirect=/projects` | `/projects`（正常跳转不受影响） |
+| `/login?redirect=//example.com` | `/board`（修前会跳到外站） |
+
+### 教训
+
+**「偶发失败」不要靠猜，要造出触发条件。**
+本次前前后后推演过好几个假设（cookie 没清、logout 竞态、query 残留），
+都被实测否掉 —— 最后是直接访问 `/login?redirect=/login` 才把机制验出来。
+以后遇到「只在特定条件下出现」的问题，先想办法**构造那个条件**，
+再回头验证机制，而不是从日志里反推。
+
+另外，**登录这类「一定会失败」的路径不该只看 HTTP 层**：
+`POST /api/auth/login` 返回 200 只说明后端收到了，前端照样可能
+跳不对地方。断言要落在「最后落到哪个 URL」上。
