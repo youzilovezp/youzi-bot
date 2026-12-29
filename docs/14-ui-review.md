@@ -4268,22 +4268,87 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 
 ---
 
+## 亮色模式逐页覆盖（2026-12-29）
+
+亮色是**默认状态**，用户第一眼就看到，却一直只有深色模式有逐页断言保护。
+新增 `scripts/ui_light_mode_test.py`，断言结构与深色脚本对等，语义翻转：
+
+| 维度 | 深色模式 | 亮色模式 |
+|---|---|---|
+| 页面底 | 必须暗 | 必须亮 |
+| 元素底 | 无浅色残块 | 无深色残块 |
+| 文字对比度 | ≥4.5 | ≥4.5（同） |
+| 原生控件 | 浅色文字 + `color-scheme: dark` | 深色文字 + `color-scheme: light` |
+
+覆盖同样 9 个页面（项目列表 / 看板卡片视图 / 看板表格视图 / 验收页 /
+缺陷页 / 空间页 / 度量页 / 通知页 / 个人页 / 登录页），
+各查它自己特有的元素。**95 / 95 通过**（chromium / firefox / webkit 三引擎）。
+
+### 亮色独有的一类错：深色残块
+
+深色模式的 `.dark` 块覆盖了一批 token。如果某个组件把「深色值」写死
+而不是走 token，切回亮色就会在浅色页面上留下一块深色板。
+亮色脚本查的就是这个：`is_dark_block` 用亮度上限 `DARK_BLOCK_MAX_L = 0.30`
+判「大面积底色暗到不正常」（亮色体系里最低的大面积底色也有 0.85 左右）。
+
+### 断言算法上踩的两个坑
+
+**一、渐变背景认不出来。** 登录页的品牌栏是
+`background: var(--pm-login-aside-bg)`，那个 token 是 `linear-gradient` ——
+`backgroundColor` 是透明的，文字会一路往上找到页面底，
+白字压浅色页面底 = 1.00:1，报出来的是「对比度不够」，
+病灶却在渐变上。改成解析 `backgroundImage` 里的颜色，
+取**最浅**的那个（浅色文字压在渐变最浅处才是最坏情况）。
+
+**二、半透明底色必须合成到下层底色上再算。**
+药丸的底是 `rgba(178,107,0,0.15)`，它压着的不是纯白，
+而是表格的行底 `rgb(227,231,236)`。
+合成后（`rgb(220,212,201)`）再算对比度才是真实值。
+
+### 顺带查出的真缺陷：四种 tag 药丸在灰底上都不达标
+
+亮色下 `--pm-tag-*-fg` 的注释写着「对比度 ≥4.5:1」，
+但那是**按纯白底算的**。药丸常落在表格的行底（`#e3e7ec`）上，不是纯白：
+
+| 药丸 | 原值 | 灰底上的实测 | 改为 | 改后 |
+|---|---|---|---|---|
+| warning | `#975b00` | 3.75 | `#7a4a00` | 5.10 |
+| error | `#b91c3c` | 4.35 | `#a81937` | 5.01 |
+| success | `#347a44` | 3.71 | `#2a6337` | 5.07 |
+| info | `#006b9e` | 4.00 | `#005b86` | 5.06 |
+
+四种**全部**不到 4.5 —— 这是系统性问题，不是单个药丸的疏漏。
+四个 fg 都加深到「最坏底色（表格灰底）上 ≥5.0」，
+留出余量抗渲染差异。
+
+顺带把 `--pm-status-pending-fg` / `--pm-status-done-fg` 也加深了
+（4.92 / 4.68 贴线，留到 5.0 以上）。
+深色模式不受影响（深色下 fg 是浅色，实测 5.24~7.26 全部达标）。
+
+**这是「文档说真话」的一个实例**：注释声称的指标与实际不符，
+而且这个不符是**按纯白算出来的** —— 换成真实底色才暴露。
+
+---
+
 ## 跨浏览器验证（2026-12-29）
 
-深色模式是最容易被 Safari / Firefox 挑出问题的领域 ——
+颜色模式是最容易被 Safari / Firefox 挑出问题的领域 ——
 它们对 `color-scheme`、原生控件绘制、CSS 颜色合成的处理与 Chromium 不一样，
 **Chromium 通过不代表别的引擎通过**。
 
 ### 怎么跑
 
 ```bash
-bash scripts/ui_cross_browser_test.sh              # 三引擎
-bash scripts/ui_cross_browser_test.sh firefox      # 只跑指定引擎
+bash scripts/ui_cross_browser_test.sh                 # 三引擎 × 深色+亮色
+bash scripts/ui_cross_browser_test.sh firefox         # 只跑指定引擎
+bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
+bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
 ```
 
-底层是 `ui_dark_mode_test.py` 加 `--engine`（或环境变量
-`PMTOOL_BROWSER_ENGINE`）—— `ui_browser.py` 的 `launch_browser()`
-原本写死 `pw.chromium`，现在按引擎取 `pw.firefox` / `pw.webkit`。
+底层是 `ui_dark_mode_test.py` / `ui_light_mode_test.py` 加 `--engine`
+（或环境变量 `PMTOOL_BROWSER_ENGINE`）——
+`ui_browser.py` 的 `launch_browser()` 原本写死 `pw.chromium`，
+现在按引擎取 `pw.firefox` / `pw.webkit`。
 
 ⚠️ **Firefox / WebKit 必须在 agent 沙箱外跑**（用 eval 的 host 环境，
 别用 bash 工具）：它们启动时要写自己的安装目录
@@ -4294,30 +4359,32 @@ agent 沙箱只放行 workspace，于是报「Could not find profile folder」
 
 ### 结果
 
-| 引擎 | 版本 | 结果 |
-|---|---|---|
-| chromium | playwright chromium 1248 | 95 / 95 |
-| firefox | Firefox 157.0 | 95 / 95 |
-| webkit | WebKit 27.2 | 95 / 95 |
+| 引擎 | 版本 | 深色 | 亮色 |
+|---|---|---|---|
+| chromium | playwright chromium 1248 | 95 / 95 | 95 / 95 |
+| firefox | Firefox 157.0 | 95 / 95 | 95 / 95 |
+| webkit | WebKit 27.2 | 95 / 95 | 95 / 95 |
 
 **webkit 是 Safari 的开源 WebKit，不是真 Safari。** Safari 独有的外壳行为
 （扩展、App Store、钥匙串）测不到；能测到的恰恰是 Safari 最容易与其它
 浏览器分歧的地方 —— CSS 颜色合成、`color-scheme`、原生表单控件渲染，
-而深色模式全靠这些。
+而颜色模式全靠这些。
 
 ### 新增的原生控件断言
 
 跨浏览器最容易出问题的三类错之一是 `color-scheme` 没生效：
-浏览器会给原生控件（input、select、滚动条）画**亮色外观** ——
-白底黑字浮在深色页面上，特别刺眼。
+浏览器会给原生控件（input、select、滚动条）画与主题相反的外观 ——
+深色页面上浮着白底黑字，或亮色页面上浮着深底浅字，特别刺眼。
 
-所以加了三条断言（登录页的原生 `<input>`）：
+所以两种模式各加了三条断言（登录页的原生 `<input>`）：
 
-- `color-scheme` 生效为 `dark`；
-- 原生输入框**文字是浅色**（实测 `rgb(232,237,243)`）；
-- 原生输入框**插入符不是暗色**（实测 `rgb(74,168,216)`）。
+| 断言 | 深色模式 | 亮色模式 |
+|---|---|---|
+| `color-scheme` 生效 | `dark`（实测 `'dark'`） | `light`（实测 `'light'`） |
+| 原生输入框文字 | 浅色（`rgb(232,237,243)`） | 深色（`rgb(22,24,29)`） |
+| 原生输入框插入符 | 不是暗色（`rgb(74,168,216)`） | 足够深（`rgb(0,107,158)`） |
 
-最后一条用低阈值 `DARK_TEXT_MAX_L = 0.15` 判「不是暗到看不见」，
+深色侧的插入符用低阈值 `DARK_TEXT_MAX_L = 0.15` 判「不是暗到看不见」，
 而不是用 `LIGHT_BLOCK_MAX_L`（0.35）—— 后者是给大面积底色用的，
 强调色 `#4aa8d8` 的 WCAG 相对亮度约 0.34，正好卡在它下面会误报。
 
