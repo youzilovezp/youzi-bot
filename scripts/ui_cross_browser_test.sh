@@ -111,5 +111,5 @@ done
 
 echo
 echo "=== 汇总 ==="
-echo "引擎 ${#ENGINES[@]} 个，模式 $MODE，失败 $fail 个"
+echo "引擎 ${#ENGINES[@]} 个，模式 ${MODE}，失败 $fail 个"
 [ "$fail" -eq 0 ]
