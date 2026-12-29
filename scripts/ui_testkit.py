@@ -203,6 +203,31 @@ def expand_password_form(page) -> None:
             page.wait_for_timeout(400)
 
 
+def _login_probe_for(page) -> dict:
+    """拿到（并在首次调用时挂上）这个页面的登录响应探针。
+
+    探针是一个共享 dict：每次登录前清空，登录响应到达时填 status/body。
+    监听器只挂一次 —— 挂在 page 上，按 url 过滤。
+    """
+    probe = getattr(page, "_pmtool_login_probe", None)
+    if probe is None:
+        probe = {}
+        page._pmtool_login_probe = probe
+
+        def _on_response(resp):
+            if "/api/auth/login" not in resp.url:
+                return
+            try:
+                body = resp.text()[:200]
+            except Exception:
+                body = "<读不出响应体>"
+            probe.clear()
+            probe.update({"status": resp.status, "body": body})
+
+        page.on("response", _on_response)
+    return probe
+
+
 def wait_leave_login(page, timeout_ms: int = 15000, login_probe: dict | None = None) -> None:
     """等登录页跳走（URL 不再含 /login）。
 
@@ -274,17 +299,11 @@ def _login_in_page(page, username: str, password: str) -> None:
     # 后者前端 catch 的是网络异常，提示文案也可能是空的。
     # 有响应码就能一眼分清：200 = 后端收到了但页面没跳走；
     # 没有响应 = 请求没发出去或网络层断了。
-    _last_login_response: dict = {}
-
-    def _on_response(resp):
-        if "/api/auth/login" in resp.url:
-            try:
-                body = resp.text()[:200]
-            except Exception:
-                body = "<读不出响应体>"
-            _last_login_response.update({"status": resp.status, "body": body})
-
-    page.on("response", _on_response)
+    #
+    # 监听器只挂一次（挂在 page 上复用）：每次登录都挂一个会越积越多，
+    # 同一页几十次登录后每个响应都要过几十个回调。
+    probe = _login_probe_for(page)
+    probe.clear()
 
     page.request.post(f"{API}/api/auth/logout", timeout=5000)
     # 回归脚本测的是页面本身，不需要新手引导插一脚：
@@ -345,7 +364,7 @@ def _login_in_page(page, username: str, password: str) -> None:
     # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
     # 点错会走 OAuth 而不是提交表单。
     page.locator("#login-password-submit").click()
-    wait_leave_login(page, login_probe=_last_login_response)
+    wait_leave_login(page, login_probe=probe)
     page.wait_for_timeout(700)
 
 

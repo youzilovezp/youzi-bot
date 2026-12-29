@@ -383,10 +383,22 @@ def main() -> None:
             "() => [...document.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label'))"
         )
         ok(len(aria) >= 3, f"下拉框有可访问名称（{aria[:6]}）")
-        color = page.evaluate("() => getComputedStyle(document.querySelector('.note')).color")
+        # .note 元素不存在时 querySelector 返回 null，
+        # getComputedStyle(null) 会抛 TypeError —— 那会让脚本直接崩掉，
+        # 后面的断言一条都跑不到，测试形同虚设。
+        # 所以取不到就返回 null，由断言自己区分「元素不存在」和「颜色不对」。
+        color = page.evaluate(
+            """() => {
+                const el = document.querySelector('.note');
+                return el ? getComputedStyle(el).color : null;
+            }"""
+        )
         # .note 用 --pm-ink-ghost（#656a6d）；D2 把 global.css 里重复的
         # --pm-text-muted（#6b6b6b）删掉后，这行断言要跟着改。
-        ok(color == "rgb(101, 106, 109)", f".note 次要文字色是 --pm-ink-ghost（实际 {color}）")
+        ok(
+            color == "rgb(101, 106, 109)",
+            f".note 次要文字色是 --pm-ink-ghost（实际 {color or '页面里没有 .note 元素'}）",
+        )
         # 操作按钮的命中区：视觉高度是画布的 28px（画布 buttons 件：
         # height 28px; min-width 48px），但**命中区**要 ≥44×44
         # （WCAG 2.5.5 / gestures 技能）。
