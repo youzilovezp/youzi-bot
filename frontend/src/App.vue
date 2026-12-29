@@ -4,7 +4,12 @@
     :locale="zhCN"
     :date-locale="dateZhCN"
   >
-    <n-message-provider>
+    <!--
+      提示放右下角，不放默认的顶部中央：
+      顶部中央正好压在工具栏的「建项目」这类主操作按钮上（实测截图）。
+      右下角不挡任何主要操作。
+    -->
+    <n-message-provider placement="bottom-right">
       <n-dialog-provider>
         <!-- 把 provider 句柄绑到 feedback.js，任何地方 import 即用 -->
         <FeedbackBridge />
