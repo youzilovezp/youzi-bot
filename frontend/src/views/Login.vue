@@ -13,46 +13,7 @@
     ></canvas>
 
     <div class="login-shell">
-      <aside class="login-aside">
-        <!-- 品牌栏顶部的一道流动光：沿上缘缓慢扫过（reduced-motion 下静止） -->
-        <span class="login-aside-beam" aria-hidden="true"></span>
-
-        <div class="login-aside-brand">
-          <img
-            src="/favicon.svg"
-            alt=""
-            width="40"
-            height="40"
-            class="login-aside-mark"
-          />
-          <div>
-            <div class="login-aside-name">you.zi</div>
-            <div class="login-aside-sub">研发过程管理</div>
-          </div>
-        </div>
-        <p class="login-aside-lead">把小团队的研发过程记清楚。</p>
-        <ul class="login-aside-list">
-          <li>
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7" />
-            </svg>
-            项目、验收、快速跟进问题，一条链路看全
-          </li>
-          <li>
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 13V8.5M8 13V3.5M13 13V6.5" />
-            </svg>
-            只看事实，不给人打分排名
-          </li>
-          <li>
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M3 8.2 6.2 11.4 13 4.6" />
-            </svg>
-            登记错了能改，改了什么查得到
-          </li>
-        </ul>
-        <div class="login-aside-foot">you.zi · 研发过程管理</div>
-      </aside>
+      <LoginAside />
 
       <section class="login-main">
         <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
@@ -175,6 +136,7 @@ import { notify } from '../feedback.js'
 import { resolveLoginTarget, TARGET_KEY } from '../loginTarget.js'
 import { useLoginBackdrop } from '../composables/useLoginBackdrop.js'
 import { enterList } from '../motion.js'
+import LoginAside from '../components/login/LoginAside.vue'
 
 const route = useRoute()
 const router = useRouter()
