@@ -142,6 +142,7 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { resolveAuth, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
+import { resolveLoginTarget, TARGET_KEY } from '../loginTarget.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -163,16 +164,11 @@ const feishuReady = ref(true)
  */
 const feishuProblem = ref('')
 
-const TARGET_KEY = 'pmtool_login_redirect'
-
 /** 已登录的人不该停在登录页：直接送回原来要去的页面 */
 function targetPath() {
-  const r = route.query.redirect
   const saved = sessionStorage.getItem(TARGET_KEY)
   sessionStorage.removeItem(TARGET_KEY)
-  if (typeof r === 'string' && r.startsWith('/')) return r
-  if (saved && saved.startsWith('/')) return saved
-  return '/board'
+  return resolveLoginTarget({ redirect: route.query.redirect, saved })
 }
 
 /** 发起飞书 OAuth：整页跳到 authorize_url（浏览器流程）。 */
