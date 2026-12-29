@@ -4411,6 +4411,43 @@ import 与 fetch 的 CORS 检查比 Chromium / Firefox 严格，
 所以断言里只精确排除这两条文本（且只在 webkit 引擎下排除），
 不放宽其它异常。
 
+#### 触发条件：导航时序（2026-12-29 补）
+
+「根因是 dev server」解释了**为什么只有 dev 环境有**，但没解释
+**为什么同一份代码有时报有时不报**。补一层：触发它的是**导航时序**，
+两种写法（实测，改前各报 1 条，改后 0 条）：
+
+1. `page.goto('/login')` → `page.evaluate(...)` → **再来一次** `page.goto('/login')`：
+   第二次导航打断第一次尚未完成的页面，WebKit 把那个窗口里
+   `Login.vue` onMounted 发出的 `fetch('/api/auth/mode')` 按不透明来源处理，
+   报 `due to access control checks`；
+2. `page.goto(path)` → **紧跟** `page.reload()`：reload 打断 goto 正在拉取的
+   模块图（路由组件是 `component: () => import('./views/X.vue')` 动态 import），
+   报 `Importing a module script failed`。
+
+排查时逐一排除过的（**都不是**根因，别重复走）：
+
+- **后端 CORS 白名单**：`CORS_ORIGINS` 加上隔离栈的 origin 后照样报；
+  实测后端对隔离 origin 正确返回 `access-control-allow-origin`。
+- **origin 不匹配**（Safari 把 `127.0.0.1` 当不透明源）：用 `localhost`
+  打开同一页，报错 URL 仍是写死的 `127.0.0.1`，证伪。
+- **vite 的 HMR 端口**：vite 8 注入的 `@vite/client` 是
+  `serverHost="127.0.0.1:实际端口/"`、`hmrPort=null`，端口跟页面走，没问题
+  （别被 `config.server.port` 读 `FRONTEND_PORT` 而 CLI `--port` 另一个端口
+  这点误导）。
+
+**根治办法是消除触发条件，不是加排除**：
+
+- 清 `localStorage` 改在**导航之前**、在当前业务页上做 ——
+  `localStorage` 按 origin 共享，同源同 tab，对 `/login` 同样生效，
+  不需要第二次 `goto`。清理范围也收窄到只删 `pmtool_session`：
+  原来的 `pmtool_*` 通配会误删 `pmtool_onboarding_enabled`
+  （那是用户在设置里关掉新手引导的开关，切一次身份就被重置）。
+- 去掉 `goto` 后紧跟的 `reload()`。`ui_testkit.as_user()` 里那个 reload
+  本来就没有理由说明（`switch_to()` 里也没有），`goto` 本身已是完整导航。
+
+排除逻辑保留着 —— 它是防御性的，但正常路径下已经不触发。
+
 ### 顺带发现的一个真 bug
 
 第一版断言把「文字是浅色」写反了方向（用了 `not is_light`），

@@ -254,26 +254,30 @@ def _login_in_page(page, username: str, password: str) -> None:
         page.context.clear_cookies()
     except Exception:
         pass
-    page.goto(f"{UI}/login")
-    # 只清会话相关的键，**保留主题偏好**（youzi.theme）。
+    # 清理会话键要**在导航到 /login 之前**做，不能「导航 → evaluate → 再导航」：
+    # 第二次导航会打断第一次导航尚未完成的页面，WebKit 会把那个窗口里
+    # Login.vue onMounted 发出的 fetch('/api/auth/mode') 按不透明来源处理，
+    # 报 "SecurityDomain: ... due to access control checks"。
+    # Chromium / Firefox 对这个窗口宽容，所以只有 WebKit 炸 ——
+    # 实测同一份脚本：双 goto 报错 1 条，单 goto 0 条。
     #
-    # 为什么不能整块 clear：localStorage.clear() 会把主题偏好一起抹掉，
-    # 于是登录后主题回到「跟随系统」（在亮色机器上就是亮色）。
+    # localStorage 是**按 origin 共享**的，所以在当前页（业务页，同一个 origin）
+    # 清理，对 /login 同样生效 —— 不需要多一次导航。
+    # 只删 pmtool_*：localStorage.clear() 会把主题偏好（youzi.theme）一起抹掉，
+    # 于是登录后主题回到「跟随系统」（在亮色机器上就是亮色），
     # 深色模式的回归就靠这个偏好走深色 —— 实测踩过：
     # 一切换身份，后续所有页面的底色都变回亮色，断言集体变红。
-    page.evaluate(
-        """() => {
-            // 只删会话键（pmtool_*），其余（youzi.theme 等偏好）留着。
-            for (const k of Object.keys(window.localStorage)) {
-                if (k.startsWith('pmtool_')) window.localStorage.removeItem(k);
-            }
-            window.sessionStorage.clear();
-        }"""
-    )
+    # 也不能删 pmtool_onboarding_seen：新手引导标记要留着。
+    try:
+        page.evaluate(CLEAR_SESSION_KEYS_JS)
+    except Exception:
+        # 当前页可能还没加载完（首次登录时在空白页上），清不掉也无妨：
+        # 那时 localStorage 本来就是空的。
+        pass
     page.goto(f"{UI}/login")
     # 等表单真的在：登录页渲染完、且没有被 resolveAuth 弹走
     #
-    # 上面注释说的竞态会偶发「#login-username 等待超时」——
+    # 下面注释说的竞态会偶发「#login-username 等待超时」——
     # 旧会话晚到一步，Login.vue 直接 router.replace 弹去业务页。
     # 这里重试一次：再登出、重新进 /login，第二次通常就干净了。
     # 竞态不是我的改动引入的，但它让回归随机红，得在这里兜住。
@@ -315,7 +319,14 @@ def as_user(page, who: str, path: str = "/projects", accounts: dict | None = Non
     _login_in_page(page, acc["username"], acc["password"])
     if path:
         page.goto(f"{UI}{path}")
-        page.reload()
+        # 原来这里紧跟一个 page.reload()，没有注释说明理由（switch_to 也没有）。
+        # 它在 WebKit 下会打断 goto 正在拉取的模块图（路由组件是动态 import），
+        # 报 "TypeError: Importing a module script failed." ——
+        # 同一段代码 Chromium / Firefox 没事，是 WebKit 对被中断的模块加载更严格。
+        #
+        # 不用 reload 的理由：goto 已经是完整导航，页面会重新挂载路由组件，
+        # 数据由各自的接口重新拉。实测去掉 reload 后缺陷页、跟进弹窗在
+        # 三个引擎下都干净，且业务断言一项不少。
         page.wait_for_timeout(1200)
 
 
@@ -387,6 +398,23 @@ def reset_db(timeout_s: int = 40) -> None:
 ONBOARDING_SEEN_JS = (
     "try { localStorage.setItem('pmtool_onboarding_seen', '1'); } catch (e) {}"
 )
+
+# 登录前清会话键（保留主题偏好等其它偏好）。在页面加载前/后执行都可以，
+# 因为 localStorage 按 origin 共享 —— 在业务页清，对 /login 同样生效。
+#
+# 只删 pmtool_session：
+#  - localStorage.clear() 会把主题偏好（youzi.theme）一起抹掉，于是登录后
+#    主题回到「跟随系统」（在亮色机器上就是亮色）——深色模式的回归就靠这个
+#    偏好走深色，实测踩过：一切换身份，后续页面的底色都变回亮色，
+#    断言集体变红。
+#  - pmtool_onboarding_seen 是新手引导标记，要留着（它由 suppress_onboarding
+#    单独写）。
+CLEAR_SESSION_KEYS_JS = """(() => {
+  try {
+    window.localStorage.removeItem('pmtool_session');
+    window.sessionStorage.clear();
+  } catch (e) {}
+})()"""
 
 
 def suppress_onboarding(target) -> None:

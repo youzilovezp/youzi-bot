@@ -63,7 +63,9 @@ def as_user(page, uid: str, path: str) -> None:
     login(page, ACCOUNTS["lead"]["username"], ACCOUNTS["lead"]["password"])
     page.evaluate("() => localStorage.removeItem('pmtool_user_id')")
     page.goto(f"{UI}{path}")
-    page.reload()
+    # 不再紧跟 reload：它会打断 goto 正在拉取的模块图（路由组件是动态 import），
+    # WebKit 下报 "TypeError: Importing a module script failed."，
+    # Chromium / Firefox 没事。goto 本身已是完整导航。
     page.wait_for_timeout(1500)
 
 
@@ -203,7 +205,7 @@ def main() -> None:
 
         # ---------- 看板卡片视图 ----------
         page.goto(f"{UI}/board?view=board")
-        page.reload()
+        # 同上：不紧跟 reload，否则 WebKit 会报模块脚本加载失败。
         page.wait_for_timeout(1600)
         cards = page.locator(".bl-card")
         ok(cards.count() >= 1, f"看板有 {cards.count()} 张卡片")
