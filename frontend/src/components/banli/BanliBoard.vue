@@ -81,7 +81,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { notify } from '../../feedback.js'
 import { FOLLOW_UP_STATUSES, canTransition, nextTransitions } from '../../followUpState.js'
-import { enterList } from '../../motion.js'
+import { enterList, flipFrom } from '../../motion.js'
 import BanliCard from './BanliCard.vue'
 
 const props = defineProps({
@@ -111,13 +111,47 @@ const epoch = ref(0)
 
 const board = reactive(Object.fromEntries(STATUSES.map((s) => [s, []])))
 
+/**
+ * 拖拽的乐观落位：{ fid, to, index }[]。
+ *
+ * 为什么要它：拖完 `syncBoard()` 按**服务端数据**重排，而命令还在途，
+ * 服务端数据里这张卡还在原列 —— 卡片会先弹回原列，等 reload() 回来再跳到目标列。
+ * 用户看到的是「放下 → 弹回 → 再跳过去」两次跳变，比不动更糟。
+ *
+ * 做法：合法转移时先把这张卡**留在用户放下的位置**，等命令结束再按服务端数据核对。
+ * 判据用 pendingIds（父组件在 finally 里摘掉它，成功与失败都会）：
+ * 摘掉时服务端数据已经落地（成功路径先 await reload() 再 finally），
+ * 落点对得上就是确认，对不上就是被拒 —— 两种情况都不需要额外的超时兜底。
+ */
+const optimistic = ref([])
+
 // 筛选（关键词 / 负责人 / 严重度 / 来源）在看板页的统一筛选条里做完了，
 // 这里只管把传进来的 rows 分到各列。
 function syncBoard() {
   for (const s of STATUSES) board[s] = props.rows.filter((r) => r.status === s)
+  for (const o of optimistic.value) {
+    // 服务端已经把它放到目标列：按服务端数据画，乐观项自然失效
+    if (board[o.to].some((r) => r.id === o.fid)) continue
+    const at = board[o.from].findIndex((r) => r.id === o.fid)
+    if (at < 0) continue // 卡片被筛掉或删了：服务端数据里已经没有它
+    const [item] = board[o.from].splice(at, 1)
+    board[o.to].splice(Math.min(o.index, board[o.to].length), 0, item)
+  }
 }
 
 watch(() => props.rows, syncBoard, { immediate: true })
+
+/** 命令结束（成功或失败）后清掉对应的乐观项，卡片回到服务端数据的位置 */
+watch(
+  () => props.pendingIds,
+  (ids) => {
+    if (!optimistic.value.length) return
+    const still = optimistic.value.filter((o) => ids.includes(o.fid))
+    if (still.length === optimistic.value.length) return
+    optimistic.value = still
+    syncBoard()
+  },
+)
 
 /**
  * 卡片入场动效：数据第一次到齐后，卡片从下方 6px 处依次淡入。
@@ -153,14 +187,39 @@ const shownColumns = computed(() =>
   onlyCol.value ? STATUSES.filter((s) => s === onlyCol.value) : STATUSES,
 )
 
-/** 拖拽结束：先按服务端数据重排（清掉 SortableJS 的 DOM 残局），再决定要不要发命令 */
+/**
+ * 拖拽结束：先按服务端数据重排（清掉 SortableJS 的 DOM 残局），再决定要不要发命令。
+ *
+ * 动效上补一段 FLIP：`epoch++` 让整列换 key 重挂载，SortableJS 自己的 150ms 补间
+ * 随旧节点一起销毁 —— 卡片和它挤开的邻居都是「瞬移」到新位置的。
+ * 这里在重挂载**之前**记下所有卡片的位置，重挂载之后用 transform 从旧位置滑过去，
+ * 视觉上就是一次连续的列内重排（见 motion.js 的 flipFrom）。
+ */
 function onDragEnd(e) {
   const fid = e.item?.dataset?.fid
   const to = e.to?.closest?.('[data-col]')?.dataset?.col
+  const from = e.from?.closest?.('[data-col]')?.dataset?.col
+  // 重挂载前记位置：此刻 DOM 是 SortableJS 摆好的样子，也就是用户松手时看到的画面
+  const before = new Map()
+  for (const node of boardWrap.value?.querySelectorAll('.bl-card[data-fid]') ?? []) {
+    before.set(node.dataset.fid, node.getBoundingClientRect())
+  }
   epoch.value += 1
+  const item = fid ? props.rows.find((r) => r.id === fid) : null
+  // 合法转移：先记下用户放下的位置，重排时用它盖过在途的服务端数据（见 optimistic）
+  const legal = Boolean(item) && to && from && item.status !== to && canTransition(item.status, to)
+  if (legal) {
+    // 只数卡片节点：SortableJS 的 DOM 残局里可能混着 ghost / 别的占位元素
+    const siblings = e.to
+      ? Array.from(e.to.querySelectorAll(':scope > .bl-card[data-fid]')).map((n) => n.dataset.fid)
+      : []
+    optimistic.value = [
+      ...optimistic.value.filter((o) => o.fid !== fid),
+      { fid, from, to, index: Math.max(0, siblings.indexOf(fid)) },
+    ]
+  }
   syncBoard()
   if (!fid || !to) return
-  const item = props.rows.find((r) => r.id === fid)
   if (!item || item.status === to) return
   // 拖拽落点必须是状态机能直接到达的列：不能一步到时不强拖（否则落在哪列全靠猜），
   // 明确提示该怎么走，保持与卡片动作按钮完全一致的语义。
@@ -170,5 +229,11 @@ function onDragEnd(e) {
     return
   }
   emit('advance', item, to)
+  // 命令先发出去（不等动画），重挂载完成后再把卡片从旧位置滑到新位置
+  nextTick(() => {
+    for (const node of boardWrap.value?.querySelectorAll('.bl-card[data-fid]') ?? []) {
+      flipFrom(node, before.get(node.dataset.fid))
+    }
+  })
 }
 </script>

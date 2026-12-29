@@ -192,3 +192,29 @@ export function appear(targets) {
     { duration: MOTION.durationFast },
   )
 }
+
+/**
+ * FLIP：从元素**原来的位置**滑到它现在的位置。
+ *
+ * 用来补「vdom 重画把动画打断」的那一段：看板拖拽后整列换 key 重挂载，
+ * SortableJS 自己的 150ms 补间随旧节点一起销毁，卡片是「瞬移」过去的。
+ * 这里在重挂载**之前**记下 rect，重挂载**之后**用 transform 把它从旧位置拉回来，
+ * 再播到 0 —— 视觉上就是一次连续的滑行。
+ *
+ * 只动 transform（合成层，不触发布局）；reduced-motion 下什么都不做，
+ * 卡片直接落在终态。
+ *
+ * @param {Element} el 重挂载后的新节点
+ * @param {DOMRect|{x:number,y:number}} from 旧位置（getBoundingClientRect 的结果）
+ * @returns {object|null} 动画控制句柄；reduced-motion 或位移为 0 时返回 null
+ */
+export function flipFrom(el, from) {
+  if (!el || !from) return null
+  if (prefersReducedMotion()) return null
+  const now = el.getBoundingClientRect()
+  const dx = from.x - now.x
+  const dy = from.y - now.y
+  // 同一位置（没换列 / 落回原位）不播：凭空播一段 0 位移的动画只会闪一下
+  if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return null
+  return animate(el, { x: [dx, 0], y: [dy, 0] }, { duration: MOTION.durationSlow, ease: MOTION.ease })
+}

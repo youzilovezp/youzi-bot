@@ -85,14 +85,45 @@
 `prefersReducedMotion()` 写回终态；`TrendChart` 的 `played` 初始即为 true（`.is-drawn`
 就是终态），CSS 里另有一条媒体查询兜底；登录页 canvas 只画一帧静帧不循环。
 
+### 看板拖拽：修掉「放下 → 弹回 → 再跳过去」
+
+拖拽落位原本有两次跳变。链条是这样的：`onDragEnd` 里 `epoch++` 让整列换 key 重挂载
+（SortableJS 搬过真实 DOM 节点，vdom 不知情，必须整列重画才不会出现同一张卡两列各一份），
+紧接着 `syncBoard()` 按**服务端数据**重排 —— 而命令还在途，服务端数据里这张卡还在原列。
+于是卡片先弹回原列，等 `reload()` 回来再跳到目标列。SortableJS 自己那 150ms 补间
+随旧节点一起销毁，什么都没补上。
+
+两处改动：
+
+1. **乐观落位**（`optimistic` ref）：合法转移时先记下用户放下的位置（`{fid, from, to, index}`），
+   `syncBoard()` 用它盖过在途的服务端数据。清理**不靠超时** —— 用父组件的 `pendingIds`
+   在 `finally` 里摘掉它作为判据（成功路径先 `await reload()` 再 `finally`），
+   摘掉时服务端数据已落地：落点对得上就是确认，对不上就是被拒，两种情况都不需要兜底定时器。
+2. **FLIP**（`motion.js` 的 `flipFrom`）：重挂载**之前**记下所有卡片的 rect，重挂载**之后**
+   用 transform 从旧位置滑到新位置。只动 transform（合成层，不触发布局）。
+
+非法转移不写乐观项、也不发请求：卡片留在原列并提示该怎么走。
+
+**实测**（真实浏览器拖拽，`.bl-card[data-fid]` 逐帧采样）：
+
+| 检查 | 结果 |
+|---|---|
+| 合法拖拽后 720ms 内 12 次采样，卡片所在列 | 12/12 都是目标列，**没有一次弹回原列** |
+| FLIP 是否真在播（而非只是不弹回） | 14 次采样里 11 次 transform 非单位阵；x 位置 275 → 461 → 532 → 545 → 560 → 565 → 566 连续收敛，终态 `transform: none` |
+| 非法拖拽（待处理 → 已关闭） | 卡片留在「待处理」，出了提示，列计数不变 |
+| `prefers-reduced-motion` | 落下 250ms 时 `transform: none` / `opacity: 1`，不播动画 |
+| 控制台 | 零报错 |
+
 ### 缺口（如实）
 
 - **没有做 View Transitions 路由转场**：`document.startViewTransition` 三引擎已全绿
   （Chrome 111 / Safari 18 / Firefox 144），但 router.js 的滚动位置还原逻辑（按锚点
   rAF 轮询到能滚到目标位置为止）与转场叠加需要单独验证，这一轮没碰。
-- **没有做共享布局（`layoutId`）**：motion-v 支持，但看板拖拽走 vue-draggable-plus
-  （SortableJS 搬真实 DOM 节点、vdom 不知情），卡片换列的动画要与 `epoch` 重建机制
-  对齐才能做，没在这一轮动。
+- **没有用 motion-v 的 `layoutId` 共享布局**：看板拖拽走 vue-draggable-plus，
+  SortableJS 搬真实 DOM 节点、vdom 不知情，`layoutId` 认不出「同一个组件换了位置」。
+  改用上面那段手写 FLIP 达到了同样的视觉效果（换列 + 列内重排都连续），
+  但它是**只在拖拽那一刻**触发的补间，不是通用的布局动画 —— 筛选、翻页导致的
+  卡片重排仍然是直接落位。
 - **mcgrapeng 的仓库页几乎全是 fork**（逐个核实过上游与提交记录）：`motion` / `anime` /
   `pixelfx` / `design.md` / `kaneo` / `openproject` 等，`list_commits(author=mcgrapeng)`
   在这些仓库上全部返回空数组。真正自有的 UI 相关仓库是 **Culprit**（Apache-2.0），
