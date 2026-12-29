@@ -4343,6 +4343,11 @@ bash scripts/ui_cross_browser_test.sh                 # 三引擎 × 深色+亮�
 bash scripts/ui_cross_browser_test.sh firefox         # 只跑指定引擎
 bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
 bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
+
+# 全清单（每个脚本 × 每个引擎，40 个脚本 × 3 引擎 = 120 次）
+bash scripts/ui_cross_browser_test.sh --all
+bash scripts/ui_cross_browser_test.sh --all firefox            # 单引擎 × 全清单
+bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚本
 ```
 
 底层是 `ui_dark_mode_test.py` / `ui_light_mode_test.py` 加 `--engine`
@@ -4369,6 +4374,23 @@ agent 沙箱只放行 workspace，于是报「Could not find profile folder」
 （扩展、App Store、钥匙串）测不到；能测到的恰恰是 Safari 最容易与其它
 浏览器分歧的地方 —— CSS 颜色合成、`color-scheme`、原生表单控件渲染，
 而颜色模式全靠这些。
+
+### 全清单跨浏览器（`--all`）
+
+`--all` 跑完整回归清单（40 个脚本 × 3 引擎 = 120 次），三引擎**串行**
+（每个引擎一整套隔离栈，并发会抢 PostgreSQL 连接）。
+
+每个脚本**独占一对端口**、独占一个库 —— 不是所有脚本挤在同一对上：
+同端口对意味着同一个库名，下一个脚本要 DROP 上一个的库，
+库没删干净就会撞车（`建库失败` 或 `database does not exist`）。
+
+| 引擎 | 脚本 | 结果 |
+|---|---|---|
+| chromium | 40 | 全部通过，0 失败 |
+| firefox | 40 | 全部通过，0 失败 |
+| webkit | 40 | 全部通过，0 失败 |
+
+各引擎断言总数一致（同脚本同断言数），说明没有引擎把断言跳过了。
 
 ### 新增的原生控件断言
 
