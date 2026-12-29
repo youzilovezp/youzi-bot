@@ -895,7 +895,7 @@ watch(
   place-items: center;
   background: var(--pm-accent-subtle);
   border: 1px solid var(--pm-accent-soft);
-  color: var(--pm-accent);
+  color: var(--pm-accent-on-tint);
   font-size: var(--pm-text-micro);
   font-weight: 600;
 }

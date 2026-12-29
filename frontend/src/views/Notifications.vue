@@ -276,7 +276,7 @@ onMounted(loadOutbox)
   white-space: nowrap;
 }
 .outbox-dir--in {
-  color: var(--pm-accent);
+  color: var(--pm-accent-on-tint);
   background: var(--pm-accent-subtle);
 }
 .outbox-dir--out {

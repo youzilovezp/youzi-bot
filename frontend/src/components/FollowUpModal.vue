@@ -584,7 +584,7 @@ function onUpdateShow(v) {
   height: 24px;
   border-radius: 6px;
   background: var(--pm-accent-subtle);
-  color: var(--pm-accent);
+  color: var(--pm-accent-on-tint);
 }
 
 /* 状态药丸 */

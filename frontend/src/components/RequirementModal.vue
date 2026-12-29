@@ -229,7 +229,7 @@ async function submit() {
 }
 .req-doc-mode button.active {
   border-color: var(--pm-accent);
-  color: var(--pm-accent);
+  color: var(--pm-accent-on-tint);
   background: var(--pm-accent-subtle);
 }
 .req-doc-input {

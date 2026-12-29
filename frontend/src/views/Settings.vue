@@ -237,7 +237,7 @@ onMounted(async () => {
   border-radius: 10px;
   flex: none;
   background: var(--pm-accent-subtle);
-  color: var(--pm-accent);
+  color: var(--pm-accent-on-tint);
 }
 .settings-kicker {
   margin: 2px 0 0;

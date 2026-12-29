@@ -592,7 +592,7 @@ button.kpi:focus-visible {
 .cell-avatar--accent {
   background: var(--pm-accent-subtle);
   border-color: var(--pm-accent-soft);
-  color: var(--pm-accent);
+  color: var(--pm-accent-on-tint);
 }
 .cell-main {
   font-weight: 500;

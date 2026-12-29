@@ -42,21 +42,21 @@
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
     <div class="kpi-strip health-grid">
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">高优先级问题没关</span>
         <span class="kpi-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
           {{ data.health.open_high_severity }}
         </span>
         <span class="kpi-sub">未关的 P0 / P1 工单与缺陷</span>
       </div>
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">逾期里程碑</span>
         <span class="kpi-value health-value" :class="{ 'health-value--warn': data.health.overdue_milestones > 0 }">
           {{ data.health.overdue_milestones }}
         </span>
         <span class="kpi-sub">过了计划日期还没完成</span>
       </div>
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">停留天数</span>
         <span class="kpi-value health-value">
           {{ data.health.stay_days ?? '—' }}
@@ -360,6 +360,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../../api/index.js'
 import { currentUser } from '../../auth.js'
+import { useSpotlight } from '../../composables/useSpotlight.js'
 import { errorText, notify } from '../../feedback.js'
 import { formatDate, formatDateTime } from '../../utils/format.js'
 import { isStalled, STALL_DAYS } from '../../utils/health.js'

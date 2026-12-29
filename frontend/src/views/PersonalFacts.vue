@@ -59,17 +59,17 @@
       </div>
 
       <div class="kpi-strip">
-        <div class="kpi">
+        <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
           <span class="kpi-label">接手过</span>
           <span class="kpi-value">{{ personal.counts.assignments }}</span>
           <span class="kpi-sub">交接次数</span>
         </div>
-        <div class="kpi">
+        <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
           <span class="kpi-label">在办</span>
           <span class="kpi-value kpi-value--accent">{{ personal.counts.in_hand }}</span>
           <span class="kpi-sub">还没结束的</span>
         </div>
-        <div class="kpi">
+        <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
           <span class="kpi-label">被打回的</span>
           <span class="kpi-value">{{ personal.counts.rejects_attributed }}</span>
           <span class="kpi-sub">他接手的、算在他头上的</span>
@@ -210,6 +210,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import EmptyState from '../components/EmptyState.vue'
+import { useSpotlight } from '../composables/useSpotlight.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
@@ -217,6 +218,7 @@ import { ROLE_LABELS } from '../terms.js'
 import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 
+const { onPointerMove: onSpotlight } = useSpotlight()
 const route = useRoute()
 const router = useRouter()
 const userId = computed(() => route.params.userId || '')

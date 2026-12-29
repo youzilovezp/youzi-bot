@@ -30,7 +30,9 @@
         @click="mineOnly = !mineOnly"
       >
         <span class="kpi-label">我接手的</span>
-        <span class="kpi-value">{{ rolledMyCount }}</span>
+        <span class="kpi-value" :class="{ 'is-rolling': rolledMyCount.rolling }">
+          {{ Math.round(rolledMyCount.value) }}
+        </span>
         <span class="kpi-sub">我当前负责的项目</span>
       </button>
       <button
@@ -42,7 +44,9 @@
         @click="applyKpi('all')"
       >
         <span class="kpi-label">全部项目</span>
-        <span class="kpi-value">{{ rolledAllCount }}</span>
+        <span class="kpi-value" :class="{ 'is-rolling': rolledAllCount.rolling }">
+          {{ Math.round(rolledAllCount.value) }}
+        </span>
         <span class="kpi-sub">当前全部在库项目</span>
       </button>
       <button
@@ -54,8 +58,14 @@
         @click="applyKpi('risk')"
       >
         <span class="kpi-label">有风险的</span>
-        <span class="kpi-value" :class="{ 'kpi-value--danger': summary.risk > 0 }">
-          {{ rolledRisk }}
+        <span
+          class="kpi-value"
+          :class="{
+            'kpi-value--danger': summary.risk > 0,
+            'is-rolling': rolledRisk.rolling,
+          }"
+        >
+          {{ Math.round(rolledRisk.value) }}
         </span>
         <span class="kpi-sub">高优先级问题没关 · 里程碑逾期 · 停滞</span>
       </button>
@@ -68,7 +78,9 @@
         @click="toggleBoardStatus('偏离进度')"
       >
         <span class="kpi-label">偏离进度</span>
-        <span class="kpi-value">{{ rolledOffTrack }}</span>
+        <span class="kpi-value" :class="{ 'is-rolling': rolledOffTrack.rolling }">
+          {{ Math.round(rolledOffTrack.value) }}
+        </span>
         <span class="kpi-sub">看板状态为偏离进度</span>
       </button>
     </div>
@@ -404,6 +416,7 @@ import api from '../api/index.js'
 import EmptyState from '../components/EmptyState.vue'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import { useRollingNumber } from '../composables/useRollingNumber.js'
+import { useSpotlight } from '../composables/useSpotlight.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { boardStatusClass } from '../boardStatus.js'
 import { confirm, errorText, notify } from '../feedback.js'
@@ -716,6 +729,7 @@ const summary = computed(() => {
  * 数字直接跳过去会让人怀疑「是不是筛错了」，滚一下就清楚了。
  *
  * 首次不滚（useRollingNumber 的 watch 不 immediate），从 0 滚会像在加载。 */
+const { onPointerMove: onSpotlight } = useSpotlight()
 const rolledMyCount = useRollingNumber(() => myProjectCount.value)
 const rolledAllCount = useRollingNumber(() => allRows.value.length)
 const rolledRisk = useRollingNumber(() => summary.value.risk)

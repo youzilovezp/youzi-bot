@@ -332,19 +332,24 @@ onMounted(load)
   margin: 0 0 var(--pm-gap-12);
   line-height: 1.6;
 }
+/* Bento 网格：列数由可用宽度决定（auto-fit），主卡跨 2 列。
+ *
+ * 为什么不是写死 4 列：4 张卡里 1 张主卡（占 2 格）一共是 5 格，
+ * 写死 4 列会排成「3 + 1」—— 第二行只剩一张卡、右边空三格。
+ * auto-fit 在 1440 宽下正好给 5 列（内容宽 ~1136px / 最小 200px），
+ * 5 格一行排满；窗口变窄时自然折成 2 行，dense 保证不留空洞。
+ */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-auto-flow: dense;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+}
 .tm-n-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--pm-gap-12);
-}
-.tm-n-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--pm-gap-12) var(--pm-gap-16);
-  background: var(--pm-ground);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-card);
 }
 .tm-table {
   width: 100%;
@@ -358,9 +363,16 @@ onMounted(load)
   border-bottom: 1px solid var(--pm-line);
 }
 .tm-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--pm-surface-sunken);
   font-size: var(--pm-text-caption);
   font-weight: 500;
   color: var(--pm-ink-soft);
+}
+.tm-table tbody tr:hover td {
+  background: var(--pm-surface-hover);
 }
 .tm-table .num {
   text-align: right;
@@ -375,11 +387,16 @@ onMounted(load)
   line-height: 1.6;
 }
 @media (max-width: 980px) {
-  .stat-grid {
+  .bento {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .tm-n-grid {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .bento {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

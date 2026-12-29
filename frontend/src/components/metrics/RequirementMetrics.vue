@@ -144,6 +144,20 @@ onMounted(load)
 </script>
 
 <style scoped>
+/* Bento 网格：列数由可用宽度决定（auto-fit），主卡跨 2 列。
+ *
+ * 为什么不是写死 4 列：4 张卡里 1 张主卡（占 2 格）一共是 5 格，
+ * 写死 4 列会排成「3 + 1」—— 第二行只剩一张卡、右边空三格。
+ * auto-fit 在 1440 宽下正好给 5 列（内容宽 ~1136px / 最小 200px），
+ * 5 格一行排满；窗口变窄时自然折成 2 行，dense 保证不留空洞。
+ */
+.bento {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-auto-flow: dense;
+  gap: var(--pm-gap-12);
+  margin-bottom: var(--pm-gap-16);
+}
 .req-note {
   margin: 0 0 var(--pm-gap-16);
   line-height: 1.6;

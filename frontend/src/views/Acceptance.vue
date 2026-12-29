@@ -50,24 +50,24 @@
     </div>
 
     <div class="kpi-strip" aria-label="验收轮次摘要">
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">全部轮次</span>
         <span class="kpi-value">{{ summary.total }}</span>
         <span class="kpi-sub">待验收 + 已出结论的</span>
       </div>
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">待验收</span>
         <span class="kpi-value kpi-value--accent">{{ summary.pending }}</span>
         <span class="kpi-sub">等验收人判结论</span>
       </div>
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">已超时</span>
         <span class="kpi-value" :class="{ 'kpi-value--danger': summary.overdue > 0 }">
           {{ summary.overdue }}
         </span>
         <span class="kpi-sub">超过约定时间还没判</span>
       </div>
-      <div class="kpi">
+      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
         <span class="kpi-label">已结束</span>
         <span class="kpi-value">{{ summary.closed }}</span>
         <span class="kpi-sub">已通过或已打回</span>
@@ -246,6 +246,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
+import { useSpotlight } from '../composables/useSpotlight.js'
 import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
@@ -257,6 +258,7 @@ import VerifyFollowUpModal from '../components/VerifyFollowUpModal.vue'
 import EmptyState from '../components/EmptyState.vue'
 import { currentUser } from '../auth.js'
 
+const { onPointerMove: onSpotlight } = useSpotlight()
 const route = useRoute()
 const router = useRouter()
 
