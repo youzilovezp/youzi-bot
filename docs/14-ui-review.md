@@ -4448,6 +4448,41 @@ import 与 fetch 的 CORS 检查比 Chromium / Firefox 严格，
 
 排除逻辑保留着 —— 它是防御性的，但正常路径下已经不触发。
 
+#### 还有第二份登录流程：`ui_regression.py` 自己复制了一份
+
+`ui_testkit.as_user()` 改了之后，`ui_regression.py` **并没有跟着受益** ——
+它第 68 行的 `login_page()` 自己写了一遍登录流程：
+
+```python
+page.goto(f"{UI}/login")
+page.evaluate("() => localStorage.clear()")
+page.goto(f"{UI}/login")      # ← 同样的「连续两次导航」
+```
+
+同一个根因、同一处触发条件，只是抄在了另一个文件里。
+改法也不能照抄 `ui_testkit` 的「在当前业务页 evaluate」：
+`ui_regression.py` 的第一件事是 `page.request.post(.../auth/logout)`，
+此时当前页可能还是 `about:blank` —— 无 origin 的文档读 `localStorage`
+会抛 `SecurityError`（实测报 `Access is denied for this document`）。
+
+最终用 **`context.add_init_script`**：在页面脚本执行前清掉 `localStorage`，
+于是只需要**一次**导航，既避开 `about:blank`，也避开连续导航：
+
+```python
+page.context.add_init_script("() => { try { localStorage.clear(); } catch (e) {} }")
+page.goto(f"{UI}/login")
+```
+
+`init script` 只对**注册之后**的导航生效，注册前的那次导航不受影响 ——
+所以注册完紧接着的这一次 `goto` 就是干净的登录页。
+
+:::important 教训
+「根因修复」只对**用了同一个入口**的调用方有效。
+搜一遍调用点：谁自己抄了那份流程，谁就是漏网的。
+本例里是两个文件各有一份登录逻辑（`ui_testkit.as_user` 与
+`ui_regression.login_page`），前者修了后者不会自动跟着好。
+:::
+
 ### 顺带发现的一个真 bug
 
 第一版断言把「文字是浅色」写反了方向（用了 `not is_light`），

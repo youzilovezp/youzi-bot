@@ -73,8 +73,21 @@ def login_page(page, who: str) -> None:
     """
     acc = ACCOUNTS[who]
     page.request.post(f"{API}/api/auth/logout", timeout=5000)
-    page.goto(f"{UI}/login")
-    page.evaluate("() => localStorage.clear()")
+    # 清登录态用 init script：在**页面脚本执行前**清掉 localStorage，
+    # 这样只需要一次导航。
+    #
+    # 原来这里是 goto(/login) → evaluate(localStorage.clear()) → 再 goto(/login)，
+    # 第二次导航会打断第一次正在加载的模块图（路由组件是动态 import），
+    # WebKit 下报 CORS 与「Importing a module script failed」。
+    #
+    # 为什么不能用 page.evaluate 清：首次调用时当前页可能是 about:blank，
+    # 无 origin 的文档读 localStorage 会抛 SecurityError；
+    # 而 goto 到 /login 再 evaluate 清理、然后还要再 goto 一次，
+    # 又回到「连续两次导航」的老问题。
+    #
+    # init script 只对**后续**导航生效（注册之前的导航不受影响），
+    # 所以注册后紧接着的这一次 goto(/login) 就是干净的登录页。
+    page.context.add_init_script("() => { try { localStorage.clear(); } catch (e) {} }")
     page.goto(f"{UI}/login")
     page.wait_for_timeout(400)
     expand_password_form(page)
