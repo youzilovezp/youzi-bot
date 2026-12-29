@@ -370,6 +370,9 @@ import ProjectMembers from '../../components/ProjectMembers.vue'
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
+/** KPI 卡的聚光与描边辉光：指针位置写 CSS 变量，样式在 primitives.css */
+const { onPointerMove: onSpotlight } = useSpotlight()
+
 const data = ref(null)
 /** 还没解除的阻塞项数（summary 上的数字，已解除的不算） */
 const openBlockers = computed(

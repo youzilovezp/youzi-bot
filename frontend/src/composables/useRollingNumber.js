@@ -3,7 +3,7 @@
  *
  * 用法：
  *   const shown = useRollingNumber(() => stats.total)
- *   // 模板：{{ shown }}
+ *   // 模板：{{ Math.round(shown.value) }}，滚的时候挂 :class="{ 'is-rolling': shown.rolling }"
  *
  * 为什么不用指令（v-roll-number 之类）：
  *   指令会直接改元素的 textContent，而 Vue 的虚拟 DOM 也会把模板里的值
@@ -18,17 +18,23 @@
  *
  * reduced-motion：直接落到新值，不播（见 motion.js 的 animateNumber）。
  */
-import { ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import { animateNumber } from '../motion.js'
 
 /**
  * @param {function} source 返回目标数字的函数（通常是一个 computed）
  * @param {object} [opts]
- * @param {number} [opts.duration] 滚动时长（ms）
- * @returns {import('vue').Ref<number>} 当前应当显示的数字
+ * @param {number} [opts.duration] 滚动时长（秒）
+ * @returns {{value: number, rolling: boolean}} 当前应当显示的数字 + 是否正在滚
+ *
+ * 返回 reactive 包一层而不是裸 ref：调用方写 `shown.value` / `shown.rolling`
+ * 两个字段都能在模板里直接读（reactive 会解包内层的 ref），不用套两层。
+ * 但**不能解构**（`const { value } = useRollingNumber(...)`）—— 解构会丢响应性。
  */
 export function useRollingNumber(source, opts = {}) {
   const shown = ref(source())
+  /** 滚动中：给元素挂 .is-rolling（数字滚的时候短暂提亮，滚完落回墨色） */
+  const rolling = ref(false)
   let animation = null
 
   // watch 默认不在首次触发（没有 immediate），所以第一次被调用时
@@ -38,12 +44,22 @@ export function useRollingNumber(source, opts = {}) {
     if (next === shown.value) return
 
     animation?.pause?.()
-    animation = animateNumber({ v: shown.value }, shown.value, next, (v) => {
-      shown.value = v
-    }, () => {
-      shown.value = next
-    }, { duration: opts.duration })
+    rolling.value = true
+    animation = animateNumber(
+      shown.value,
+      next,
+      (v) => {
+        shown.value = v
+      },
+      () => {
+        shown.value = next
+        rolling.value = false
+      },
+      { duration: opts.duration },
+    )
+    // reduced-motion / from === to 时 animateNumber 直接落终态并返回 null，
+    // 上面的 onDone 已经跑过（rolling 已复位），这里不用再管。
   })
 
-  return shown
+  return reactive({ value: shown, rolling })
 }

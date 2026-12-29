@@ -82,17 +82,27 @@ def main():
             "度量页说清数的是什么（需求统计口径）",
         )
 
-        # 4. .note 降到 caption 档（12px），且颜色仍是 --pm-ink-ghost
+        # 4. .note 降到 caption 档（12px），且颜色仍走 --pm-ink-ghost。
+        # 断言 token 而不是具体色值：塞一个探针元素读 var(--pm-ink-ghost) 的计算色
+        # 再与 .note 比（2026-12-29 换色板后，写死 rgb 会误报）。
         note = pg.evaluate(
             """() => {
                 const el = document.querySelector('.note')
                 if (!el) return null
                 const s = getComputedStyle(el)
-                return { fontSize: s.fontSize, color: s.color }
+                const probe = document.createElement('span')
+                probe.style.color = 'var(--pm-ink-ghost)'
+                document.body.appendChild(probe)
+                const want = getComputedStyle(probe).color
+                probe.remove()
+                return { fontSize: s.fontSize, color: s.color, want }
             }"""
         )
         M.ok(note and note["fontSize"] == "12px", f".note 降到 caption 档 12px（{note}）")
-        M.ok(note and note["color"] == "rgb(101, 106, 109)", f".note 仍是 --pm-ink-ghost（{note}）")
+        M.ok(
+            note and note["color"] == note["want"],
+            f".note 走 --pm-ink-ghost（{note['color'] if note else None} / token {note['want'] if note else None}）",
+        )
 
         # 5. 统一帮助入口：侧栏「口径说明」按钮 → 弹窗含全部口径
         link = pg.locator(".sider-help .help-link")

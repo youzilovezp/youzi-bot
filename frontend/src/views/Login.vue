@@ -1,7 +1,22 @@
 <template>
   <div class="login-page">
+    <!--
+      背景动效层：缓慢漂移的光点连线网格（见 composables/useLoginBackdrop.js）。
+      纯装饰 → aria-hidden；pointer-events:none → 不挡表单的点击。
+      画不出来时（没有 2D context）supported=false，这个 canvas 就不挂载。
+    -->
+    <canvas
+      v-if="backdrop.supported.value"
+      ref="canvasRef"
+      class="login-backdrop"
+      aria-hidden="true"
+    ></canvas>
+
     <div class="login-shell">
       <aside class="login-aside">
+        <!-- 品牌栏顶部的一道流动光：沿上缘缓慢扫过（reduced-motion 下静止） -->
+        <span class="login-aside-beam" aria-hidden="true"></span>
+
         <div class="login-aside-brand">
           <img
             src="/favicon.svg"
@@ -17,9 +32,24 @@
         </div>
         <p class="login-aside-lead">把小团队的研发过程记清楚。</p>
         <ul class="login-aside-list">
-          <li>项目、验收、快速跟进问题，一条链路看全</li>
-          <li>只看事实，不给人打分排名</li>
-          <li>登记错了能改，改了什么查得到</li>
+          <li>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7" />
+            </svg>
+            项目、验收、快速跟进问题，一条链路看全
+          </li>
+          <li>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 13V8.5M8 13V3.5M13 13V6.5" />
+            </svg>
+            只看事实，不给人打分排名
+          </li>
+          <li>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 8.2 6.2 11.4 13 4.6" />
+            </svg>
+            登记错了能改，改了什么查得到
+          </li>
         </ul>
         <div class="login-aside-foot">you.zi · 研发过程管理</div>
       </aside>
@@ -143,6 +173,8 @@ import api from '../api/index.js'
 import { resolveAuth, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 import { resolveLoginTarget, TARGET_KEY } from '../loginTarget.js'
+import { useLoginBackdrop } from '../composables/useLoginBackdrop.js'
+import { enterList } from '../motion.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -163,6 +195,10 @@ const feishuReady = ref(true)
  * 那是「后端版本对不上」，不是「凭据没配」—— 提示成后者会让人白找管理员。
  */
 const feishuProblem = ref('')
+
+/** 背景动效层（光点连线网格）。画不出来时 supported=false，canvas 不挂载。 */
+const canvasRef = ref(null)
+const backdrop = useLoginBackdrop(canvasRef)
 
 /** 已登录的人不该停在登录页：直接送回原来要去的页面 */
 function targetPath() {
@@ -230,6 +266,13 @@ onMounted(async () => {
       '飞书登录不可用：连不上服务端（/api/auth/mode 请求失败）。' +
       '请检查后端是否在运行，或用下方账号密码登录。'
   }
+
+  // 入场编排：品牌栏与表单依次浮现（reduced-motion 下 enterList 直接落终态）。
+  // 只在还没被弹走时播 —— 上面 resolveAuth 命中就 return 了，页面已不在。
+  enterList(document.querySelectorAll('.login-aside > *, .login-main > *'), {
+    delay: 0.05,
+    stagger: 0.045,
+  })
 })
 
 async function submit() {
@@ -272,36 +315,77 @@ async function submit() {
   justify-content: center;
   padding: var(--pm-gap-32) var(--pm-gap-24);
   box-sizing: border-box;
-  background:
-    radial-gradient(520px 320px at 12% 8%, var(--pm-accent-subtle), transparent 70%),
-    radial-gradient(480px 300px at 88% 92%, var(--pm-line-soft), transparent 70%),
-    var(--pm-canvas);
+  background: var(--pm-surface-base);
+  overflow: hidden;
 }
-/* 左右分栏：左边品牌与产品主张（强调色实底），右边登录操作 */
+
+/* 背景动效层：铺满、置底、不拦点击。
+ * 顶部叠一层页面地的渐隐，让动效在靠近边缘时淡出。 */
+.login-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+.login-page::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 90% at 50% 0%,
+    transparent 30%,
+    var(--pm-surface-base) 100%
+  );
+}
+
+/* 左右分栏：左边品牌与产品主张（不透明底 + 品牌渐变），右边登录操作 */
 .login-shell {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 380px) minmax(0, 440px);
   width: 100%;
   max-width: 820px;
-  background: var(--pm-ground);
+  background: var(--pm-surface-card);
   border: 1px solid var(--pm-line);
   border-radius: var(--pm-radius-xl);
   box-shadow: var(--pm-shadow-popover);
   overflow: hidden;
 }
+
+/* 品牌栏：**必须有一个不透明的 background-color**（深/浅色回归读的是
+ * getComputedStyle(...).backgroundColor，透明会被判成「没画底色」而漏检）；
+ * 渐变与网格纹理都叠在 background-image 上。 */
 .login-aside {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--pm-gap-16);
   padding: var(--pm-gap-32) var(--pm-gap-28);
-  /* 深色下强调色更亮（#4aa8d8），直接拿来做渐变会变成一块刺眼的亮蓝。
-     用 --pm-login-aside-bg 一个 token 承载：亮色是强调色渐变，
-     深色是深蓝渐变（见 styles/global.css 的 .dark 段）。 */
-  background: var(--pm-login-aside-bg);
+  background-color: var(--pm-login-aside-solid);
+  /* 图层顺序：CSS 里**第一层画在最上面**。网格纹理必须在渐变之前写，
+   * 否则它被不透明的渐变盖住、整块看不见（2026-12-29 实测：纹理写反了，
+   * 品牌栏是一片纯色）。 */
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      var(--pm-login-grid) 0 1px,
+      transparent 1px 28px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      var(--pm-login-grid) 0 1px,
+      transparent 1px 28px
+    ),
+    var(--pm-login-aside-bg);
   color: var(--pm-login-aside-fg);
   overflow: hidden;
 }
+/* 右下角一团柔光：把视线往表单方向带 */
 .login-aside::after {
   content: '';
   position: absolute;
@@ -310,14 +394,35 @@ async function submit() {
   width: 300px;
   height: 300px;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--pm-accent-soft), transparent 68%);
-  opacity: 0.28;
+  background: radial-gradient(circle, var(--pm-login-glow), transparent 68%);
   pointer-events: none;
 }
 .login-aside > * {
   position: relative;
   z-index: 1;
 }
+
+/* 沿上缘流动的一道光：24s 一个周期，只在 brand 栏内扫过 */
+.login-aside-beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--pm-login-beam), transparent);
+  background-size: 200% 100%;
+  animation: login-beam 24s linear infinite;
+  pointer-events: none;
+}
+@keyframes login-beam {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
 .login-aside-brand {
   display: flex;
   align-items: center;
@@ -326,7 +431,7 @@ async function submit() {
 .login-aside-mark {
   flex: none;
   padding: 4px;
-  background: var(--pm-ground);
+  background: var(--pm-surface-card);
   border-radius: var(--pm-radius-lg);
   box-sizing: border-box;
 }
@@ -338,7 +443,7 @@ async function submit() {
 }
 .login-aside-sub {
   font-size: var(--pm-text-caption);
-  opacity: 0.85;
+  color: var(--pm-login-aside-sub);
 }
 .login-aside-lead {
   margin: var(--pm-gap-10) 0 0;
@@ -348,24 +453,33 @@ async function submit() {
 }
 .login-aside-list {
   margin: 0;
-  padding-left: 1.1em;
+  padding: 0;
+  list-style: none;
   display: flex;
   flex-direction: column;
   gap: var(--pm-gap-10);
   font-size: var(--pm-text-caption);
-  line-height: 1.65;
-  opacity: 0.92;
+  line-height: 1.6;
+  color: var(--pm-login-aside-fg);
 }
-.login-aside-list li::marker {
-  color: var(--pm-accent-soft);
+.login-aside-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--pm-gap-8);
+}
+.login-aside-list svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--pm-login-aside-sub);
 }
 .login-aside-foot {
   margin-top: auto;
   font-size: var(--pm-text-micro);
   letter-spacing: 0.08em;
-  opacity: 0.65;
+  color: var(--pm-login-aside-sub);
   text-transform: uppercase;
 }
+
 .login-main {
   display: flex;
   flex-direction: column;
@@ -452,6 +566,18 @@ async function submit() {
   }
   .login-aside {
     display: none;
+  }
+  /* 窄屏没有品牌栏，背景动效再淡一档：表单是唯一的主角 */
+  .login-backdrop {
+    opacity: 0.5;
+  }
+}
+
+/* reduced-motion：流动光停在原位（全局媒体查询已把动画压到 0.01ms，
+ * 但无限动画压到 1 次后仍会停在终态 —— 这里显式停掉更确定）。 */
+@media (prefers-reduced-motion: reduce) {
+  .login-aside-beam {
+    animation: none;
   }
 }
 </style>

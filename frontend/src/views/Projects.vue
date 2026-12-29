@@ -23,9 +23,10 @@
       <button
         v-if="myProjectCount > 0"
         type="button"
-        class="kpi kpi--button"
+        class="kpi kpi--button pm-spotlight pm-glow-edge"
         :class="{ 'kpi--selected': mineOnly }"
         :aria-pressed="mineOnly"
+        @pointermove="onSpotlight"
         @click="mineOnly = !mineOnly"
       >
         <span class="kpi-label">我接手的</span>
@@ -34,9 +35,10 @@
       </button>
       <button
         type="button"
-        class="kpi kpi--button"
+        class="kpi kpi--button pm-spotlight pm-glow-edge"
         :class="{ 'kpi--selected': !hasActiveFilters }"
         :aria-pressed="!hasActiveFilters"
+        @pointermove="onSpotlight"
         @click="applyKpi('all')"
       >
         <span class="kpi-label">全部项目</span>
@@ -45,9 +47,10 @@
       </button>
       <button
         type="button"
-        class="kpi kpi--button kpi--risk"
+        class="kpi kpi--button kpi--risk pm-spotlight pm-glow-edge"
         :class="{ 'kpi--selected': isKpiActive('risk'), 'kpi--risk-alert': summary.risk > 0 }"
         :aria-pressed="isKpiActive('risk')"
+        @pointermove="onSpotlight"
         @click="applyKpi('risk')"
       >
         <span class="kpi-label">有风险的</span>
@@ -58,9 +61,10 @@
       </button>
       <button
         type="button"
-        class="kpi kpi--button"
+        class="kpi kpi--button pm-spotlight pm-glow-edge"
         :class="{ 'kpi--selected': boardStatusFilter === '偏离进度' }"
         :aria-pressed="boardStatusFilter === '偏离进度'"
+        @pointermove="onSpotlight"
         @click="toggleBoardStatus('偏离进度')"
       >
         <span class="kpi-label">偏离进度</span>

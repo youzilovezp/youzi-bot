@@ -795,16 +795,29 @@ def main():
             f"登录页：页面底是深色（{login_bg}）",
         )
 
-        # 品牌栏：深色下应是深蓝渐变，不是刺眼的亮蓝
+        # 品牌栏：深色下应是深蓝渐变，不是刺眼的亮蓝。
+        # 底色必须**不透明**：之前它是纯渐变（backgroundColor 透明），
+        # `not is_light(transparent)` 恒真，这条断言等于没写。
         aside_bg = pg.evaluate(
             """() => {
                 const el = document.querySelector('.login-aside');
-                return el ? getComputedStyle(el).backgroundColor : null;
+                if (!el) return null;
+                const cs = getComputedStyle(el);
+                return { bg: cs.backgroundColor, image: cs.backgroundImage };
             }"""
         )
+        aside_rgb = parse_rgb(aside_bg["bg"]) if aside_bg else None
         M.ok(
-            aside_bg is not None and not is_light(aside_bg),
-            f"登录页：品牌栏不是浅色块（{aside_bg}）",
+            aside_rgb is not None and aside_rgb[3] >= 1,
+            f"登录页：品牌栏有不透明底色（{aside_bg['bg'] if aside_bg else '元素不存在'}）",
+        )
+        M.ok(
+            aside_rgb is not None and not is_light(aside_bg["bg"]),
+            f"登录页：品牌栏不是浅色块（{aside_bg['bg'] if aside_bg else '—'}）",
+        )
+        M.ok(
+            bool(aside_bg) and "gradient" in aside_bg["image"],
+            f"登录页：品牌栏有渐变层（{aside_bg['image'][:60] if aside_bg else '—'}）",
         )
 
         # 品牌栏上的文字要看得清（浅底深字 → 深底浅字）

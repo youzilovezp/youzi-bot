@@ -195,14 +195,22 @@ def check_text_contrast(pg, selector, label, page_label, required=True):
     """
     samples = pg.evaluate(
         """sel => {
-            // 渐变背景：backgroundColor 是透明的，真正的底在 backgroundImage 里。
+            // 渐变背景：backgroundColor 可能是不透明底色，真正的纹理在
+            // backgroundImage 里（登录页品牌栏 = 不透明底 + 渐变 + 网格纹理）。
             //
-            // 登录页的品牌栏就是这种（background: var(--pm-login-aside-bg)，
-            // 那个 token 是 linear-gradient）。不认渐变的话，文字会一路
-            // 往上找到页面底 —— 白字压浅色页面底 = 1.00:1，
+            // 不认渐变的话，文字会一路往上找到页面底 —— 白字压浅色页面底 = 1.00:1，
             // 报出来的是「对比度不够」，病灶却在渐变上（实测踩过）。
             //
-            // 渐变里取**最浅**的那个颜色：浅色文字压在渐变最浅处才是最坏情况。
+            // 渐变里取**最浅**的那个色标：浅色文字压在渐变最浅处才是最坏情况。
+            // **但要按 alpha 合成**：品牌栏叠了三层背景（渐变 + 两层 6% 的网格纹理），
+            // 直接拿 rgba(255,255,255,0.06) 的 RGB 当底色（忽略 alpha）会得到纯白，
+            // 白字压纯白 = 1.00:1 —— 报出来的病灶是假的（2026-12-29 实测踩过）。
+            const parseRgba = s => {
+                const parts = (s || '').match(/[\\d.]+/g) || [];
+                if (parts.length < 3) return null;
+                return [+parts[0], +parts[1], +parts[2], parts.length > 3 ? +parts[3] : 1];
+            };
+            const toRgb = c => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
             const lum = c => {
                 const f = v => {
                     v /= 255;
@@ -210,34 +218,50 @@ def check_text_contrast(pg, selector, label, page_label, required=True):
                 };
                 return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
             };
-            // 从 backgroundImage 里解析出所有颜色，返回最浅的那个
-            const lightestOf = cs => {
+            const over = (fg, bg) => [
+                Math.round(fg[0] * fg[3] + bg[0] * (1 - fg[3])),
+                Math.round(fg[1] * fg[3] + bg[1] * (1 - fg[3])),
+                Math.round(fg[2] * fg[3] + bg[2] * (1 - fg[3])),
+            ];
+            // 一层背景里最浅的色标（rgba，保留 alpha）
+            const lightestOfLayer = layer => {
+                const stops = (layer.match(/rgba?\\([^)]+\\)/g) || []).map(parseRgba).filter(Boolean);
+                if (!stops.length) return null;
+                stops.sort((a, b) => lum(b) - lum(a));
+                return stops[0];
+            };
+            // 元素实际画出来的最坏底色：不透明 backgroundColor 打底，
+            // backgroundImage 的各层**从下往上**叠（CSS 里第一层画在最上面，
+            // 所以要倒序遍历）。每层取最浅色标再按 alpha 合成。
+            const effectiveOf = cs => {
                 const img = cs.backgroundImage || '';
-                if (!img || img === 'none' || !img.includes('gradient')) return null;
-                const rgbIn = img.match(/rgba?\\([^)]+\\)/g) || [];
-                const parsed = rgbIn.map(s => {
-                    const parts = s.match(/[\\d.]+/g) || [];
-                    return parts.length >= 3
-                        ? [ +parts[0], +parts[1], +parts[2] ]
-                        : null;
-                }).filter(Boolean);
-                if (!parsed.length) return null;
-                parsed.sort((a, b) => lum(b) - lum(a));
-                const c = parsed[0];
-                return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+                const base = parseRgba(cs.backgroundColor);
+                const hasBase = base && base[3] >= 1;
+                if (!img || img === 'none' || !img.includes('gradient')) {
+                    return hasBase ? toRgb(base) : null;
+                }
+                // 没有不透明底色时按白底兜底（页面底不会比这更透）
+                let acc = hasBase ? base.slice(0, 3) : [255, 255, 255];
+                const layers = img.split(/,(?![^(]*\\))/).map(s => s.trim()).filter(Boolean);
+                for (let i = layers.length - 1; i >= 0; i -= 1) {
+                    const stop = lightestOfLayer(layers[i]);
+                    if (!stop) continue;
+                    acc = stop[3] >= 1 ? stop.slice(0, 3) : over(stop, acc);
+                }
+                return toRgb(acc);
             };
             return [...document.querySelectorAll(sel)]
                 .slice(0, 6)
                 .map(el => {
                     const cs = getComputedStyle(el);
                     const own = cs.backgroundColor;
-                    // 自己有渐变就用渐变，否则用 backgroundColor
-                    const ownColor = lightestOf(cs) || own;
+                    // 自己有渐变就用合成后的渐变，否则用 backgroundColor
+                    const ownColor = effectiveOf(cs) || own;
                     // 往上找第一个不透明底（或渐变）
                     let node = el.parentElement, under = null;
                     while (node) {
                         const ncs = getComputedStyle(node);
-                        const grad = lightestOf(ncs);
+                        const grad = effectiveOf(ncs);
                         if (grad) { under = grad; break; }
                         const bg = ncs.backgroundColor;
                         const m = bg.match(/rgba?\\(([^)]+)\\)/);
@@ -705,16 +729,30 @@ def main():
             f"登录页：页面底是浅色（{login_bg}）",
         )
 
-        # 品牌栏：亮色下是浅色渐变，不是深色块
+        # 品牌栏：**故意是深底浅字**的品牌面（两个主题下都是），
+        # 所以「不是深色残块」这条对它不成立 —— 它本来就深。
+        #
+        # 2026-12-29 之前品牌栏是纯渐变（backgroundColor 透明），上面那条
+        # `not is_dark_block(aside_bg)` 读到 rgba(0,0,0,0)、判成「不是深色块」
+        # 就过了 —— 断言形同虚设。现在品牌栏有不透明底色，真正该守的是：
+        #   1. 底色必须不透明（透明的底等于没画，文字对比度无从保证）；
+        #   2. 品牌栏上的文字对比度 ≥ 4.5:1（下面那组断言）。
         aside_bg = pg.evaluate(
             """() => {
                 const el = document.querySelector('.login-aside');
-                return el ? getComputedStyle(el).backgroundColor : null;
+                if (!el) return null;
+                const cs = getComputedStyle(el);
+                return { bg: cs.backgroundColor, image: cs.backgroundImage };
             }"""
         )
+        aside_rgb = parse_rgb(aside_bg["bg"]) if aside_bg else None
         M.ok(
-            aside_bg is not None and not is_dark_block(aside_bg),
-            f"登录页：品牌栏不是深色块（{aside_bg}）",
+            aside_rgb is not None and aside_rgb[3] >= 1,
+            f"登录页：品牌栏有不透明底色（{aside_bg['bg'] if aside_bg else '元素不存在'}）",
+        )
+        M.ok(
+            bool(aside_bg) and "gradient" in aside_bg["image"],
+            f"登录页：品牌栏有渐变层（{aside_bg['image'][:60] if aside_bg else '—'}）",
         )
 
         # 品牌栏上的文字要看得清（浅底深字 → 深底浅字）

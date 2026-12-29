@@ -36,42 +36,32 @@
     </p>
 
     <!-- 核心三指标：接手数 / 一次通过率 / 平均验收轮次（T5 的验收标准） -->
-    <section class="stat-grid" aria-label="团队核心指标">
-      <div class="stat-card">
-        <span class="stat-label">接手数</span>
-        <span class="stat-value tabular-nums">{{ data.assignment_count?.value ?? '—' }}</span>
-        <span class="stat-sub">期内新建立的接手记录</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">一次通过率</span>
-        <span class="stat-value tabular-nums">{{ pctText(data.first_pass_rate) }}</span>
-        <span class="stat-sub">
-          第一轮就过的项目 ÷ 期内提交的项目
-          <template v-if="data.first_pass_rate?.denominator">
-            （{{ data.first_pass_rate.numerator }}/{{ data.first_pass_rate.denominator }}）
-          </template>
-        </span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">平均验收轮次</span>
-        <span class="stat-value tabular-nums">{{ numText(data.avg_acceptance_rounds?.value) }}</span>
-        <span class="stat-sub">
-          只统计已通过项目
-          <template v-if="data.avg_acceptance_rounds?.sample_size">
-            （样本 {{ data.avg_acceptance_rounds.sample_size }}）
-          </template>
-        </span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">返工率</span>
-        <span class="stat-value tabular-nums">{{ pctText(data.rework_rate) }}</span>
-        <span class="stat-sub">
-          打回轮次 ÷ 验收总轮次
-          <template v-if="data.rework_rate?.denominator">
-            （{{ data.rework_rate.numerator }}/{{ data.rework_rate.denominator }}）
-          </template>
-        </span>
-      </div>
+    <section class="bento" aria-label="团队核心指标">
+      <BentoCard
+        label="接手数"
+        :value="data.assignment_count?.value ?? '—'"
+        sub="期内新建立的接手记录"
+      />
+      <BentoCard
+        label="一次通过率"
+        :value="pctText(data.first_pass_rate)"
+        :sub="firstPassSub"
+        hero
+        tone="accent"
+        :progress="data.first_pass_rate?.value ?? null"
+      />
+      <BentoCard
+        label="平均验收轮次"
+        :value="numText(data.avg_acceptance_rounds?.value)"
+        :sub="roundsSub"
+      />
+      <BentoCard
+        label="返工率"
+        :value="pctText(data.rework_rate)"
+        :sub="reworkSub"
+        :tone="(data.rework_rate?.value ?? 0) > 0 ? 'warn' : 'plain'"
+        :progress="data.rework_rate?.value ?? null"
+      />
     </section>
 
     <!-- N 次内通过率：与一次通过率的分母不同（只看已通过项目），分开摆 -->
@@ -83,16 +73,15 @@
         分母是期内已通过的项目（一次通过率的分母是「期内提交的项目」，两者不同，别混）。
       </p>
       <div class="tm-n-grid">
-        <div v-for="n in [2, 3]" :key="n" class="tm-n-item">
-          <span class="stat-label">{{ n }} 次内通过</span>
-          <span class="stat-value tabular-nums">{{ pctText(data.within_n_pass_rate?.[`n${n}`]) }}</span>
-          <span class="stat-sub">
-            <template v-if="data.within_n_pass_rate?.[`n${n}`]?.denominator">
-              {{ data.within_n_pass_rate[`n${n}`].numerator }}/{{ data.within_n_pass_rate[`n${n}`].denominator }}
-            </template>
-            <template v-else>—</template>
-          </span>
-        </div>
+        <BentoCard
+          v-for="n in [2, 3]"
+          :key="n"
+          :label="`${n} 次内通过`"
+          :value="pctText(data.within_n_pass_rate?.[`n${n}`])"
+          :sub="withinNSub(n)"
+          tone="done"
+          :progress="data.within_n_pass_rate?.[`n${n}`]?.value ?? null"
+        />
       </div>
     </section>
 
@@ -202,6 +191,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import api from '../../api/index.js'
+import BentoCard from './BentoCard.vue'
 import { errorText } from '../../feedback.js'
 import { formatDateTime } from '../../utils/format.js'
 
@@ -258,6 +248,33 @@ function pctText(m) {
 
 function daysText(v) {
   return v == null ? '—' : `${Number(v).toFixed(1)} 天`
+}
+
+/**
+ * Bento 卡的副标题是纯字符串属性（不是插槽），所以口径说明在这里拼好。
+ * 分母 / 样本量仍然来自同一份 data —— 不硬编码。
+ */
+const firstPassSub = computed(() => {
+  const m = data.value.first_pass_rate
+  const base = '第一轮就过的项目 ÷ 期内提交的项目'
+  return m?.denominator ? `${base}（${m.numerator}/${m.denominator}）` : base
+})
+
+const roundsSub = computed(() => {
+  const m = data.value.avg_acceptance_rounds
+  return m?.sample_size ? `只统计已通过项目（样本 ${m.sample_size}）` : '只统计已通过项目'
+})
+
+const reworkSub = computed(() => {
+  const m = data.value.rework_rate
+  const base = '打回轮次 ÷ 验收总轮次'
+  return m?.denominator ? `${base}（${m.numerator}/${m.denominator}）` : base
+})
+
+/** 「N 次内通过」的副标题：分母（已通过项目数）与分子都来自同一份数据。 */
+function withinNSub(n) {
+  const m = data.value.within_n_pass_rate?.[`n${n}`]
+  return m?.denominator ? `${m.numerator}/${m.denominator}` : '—'
 }
 
 async function load() {

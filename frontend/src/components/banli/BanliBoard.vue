@@ -126,7 +126,7 @@ watch(() => props.rows, syncBoard, { immediate: true })
  * 每次都重播会让整个看板闪一下，反而看不清当前状态。
  * 用 firstLoaded 记住是不是第一次。
  *
- * 初始态不靠 CSS：anime.js 的 opacity: [0, 1] 会在播放时自己设起始值，
+ * 初始态不靠 CSS：motion-v 的 opacity: [0, 1] 会在播放时自己设起始值，
  * 所以不需要「先藏起来再放出来」那套。CSS 里若写 opacity: 0，
  * 脚本一旦没跑起来卡片就永远看不见 —— 不能拿可见性去换动效。
  *

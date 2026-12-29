@@ -387,17 +387,28 @@ def main() -> None:
         # getComputedStyle(null) 会抛 TypeError —— 那会让脚本直接崩掉，
         # 后面的断言一条都跑不到，测试形同虚设。
         # 所以取不到就返回 null，由断言自己区分「元素不存在」和「颜色不对」。
-        color = page.evaluate(
+        #
+        # 断言的是「.note 用的是 --pm-ink-ghost 这个 token」，不是某个具体色值：
+        # 做法是塞一个探针元素（color: var(--pm-ink-ghost)）读它的计算色，
+        # 再与 .note 的计算色比。2026-12-29 视觉重做换了整套色板，
+        # 写死 rgb(101,106,109) 会把「token 换了值」误报成「note 没走 token」。
+        # 要抓的错（note 硬编码了别的色、没走 token）这个断言照样抓得住。
+        note_color = page.evaluate(
             """() => {
                 const el = document.querySelector('.note');
-                return el ? getComputedStyle(el).color : null;
+                if (!el) return null;
+                const probe = document.createElement('span');
+                probe.style.color = 'var(--pm-ink-ghost)';
+                document.body.appendChild(probe);
+                const want = getComputedStyle(probe).color;
+                probe.remove();
+                return { got: getComputedStyle(el).color, want };
             }"""
         )
-        # .note 用 --pm-ink-ghost（#656a6d）；D2 把 global.css 里重复的
-        # --pm-text-muted（#6b6b6b）删掉后，这行断言要跟着改。
         ok(
-            color == "rgb(101, 106, 109)",
-            f".note 次要文字色是 --pm-ink-ghost（实际 {color or '页面里没有 .note 元素'}）",
+            note_color is not None and note_color["got"] == note_color["want"],
+            f".note 次要文字色走 --pm-ink-ghost（实际 {note_color['got'] if note_color else '页面里没有 .note 元素'}"
+            f"，token 是 {note_color['want'] if note_color else '—'}）",
         )
         # 操作按钮的命中区：视觉高度是画布的 28px（画布 buttons 件：
         # height 28px; min-width 48px），但**命中区**要 ≥44×44

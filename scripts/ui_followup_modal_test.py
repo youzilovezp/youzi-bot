@@ -124,15 +124,26 @@ def main() -> None:
         )
         page.mouse.move(5, 5)
         page.wait_for_timeout(400)
+        # 断言「主按钮走 --pm-accent 这个 token」，不是某个具体色值：
+        # 塞探针元素读 var(--pm-accent) 的计算色再比。
+        # 2026-12-29 视觉重做把强调色从 #006b9e 换成 azure，写死 rgb 会误报；
+        # 要抓的错（主按钮硬编码别的色、主题覆盖没生效）照样抓得住。
         accent = page.evaluate(
             """() => {
               const btn = document.querySelector('.n-modal .n-button--primary-type');
-              return btn ? getComputedStyle(btn).backgroundColor : null;
+              if (!btn) return null;
+              const probe = document.createElement('span');
+              probe.style.color = 'var(--pm-accent)';
+              document.body.appendChild(probe);
+              const want = getComputedStyle(probe).color;
+              probe.remove();
+              return { got: getComputedStyle(btn).backgroundColor, want };
             }"""
         )
         ok(
-            accent == "rgb(0, 107, 158)",
-            f"主按钮是 Plane 强调色 #006b9e（实得 {accent}）",
+            accent is not None and accent["got"] == accent["want"],
+            f"主按钮走 --pm-accent（实得 {accent['got'] if accent else '弹窗里没有主按钮'}"
+            f"，token 是 {accent['want'] if accent else '—'}）",
         )
         h = page.evaluate(
             """() => {

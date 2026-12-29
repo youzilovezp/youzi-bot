@@ -7,9 +7,15 @@ import 'vxe-table/es/style.css'
 // vxe-table 的变量覆盖层：必须在 vxe 的样式之后导入，
 // 把表格拉进与正文同一套字体/字号/配色（详见文件头注释）。
 import './styles/vxe-table.css'
+// 字体自托管（OFL-1.1），不走 CDN：正文 Inter Variable，编号/代码 Geist Mono Variable。
 import '@fontsource-variable/inter/wght.css'
-import './styles/global.css'
+import '@fontsource-variable/geist-mono/wght.css'
+// 样式三层，顺序即层级：token → 原子原语 → 页面级通用块。
+// plane.css 必须最先（后两层全靠 var(--pm-*) 拼出来），primitives 在 global 之前
+// （global 里的页面块会覆盖同名原语，例如 .kpi 的过渡）。
 import './styles/plane.css'
+import './styles/primitives.css'
+import './styles/global.css'
 // 看板（板栗看板式）视图的视觉层：只在 .bl-* 类上生效，不碰 plane 的 token
 import './styles/banli.css'
 import './styles/banli-views.css'

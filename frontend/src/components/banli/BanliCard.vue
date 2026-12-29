@@ -6,13 +6,14 @@
        「不通过」是退回那一步（tone='default'）：单独标成 danger，且不直接执行——
        它要写打回原因、要提醒重开次数会 +1，所以发给父级开确认弹窗。 -->
   <article
-    class="bl-card"
+    class="bl-card pm-spotlight pm-glow-edge"
     :class="{ 'bl-card--pending': pending }"
     :data-fid="item.id"
     :data-status="item.status"
     :aria-busy="pending ? 'true' : undefined"
     role="group"
     :aria-label="cardLabel"
+    @pointermove="onPointerMove"
   >
     <div class="bl-card-head">
       <span class="bl-card-code">{{ shortCode }}</span>
@@ -102,7 +103,11 @@ import { computed } from 'vue'
 import { formatDateCompact } from '../../utils/format.js'
 import { severityHint, REOPEN_COUNT_HELP } from '../../terms.js'
 import { actionsFor, isRejectAction, terminalNote } from '../../followUpState.js'
+import { useSpotlight } from '../../composables/useSpotlight.js'
 import UndoButton from '../UndoButton.vue'
+
+/** 聚光与描边辉光的指针位置（写 CSS 变量，样式本身在 primitives.css） */
+const { onPointerMove } = useSpotlight()
 
 const props = defineProps({
   /** 工单对象（/api/follow-ups 的形状） */

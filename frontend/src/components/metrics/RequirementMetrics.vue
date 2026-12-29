@@ -5,28 +5,36 @@
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
-    <!-- 需求统计：处理时长 / 测试打回 / 打回问题 -->
-    <section class="stat-grid" aria-label="需求概览">
-      <div class="stat-card">
-        <span class="stat-label">需求总数</span>
-        <span class="stat-value tabular-nums">{{ stats.total }}</span>
-        <span class="stat-sub">进行中 {{ stats.doing }} 条 · 已完成 {{ stats.done }} 条</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">平均处理时长</span>
-        <span class="stat-value tabular-nums">{{ daysText(stats.avg_handle_days) }}</span>
-        <span class="stat-sub">已完成的需求：完成 − 创建</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">测试打回</span>
-        <span class="stat-value tabular-nums">{{ stats.reject_count }}</span>
-        <span class="stat-sub">打回率 {{ rateText }}</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">打回问题</span>
-        <span class="stat-value tabular-nums">{{ stats.rejected_issue_count }}</span>
-        <span class="stat-sub">平均每条需求 {{ avgIssuesText }} 个</span>
-      </div>
+    <!--
+      需求统计：处理时长 / 测试打回 / 打回问题。
+      Bento：需求总数是主卡（跨两列，带「已完成占比」进度条），
+      其余三张是次卡 —— 主次在视觉尺寸上分开，不再四张平铺。
+    -->
+    <section class="bento" aria-label="需求概览">
+      <BentoCard
+        label="需求总数"
+        :value="stats.total"
+        :sub="`进行中 ${stats.doing} 条 · 已完成 ${stats.done} 条`"
+        hero
+        tone="accent"
+        :progress="doneRatio"
+      />
+      <BentoCard
+        label="平均处理时长"
+        :value="daysText(stats.avg_handle_days)"
+        sub="已完成的需求：完成 − 创建"
+      />
+      <BentoCard
+        label="测试打回"
+        :value="stats.reject_count"
+        :sub="`打回率 ${rateText}`"
+        :tone="stats.reject_count > 0 ? 'warn' : 'plain'"
+      />
+      <BentoCard
+        label="打回问题"
+        :value="stats.rejected_issue_count"
+        :sub="`平均每条需求 ${avgIssuesText} 个`"
+      />
     </section>
 
     <p class="note req-note">
@@ -77,6 +85,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import api from '../../api/index.js'
+import BentoCard from './BentoCard.vue'
 import { errorText } from '../../feedback.js'
 
 const loading = ref(false)
@@ -113,6 +122,12 @@ const avgIssuesText = computed(() => {
   return v == null ? '—' : Number(v).toFixed(2)
 })
 
+/** 主卡进度条：已完成占比。分母是需求总数（口径与上面的数字同源）。 */
+const doneRatio = computed(() => {
+  const t = stats.value.total || 0
+  return t ? stats.value.done / t : null
+})
+
 async function load() {
   loading.value = true
   error.value = null
@@ -144,10 +159,18 @@ onMounted(load)
   text-align: left;
   border-bottom: 1px solid var(--pm-line);
 }
+/* 表头吸顶：表格在面板里滚，滚到表头时它不该滚走 */
 .req-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--pm-surface-sunken);
   font-size: var(--pm-text-caption);
   font-weight: 500;
   color: var(--pm-ink-soft);
+}
+.req-table tbody tr:hover td {
+  background: var(--pm-surface-hover);
 }
 .req-table .num {
   text-align: right;
@@ -158,8 +181,13 @@ onMounted(load)
   font-size: var(--pm-text-caption);
 }
 @media (max-width: 980px) {
-  .stat-grid {
+  .bento {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .bento {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

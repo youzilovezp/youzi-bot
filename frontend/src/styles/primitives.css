@@ -1,0 +1,271 @@
+/* 基础元素与原子组件层。
+ *
+ * 2026-12-29 重做时从 plane.css 里拆出来：plane.css 现在只放 token
+ * （颜色/字阶/圆角/阴影/动效），这里放「由 token 拼出来的原子样式」，
+ * primitives.css 之后才是页面级样式。分层的判据是**改哪个文件不需要看另一个**：
+ * 换配色只动 plane.css，换组件形态只动这里。
+ *
+ * 视觉方向（Instrument）：静止时平（靠底色深浅分层），光与动效是状态。
+ */
+
+/* ── 基础排版 ─────────────────────────────────────────────────────── */
+body {
+  font-family: var(--pm-font);
+  font-weight: 450;
+  color: var(--pm-ink);
+  background: var(--pm-surface-base);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  font-family: var(--pm-font);
+  color: var(--pm-ink);
+  line-height: 1.4;
+}
+
+h1,
+h2 {
+  font-size: var(--pm-text-page-lg);
+  font-weight: 600;
+  margin-bottom: var(--pm-gap-12);
+  letter-spacing: -0.02em;
+}
+
+h3 {
+  font-size: var(--pm-text-page);
+  font-weight: 600;
+  margin-bottom: var(--pm-gap-8);
+}
+
+h4 {
+  font-size: var(--pm-text-card-title);
+  font-weight: 600;
+  margin-bottom: var(--pm-gap-4);
+}
+
+/* 面板：贴面容器，靠底色与线分层，不给阴影 */
+.pm-panel {
+  background: var(--pm-surface-card);
+  border: 1px solid var(--pm-line);
+  border-radius: var(--pm-radius-card);
+  box-shadow: var(--pm-shadow-panel);
+}
+
+/* 表格操作区的小按钮最小宽度 */
+.action-cell .n-button {
+  min-width: var(--pm-control-min-w);
+}
+
+/* ── 状态小圆点 ───────────────────────────────────────────────────── */
+.pm-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.pm-dot--待处理 { background: var(--pm-state-idle); }
+.pm-dot--处理中 { background: var(--pm-state-active); }
+.pm-dot--待确认 { background: var(--pm-state-pending); }
+.pm-dot--已关闭 { background: var(--pm-state-done); }
+
+/* 严重度：只影响小圆点，不大面积填色 */
+.pm-dot--P0 { background: var(--pm-state-danger); }
+.pm-dot--P1 { background: var(--pm-state-pending); }
+.pm-dot--P2 { background: var(--pm-state-active); }
+.pm-dot--P3 { background: var(--pm-state-idle); }
+
+/* ── 状态药丸 ─────────────────────────────────────────────────────── */
+.pm-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: var(--pm-text-caption);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.pm-status-pill--待处理 {
+  color: var(--pm-status-idle-fg);
+  background: var(--pm-status-idle-bg);
+}
+.pm-status-pill--处理中 {
+  color: var(--pm-status-active-fg);
+  background: var(--pm-status-active-bg);
+}
+.pm-status-pill--待确认 {
+  color: var(--pm-status-pending-fg);
+  background: var(--pm-status-pending-bg);
+}
+.pm-status-pill--已关闭 {
+  color: var(--pm-status-done-fg);
+  background: var(--pm-status-done-bg);
+}
+
+/* 优先级药丸：P0 红 / P1 橙 / P2 蓝 / P3 灰 */
+.pm-prio--P0 {
+  color: var(--pm-tag-error-fg);
+  background: var(--pm-tag-error-bg);
+  border-color: var(--pm-tag-error-border);
+}
+.pm-prio--P1 {
+  color: var(--pm-tag-warning-fg);
+  background: var(--pm-tag-warning-bg);
+  border-color: var(--pm-tag-warning-border);
+}
+.pm-prio--P2 {
+  color: var(--pm-tag-info-fg);
+  background: var(--pm-tag-info-bg);
+  border-color: var(--pm-tag-info-border);
+}
+.pm-prio--P3 {
+  color: var(--pm-tag-default-fg);
+  background: var(--pm-tag-default-bg);
+  border-color: var(--pm-tag-default-border);
+}
+
+/* ── 光感原子（2026-12-29 新增）─────────────────────────────────────
+ * 全部靠 CSS 变量驱动，JS 只写 --pm-mx / --pm-my（指针位置）。
+ * 数据表面（表格/列表/看板列）不用玻璃 —— 见 plane.css 的 Glass Boundary Rule。
+ */
+
+/* 聚光：指针位置照亮的一圈柔光，落在卡片上。
+ * --pm-mx / --pm-my 由 useSpotlight 写入（px），缺省时落在左上角。 */
+.pm-spotlight {
+  position: relative;
+}
+.pm-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--pm-dur-slow) var(--pm-ease);
+  background: radial-gradient(
+    var(--pm-spotlight-size) circle at var(--pm-mx, 20%) var(--pm-my, 0%),
+    var(--pm-spotlight),
+    transparent 70%
+  );
+}
+.pm-spotlight:hover::before,
+.pm-spotlight:focus-within::before {
+  opacity: 1;
+}
+
+/* 描边辉光：只亮卡片朝指针的那一道边。用 mask 把渐变裁成 1px 环。 */
+.pm-glow-edge {
+  position: relative;
+}
+.pm-glow-edge::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--pm-dur-slow) var(--pm-ease);
+  background: radial-gradient(
+    320px circle at var(--pm-mx, 20%) var(--pm-my, 0%),
+    var(--pm-glow-accent-strong),
+    transparent 65%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.pm-glow-edge:hover::after,
+.pm-glow-edge:focus-within::after {
+  opacity: 1;
+}
+
+/* 玻璃：只给 chrome（侧栏 / 顶栏 / 浮层 / 筛选器）。
+ * backdrop-filter 在大表格 + 滚动容器上很贵，铺在数据表面上会持续重绘。 */
+.pm-glass {
+  background: var(--pm-glass-bg);
+  border: 1px solid var(--pm-glass-border);
+  box-shadow: var(--pm-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--pm-glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--pm-glass-blur)) saturate(1.4);
+}
+
+/* 品牌渐变：给主操作与登录页品牌栏 */
+.pm-grad-brand {
+  background-image: var(--pm-grad-brand);
+}
+
+/* 环境光：页面顶部一束很淡的光，交代「光源在上」 */
+.pm-ambient {
+  background-image: var(--pm-grad-ambient);
+}
+
+/* ── 数字滚动 ───────────────────────────────────────────────────────
+ * 数字是度量工具的主角：等宽避免刷新时左右跳，变化时才滚。 */
+.tabular-nums,
+.stat-value,
+.kpi-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 变化时的强调：数字从旧值滚到新值时短暂提亮，滚完落回墨色。
+ * 靠 class 切换（.is-rolling），不靠 JS 逐帧改颜色。 */
+.is-rolling {
+  color: var(--pm-accent);
+  transition: color var(--pm-dur-slow) var(--pm-ease);
+}
+
+/* ── 页面入场 ───────────────────────────────────────────────────────
+ * 只淡入不位移：父元素一旦有非 none 的 transform，内部所有 position:sticky
+ * 都会相对动画容器而不是滚动区吸顶。 */
+@keyframes pm-page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 浮层入场：极小的缩放 + 淡入（浮层是「本来就在那儿，只是刚出现」） */
+@keyframes pm-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── reduced-motion：更少更温和，不是零 ────────────────────────────
+ * 颜色 / 透明度反馈保留，位移与缩放去掉；循环动画压到 1 次
+ * （只压时长会让无限动画空转）。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .pm-spotlight::before,
+  .pm-glow-edge::after {
+    transition: none;
+  }
+}

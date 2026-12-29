@@ -719,32 +719,49 @@ watch(
 <style>
 .app-layout {
   height: 100vh;
+  background: var(--pm-surface-base);
 }
 
-.app-layout {
-  background: var(--pm-canvas);
-}
-
+/* 侧栏是 chrome 层（不是数据表面），所以允许玻璃与光：
+ * 底色半透明 + 模糊，内容区滚动的卡片会从它背后透过去一点。
+ * 表格/列表/看板列不这么做 —— 背后有几百行字的表面必须不透明。 */
 .app-sider {
-  background: var(--pm-sidebar);
+  position: relative;
+  background: var(--pm-glass-bg);
   border-right-color: var(--pm-line) !important;
-  /* 侧栏是 chrome 层：比画布略亮一档 + 一条边，让它和内容区明确分开。
-     原来侧栏与画布几乎同色，只靠 1px 线分，看起来像两块贴在一起的灰。 */
   box-shadow: 1px 0 0 var(--pm-line);
+  -webkit-backdrop-filter: blur(var(--pm-glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--pm-glass-blur)) saturate(1.4);
+}
+
+/* 侧栏顶部一束品牌光：交代「光源在上」，把视线引到品牌与第一组导航 */
+.app-sider::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 240px;
+  pointer-events: none;
+  background: radial-gradient(
+    260px 180px at 20% 0%,
+    var(--pm-glow-accent),
+    transparent 70%
+  );
 }
 
 .app-sider .n-layout-sider-scroll-container {
   height: 100%;
+  position: relative;
+  z-index: 1;
 }
 
-/* 品牌区：52px 顶栏（与 Plane 的 workspace 栏同高），28px 图标 + 两行字 */
+/* 品牌区：52px 顶栏，28px 图标 + 两行字 */
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
   height: 52px;
   padding: 0 14px;
-  border-bottom: 1px solid var(--pm-line-soft);
+  border-bottom: 1px solid var(--pm-line-subtle);
 }
 .brand-mark {
   width: 28px;
@@ -773,8 +790,8 @@ watch(
   white-space: nowrap;
 }
 
-/* 菜单：Plane 侧栏节奏 —— 32px 行、13px 字、6px 圆角；
- * 选中态是中性浅底 + 主墨色（不再用蓝底 + 左侧蓝条，那是旧后台模板的写法）。 */
+/* 菜单：32px 行、13px 字、6px 圆角。
+ * 选中态是淡蓝底 + 主墨色 + 左侧 2px 强调色竖条。 */
 .app-menu {
   flex: 1;
   min-height: 0;
@@ -957,9 +974,9 @@ watch(
   outline-offset: 2px;
 }
 
-/* 主内容区：冷灰画布 + 统一留白 */
+/* 主内容区：页面地 + 统一留白 */
 .app-content {
-  background: var(--pm-canvas);
+  background: var(--pm-surface-base);
 }
 .main-content {
   box-sizing: border-box;
@@ -968,19 +985,11 @@ watch(
   padding: var(--pm-gap-24) var(--pm-gap-32) var(--pm-gap-40);
   outline: none;
 }
-/* 页面入场只淡入不位移：父元素一旦有非 none 的 transform，内部所有
- * position:sticky（看板页头、吸顶工具栏）都会相对这个动画容器而不是滚动区吸顶，
- * 且 `animation-fill-mode: both` 结束后 transform 仍保留。 */
+/* 页面入场只淡入不位移（keyframes 在 primitives.css）：
+ * 父元素一旦有非 none 的 transform，内部所有 position:sticky
+ * （看板页头、吸顶工具栏）都会相对这个动画容器而不是滚动区吸顶。 */
 .main-content > * {
   animation: pm-page-in 180ms var(--pm-ease) both;
-}
-@keyframes pm-page-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 /* 看板 / 空间页：自带通栏页头与内边距，不套 main 的 32px 外框 */
 .main-content.main-content--flush {

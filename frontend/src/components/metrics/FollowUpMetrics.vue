@@ -16,30 +16,37 @@
       <n-button size="small" @click="load">重试</n-button>
     </div>
 
-    <!-- 四张数：总数 / 已完成 / 未来 1 天内到期 / 已逾期 -->
-    <section class="stat-grid" aria-label="需求交付概览">
-      <div class="stat-card">
-        <span class="stat-label">需求总数</span>
-        <span class="stat-value tabular-nums">{{ stats.total }}</span>
-        <span class="stat-sub">未完成 {{ stats.open }} 条</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">已完成</span>
-        <span class="stat-value tabular-nums">{{ stats.closed }}</span>
-        <span class="stat-sub">
-          完成率 {{ stats.completion_rate == null ? '—' : percent(stats.completion_rate) }}
-        </span>
-      </div>
-      <div class="stat-card" :class="{ 'stat-card--warn': stats.due_soon > 0 }">
-        <span class="stat-label">未来 1 天内到期</span>
-        <span class="stat-value tabular-nums">{{ stats.due_soon }}</span>
-        <span class="stat-sub">未完成且有截止日期</span>
-      </div>
-      <div class="stat-card" :class="{ 'stat-card--danger': stats.overdue > 0 }">
-        <span class="stat-label">已逾期</span>
-        <span class="stat-value tabular-nums">{{ stats.overdue }}</span>
-        <span class="stat-sub">未完成且过了截止日期</span>
-      </div>
+    <!--
+      四张数：总数 / 已完成 / 未来 1 天内到期 / 已逾期。
+      Bento：需求总数是主卡（跨两列，带完成率进度条），其余三张是次卡。
+    -->
+    <section class="bento" aria-label="需求交付概览">
+      <BentoCard
+        label="需求总数"
+        :value="stats.total"
+        :sub="`未完成 ${stats.open} 条`"
+        hero
+        tone="accent"
+        :progress="stats.completion_rate"
+      />
+      <BentoCard
+        label="已完成"
+        :value="stats.closed"
+        :sub="`完成率 ${stats.completion_rate == null ? '—' : percent(stats.completion_rate)}`"
+        tone="done"
+      />
+      <BentoCard
+        label="未来 1 天内到期"
+        :value="stats.due_soon"
+        sub="未完成且有截止日期"
+        :tone="stats.due_soon > 0 ? 'warn' : 'plain'"
+      />
+      <BentoCard
+        label="已逾期"
+        :value="stats.overdue"
+        sub="未完成且过了截止日期"
+        :tone="stats.overdue > 0 ? 'danger' : 'plain'"
+      />
     </section>
 
     <p v-if="stats.no_due > 0" class="note due-note">
@@ -48,29 +55,28 @@
     </p>
 
     <!-- 响应与完成时效：未接受 / 平均接受耗时 / 平均完成耗时 / 未接受挂起 -->
-    <section class="stat-grid stat-grid--timing" aria-label="响应与完成时效">
-      <div class="stat-card">
-        <span class="stat-label">未接受</span>
-        <span class="stat-value tabular-nums">{{ stats.unaccepted }}</span>
-        <span class="stat-sub">研发还没点「开始处理」</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">平均接受耗时</span>
-        <span class="stat-value tabular-nums">{{ hours(stats.avg_accept_hours) }}</span>
-        <span class="stat-sub">创建 → 开始处理（小时）</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">平均完成耗时</span>
-        <span class="stat-value tabular-nums">{{ hours(stats.avg_complete_hours) }}</span>
-        <span class="stat-sub">开始处理 → 关闭（小时）</span>
-      </div>
-      <div class="stat-card">
-        <span class="stat-label">平均未接受挂起</span>
-        <span class="stat-value tabular-nums">
-          {{ hours(stats.avg_unaccepted_pending_hours) }}
-        </span>
-        <span class="stat-sub">未接受的任务已挂多久（小时）</span>
-      </div>
+    <section class="bento" aria-label="响应与完成时效">
+      <BentoCard
+        label="未接受"
+        :value="stats.unaccepted"
+        sub="研发还没点「开始处理」"
+        :tone="stats.unaccepted > 0 ? 'warn' : 'plain'"
+      />
+      <BentoCard
+        label="平均接受耗时"
+        :value="hours(stats.avg_accept_hours)"
+        sub="创建 → 开始处理（小时）"
+      />
+      <BentoCard
+        label="平均完成耗时"
+        :value="hours(stats.avg_complete_hours)"
+        sub="开始处理 → 关闭（小时）"
+      />
+      <BentoCard
+        label="平均未接受挂起"
+        :value="hours(stats.avg_unaccepted_pending_hours)"
+        sub="未接受的任务已挂多久（小时）"
+      />
     </section>
 
     <p class="note timing-note">
@@ -242,6 +248,7 @@
 import { computed, onMounted, ref } from 'vue'
 import api from '../../api/index.js'
 import { errorText } from '../../feedback.js'
+import BentoCard from './BentoCard.vue'
 import TrendChart from '../TrendChart.vue'
 
 const days = ref(7)

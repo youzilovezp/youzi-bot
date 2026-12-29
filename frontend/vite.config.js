@@ -30,7 +30,7 @@ export default defineConfig({
     // 入口 chunk 原本 1.2MB（含 naive-ui + vxe-table）。按库拆开：
     // 业务代码改动时用户不用重下这两个大库，也避免首页阻塞在一个巨型包上。
     //
-    // animejs 单独成块：动效层是「锦上添花」，不该让首屏等它。
+    // 动效层单独成块：动效是「锦上添花」，不该让首屏等它。
     // 入口包有 <100KB 的回归断言（scripts/ui_regression.py D1），
     // 不拆的话加动效就会顶破那条线。
     rolldownOptions: {
@@ -39,7 +39,12 @@ export default defineConfig({
           groups: [
             { name: 'vxe', test: /node_modules[\\/](vxe-table|@vxe-ui|xe-utils)/ },
             { name: 'naive', test: /node_modules[\\/]naive-ui/ },
-            { name: 'anime', test: /node_modules[\\/]animejs/ },
+            // motion-v 会带进 framer-motion / motion-dom（它把它们列为运行时依赖），
+            // 所以这三者要一起分到同一块，否则 framer-motion 会掉进 vendor 或入口。
+            {
+              name: 'motion',
+              test: /node_modules[\\/](motion-v|framer-motion|motion-dom|motion-utils|hey-listen|@vueuse)[\\/]/,
+            },
             { name: 'vendor', test: /node_modules[\\/](vue|vue-router|pinia|@vue)[\\/]/ },
           ],
         },

@@ -1,31 +1,28 @@
 /* 看板（板栗布局）与空间的样式层。
  *
- * 2026-12 重构：不再另起一套与 Plane 平行的颜色/圆角/阴影体系。
- * 全部映射到 plane.css 的设计 token（冷灰画布 #f4f5f7、四级墨色、唯一强调色 #006b9e），
- * 所有前景/背景组合的对比度 ≥ WCAG AA 4.5:1（旧的 --bl-ink-ghost #86909c 只有 3.24:1）。
+ * 2026-12-29 重做：列从「凹槽井」改成**表面分层** —— 列底是 panel（比页面地亮一档），
+ * 卡片是 card（更亮），靠底色深浅分层而不是靠内阴影。
+ * 卡片左缘的状态脊线保留（扫一列能看出状态分布），但改成**圆角渐隐**，
+ * 不再是一根硬竖条。
  *
- * 保留所有 .bl-* 类名：回归脚本（ui_board_kanban_test.py 等）以它们为锚点。
+ * 所有 --bl-* 都指向 plane.css 的 --pm-*（唯一 token 来源，不抄第二份色值）。
  */
 :root {
-  /* --bl-* 全部指向 plane.css 的 --pm-*（唯一 token 来源，不抄第二份色值） */
   --bl-gutter: var(--pm-gap-24);
   --bl-accent: var(--pm-accent);
   --bl-accent-strong: var(--pm-accent-hover);
   --bl-accent-soft: var(--pm-accent-subtle);
   --bl-ring: var(--pm-accent);
 
-  --bl-canvas: var(--pm-canvas);
-  --bl-surface: var(--pm-ground);
-  --bl-col-bg: var(--pm-layer);
+  --bl-canvas: var(--pm-surface-base);
+  --bl-surface: var(--pm-surface-card);
+  --bl-col-bg: var(--pm-surface-well);
   --bl-line: var(--pm-line);
-  --bl-line-soft: var(--pm-line-soft);
+  --bl-line-soft: var(--pm-line-subtle);
 
-  /* 2026-12-28：看板列改成「井」，卡片浮在井里。
-     原来的列是 --pm-layer 灰底 + 发丝线，列和卡片底色几乎一样，
-     四列并排看过去像一张没有分隔的大平面 —— 这就是看板「平」的根源。
-     现在：列是凹槽（surface-sunken，稍深），卡片是纯白浮层，
-     列与列、列与卡片的层次一次拉开。 */
-  --bl-col-well: var(--pm-surface-sunken);
+  /* 列是面板（比页面地亮一档），卡片浮在列上（更亮）。
+   * 方向与全局一致：越靠近用户越亮。 */
+  --bl-col-well: var(--pm-surface-panel);
   --bl-col-edge: var(--pm-line);
   --bl-card-bg: var(--pm-surface-card);
 
@@ -52,11 +49,10 @@
   --bl-st-off: var(--pm-danger-strong);
   --bl-st-off-soft: var(--bl-danger-soft);
 
-  --bl-shadow-card: var(--pm-shadow-panel);
+  --bl-shadow-card: var(--pm-shadow-card);
   --bl-shadow-pop: var(--pm-shadow-popover);
 }
 
-/* 看板状态四档（文字 + 浅底对比度 4.68–6.85:1，圆点同用前景色） */
 /* ------------------------------------------------------------------ 页面壳 */
 .bl-page {
   min-height: 100%;
@@ -64,13 +60,16 @@
   color: var(--bl-ink);
   font-size: var(--pm-text-body);
 }
+/* 页头是 chrome（控件层）：可以玻璃。内容滚动时卡片会从它背后透过去一点。 */
 .bl-head {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--bl-surface);
+  background: var(--pm-glass-bg);
   border-bottom: 1px solid var(--bl-line);
   padding: 0 var(--bl-gutter);
+  -webkit-backdrop-filter: blur(var(--pm-glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--pm-glass-blur)) saturate(1.4);
 }
 .bl-head-top {
   display: flex;
@@ -87,14 +86,21 @@
   letter-spacing: -0.02em;
   color: var(--bl-ink);
 }
-.bl-head-spacer, .bl-tools-spacer { flex: 1; }
+.bl-head-spacer,
+.bl-tools-spacer {
+  flex: 1;
+}
 .bl-tabs-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--pm-gap-16);
 }
-.bl-tabs { display: inline-flex; align-items: center; gap: var(--pm-gap-20); }
+.bl-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-20);
+}
 .bl-tab {
   position: relative;
   border: 0;
@@ -107,9 +113,18 @@
   line-height: 1.4;
   transition: color var(--pm-dur) var(--pm-ease);
 }
-.bl-tab:hover { color: var(--bl-ink); }
-.bl-tab:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 2px; border-radius: var(--pm-radius); }
-.bl-tab--active { color: var(--pm-accent); font-weight: 600; }
+.bl-tab:hover {
+  color: var(--bl-ink);
+}
+.bl-tab:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: var(--pm-radius);
+}
+.bl-tab--active {
+  color: var(--pm-accent);
+  font-weight: 600;
+}
 .bl-tab--active::after {
   content: '';
   position: absolute;
@@ -120,10 +135,11 @@
   border-radius: 2px 2px 0 0;
   background: var(--pm-accent);
 }
-.bl-body { padding: var(--pm-gap-16) var(--bl-gutter) var(--pm-gap-32); }
-/* 换空间 / 换项目时有在途请求：旧数据原地留着但压暗，提示它马上就不是当前范围了。
- * 只看 `!rows.length` 才显示加载态的话，旧项目的卡片会原样留着、不变灰——
- * 页头已经是新项目，卡片还是旧的（台账里会直接导致「按错项目报进展」）。 */
+.bl-body {
+  padding: var(--pm-gap-16) var(--bl-gutter) var(--pm-gap-32);
+}
+/* 换空间 / 换项目时有在途请求：旧数据原地留着但压暗，
+ * 否则页头已经是新项目、卡片还是旧的（台账里会直接导致「按错项目报进展」）。 */
 .bl-body--stale > :not(.bl-scope-note):not(.bl-error) {
   opacity: 0.55;
   transition: opacity var(--pm-dur-slow) var(--pm-ease);
@@ -160,11 +176,22 @@
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--pm-dur) var(--pm-ease),
-  border-color var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease);
+    border-color var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease);
 }
-.bl-tool-btn:hover { color: var(--bl-ink); border-color: var(--pm-line-strong); background: var(--bl-col-bg); }
-.bl-tool-btn:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 2px; }
-.bl-tool-btn--on { background: var(--bl-accent-soft); border-color: var(--pm-accent); color: var(--pm-accent); }
+.bl-tool-btn:hover {
+  color: var(--bl-ink);
+  border-color: var(--pm-line-strong);
+  background: var(--bl-col-bg);
+}
+.bl-tool-btn:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+}
+.bl-tool-btn--on {
+  background: var(--bl-accent-soft);
+  border-color: var(--pm-accent);
+  color: var(--pm-accent);
+}
 .bl-count {
   font-size: var(--pm-text-caption);
   color: var(--bl-ink-ghost);
@@ -173,14 +200,27 @@
 }
 /* naive-ui 运行时注入 .n-input{width:100%}（同优先级但后加载），
  * 这里用复合选择器把筛选控件宽度锁住，避免搜索框撑满整行。 */
-.bl-filters .n-input.bl-search, .bl-head .n-input.bl-search { width: 13rem; }
-.bl-filters .n-select.bl-filter, .bl-head .n-select.bl-filter { width: 11.5rem; max-width: 100%; }
-.bl-filters .n-select.bl-filter--project { width: 13.5rem; }
-.bl-sort { width: 9.5rem; }
+.bl-filters .n-input.bl-search,
+.bl-head .n-input.bl-search {
+  width: 13rem;
+}
+.bl-filters .n-select.bl-filter,
+.bl-head .n-select.bl-filter {
+  width: 11.5rem;
+  max-width: 100%;
+}
+.bl-filters .n-select.bl-filter--project {
+  width: 13.5rem;
+}
+.bl-sort {
+  width: 9.5rem;
+}
 /* ------------------------------------------------------------------ 看板 */
-.bl-board-wrap { min-width: 0; }
+.bl-board-wrap {
+  min-width: 0;
+}
 /* 桌面优先：4 列等宽铺满可视区，不出现「第 4 列被切一半 + 横向大滚动条」。
- * 宽度实在放不下（<1080px 含侧栏）时退回横向滚动的 flex。 */
+ * 宽度实在放不下（<1180px 含侧栏）时退回横向滚动的 flex。 */
 .bl-board {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -189,15 +229,21 @@
   padding-bottom: var(--pm-gap-12);
 }
 @media (max-width: 1180px) {
-  .bl-board { display: flex; overflow-x: auto; }
+  .bl-board {
+    display: flex;
+    overflow-x: auto;
+  }
 }
-/* 只看一列：这一列铺满整行。
- * 以前 shownColumns 只剩一列、grid 却还是 repeat(4, 1fr)，
- * 单列只占 279px，右边 873px 全空——看起来像页面坏了。 */
-.bl-board--single { grid-template-columns: minmax(0, 1fr); }
+/* 只看一列：这一列铺满整行（否则单列只占 1/4 宽、右边全空，像页面坏了） */
+.bl-board--single {
+  grid-template-columns: minmax(0, 1fr);
+}
 @media (max-width: 1180px) {
-  .bl-board--single .bl-col { flex: 1 1 auto; }
+  .bl-board--single .bl-col {
+    flex: 1 1 auto;
+  }
 }
+/* 列：数据表面，不透明（Glass Boundary Rule）。靠底色分层，不靠内阴影。 */
 .bl-col {
   min-width: 0;
   width: 100%;
@@ -208,11 +254,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--pm-gap-8);
-  /* 井底的内阴影：让列读起来是「凹进去的一块」，而不是画上去的灰块 */
-  box-shadow: inset 0 1px 2px rgb(41 47 61 / 0.04);
 }
 @media (max-width: 1180px) {
-  .bl-col { flex: 0 0 16.5rem; }
+  .bl-col {
+    flex: 0 0 16.5rem;
+  }
 }
 .bl-col-head {
   display: flex;
@@ -265,8 +311,14 @@
   font-size: var(--pm-text-body);
   cursor: pointer;
 }
-.bl-col-more:hover { background: var(--bl-surface); color: var(--bl-ink); }
-.bl-col-more:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 1px; }
+.bl-col-more:hover {
+  background: var(--bl-surface);
+  color: var(--bl-ink);
+}
+.bl-col-more:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 1px;
+}
 .bl-cards {
   display: flex;
   flex-direction: column;
@@ -287,7 +339,9 @@
   color: var(--bl-ink-ghost);
   font-size: var(--pm-text-caption);
 }
-.bl-col-foot { padding-top: var(--pm-gap-4); }
+.bl-col-foot {
+  padding-top: var(--pm-gap-4);
+}
 .bl-add {
   width: 100%;
   border: 0;
@@ -300,15 +354,18 @@
   border-radius: var(--pm-radius);
   cursor: pointer;
 }
-.bl-add:hover { background: var(--bl-surface); color: var(--bl-ink); }
-.bl-add:focus-visible { outline: 2px solid var(--pm-accent); }
+.bl-add:hover {
+  background: var(--bl-surface);
+  color: var(--bl-ink);
+}
+.bl-add:focus-visible {
+  outline: 2px solid var(--pm-accent);
+}
 /* ------------------------------------------------------------------ 卡片 */
-.bl-card { background: var(--bl-card-bg); border: 1px solid var(--bl-line); border-radius: var(--pm-radius-card); box-shadow: var(--bl-shadow-card); }
 
-/* 卡片：纯白浮层，压在井底列上。
-   左侧一道 3px 的状态色脊线 —— 状态原来只有文字（「处理中」），
-   扫一列卡片看不出分布；脊线让它一眼可辨，且不铺大面
-   （画布规则：状态色只由小色块承载）。 */
+/* 卡片：数据表面，不透明。压在列上靠底色更亮 + 阴影。
+ * 悬停时聚光（.pm-spotlight）与描边辉光（.pm-glow-edge）由 primitives 提供，
+ * 这里是它们在卡片上的落点尺寸。 */
 .bl-cards .bl-card {
   position: relative;
   background: var(--bl-card-bg);
@@ -321,42 +378,83 @@
   flex-direction: column;
   gap: var(--pm-gap-8);
   transition: border-color var(--pm-dur) var(--pm-ease),
-  box-shadow var(--pm-dur) var(--pm-ease);
+    box-shadow var(--pm-dur) var(--pm-ease), transform var(--pm-dur) var(--pm-ease);
+  --pm-spotlight-size: 220px;
 }
-.bl-cards .bl-card:hover { border-color: var(--pm-line-strong); box-shadow: var(--pm-shadow-card-hover); }
-.bl-cards .bl-card--pending { opacity: 0.65; }
-.bl-cards .bl-card--ghost { opacity: 0.4; }
-.bl-cards .bl-card--chosen { box-shadow: var(--bl-shadow-pop); }
+.bl-cards .bl-card:hover {
+  border-color: var(--pm-line-strong);
+  box-shadow: var(--pm-shadow-card-hover);
+  transform: translateY(-1px);
+}
+.bl-cards .bl-card--pending {
+  opacity: 0.65;
+}
+.bl-cards .bl-card--ghost {
+  opacity: 0.4;
+}
+.bl-cards .bl-card--chosen {
+  box-shadow: var(--bl-shadow-pop);
+  transform: scale(1.02);
+}
 
-/* 状态脊线：卡片左缘 3px 的一道竖色，颜色由 data-status 决定。
-   状态原来只有文字，扫一列卡片看不出分布；这道脊线让它一眼可辨。
-   用 ::before 而不是 border-left：border-left 会把卡片内容整体右移，
-   而卡片内容左边距已经由 padding-left 让出来了。 */
+/* 状态脊线：卡片左缘 3px 竖色，上下渐隐（不再是硬边）。
+ * 状态原来只有文字，扫一列卡片看不出分布；这道脊线让它一眼可辨，
+ * 且不铺大面。用 ::before 而不是 border-left：后者会把卡片内容整体右移。 */
 .bl-cards .bl-card::before {
   content: '';
   position: absolute;
   left: 0;
-  top: var(--pm-gap-10);
-  bottom: var(--pm-gap-10);
+  top: var(--pm-gap-8);
+  bottom: var(--pm-gap-8);
   width: 3px;
   border-radius: 0 3px 3px 0;
-  background: var(--pm-state-idle);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--pm-state-idle) 22%,
+    var(--pm-state-idle) 78%,
+    transparent
+  );
 }
 .bl-cards .bl-card[data-status='处理中']::before,
 .bl-cards .bl-card[data-status='进行中']::before {
-  background: var(--pm-state-active);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--pm-state-active) 22%,
+    var(--pm-state-active) 78%,
+    transparent
+  );
 }
 .bl-cards .bl-card[data-status='待确认']::before,
 .bl-cards .bl-card[data-status='待验收']::before {
-  background: var(--pm-state-pending);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--pm-state-pending) 22%,
+    var(--pm-state-pending) 78%,
+    transparent
+  );
 }
 .bl-cards .bl-card[data-status='已关闭']::before,
 .bl-cards .bl-card[data-status='已完成']::before {
-  background: var(--pm-state-done);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--pm-state-done) 22%,
+    var(--pm-state-done) 78%,
+    transparent
+  );
 }
 .bl-cards .bl-card[data-status='已逾期']::before,
 .bl-cards .bl-card[data-status='打回']::before {
-  background: var(--pm-state-danger);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    var(--pm-state-danger) 22%,
+    var(--pm-state-danger) 78%,
+    transparent
+  );
 }
 .bl-cards .bl-card-head {
   display: flex;
@@ -366,7 +464,11 @@
   font-size: var(--pm-text-caption);
   color: var(--bl-ink-ghost);
 }
-.bl-cards .bl-card-code { font-family: var(--pm-font-mono); font-size: var(--pm-text-caption); font-variant-numeric: tabular-nums; }
+.bl-cards .bl-card-code {
+  font-family: var(--pm-font-mono);
+  font-size: var(--pm-text-caption);
+  font-variant-numeric: tabular-nums;
+}
 .bl-cards .bl-card-title {
   border: 0;
   background: transparent;
@@ -380,8 +482,14 @@
   cursor: pointer;
   word-break: break-word;
 }
-.bl-cards .bl-card-title:hover { color: var(--pm-accent); }
-.bl-cards .bl-card-title:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 2px; border-radius: var(--pm-radius); }
+.bl-cards .bl-card-title:hover {
+  color: var(--pm-accent);
+}
+.bl-cards .bl-card-title:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 2px;
+  border-radius: var(--pm-radius);
+}
 .bl-cards .bl-card-meta {
   display: flex;
   align-items: center;
@@ -390,7 +498,11 @@
   font-size: var(--pm-text-caption);
   color: var(--bl-ink-ghost);
 }
-.bl-card-chip { display: inline-flex; align-items: center; gap: var(--pm-gap-4); }
+.bl-card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--pm-gap-4);
+}
 .bl-face {
   display: inline-flex;
   align-items: center;
@@ -414,11 +526,26 @@
   line-height: 1.25rem;
   white-space: nowrap;
 }
-.bl-tag--p0 { background: var(--bl-danger-soft); color: var(--bl-danger); }
-.bl-tag--p1 { background: var(--bl-warn-soft); color: var(--bl-warn); }
-.bl-tag--p2 { background: var(--bl-info-soft); color: var(--bl-info); }
-.bl-tag--p3 { background: var(--bl-col-bg); color: var(--bl-ink-soft); }
-.bl-tag--danger { background: var(--bl-danger-soft); color: var(--bl-danger); }
+.bl-tag--p0 {
+  background: var(--bl-danger-soft);
+  color: var(--bl-danger);
+}
+.bl-tag--p1 {
+  background: var(--bl-warn-soft);
+  color: var(--bl-warn);
+}
+.bl-tag--p2 {
+  background: var(--bl-info-soft);
+  color: var(--bl-info);
+}
+.bl-tag--p3 {
+  background: var(--bl-col-bg);
+  color: var(--bl-ink-soft);
+}
+.bl-tag--danger {
+  background: var(--bl-danger-soft);
+  color: var(--bl-danger);
+}
 .bl-tag--project {
   background: var(--bl-col-bg);
   color: var(--bl-ink-soft);
@@ -444,7 +571,9 @@
   font-weight: 500;
   cursor: pointer;
 }
-.bl-card-defects:hover { border-color: var(--bl-warn); }
+.bl-card-defects:hover {
+  border-color: var(--bl-warn);
+}
 .bl-card-defects:focus-visible {
   outline: 2px solid var(--pm-accent);
   outline-offset: 2px;
@@ -455,8 +584,7 @@
   border-radius: 999px;
   background: currentColor;
 }
-/* 动作区常驻可见：不再 hover 才浮出（触屏点不到 hover，鼠标用户也多一道心智负担），
- * 也不再画顶部横线 + 大块占位把卡片撑出 40px 空白。 */
+/* 动作区常驻可见：触屏点不到 hover，鼠标用户也多一道心智负担 */
 .bl-card-actions {
   display: flex;
   align-items: center;
@@ -478,10 +606,14 @@
   font-weight: 500;
   cursor: pointer;
   transition: background-color var(--pm-dur) var(--pm-ease),
-  border-color var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease);
+    border-color var(--pm-dur) var(--pm-ease), color var(--pm-dur) var(--pm-ease);
 }
-.bl-card-act:hover { background: var(--bl-accent-soft); border-color: var(--pm-accent); color: var(--pm-accent); }
-/* 「不通过」是退回那一步：文字与描边用错误语义色，不和「通过」长得一样 */
+.bl-card-act:hover {
+  background: var(--bl-accent-soft);
+  border-color: var(--pm-accent);
+  color: var(--pm-accent);
+}
+/* 「不通过」是退回那一步：文字与描边用错误语义色 */
 .bl-card-act--danger {
   color: var(--pm-tag-error-fg);
   border-color: var(--pm-tag-error-border);
@@ -491,10 +623,23 @@
   border-color: var(--pm-tag-error-fg);
   color: var(--pm-tag-error-fg);
 }
-.bl-card-act:disabled { opacity: 0.5; cursor: default; }
-.bl-card-act:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 1px; }
-.bl-card-note { font-size: var(--pm-text-caption); color: var(--bl-ink-ghost); }
-.bl-card-error { margin: 0; font-size: var(--pm-text-caption); color: var(--bl-danger); }
+.bl-card-act:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.bl-card-act:focus-visible {
+  outline: 2px solid var(--pm-accent);
+  outline-offset: 1px;
+}
+.bl-card-note {
+  font-size: var(--pm-text-caption);
+  color: var(--bl-ink-ghost);
+}
+.bl-card-error {
+  margin: 0;
+  font-size: var(--pm-text-caption);
+  color: var(--bl-danger);
+}
 
 /* 命中区 ≥24×24（WCAG 2.5.8）：视觉高度保持紧凑，伪元素扩大可点范围 */
 .bl-cards .bl-card-title,
@@ -511,5 +656,10 @@
   height: max(100%, 26px);
   transform: translate(-50%, -50%);
 }
-.bl-group-add { min-height: 26px; }
-.bl-pop-move { width: 28px; height: 28px; }
+.bl-group-add {
+  min-height: 26px;
+}
+.bl-pop-move {
+  width: 28px;
+  height: 28px;
+}

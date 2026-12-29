@@ -257,19 +257,28 @@ def main() -> int:
     inline = sum(len(re.findall(r'style="[^"]*"', c)) for c in contents.values())
     note("D03", "manual", "内联 style 数量（人工看是否合理）", f"{inline} 处")
 
-    # ---- D15 动效：reduced-motion 支持 ----
-    css = open(os.path.join(SRC, "styles", "global.css")).read()
+    # ---- D15 / D02 / D10：样式层的三条硬要求 ----
+    # 读**整个 styles 目录**，不是单个 global.css：
+    # 2026-12-29 视觉重做把样式拆成三层（plane.css = token、primitives.css = 原子、
+    # global.css = 页面块），reduced-motion 与 .tabular-nums 搬到了 primitives.css。
+    # 继续只读 global.css 会把「规则还在、只是换了文件」误报成缺失。
+    css_dir = os.path.join(SRC, "styles")
+    css = "\n".join(
+        open(os.path.join(css_dir, fn)).read()
+        for fn in sorted(os.listdir(css_dir))
+        if fn.endswith(".css")
+    )
     note("D15", "pass" if "prefers-reduced-motion" in css else "issue",
-         "支持 prefers-reduced-motion", "global.css 有该媒体查询")
+         "支持 prefers-reduced-motion", "styles/*.css 有该媒体查询")
 
     # ---- D02 排版：等宽数字 ----
     note("D02", "pass" if "tabular-nums" in css else "issue",
          "数字用 tabular-nums（刷新时不左右跳）",
-         "global.css 有 .tabular-nums")
+         "styles/*.css 有 .tabular-nums")
 
     # ---- D10 无障碍：焦点样式 ----
     note("D10", "pass" if ":focus-visible" in css else "issue",
-         "有 focus-visible 焦点样式", "global.css 有 :focus-visible")
+         "有 focus-visible 焦点样式", "styles/*.css 有 :focus-visible")
 
     print("\n=== 浏览器实测 ===")
 
@@ -314,19 +323,68 @@ def main() -> int:
                  f"页面文本 {len(body)} 字")
 
         # D04 对比度实测
-        # 采样点用 /users：D3 把各页顶部说明收进「口径说明」入口之后，/projects
-        # 首屏不再有 .note；人员页那条权限说明是仅存的顶部 .note。
-        page.goto(f"{UI}/users")
-        page.wait_for_timeout(1500)
-        contrast = page.evaluate(
-            """() => {
-                const el = document.querySelector('.note')
-                if (!el) return null
-                return getComputedStyle(el).color
-            }"""
-        )
-        note("D04", "pass" if contrast == "rgb(101, 106, 109)" else "manual",
-             f".note 次要文字颜色（实测 {contrast}）", "WCAG AA 需 ≥4.5:1")
+        #
+        # 采样点：逐页找第一个有 .note 的页面（审查以 pm 身份登录，
+        # 权限受限的页面只有横幅、没有 .note —— 原先写死 /users，
+        # 而 pm 在那里根本没有 .note，于是这一维永远是 manual/issue，等于没测）。
+        #
+        # 这里**真的算对比度**，不是比对某个色值：注释写着「WCAG AA 需 ≥4.5:1」
+        # 却拿写死的 rgb(101,106,109) 当判据 —— 那是「颜色没变」的检查，
+        # 不是对比度的检查（2026-12-29 换色板后它必然变 manual，等于这一维失效）。
+        sample = None
+        sample_page = None
+        for path in ("/projects", "/defects", "/metrics", "/notifications", "/settings"):
+            page.goto(f"{UI}{path}")
+            page.wait_for_timeout(1400)
+            sample = page.evaluate(
+                """() => {
+                    const el = document.querySelector('.note')
+                    if (!el) return null
+                    const cs = getComputedStyle(el)
+                    const parse = (v) => {
+                        const m = (v || '').match(/rgba?\\(([^)]+)\\)/)
+                        if (!m) return null
+                        const nums = m[1].split(/[\\s,/]+/).filter(Boolean).map(Number)
+                        return nums.length >= 3 ? nums.slice(0, 4) : null
+                    }
+                    // 文字实际压着的底：自己的底不透明就用它，否则往上找第一个不透明底
+                    let base = parse(cs.backgroundColor)
+                    let node = el
+                    while (node && (!base || base[3] === undefined || base[3] < 1)) {
+                        node = node.parentElement
+                        if (!node) break
+                        const c = parse(getComputedStyle(node).backgroundColor)
+                        if (c && (c[3] === undefined || c[3] >= 1)) base = c
+                    }
+                    if (!base) base = parse(getComputedStyle(document.body).backgroundColor)
+                    return {
+                        fg: parse(cs.color),
+                        bg: base,
+                        size: cs.fontSize,
+                        weight: cs.fontWeight,
+                        text: (el.textContent || '').trim().slice(0, 24),
+                    }
+                }"""
+            )
+            if sample:
+                sample_page = path
+                break
+        ratio = None
+        if sample and sample["fg"] and sample["bg"]:
+            fg, bg = sample["fg"], sample["bg"]
+
+            def _lum(rgb):
+                parts = [c / 255 for c in rgb[:3]]
+                adj = [p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4 for p in parts]
+                return 0.2126 * adj[0] + 0.7152 * adj[1] + 0.0722 * adj[2]
+
+            l1, l2 = _lum(fg), _lum(bg)
+            hi, lo = max(l1, l2), min(l1, l2)
+            ratio = (hi + 0.05) / (lo + 0.05)
+        note("D04", "pass" if ratio is not None and ratio >= 4.5 else "issue",
+             f".note 次要文字对比度 {ratio:.2f}:1（{sample_page}，{sample['size']}/{sample['weight']}「{sample['text']}」）"
+             if ratio else ".note 取不到（所有页面都没有该元素，或颜色不可解析）",
+             "WCAG AA 需 ≥4.5:1")
 
         # D10 触控命中区
         #

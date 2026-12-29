@@ -101,8 +101,15 @@ const TOKEN_NAMES = [
   '--pm-warning',
   '--pm-success',
   '--pm-danger-soft',
+  // 禁用态的底色与文字色：naive-ui 的 common.inputColorDisabled 是**写死的
+  // 亮色** rgb(250,250,252)（见 node_modules/naive-ui/es/_styles/common/light.mjs:150），
+  // 它不跟我们的 .dark class 走 —— 深色下禁用态的 n-select / n-input 会是一块白板
+  // （实测 rgb(250,250,252)，亮度 0.95，远超深色残块阈值 0.35）。
+  // 所以禁用态必须显式覆盖成自己的 token。
+  '--pm-surface-well',
   '--pm-shadow-popover',
   '--pm-shadow-focus',
+  '--pm-shadow-focus-error',
   '--pm-nav-active-bg',
   '--pm-nav-hover-bg',
 ]
@@ -143,6 +150,16 @@ function buildOverrides(T) {
   const SHADOW_FOCUS = T['--pm-shadow-focus']
   const NAV_ACTIVE = T['--pm-nav-active-bg']
   const NAV_HOVER = T['--pm-nav-hover-bg']
+  /**
+   * 禁用态底色：凹槽档（比卡片沉一档）。
+   *
+   * 必须覆盖：naive-ui 的 `common.inputColorDisabled` 是写死的亮色
+   * `rgb(250,250,252)`，它不跟 .dark 走。深色下不覆盖就是一块白板。
+   * 用 well 而不是 canvas：禁用控件仍然要在卡片上「凹进去」，不是融进页面地。
+   */
+  const WELL = T['--pm-surface-well']
+  /** 错误态焦点环（与强调色焦点环同一档形状，颜色跟错误语义走） */
+  const DANGER_RING = T['--pm-shadow-focus-error']
 
   /**
    * 控件按钮（默认/次要）：白底、发丝线、6px 圆角、28px 高。
@@ -196,6 +213,16 @@ function buildOverrides(T) {
       borderRadiusMedium: RADIUS,
       borderRadiusLarge: RADIUS_LG,
       hoverColorDisabled: LAYER,
+      // 禁用态：naive-ui 的 common.inputColorDisabled 是写死的亮色
+      // rgb(250,250,252)，不跟 .dark 走（深色下是一块白板）。
+      // textColorDisabled / placeholderColorDisabled / iconColorDisabled 是
+      // 半透明叠加色，在深色下会变成「浅灰压深底」—— 一并换成实色 token。
+      inputColorDisabled: WELL,
+      textColorDisabled: INK_GHOST,
+      placeholderColorDisabled: INK_GHOST,
+      iconColorDisabled: INK_GHOST,
+      borderColorDisabled: LINE,
+      opacityDisabled: '1',
     },
     Card: {
       borderRadius: RADIUS_LG,
@@ -278,11 +305,17 @@ function buildOverrides(T) {
       borderFocus: `1px solid ${ACCENT}`,
       borderError: `1px solid ${DANGER}`,
       borderFocusError: `1px solid ${DANGER}`,
-      boxShadowFocusError: '0 0 0 3px rgb(208 48 80 / 0.14)',
+      boxShadowFocusError: DANGER_RING,
       boxShadowFocus: SHADOW_FOCUS,
       placeholderColor: INK_GHOST,
       textColor: INK,
       caretColor: ACCENT,
+      // 禁用态（见 common 的说明：naive-ui 的默认值不跟 .dark 走）
+      colorDisabled: WELL,
+      borderDisabled: `1px solid ${LINE}`,
+      textColorDisabled: INK_GHOST,
+      placeholderColorDisabled: INK_GHOST,
+      iconColorDisabled: INK_GHOST,
     },
     InternalSelection: {
       borderRadius: RADIUS,
@@ -302,6 +335,12 @@ function buildOverrides(T) {
       textColor: INK,
       textColorActive: INK,
       placeholderColor: INK_GHOST,
+      // 禁用态：这里没有 borderDisabled 这个键（Selection 不读它），
+      // 边框靠 common.borderColorDisabled 走；底色与文字必须自己给。
+      colorDisabled: WELL,
+      textColorDisabled: INK_GHOST,
+      placeholderColorDisabled: INK_GHOST,
+      arrowColorDisabled: INK_GHOST,
     },
     Dropdown: {
       borderRadius: RADIUS_LG,

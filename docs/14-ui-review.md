@@ -5,6 +5,101 @@
 > 也是按清单逐项走过的结论。每条结论都指向可复现的证据（脚本 + 命令 + 文件行号），
 > 没有证据的维度不写「通过」。
 
+## 2026-12-29 视觉重做（方向「Instrument」）
+
+用户要求「当前的 UI 完全可以推倒重做，无历史包袱」，并点名要动态的、震撼的视觉效果。
+这一轮换的是**分层模型**与**光感**，不是换几个色值。
+
+### 技术选型（两份子代理调研 + 逐个核实 npm / GitHub 元数据）
+
+| 决策 | 选了什么 | 为什么不选另一个 |
+|---|---|---|
+| 动效引擎 | **motion-v 2.15.0**（MIT，2026-12-20 发版，官方 `motiondivision`）| anime.js 做不了**共享布局**（`layoutId`）—— 卡片换列、指标卡展开这类「同一个东西换了位置」的过渡是冲击力的大头；GSAP 不是 OSI 许可（`Standard 'no charge' license`，Webflow 保留改条款权）。**anime.js 已从依赖里删掉**，不是两套并存 |
+| 数字滚动 | 自写 `useRollingNumber`（`animateNumber` 走 motion-v 的数值重载）| `@number-flow/vue` 0.5.2 可用，但现有 composable 已经能覆盖需求，少一个依赖 |
+| 字体 | Inter Variable + **Geist Mono Variable**（都自托管，OFL-1.1）| 编号 / 代码用等宽是 Twenty、Culprit、Plane 的共识；CDN 字体在离线 / 内网环境不可用 |
+| 3D / 着色器 | **不用** | three 的 npm 包没有 min 构建（675 kB + 1.5 MB 原始体积）；WebGL 场景会让 UI 回归的截图与断言不稳定。登录页背景用自写 2D canvas（零依赖） |
+| 组件库 | 保留 naive-ui + vxe-table | 数据密集部分（表格 / 弹窗 / 选择器）换库要重写 40+ 个文件，收益不抵风险。「炫」的部分是新写的原语，不靠换库 |
+| 平滑滚动 / 视差 | **不用** | Lenis 劫持 wheel、破坏原生滚动条与虚拟滚动手感，数据密集页是负资产 |
+
+**没有引入 Tailwind / shadcn-vue / Nuxt UI**：Inspira UI、Vue Bits、nxui 都是 copy-paste 型，
+抄单个组件可以，但整套换底座要重写全部 33 个 `.vue` 的样式，与「保留回归契约」直接冲突。
+
+### 改了什么
+
+| 层 | 之前 | 现在 |
+|---|---|---|
+| **样式分层** | `plane.css` 里 token 与组件样式混在一起 | 拆三层：`plane.css`（token，唯一颜色出处）→ `primitives.css`（原子：聚光 / 描边辉光 / 玻璃 / 数字滚动 / 动效 keyframes）→ `global.css`（页面级通用块）。判据是「改哪个文件不需要看另一个」 |
+| **强调色** | `#006b9e`（压白底 5.84:1）| `#0b6fd6`（4.93:1）—— 更亮更现代；深色 `#4fb3ff`（压卡片 7.82:1） |
+| **新增 `--pm-accent-on-tint`** | 强调色压在自己的浅底上只有 **4.32:1**（实测，不过 AA）| 单独一档 `#0a5cb0`（压浅底 5.80:1、压白底 6.62:1）。**不是**把 `--pm-accent` 改深 —— 主按钮 / 链接 / 焦点环压在白底上要保持鲜亮 |
+| **光感** | 没有 | `--pm-glow-*` / `--pm-spotlight` / `--pm-glass-*`：指针聚光、1px 描边辉光（mask-composite 裁环）、玻璃侧栏与页头 |
+| **Glass Boundary Rule** | 没有 | 背后有几百行字的表面（表格 / 列表 / 看板列 / 统计卡）**必须不透明**；玻璃只给控件层（侧栏 / 页头 / 浮层 / 筛选器）。`backdrop-filter` 铺在滚动容器上会持续重绘 |
+| **度量页** | 三个组件各写一份等宽四宫格，四张卡长得一样 | Bento：主指标跨两列（`--pm-text-stat-lg`）+ 迷你进度条，次指标小卡；网格 `auto-fit`（4 张卡含 1 张跨 2 列共 5 格，写死 4 列会排成「3 + 1」留三格空白） |
+| **趋势图** | 静态 SVG 柱 + 折线 | 折线 `pathLength=1` 描绘、柱从基线生长（错峰 ≤120ms）、区域渐变填充、悬停点光环；**首次渲染只播一次**，切 7/14/30 日不重播 |
+| **登录页** | 渐变品牌栏 + 表单 | 自写 2D canvas 光点连线网格（周期 48s、DPR 上限 2、不可见时暂停）+ 沿上缘流动的光 + 网格纹理 + 入场编排 |
+| **看板** | 列是「井」（内阴影）| 列是 panel、卡片是 card，靠底色深浅分层；状态脊线改圆角渐隐；卡片挂聚光与描边辉光 |
+
+### 修掉的三个真 bug（都是回归抓出来的，不是审查发现的）
+
+1. **深色下禁用态的 n-select / n-input 是一块白板**。
+   naive-ui 的 `common.inputColorDisabled` 是**写死的亮色** `rgb(250,250,252)`
+   （`node_modules/naive-ui/es/_styles/common/light.mjs:150`），它不跟我们的 `.dark` 走。
+   实测深色下 `labelBg = rgb(250,250,252)`，亮度 0.95，远超深色残块阈值 0.35。
+   修法：`planeTheme.js` 显式覆盖 `common.inputColorDisabled` / `Input.colorDisabled` /
+   `InternalSelection.colorDisabled` 为 `--pm-surface-well`。
+
+2. **头像对比度 4.32:1**（`--pm-accent` 压 `--pm-accent-subtle`）。
+   见上表 `--pm-accent-on-tint`。
+
+3. **登录页品牌栏的网格纹理看不见**：CSS 里 `background-image` **第一层画在最上面**，
+   纹理写在渐变之后，被不透明的渐变盖住了。改成纹理在前。
+
+### 回归断言的三处修正（都是把「假绿」改成真检查，不是放宽）
+
+| 脚本 | 原来 | 现在 |
+|---|---|---|
+| `ui_regression.py` / `ui_test_d3.py` / `ui_followup_modal_test.py` | 断言 `.note` 是 `rgb(101,106,109)`、主按钮是 `rgb(0,107,158)` —— 写死旧色板的色值 | 塞一个探针元素读 `var(--pm-ink-ghost)` / `var(--pm-accent)` 的计算色再比。**要抓的错（硬编码别的色、主题覆盖没生效）照样抓得住**，换色板不再误报 |
+| `ui_design_audit.py` D04 | 注释写着「WCAG AA 需 ≥4.5:1」，判据却是 `contrast == "rgb(101,106,109)"` —— 那是「颜色没变」的检查，不是对比度的检查 | **真的算对比度**（前景 vs 实际压着的底，合成半透明层），并逐页找第一个有 `.note` 的页面（原写死 `/users`，而审查以 pm 身份登录、在那里根本没有 `.note`，这一维永远是 manual，等于没测） |
+| `ui_light_mode_test.py` / `ui_dark_mode_test.py` 品牌栏 | `not is_dark_block(transparent)` / `not is_light(transparent)` —— 品牌栏原本是纯渐变（`backgroundColor` 透明），两条断言**恒真** | 断言「有不透明底色」+「有渐变层」+ 品牌栏文字对比度。品牌栏现在**故意是深底浅字**（两个主题下都是），所以「不是深色残块」这条对它不成立 |
+
+### 验证（全部实测）
+
+| 检查 | 结果 |
+|---|---|
+| `ui_light_mode_test.py` | **96 项全过** |
+| `ui_dark_mode_test.py` | **97 项全过** |
+| `ui_regression.py` | **34 项全过** |
+| `ui_board_kanban_test.py` | **47 项全过** |
+| `ui_followup_modal_test.py` | **23 项全过** |
+| `ui_test_d3.py` | **24 项全过** |
+| `ui_design_audit.py`（15 维度） | **36 项检查：问题 0，需人工确认 1**（内联 style 27 处） |
+| `npm run test`（vitest） | **93 项全过** |
+| `npm run build` | 入口 chunk **40 KB**（< 100 KB 红线）；motion 独立分包 80 KB / gzip 30 KB |
+| 真实浏览器截图 | 看板 / 项目 / 度量三页签 / 缺陷 / 登录，亮 + 暗 + 390 窄屏 |
+
+**对比度实测**（WCAG 相对亮度公式，Python 复算）：
+主按钮白字压 `#0b6fd6` 4.93:1 · `--pm-accent-on-tint` 压浅底 5.80:1 ·
+禁用态文字压 well 底 亮 5.19 / 暗 9.23 · 品牌栏文字压渐变最浅档 亮 8.76 / 暗 10.19 ·
+`.note` 实测 5.38:1（`/projects`，12px/450）。
+
+**动效在 reduced-motion 下**：全部直接落终态 —— `motion.js` 在入口拦
+`prefersReducedMotion()` 写回终态；`TrendChart` 的 `played` 初始即为 true（`.is-drawn`
+就是终态），CSS 里另有一条媒体查询兜底；登录页 canvas 只画一帧静帧不循环。
+
+### 缺口（如实）
+
+- **没有做 View Transitions 路由转场**：`document.startViewTransition` 三引擎已全绿
+  （Chrome 111 / Safari 18 / Firefox 144），但 router.js 的滚动位置还原逻辑（按锚点
+  rAF 轮询到能滚到目标位置为止）与转场叠加需要单独验证，这一轮没碰。
+- **没有做共享布局（`layoutId`）**：motion-v 支持，但看板拖拽走 vue-draggable-plus
+  （SortableJS 搬真实 DOM 节点、vdom 不知情），卡片换列的动画要与 `epoch` 重建机制
+  对齐才能做，没在这一轮动。
+- **mcgrapeng 的仓库页几乎全是 fork**（逐个核实过上游与提交记录）：`motion` / `anime` /
+  `pixelfx` / `design.md` / `kaneo` / `openproject` 等，`list_commits(author=mcgrapeng)`
+  在这些仓库上全部返回空数组。真正自有的 UI 相关仓库是 **Culprit**（Apache-2.0），
+  它的 `DESIGN.md` 是本次采用的 *Glass Boundary Rule* / *No-List-Choreography* /
+  *Transform-Only* 等规则的来源。OpenProject 是 GPL-3.0、Plane / Twenty 是 AGPL-3.0，
+  只读思路，没搬代码。
+
 ## 2026-12-28 视觉改版（分支 `feat/ui-visual-upgrade`）
 
 这一轮不是加功能，是把界面从「干净但平」改成「有纵深、有反馈、有暗色可用」。
