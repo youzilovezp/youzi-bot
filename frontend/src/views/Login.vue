@@ -319,129 +319,6 @@ async function submit() {
   overflow: hidden;
 }
 
-/* 品牌栏：**必须有一个不透明的 background-color**（深/浅色回归读的是
- * getComputedStyle(...).backgroundColor，透明会被判成「没画底色」而漏检）；
- * 渐变与网格纹理都叠在 background-image 上。 */
-.login-aside {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-16);
-  padding: var(--pm-gap-32) var(--pm-gap-28);
-  background-color: var(--pm-login-aside-solid);
-  /* 图层顺序：CSS 里**第一层画在最上面**。网格纹理必须在渐变之前写，
-   * 否则它被不透明的渐变盖住、整块看不见（2026-12-29 实测：纹理写反了，
-   * 品牌栏是一片纯色）。 */
-  background-image:
-    repeating-linear-gradient(
-      90deg,
-      var(--pm-login-grid) 0 1px,
-      transparent 1px 28px
-    ),
-    repeating-linear-gradient(
-      0deg,
-      var(--pm-login-grid) 0 1px,
-      transparent 1px 28px
-    ),
-    var(--pm-login-aside-bg);
-  color: var(--pm-login-aside-fg);
-  overflow: hidden;
-}
-/* 右下角一团柔光：把视线往表单方向带 */
-.login-aside::after {
-  content: '';
-  position: absolute;
-  right: -90px;
-  bottom: -120px;
-  width: 300px;
-  height: 300px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--pm-login-glow), transparent 68%);
-  pointer-events: none;
-}
-.login-aside > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* 沿上缘流动的一道光：24s 一个周期，只在 brand 栏内扫过 */
-.login-aside-beam {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--pm-login-beam), transparent);
-  background-size: 200% 100%;
-  animation: login-beam 24s linear infinite;
-  pointer-events: none;
-}
-@keyframes login-beam {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-
-.login-aside-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-10);
-}
-.login-aside-mark {
-  flex: none;
-  padding: 4px;
-  background: var(--pm-surface-card);
-  border-radius: var(--pm-radius-lg);
-  box-sizing: border-box;
-}
-.login-aside-name {
-  font-size: var(--pm-text-brand);
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-}
-.login-aside-sub {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-login-aside-sub);
-}
-.login-aside-lead {
-  margin: var(--pm-gap-10) 0 0;
-  font-size: var(--pm-text-title);
-  font-weight: 500;
-  line-height: 1.65;
-}
-.login-aside-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-10);
-  font-size: var(--pm-text-caption);
-  line-height: 1.6;
-  color: var(--pm-login-aside-fg);
-}
-.login-aside-list li {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--pm-gap-8);
-}
-.login-aside-list svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--pm-login-aside-sub);
-}
-.login-aside-foot {
-  margin-top: auto;
-  font-size: var(--pm-text-micro);
-  letter-spacing: 0.08em;
-  color: var(--pm-login-aside-sub);
-  text-transform: uppercase;
-}
-
 .login-main {
   display: flex;
   flex-direction: column;
@@ -526,20 +403,10 @@ async function submit() {
     grid-template-columns: 1fr;
     max-width: 440px;
   }
-  .login-aside {
-    display: none;
-  }
-  /* 窄屏没有品牌栏，背景动效再淡一档：表单是唯一的主角 */
+  /* 窄屏没有品牌栏（`.login-aside { display: none }` 跟着 DOM 在
+   * LoginAside.vue 里），背景动效再淡一档：表单是唯一的主角 */
   .login-backdrop {
     opacity: 0.5;
-  }
-}
-
-/* reduced-motion：流动光停在原位（全局媒体查询已把动画压到 0.01ms，
- * 但无限动画压到 1 次后仍会停在终态 —— 这里显式停掉更确定）。 */
-@media (prefers-reduced-motion: reduce) {
-  .login-aside-beam {
-    animation: none;
   }
 }
 </style>
