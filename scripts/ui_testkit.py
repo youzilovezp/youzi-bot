@@ -203,7 +203,7 @@ def expand_password_form(page) -> None:
             page.wait_for_timeout(400)
 
 
-def wait_leave_login(page, timeout_ms: int = 15000) -> None:
+def wait_leave_login(page, timeout_ms: int = 15000, login_probe: dict | None = None) -> None:
     """等登录页跳走（URL 不再含 /login）。
 
     为什么不用 page.wait_for_url：登录成功后是 **SPA 路由跳转**
@@ -217,11 +217,33 @@ def wait_leave_login(page, timeout_ms: int = 15000) -> None:
 
     wait_for_function 在页面上下文里轮询 location，不依赖导航事件，
     没有这个竞态（实测 0.13s 通过）。
+
+    超时时把现场留下来：URL、登录错误提示、输入框里有没有字。
+    否则只知道「等超时了」，不知道是登录接口失败、还是接口成功但没跳转、
+    还是页面整个卡住 —— 三种病因三种修法，光看超时没法定案。
+    （Chromium 全量回归里偶发过一次，日志里只有 login 200 + 无后续请求，
+    靠事后翻 API 日志猜不出是哪一种。）
     """
-    page.wait_for_function(
-        "() => !window.location.pathname.includes('/login')",
-        timeout=timeout_ms,
-    )
+    try:
+        page.wait_for_function(
+            "() => !window.location.pathname.includes('/login')",
+            timeout=timeout_ms,
+        )
+    except Exception:
+        probe = login_probe if login_probe is not None else {}
+        resp = (
+            f"登录接口 响应码={probe.get('status')} 响应体={probe.get('body')}"
+            if probe
+            else "登录接口 **没有任何响应**（请求没发出去或网络层断了）"
+        )
+        raise RuntimeError(
+            f"登录后 {timeout_ms}ms 仍停在登录页："
+            f"url={page.url}；"
+            f"{resp}；"
+            f"错误提示={page.locator('.login-error').inner_text() if page.locator('.login-error').count() else '无'}；"
+            f"用户名框内容={page.locator('#login-username').input_value() if page.locator('#login-username').count() else '框不存在'}；"
+            f"提交按钮 disabled={page.locator('#login-password-submit').is_disabled() if page.locator('#login-password-submit').count() else '按钮不存在'}"
+        ) from None
 
 
 def _login_in_page(page, username: str, password: str) -> None:
@@ -245,6 +267,25 @@ def _login_in_page(page, username: str, password: str) -> None:
 
     顺带清 cookie：会话凭证是 httponly Cookie，localStorage.clear() 清不掉它。
     """
+    # 记录最近一次 /api/auth/login 的响应（状态码 + 响应体前 200 字）。
+    #
+    # 为什么记：登录卡住时，页面上的错误提示未必能区分
+    # 「接口返回了错误」和「接口压根没发出去」——
+    # 后者前端 catch 的是网络异常，提示文案也可能是空的。
+    # 有响应码就能一眼分清：200 = 后端收到了但页面没跳走；
+    # 没有响应 = 请求没发出去或网络层断了。
+    _last_login_response: dict = {}
+
+    def _on_response(resp):
+        if "/api/auth/login" in resp.url:
+            try:
+                body = resp.text()[:200]
+            except Exception:
+                body = "<读不出响应体>"
+            _last_login_response.update({"status": resp.status, "body": body})
+
+    page.on("response", _on_response)
+
     page.request.post(f"{API}/api/auth/logout", timeout=5000)
     # 回归脚本测的是页面本身，不需要新手引导插一脚：
     # 写「已看过」标记，登录后就不会自动弹出（脚本自己测引导时别调这里）。
@@ -304,7 +345,7 @@ def _login_in_page(page, username: str, password: str) -> None:
     # 精确点账号密码那个提交按钮：页面上还有「用飞书登录」也是 primary，
     # 点错会走 OAuth 而不是提交表单。
     page.locator("#login-password-submit").click()
-    wait_leave_login(page)
+    wait_leave_login(page, login_probe=_last_login_response)
     page.wait_for_timeout(700)
 
 
