@@ -191,6 +191,7 @@ pidfile 里的 pid、隔离库、vite 全留下（vite 变 ppid=1 的孤儿继�
 | 隔离验证跑完端口还占着、vite 进程越攒越多 | 启动器被 `kill -9` 强杀时收摊不跑（`trap cleanup EXIT` 只认 SIGTERM 不认 SIGKILL），pidfile 里的 pid 和 vite 全留下，vite 变 ppid=1 的孤儿。清理步骤见上面「隔离验证的清理流程」 |
 | 清理残留时把别人正在跑的验证搞挂 | 清理脚本写成「删掉所有 `pmtool_verify_iso_*`」，把别人正在用的库也删了，对方报 `AdminShutdown` 和 `database "..." does not exist`。**先分辨「残留」和「在用」**再动手，步骤见上面「隔离验证的清理流程」 |
 | 前端构建缺文件 | 有文件从未入库。`git status` 看一眼，别假设 HEAD 是完整的 |
+| 改了前端代码，页面没变化（连硬刷新也没用） | **本机 vite 的文件监听不可靠**：vite 8（rolldown-vite）用 Rust 的 notify crate 走 macOS FSEvents mach service，agent 沙箱没放行那个 mach service，于是 vite 完全收不到文件变更、不重编译。`server.watch.watcher.usePolling` 不管用（rolldown 的 dev 监听不走 chokidar）。**改完前端代码必须重启 vite**。自查：`curl http://127.0.0.1:5173/src/xxx.vue` 看编译产物里有没有你的改动 |
 | UI 脚本静默挂死（不发请求、连超时都不抛） | 多进程 Chromium 的 `new_page()` 永不返回：沙箱 profile 只放行了 `mach-register` 没放行 `mach-lookup`，network service 无限重启。根因已在沙箱侧修好（agent-infra `50e0c3f`，register 与 lookup 成对放行）；**本机 profile 要 `agent-stack install` 或手动同步 `~/.agents/agent-parity/agent_sandbox.py` 才生效**。**UI 脚本一律用 `ui_browser.launch_browser(p)`，不要再直接 `p.chromium.launch()`** —— 它默认多进程，并给起浏览器 / 开页面套了看门狗（`PMTOOL_BROWSER_TIMEOUT`，默认 60s）把挂死变成响亮的 `TimeoutError`；profile 还没更新的机器用 `PMTOOL_CHROMIUM_MODE=single` 走单进程兜底。详见 `docs/14-ui-review.md` 2026-12-25 那节 |
 
 ---
