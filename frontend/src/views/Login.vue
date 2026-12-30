@@ -170,6 +170,10 @@ async function submit() {
           :disabled="feishuLoading || !feishuReady"
           @click="startFeishu"
         >
+          <!-- 官方标识：取自飞书开放平台自己的 favicon
+               （lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg），
+               去掉了白底方块只留三色飞鸟。要改形状先回原地址取，别手绘。 -->
+          <img src="/feishu-mark.svg" alt="" class="login-btn-feishu__mark" />
           用飞书登录
         </YzButton>
 
@@ -313,6 +317,14 @@ async function submit() {
 .login-btn-feishu,
 .login-submit {
   width: 100%;
+}
+/* 飞书官方标识：去掉了 favicon 的白底方块，只留三色飞鸟本身。
+   白底在暗色面板上是一块漂浮的亮砖，去掉后图形直接落在按钮底色上。
+   宽度按 viewBox 比例（13.9 : 11.2）算，不写死，免得被拉变形。 */
+.login-btn-feishu__mark {
+  display: block;
+  height: 18px;
+  width: 22.3px;
 }
 .login-note,
 .login-back-note {
