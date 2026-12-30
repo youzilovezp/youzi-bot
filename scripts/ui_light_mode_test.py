@@ -22,11 +22,11 @@
 用法：
     bash scripts/ui_verify_isolated.sh ui_light_mode_test.py
 
-浏览器：**只支持谷歌浏览器**（2026-12-30 用户定）。默认走 playwright 自带的
-chromium（同为 Blink 引擎）—— 真 Chrome 在 agent 沙箱里起不来
+浏览器：**只支持谷歌浏览器**（2026-12-30 用户定）。引擎固定为 playwright 自带的
+chromium —— 真 Chrome 在 agent 沙箱里起不来
 （`~/Library/Application Support/Google/Chrome` 不在放行范围内）。
-
-`--engine firefox|webkit` 仍然能跑，但**不在支持范围内**。
+firefox / webkit 的引擎分支已彻底删除，`--engine` 参数与 `PMTOOL_BROWSER_ENGINE`
+都不再存在。
 """
 import json
 import os
@@ -408,22 +408,17 @@ def ensure_p0_defect(M):
 
 
 def main():
-    # --engine 选浏览器引擎（chromium / firefox / webkit）。
-    # 必须在 launch_browser 之前设：ui_browser._engine() 在 Browser.__init__ 时读它。
-    # 优先级：命令行 --engine > 环境变量 PMTOOL_BROWSER_ENGINE > chromium。
-    engine = (os.environ.get("PMTOOL_BROWSER_ENGINE") or "chromium").strip().lower()
+    # 引擎固定 chromium（只支持谷歌浏览器，2026-12-30 用户定）：
+    # `--engine` 参数与 `PMTOOL_BROWSER_ENGINE` 都已删除，ui_browser.py 里也没有引擎分支了。
+    # 收到引擎参数要**报错**而不是静默忽略 —— 静默忽略会让人以为跑通了 firefox。
     argv = sys.argv[1:]
-    if "--engine" in argv:
-        idx = argv.index("--engine")
-        if idx + 1 >= len(argv):
-            print("--engine 后面要跟引擎名（chromium / firefox / webkit）")
-            sys.exit(2)
-        engine = argv[idx + 1].strip().lower()
-    if engine not in ("chromium", "firefox", "webkit"):
-        print(f"未知引擎 {engine!r}，可选：chromium / firefox / webkit")
+    if "--engine" in argv or os.environ.get("PMTOOL_BROWSER_ENGINE"):
+        print(
+            "这个脚本不再支持选择引擎：只支持谷歌浏览器，引擎固定 chromium。\n"
+            "firefox / webkit 的分支已彻底删除（--engine 与 PMTOOL_BROWSER_ENGINE 都没了）。"
+        )
         sys.exit(2)
-    os.environ["PMTOOL_BROWSER_ENGINE"] = engine
-    print(f"== 浏览器引擎：{engine}")
+    print("== 浏览器引擎：chromium")
 
     with sync_playwright() as p:
         b = launch_browser(p)
@@ -447,8 +442,8 @@ def main():
         #
         # 不在这里 reload：下面的 as_user() 会做一次完整导航，
         # 页面重新挂载时就会读到清空后的偏好。
-        # 多余的 reload 在 WebKit 下会打断正在拉取的模块图
-        # （路由组件是动态 import），报 "Importing a module script failed"。
+        # 多余的 reload 会打断正在拉取的模块图（路由组件是动态 import），
+        # 报 "Importing a module script failed" —— 2026-12-29 在 WebKit 下实测到过。
         pg.evaluate("() => localStorage.removeItem('youzi.theme')")
         pg.wait_for_timeout(300)
         M.as_user(pg, "admin", "/projects")
@@ -780,11 +775,9 @@ def main():
         # ------------------------------------------------------------------
         # 6. 原生表单控件（color-scheme: light）
         #
-        # 这一组是**跨浏览器最容易出问题的**地方：
         # `color-scheme` 没跟着切回 light 时，浏览器给原生控件
         # （input、select、滚动条、日期选择器）画的是**深色外观** ——
-        # 深底浅字浮在亮色页面上特别突兀。Chromium / Firefox / WebKit
-        # 对 color-scheme 的支持与默认控件绘制各不相同，必须逐引擎验。
+        # 深底浅字浮在亮色页面上特别突兀。
         #
         # 注意断言对象：naive-ui 的 .n-input 是 div，真正的 <input> 在里面
         # （.n-input__input-el）。原生文字色要看 input 自己的 color。
@@ -850,27 +843,6 @@ def main():
 
         # 401/403 是首屏还没设 localStorage 的时序（登录前 /api/auth/me），不算运行时错误
         real_errors = [e for e in errs if "401" not in e and "403" not in e]
-        # WebKit + vite dev server 的已知噪音（**生产构建下不存在**）。
-        #
-        # 根因：vite dev server 对 304（命中缓存）的响应不补
-        # Access-Control-Allow-Origin，而 WebKit 对 module script 的
-        # import 与 fetch 的 CORS 检查比 Chromium / Firefox 严格 ——
-        # 于是同源请求也会被判「跨源拒绝」。
-        #
-        # 实测（2026-12-29）：同一份代码三引擎对比
-        #   chromium：module 加载失败 0 个
-        #   firefox：module 加载失败 0 个
-        #   webkit  ：module 加载失败 2 个 + 1 条 access control checks
-        # 而用 `vite build` 的生产产物起 preview 时，webkit 下这两个都消失
-        # —— 确认是 dev server 的问题，不是产品代码的问题。
-        #
-        # 所以只精确排除这两条文本，不放宽其它异常。
-        if engine == "webkit":
-            noise = (
-                "Importing a module script failed",
-                "due to access control checks",
-            )
-            real_errors = [e for e in real_errors if not any(n in e for n in noise)]
         M.ok(not real_errors, f"全程无 JS 异常（{real_errors[:3]}）")
 
         ctx.close()

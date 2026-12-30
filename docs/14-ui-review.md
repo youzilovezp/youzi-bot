@@ -4311,17 +4311,21 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 
 ### 没做的 / 遗留
 
-- **支持范围只到谷歌浏览器**（2026-12-30 用户定「先只支持谷歌浏览器」）。
+- **支持范围只到谷歌浏览器**（2026-12-30 用户定「先只支持谷歌浏览器」），
+  firefox / webkit 的引擎分支已**彻底删除**：`ui_browser.py` 里没有 `_engine()`、
+  两个主题脚本不再有 `--engine` 参数、`PMTOOL_BROWSER_ENGINE` 不再被读、
+  `ui_cross_browser_test.sh` 收到引擎名会明确报错而不是静默兼容。
   2026-12-29 曾在 Chromium / Firefox / WebKit 三引擎实测（各 95 / 95 项通过），
   但那是**历史**：之后的 Bento 化、TrendChart 重写、拖拽 FLIP、登录页拆分
-  **只在 chromium 上验过**，firefox / webkit 下没有重跑。
-  `ui_cross_browser_test.sh` 默认只跑 chromium；`--engine firefox|webkit`
-  仍然能跑，但不在支持范围内。
+  **只在 chromium 上验过**。
 - **回归驱动的是 playwright 自带的 chromium，不是真正的 Google Chrome**：
   两者同为 Blink，但真 Chrome 在 agent 沙箱里起不来
   （`~/Library/Application Support/Google/Chrome` 不在放行范围内，
   报 `Failed to create a ProcessSingleton for your profile directory`）。
   要验真 Chrome 得在沙箱外跑。
+- **要扩回多引擎得重接三层**：`ui_browser.py` 的 `getattr(pw, engine)`、
+  两个主题脚本的参数解析、以及 runner 里的端口段分配（原来 chromium / firefox /
+  webkit 各占 200 个端口，删掉后只剩一段）。
 - 动效只覆盖了三类（列表入场 / 数字滚动 / 浮层出现）。
   页面转场、弹窗打开仍是 CSS 的；拖拽的 FLIP 是 2026-12-29 补的。
 - **深色模式下 `--pm-accent` 是 `rgb(74,168,216)`、`--pm-ink-ghost` 是
@@ -4463,43 +4467,37 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 
 ---
 
-## 跨浏览器验证（2026-12-29；**2026-12-30 起支持范围收窄为只支持谷歌浏览器**）
+## 跨浏览器验证（2026-12-29；**2026-12-30 起 firefox / webkit 分支已彻底删除**）
 
 > **⚠️ 这一节是历史记录，不是当前的支持承诺。**
-> 2026-12-30 用户定：**先只支持谷歌浏览器**。所以 `ui_cross_browser_test.sh`
-> 默认只跑 chromium（原来是三引擎），下面 firefox / webkit 的结果保留是因为
-> 它们**确实跑过、确实全绿**，但**不再代表支持**。
+> 2026-12-30 用户定：**先只支持谷歌浏览器**，随后要求把 firefox / webkit 的引擎分支
+> **彻底删掉**。所以现在的仓库里**没有引擎这个维度**：
+> `ui_browser.py` 直接 `pw.chromium.launch()`、两个主题脚本没有 `--engine` 参数、
+> `PMTOOL_BROWSER_ENGINE` 没人读、runner 收到引擎名会报错退出。
 >
-> 为什么保留这一节而不是删掉：那三引擎的 95/95 与全清单 40×3 是实测事实，
-> 删掉等于丢掉「曾经验证过什么」的记录；而且 `--engine firefox|webkit` 仍然能跑
-> （显式指定），留着是为了将来要扩范围时不用重做一遍。
+> 下面 firefox / webkit 的结果保留是因为它们**确实跑过、确实全绿**，
+> 是「曾经验证过什么」的记录 —— 但**不再代表支持**，而且**已经跑不了了**
+> （要跑得先重接三层，见「没做的 / 遗留」）。
 >
-> **这一节之后的所有 UI 改动都只在 chromium 上验过。** 下面 2026-12-29 的数字
-> 之后，Bento 化、TrendChart 重写、拖拽 FLIP、登录页拆分都发生了 —— 这些在
+> **这一节之后的所有 UI 改动都只在 chromium 上验过。** 2026-12-29 的数字之后，
+> Bento 化、TrendChart 重写、拖拽 FLIP、登录页拆分都发生了 —— 这些在
 > firefox / webkit 下**没有重跑**。
 
-颜色模式是最容易被 Safari / Firefox 挑出问题的领域 ——
-它们对 `color-scheme`、原生控件绘制、CSS 颜色合成的处理与 Chromium 不一样，
-**Chromium 通过不代表别的引擎通过**。
+颜色模式当年是最容易被 Safari / Firefox 挑出问题的领域 ——
+它们对 `color-scheme`、原生控件绘制、CSS 颜色合成的处理与 Chromium 不一样。
 
 ### 怎么跑
 
 ```bash
-bash scripts/ui_cross_browser_test.sh                 # chromium × 深色+亮色（默认）
+bash scripts/ui_cross_browser_test.sh                 # 深色+亮色（默认）
 bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
 bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
-bash scripts/ui_cross_browser_test.sh --all           # chromium × 全清单
-
-# 不在支持范围内，但仍然能跑（显式指定）：
-bash scripts/ui_cross_browser_test.sh firefox
-bash scripts/ui_cross_browser_test.sh --all firefox
+bash scripts/ui_cross_browser_test.sh --all           # 全清单
 bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚本
 ```
 
-底层是 `ui_dark_mode_test.py` / `ui_light_mode_test.py` 加 `--engine`
-（或环境变量 `PMTOOL_BROWSER_ENGINE`）——
-`ui_browser.py` 的 `launch_browser()` 原本写死 `pw.chromium`，
-现在按引擎取 `pw.firefox` / `pw.webkit`。
+引擎固定 chromium，脚本名里的 `cross_browser` 是改名前的历史遗留。
+传引擎名会明确报错（不做静默兼容，免得照着旧文档传 firefox 以为跑通了）。
 
 ⚠️ **这里驱动的是 playwright 自带的 chromium，不是真正的 Google Chrome。**
 两者同为 Blink 引擎，但真 Chrome 在 agent 沙箱里起不来：
@@ -4509,12 +4507,13 @@ bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚
 用同样的调用正常 —— 所以是沙箱边界，不是 Chrome 本身的问题）。
 **要在沙箱外跑才能验到真 Chrome。**
 
-⚠️ **Firefox / WebKit 必须在 agent 沙箱外跑**：它们启动时要写自己的安装目录
-（Firefox 的 sandbox extension issue file、WebKit 的 profile 目录），
-agent 沙箱只放行 workspace，于是报「Could not find profile folder」或超时。
-Chromium 在沙箱里能跑（agent-infra `50e0c3f` 已放行 mach-lookup）。
+⚠️ **Firefox / WebKit 必须在 agent 沙箱外跑**（历史说明，现已无法直接跑）：
+它们启动时要写自己的安装目录（Firefox 的 sandbox extension issue file、
+WebKit 的 profile 目录），agent 沙箱只放行 workspace，于是报
+「Could not find profile folder」或超时。Chromium 在沙箱里能跑
+（agent-infra `50e0c3f` 已放行 mach-lookup）。
 
-### 结果（2026-12-29 实测，**历史**）
+### 结果（2026-12-29 实测，**历史 · 已无法复现**）
 
 | 引擎 | 版本 | 深色 | 亮色 |
 |---|---|---|---|
@@ -4529,12 +4528,13 @@ Chromium 在沙箱里能跑（agent-infra `50e0c3f` 已放行 mach-lookup）。
 
 ### 全清单（`--all`）
 
-`--all` 跑完整回归清单（当时 40 个脚本 × 3 引擎 = 120 次），三引擎**串行**
-（每个引擎一整套隔离栈，并发会抢 PostgreSQL 连接）。
+`--all` 跑完整回归清单。2026-12-29 那次是 40 个脚本 × 3 引擎 = 120 次，
+三引擎**串行**（每个引擎一整套隔离栈，并发会抢 PostgreSQL 连接）。
 
 每个脚本**独占一对端口**、独占一个库 —— 不是所有脚本挤在同一对上：
 同端口对意味着同一个库名，下一个脚本要 DROP 上一个的库，
 库没删干净就会撞车（`建库失败` 或 `database does not exist`）。
+删掉引擎维度后端口段只剩一段（`PMTOOL_BROWSER_PORT_BASE`，默认 5900 起）。
 
 | 引擎 | 脚本 | 结果 |
 |---|---|---|
