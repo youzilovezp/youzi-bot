@@ -1,32 +1,32 @@
-<template>
-  <div class="empty-state" role="status">
-    <div class="empty-state-icon" aria-hidden="true">
-      <svg
-        viewBox="0 0 20 20"
-        width="20"
-        height="20"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      >
-        <path d="M3.5 5.2A1.7 1.7 0 0 1 5.2 3.5h2.3l1.4 1.8h5.9a1.7 1.7 0 0 1 1.7 1.7v6.8a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7z" />
-      </svg>
-    </div>
-    <p class="empty-state-title">{{ title }}</p>
-    <p v-if="description" class="empty-state-desc">{{ description }}</p>
-    <n-button v-if="actionLabel" size="small" @click="$emit('action')">
-      {{ actionLabel }}
-    </n-button>
-  </div>
-</template>
-
 <script setup>
+/**
+ * 空状态。
+ *
+ * 三个要素：图标（装饰，aria-hidden）、一句结论（title）、一句下一步（description），
+ * 加上一个可选的主行动。**不写「暂无数据」这类没有信息量的话** ——
+ * title 要说清「为什么空」（没有筛选结果 / 还没有创建过 / 加载失败）。
+ *
+ * 外观全部委托给 ui/YzEmpty.vue；这里只保留旧组件名与旧 prop 名
+ * （`action-label` / `@action`），调用方不必改。
+ */
+import YzEmpty from './ui/YzEmpty.vue'
+
 defineProps({
   title: { type: String, default: '' },
   description: { type: String, default: '' },
   actionLabel: { type: String, default: '' },
+  icon: { type: [Object, Function], default: null },
 })
+
 defineEmits(['action'])
 </script>
+
+<template>
+  <YzEmpty
+    :title="title"
+    :description="description"
+    :action-label="actionLabel"
+    :icon="icon"
+    @action="$emit('action')"
+  />
+</template>

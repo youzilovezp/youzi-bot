@@ -1,9 +1,9 @@
 <template>
   <div>
-    <header class="pm-page-head">
-      <div class="pm-page-head-main">
-        <h2 id="page-title">度量</h2>
-        <p class="pm-page-sub">
+    <header class="yz-page-head">
+      <div class="yz-page-head__main">
+        <h2 id="page-title" class="yz-page-head__title">度量</h2>
+        <p class="yz-page-head__sub">
           {{
             tab === 'requirements'
               ? '需求从创建到完成用了多久、测试打回了几次，所有成员可见。'
@@ -15,13 +15,19 @@
       </div>
     </header>
 
-    <n-tabs :value="tab" class="metrics-tabs" @update:value="setTab">
-      <n-tab name="requirements">需求</n-tab>
-      <n-tab name="followups">快速跟进</n-tab>
-      <!-- 团队层只给 pm / qa / lead（后端 can_view_team_metrics）。
-           其他人不看到这个页签——不是隐藏按钮，是根本不出现这个入口。 -->
-      <n-tab v-if="canTeam" name="team">团队</n-tab>
-    </n-tabs>
+    <!--
+      页签项由 items 数组按权限过滤后传给 YzTabs：
+      团队层只给 pm / qa / lead（后端 can_view_team_metrics）。
+      其他人不看到这个页签 —— 不是隐藏按钮，是根本不出现这个入口，
+      所以不能靠 v-if 藏一个 trigger，得从 items 里不传。
+    -->
+    <YzTabs
+      :model-value="tab"
+      :items="tabItems"
+      class="metrics-tabs"
+      aria-label="度量页签"
+      @update:model-value="setTab"
+    />
 
     <div class="metrics-body">
       <!-- 三份数据各算各的：需求按「需求」聚合（处理时长/打回），
@@ -41,6 +47,7 @@ import { useRoute, useRouter } from 'vue-router'
 import RequirementMetrics from '../components/metrics/RequirementMetrics.vue'
 import FollowUpMetrics from '../components/metrics/FollowUpMetrics.vue'
 import TeamMetrics from '../components/metrics/TeamMetrics.vue'
+import YzTabs from '../components/ui/YzTabs.vue'
 import { currentUser } from '../auth.js'
 import { canSeeTeamMetrics } from '../menuMatrix.js'
 
@@ -52,6 +59,10 @@ const BASE_TABS = ['requirements', 'followups']
  *  管理员标记不解锁它 —— 后端 can_view_team_metrics 只看 role。 */
 const canTeam = computed(() => canSeeTeamMetrics(currentUser.value?.role, Boolean(currentUser.value?.is_admin)))
 const ALL_TABS = computed(() => (canTeam.value ? [...BASE_TABS, 'team'] : BASE_TABS))
+
+const TAB_LABELS = { requirements: '需求', followups: '快速跟进', team: '团队' }
+/** YzTabs 吃 items 数组：权限过滤发生在这里，页签文字不写死在模板里。 */
+const tabItems = computed(() => ALL_TABS.value.map((value) => ({ value, label: TAB_LABELS[value] })))
 
 /** Tab 写 URL query（?tab=followups）：刷新 / 返回 / 分享链接都能回到同一个 Tab。 */
 const tab = computed({
@@ -71,17 +82,9 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.metrics-tabs :deep(.n-tabs-nav) {
-  border-bottom: 1px solid var(--pm-line);
-}
-.metrics-tabs :deep(.n-tabs-tab) {
-  padding-bottom: var(--pm-gap-10);
-  font-weight: 500;
-}
-.metrics-tabs :deep(.n-tabs-tab--active) {
-  font-weight: 600;
-}
+/* 页签外观（列表下边线、激活指示条）由 app.css 的 .yz-tabs 提供，
+   这里只管内容区与页签之间的呼吸。 */
 .metrics-body {
-  margin-top: var(--pm-gap-16);
+  margin-top: 1rem;
 }
 </style>

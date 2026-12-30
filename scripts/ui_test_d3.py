@@ -82,38 +82,38 @@ def main():
             "度量页说清数的是什么（需求统计口径）",
         )
 
-        # 4. .note 降到 caption 档（12px），且颜色仍走 --pm-ink-ghost。
-        # 断言 token 而不是具体色值：塞一个探针元素读 var(--pm-ink-ghost) 的计算色
-        # 再与 .note 比（2026-12-29 换色板后，写死 rgb 会误报）。
+        # 4. .yz-note 降到 caption 档（12px），且颜色仍走 --yz-ink-ghost。
+        # 断言 token 而不是具体色值：塞一个探针元素读 var(--yz-ink-ghost) 的计算色
+        # 再与 .yz-note 比（2026-12-29 换色板后，写死 rgb 会误报）。
         note = pg.evaluate(
             """() => {
-                const el = document.querySelector('.note')
+                const el = document.querySelector('.yz-note')
                 if (!el) return null
                 const s = getComputedStyle(el)
                 const probe = document.createElement('span')
-                probe.style.color = 'var(--pm-ink-ghost)'
+                probe.style.color = 'var(--yz-ink-ghost)'
                 document.body.appendChild(probe)
                 const want = getComputedStyle(probe).color
                 probe.remove()
                 return { fontSize: s.fontSize, color: s.color, want }
             }"""
         )
-        M.ok(note and note["fontSize"] == "12px", f".note 降到 caption 档 12px（{note}）")
+        M.ok(note and note["fontSize"] == "12px", f".yz-note 降到 caption 档 12px（{note}）")
         M.ok(
             note and note["color"] == note["want"],
-            f".note 走 --pm-ink-ghost（{note['color'] if note else None} / token {note['want'] if note else None}）",
+            f".yz-note 走 --yz-ink-ghost（{note['color'] if note else None} / token {note['want'] if note else None}）",
         )
 
-        # 5. 统一帮助入口：侧栏「口径说明」按钮 → 弹窗含全部口径
-        link = pg.locator(".sider-help .help-link")
+        # 5. 统一帮助入口：侧栏「用法说明」按钮 → 弹窗含全部口径
+        # 侧栏底部有两个 .yz-sider__link（用法说明、退出登录），要按文字收窄
+        link = pg.locator(".yz-sider__link").filter(has_text="用法说明")
         M.ok(
-            link.count() == 1
-            and ("口径说明" in link.inner_text() or "用法说明" in link.inner_text()),
-            "侧栏有「口径说明 / 用法说明」入口",
+            link.count() == 1 and "用法说明" in link.inner_text(),
+            "侧栏有「用法说明」入口",
         )
         link.click()
         pg.wait_for_timeout(400)
-        # n-modal 没有预设容器时，n-card 自己就是 .n-modal（同一个 div：
+        # n-modal 没有预设容器时，n-card 自己就是 [role="dialog"]（同一个 div：
         # class="n-card n-card--bordered n-modal help-card"）。
         modal = pg.locator(".help-card")
         M.ok(modal.count() == 1, "口径说明弹窗已打开")
@@ -127,8 +127,8 @@ def main():
             ("纠错改的是业绩口径", ("之前登记错", "原记录不会消失", "修改原因")),
         ]:
             M.ok(any(a in mt for a in anchors), f"帮助弹窗含「{key}」")
-        # 关闭按钮能关
-        pg.locator(".help-card .help-foot button").click()
+        # 关闭按钮能关（2026-12-30 换成 Reka 弹窗后没有 .help-foot 了，按文字定位）
+        pg.locator(".help-card button", has_text="关闭").first.click()
         pg.wait_for_timeout(400)
         M.ok(pg.locator(".help-card").count() == 0, "点关闭按钮后弹窗关闭")
 
@@ -138,13 +138,13 @@ def main():
         pg.wait_for_timeout(900)
         dtxt = main_text(pg)
         M.ok("5 个 Tab：" not in dtxt, "项目详情不再复述 Tab 清单")
-        pg.locator(".n-tabs-tab:has-text('需求')").first.click()
+        pg.locator(".yz-tabs__trigger:has-text('需求')").first.click()
         pg.wait_for_timeout(500)
         M.ok("正文在外部系统" not in main_text(pg), "需求 Tab 顶部说明已收走")
         # 「验收轮次」Tab 已随 7b8871f 移除（后端轮次表与指标口径保留），
         # 这里改成盯它没有回来，避免脚本留着旧断言红着。
         M.ok(
-            pg.locator(".n-tabs-tab:has-text('验收轮次')").count() == 0,
+            pg.locator(".yz-tabs__trigger:has-text('验收轮次')").count() == 0,
             "验收轮次 Tab 已移除，没回来",
         )
 

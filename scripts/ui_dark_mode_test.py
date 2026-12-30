@@ -192,7 +192,7 @@ def is_light(color_value):
 def effective_bg(el):
     """元素的实际底色：往上找第一个**不透明**的背景。
 
-    为什么要往上找：药丸（.stage-pill）自己带半透明底，
+    为什么要往上找：药丸（.yz-pill）自己带半透明底，
     文字实际压着的是「半透明药丸底叠在卡片底上」的结果。
     只找不透明的祖先，跳过半透明的 —— 半透明的会在 Python 侧合成。
 
@@ -246,6 +246,75 @@ def check_no_light_block(pg, selector, label, page_label, required=True):
         f"{page_label}：{label}没有浅色残块（{len(colors)} 个，异常 {bad[:2]}）",
     )
 
+
+
+def measure_text_contrast_pixels(pg, selector):
+    """把 selector 命中的文字藏起来，量它脚下**真实像素**的最亮背景。
+
+    为什么需要它：渐变背景没法用 computed style 算准。登录页品牌栏叠了
+    不透明底 + 两层网格纹理 + 三层 radial 渐变 + 一层线性渐变，
+    理论算法把三层 radial 的最浅色标**叠在同一个像素**上算，得 3.45:1；
+    但三层 radial 分别在 12%/8%、88%/16%、62%/96%，几乎不重叠，
+    真实像素量出来是 5.90–6.79:1（全部达标）。
+    理论值报的是「一个不存在的像素」，不是缺陷。
+
+    返回 [{text, color, bg, size, weight}]（bg 是实测最亮背景）；
+    元素不存在或截图失败返回 None。
+    """
+    try:
+        rects = pg.evaluate(
+            """sel => {
+                const els = [...document.querySelectorAll(sel)].slice(0, 6);
+                if (!els.length) return null;
+                const out = els.map(el => {
+                    const r = el.getBoundingClientRect();
+                    const cs = getComputedStyle(el);
+                    return {
+                        text: (el.textContent || '').trim().slice(0, 12),
+                        color: cs.color, size: cs.fontSize, weight: cs.fontWeight,
+                        x: r.x, y: r.y, w: r.width, h: r.height,
+                    };
+                });
+                // 藏掉文字与图标，只留背景；量完由调用方 reload 复原
+                let st = document.getElementById('__yz_probe');
+                if (!st) {
+                    st = document.createElement('style');
+                    st.id = '__yz_probe';
+                    document.head.appendChild(st);
+                }
+                st.textContent = sel + ', ' + sel + ' * { color: transparent !important; }'
+                    + sel + ' svg, ' + sel + ' img { visibility: hidden !important; }';
+                return out;
+            }""",
+            selector,
+        )
+        if not rects:
+            return None
+        png = pg.screenshot(type="png")
+        from PIL import Image
+        import io
+        im = Image.open(io.BytesIO(png)).convert("RGB")
+        dpr = pg.evaluate("() => window.devicePixelRatio") or 1
+        for r in rects:
+            x0, y0 = int(r["x"] * dpr), int(r["y"] * dpr)
+            x1, y1 = int((r["x"] + r["w"]) * dpr), int((r["y"] + r["h"]) * dpr)
+            px = [
+                im.getpixel((x, y))
+                for x in range(max(0, x0), min(im.size[0], x1))
+                for y in range(max(0, y0), min(im.size[1], y1))
+            ]
+            if not px:
+                continue
+            worst = max(px, key=lambda c: rgb_to_luminance(c))
+            r["bg"] = f"rgb({worst[0]}, {worst[1]}, {worst[2]})"
+        pg.evaluate("() => document.getElementById('__yz_probe')?.remove()")
+        return rects
+    except Exception:
+        try:
+            pg.evaluate("() => document.getElementById('__yz_probe')?.remove()")
+        except Exception:
+            pass
+        return None
 
 def check_text_contrast(pg, selector, label, page_label, required=True):
     """某个选择器命中的文字，前景色对实际底色的对比度 ≥ 4.5:1。
@@ -468,7 +537,7 @@ def main():
         M.as_user(pg, "admin", "/projects")
         pg.wait_for_timeout(900)
 
-        theme_btn = pg.locator(".sider-theme")
+        theme_btn = pg.locator(".yz-sider__theme")
         M.ok(theme_btn.count() == 1, "侧栏有主题切换按钮")
 
         # 三态循环：跟随系统 → 亮色 → 深色。
@@ -583,15 +652,15 @@ def main():
                 "path": "/projects",
                 "label": "项目列表",
                 "blocks": [
-                    (".kpi", "KPI 卡"),
-                    (".table-panel", "表格面板"),
-                    (".pm-toolbar", "筛选工具条"),
+                    (".yz-kpi", "KPI 卡"),
+                    (".yz-table-panel", "表格面板"),
+                    (".yz-toolbar", "筛选工具条"),
                 ],
                 "texts": [
-                    (".kpi-value", "KPI 数字"),
-                    (".kpi-label", "KPI 标签"),
-                    (".note", "说明文字"),
-                    (".pm-page-head h2", "页面标题"),
+                    (".yz-kpi__value", "KPI 数字"),
+                    (".yz-kpi__label", "KPI 标签"),
+                    (".yz-note", "说明文字"),
+                    (".yz-page-head h2", "页面标题"),
                 ],
             },
             {
@@ -624,16 +693,16 @@ def main():
                 "path": "/acceptance",
                 "label": "验收页",
                 "blocks": [
-                    (".kpi", "KPI 卡"),
-                    (".action-cell", "操作区"),
-                    (".stage-pill", "阶段药丸"),
-                    (".table-panel", "轮次表格面板"),
+                    (".yz-kpi", "KPI 卡"),
+                    (".yz-action-cell", "操作区"),
+                    (".yz-pill", "阶段药丸"),
+                    (".yz-table-panel", "轮次表格面板"),
                 ],
                 "texts": [
-                    (".cell-main", "轮次项目名"),
-                    (".stage-pill", "阶段药丸文字"),
-                    (".kpi-value", "KPI 数字"),
-                    (".kpi-label", "KPI 标签"),
+                    (".yz-cell-main", "轮次项目名"),
+                    (".yz-pill", "阶段药丸文字"),
+                    (".yz-kpi__value", "KPI 数字"),
+                    (".yz-kpi__label", "KPI 标签"),
                 ],
             },
             {
@@ -641,17 +710,17 @@ def main():
                 "label": "缺陷页",
                 "blocks": [
                     (".defects-table", "缺陷表格"),
-                    (".pm-prio--P0", "P0 优先级药丸"),
-                    (".pm-prio--P1", "P1 优先级药丸"),
-                    (".pm-status-pill", "状态药丸"),
-                    (".filter-card", "筛选工具条"),
+                    (".yz-pill--P0", "P0 优先级药丸"),
+                    (".yz-pill--P1", "P1 优先级药丸"),
+                    (".yz-pill", "状态药丸"),
+                    (".yz-filter-card", "筛选工具条"),
                 ],
                 "texts": [
                     # P0 不一定有：种子只造了 P0 与 P1 各一条，
                     # 但缺陷可能被筛掉或状态变过 —— 所以 P0 是可选的。
-                    (".pm-prio--P0", "P0 药丸文字", False),
-                    (".pm-prio--P1", "P1 药丸文字"),
-                    (".pm-status-pill", "状态药丸文字"),
+                    (".yz-pill--P0", "P0 药丸文字", False),
+                    (".yz-pill--P1", "P1 药丸文字"),
+                    (".yz-pill", "状态药丸文字"),
                     (".defect-title-text", "缺陷标题"),
                 ],
             },
@@ -676,14 +745,14 @@ def main():
                 "label": "度量页",
                 "blocks": [
                     (".stat-card", "统计卡"),
-                    (".pm-card", "指标面板"),
+                    (".yz-card", "指标面板"),
                     (".req-table", "需求统计表"),
                 ],
                 "texts": [
                     (".stat-value", "统计数字"),
                     (".stat-label", "统计标签"),
                     (".stat-sub", "统计副标"),
-                    (".pm-status-pill", "状态药丸文字"),
+                    (".yz-pill", "状态药丸文字"),
                 ],
             },
             # 通知页单独处理（下面）：它要换身份才能看到记录。
@@ -721,12 +790,12 @@ def main():
         for sel, name in [
             (".outbox-table", "通知表格"),
             (".outbox-panel", "通知面板"),
-            (".pm-toolbar", "筛选工具条"),
+            (".yz-toolbar", "筛选工具条"),
         ]:
             check_no_light_block(pg, sel, name, "通知页")
         for sel, name, required in [
             (".outbox-peer", "通知对方", True),
-            (".pm-card-title", "面板标题", True),
+            (".yz-card__title", "面板标题", True),
             # 时间列有 v-if="row.sent_at"：没发出去的通知没有时间
             (".cell-sub", "通知时间", False),
         ]:
@@ -746,15 +815,15 @@ def main():
         pg.wait_for_timeout(1900)
         check_page_floor(pg, "个人页")
         for sel, name in [
-            (".kpi", "KPI 卡"),
-            (".cell-avatar", "人员头像"),
-            (".table-panel", "表格面板"),
+            (".yz-kpi", "KPI 卡"),
+            (".personal-avatar", "人员头像"),
+            (".yz-table-panel", "表格面板"),
         ]:
             check_no_light_block(pg, sel, name, "个人页")
         for sel, name in [
-            (".cell-avatar", "头像文字"),
-            (".cell-main", "事实主文字"),
-            (".kpi-value", "KPI 数字"),
+            (".personal-avatar", "头像文字"),
+            (".personal-cell-main", "事实主文字"),
+            (".yz-kpi__value", "KPI 数字"),
         ]:
             check_text_contrast(pg, sel, name, "个人页")
 
@@ -765,7 +834,7 @@ def main():
         # 再把主题设成深色（localStorage 仍在，主题偏好是全局的）。
         pg.goto(f"{UI}/projects")
         pg.wait_for_timeout(1200)
-        logout = pg.locator(".sider-logout")
+        logout = pg.locator(".yz-sider__logout")
         if logout.count():
             logout.click()
             pg.wait_for_timeout(1800)
@@ -810,9 +879,9 @@ def main():
 
         # 品牌栏上的文字要看得清（浅底深字 → 深底浅字）
         for sel, name in [
-            (".login-aside-name", "品牌名"),
-            (".login-aside-lead", "主张"),
-            (".login-aside-list li", "主张条目"),
+            (".login-aside__name", "品牌名"),
+            (".login-aside__lead", "主张"),
+            (".login-aside__list li", "主张条目"),
         ]:
             check_text_contrast(pg, sel, name, "登录页")
 
@@ -820,7 +889,7 @@ def main():
         for sel, name in [
             (".login-title", "登录标题"),
             (".login-hint", "登录提示"),
-            (".field-label", "字段标签"),
+            (".yz-field-label", "字段标签"),
         ]:
             check_text_contrast(pg, sel, name, "登录页")
 
@@ -829,7 +898,7 @@ def main():
         if alt.count():
             alt.click()
             pg.wait_for_timeout(700)
-            check_no_light_block(pg, ".n-input", "输入框", "登录页")
+            check_no_light_block(pg, ".yz-input", "输入框", "登录页")
             check_text_contrast(pg, ".login-btn-feishu", "飞书登录按钮", "登录页")
 
         # ------------------------------------------------------------------
@@ -839,8 +908,8 @@ def main():
         # select、滚动条、日期选择器）画的是**亮色外观** —— 白底黑字，
         # 浮在深色页面上特别刺眼。
         #
-        # 注意断言对象：naive-ui 的 .n-input 是 div，真正的 <input> 在里面
-        # （.n-input__input-el）。原生文字色要看 input 自己的 color。
+        # 注意断言对象：naive-ui 的 .yz-input 是 div，真正的 <input> 在里面
+        # （.yz-input__el）。原生文字色要看 input 自己的 color。
         # ------------------------------------------------------------------
         scheme = pg.evaluate("() => getComputedStyle(document.documentElement).colorScheme")
         M.ok(
@@ -885,7 +954,7 @@ def main():
         # 回到有侧栏的页面才能点主题按钮
         M.as_user(pg, "admin", "/projects")
         pg.wait_for_timeout(1200)
-        theme_btn = pg.locator(".sider-theme")
+        theme_btn = pg.locator(".yz-sider__theme")
         theme_btn.click()
         pg.wait_for_timeout(700)
         html_class = pg.evaluate("() => document.documentElement.className")

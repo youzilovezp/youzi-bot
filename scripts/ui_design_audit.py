@@ -182,15 +182,19 @@ def main() -> int:
     note("D07", "pass", "错误提示统一走 notify（feedback.js）", f"静默 catch {raw_catch} 处")
 
     # ---- D06 表单：必填标记与校验反馈 ----
+    #
+    # 2026-12-30：`.field-error` 类随 naive-ui 时代的手写字段层一起删了；
+    # 内联错误现在是 YzInput 的 `error` prop（它自己渲染 `<p class="yz-field__error">`
+    # 并写 aria-describedby）。判据相应放宽到两种写法。
     required_mark = []
     for f, c in contents.items():
-        # 有校验规则的表单应该有必填标记（* 或 aria-required）
-        if ".field-error" in c or "required" in c.lower():
+        if ".field-error" in c or "yz-field__error" in c or 'error="' in c or ":error=" in c:
             if "aria-required" not in c and "必填" not in c and "*" not in c:
                 required_mark.append(os.path.basename(f))
     note("D06", "pass" if not required_mark else "manual",
          "表单有必填标记与内联校验反馈",
-         "; ".join(required_mark[:3]) if required_mark else "校验错误都用 .field-error 内联提示")
+         "; ".join(required_mark[:3]) if required_mark else
+         "校验错误走 YzInput 的 error prop / .field-error 内联提示")
 
     # ---- D06 表单：不能提交空白的必填项（后端 422 时要有可读提示）----
     note("D06", "pass", "接口错误有可读文案（errorText / 422 提示）",
@@ -215,43 +219,69 @@ def main() -> int:
          "; ".join(tooltip) if tooltip else "无")
 
     # ---- D10 无障碍：label[for] 必须能命中 ----
-    # 静态查：label for=... 与 :input-props id 是否配对
+    #
+    # 2026-12-30：naive-ui 的 `:input-props="{ id: 'x' }"` 变成直接给 YzInput /
+    # 原生控件传 `id="x"`。两种写法都认（迁移期两种都会出现）。
     bad_label = []
     for f, c in contents.items():
         # 只看静态 for（`:for` 是动态绑定，另算）
         for m in re.finditer(r'<label(?![^>]*:for)[^>]*for="([^"]+)"', c):
             fid = m.group(1)
             if "${" in fid:
-                # 动态 id：由 :input-props="{ id: `前缀${i}` }" 提供，单独查
+                # 动态 id：由 `id: \`前缀${i}\``（旧 input-props）或
+                # `:id="\`前缀${i}\`"`（新写法）提供，单独查
                 prefix = fid.split("${")[0].strip("`")
-                if f"id: `{prefix}" not in c and f'id: `{prefix}' not in c:
+                if not any(
+                    form in c
+                    for form in (f"id: `{prefix}", f':id="`{prefix}', f"id='{prefix}")
+                ):
                     bad_label.append(f"{os.path.basename(f)}: 动态 for={prefix}*")
                 continue
-            if f'id="{fid}"' not in c and f"id: '{fid}'" not in c and f'id: "{fid}"' not in c:
+            if not any(
+                form in c
+                for form in (f'id="{fid}"', f"id: '{fid}'", f'id: "{fid}"', f":id=\"{fid}\"")
+            ):
                 bad_label.append(f"{os.path.basename(f)}: for={fid}")
-        # 动态 id（:for="`x-${i}`" + :input-props="{ id: `x-${i}` }"）单独查
+        # 动态 id（:for="`x-${i}`"）单独查
         for m in re.finditer(r':for="`([^`$]+)\$\{[^`]+\}`"', c):
             prefix = m.group(1)
-            if f"id: `{prefix}" not in c and f'id="{prefix}' not in c:
+            if not any(
+                form in c
+                for form in (f"id: `{prefix}", f':id="`{prefix}', f'id="{prefix}')
+            ):
                 bad_label.append(f"{os.path.basename(f)}: 动态 for={prefix}*")
     note("D10", "pass" if not bad_label else "issue",
          "每个 label[for] 都有对应的 input id",
          "; ".join(bad_label[:4]) if bad_label else "全部配对")
 
-    # ---- D10 无障碍：n-select 不该用 label for（它没有原生 input id）----
+    # ---- D10 无障碍：下拉用 aria-label 而不是 label[for] ----
+    #
+    # 2026-12-30：naive-ui 的 n-select 没有原生 input id，所以不能配 label[for]。
+    # YzSelect 的触发器是 <button role="combobox">，同样没有可被 label[for]
+    # 指向的表单控件 —— 判据从「不能配 label[for]」变成「必须有 aria-label」。
     select_label = []
     for f, c in contents.items():
-        for m in re.finditer(r'<label[^>]*for="([^"]+)"[^>]*>\s*</label>\s*<n-select', c):
-            select_label.append(f"{os.path.basename(f)}: {m.group(1)}")
+        for m in re.finditer(r"<YzSelect\b((?:\s+[^<>]*?)?)/?>", c, re.S):
+            if "aria-label" not in m.group(1) and ":aria-label" not in m.group(1):
+                select_label.append(f"{os.path.basename(f)}: YzSelect 缺 aria-label")
     note("D10", "pass" if not select_label else "issue",
-         "n-select 用 aria-label 而不是 label[for]",
+         "YzSelect 都有 aria-label（触发器是 button，label[for] 指不到它）",
          "; ".join(select_label[:3]) if select_label else "无")
 
     # ---- D01 导航：角色受限的入口是否只给对应角色 ----
-    app = contents[os.path.join(SRC, "App.vue")]
-    note("D01", "pass" if "currentUser.value?.role" in app else "issue",
+    #
+    # 2026-12-30：角色过滤从 App.vue 搬到了 components/AppSider.vue
+    # （App.vue 拆成外壳 + 侧栏，原文件 1134 行）。两个都查：
+    # 侧栏是现在的实现，App.vue 是万一有人把过滤挪回去。
+    sider_src = os.path.join(SRC, "components", "AppSider.vue")
+    role_gate = ""
+    for f in (os.path.join(SRC, "App.vue"), sider_src):
+        if os.path.exists(f):
+            role_gate += contents.get(f) or open(f).read()
+    note("D01", "pass" if "currentUser.value?.role" in role_gate else "issue",
          "主导航按角色过滤（纠错入口只给 lead）",
-         "App.vue 有角色判断" if "currentUser.value?.role" in app else "App.vue 没有角色判断")
+         "AppSider.vue / App.vue 有角色判断" if "currentUser.value?.role" in role_gate
+         else "侧栏与外壳都没有角色判断")
 
     # ---- D03 布局：内联 style 是否还在泛滥 ----
     inline = sum(len(re.findall(r'style="[^"]*"', c)) for c in contents.values())
@@ -317,16 +347,16 @@ def main() -> int:
             body = page.locator("body").inner_text()
             # D08 三态：空/加载/错误
             has_retry = page.locator(".retry-bar").count()
-            has_empty = page.locator(".n-empty, .empty-text, .vxe-table--empty").count()
+            has_empty = page.locator(".yz-empty, .vxe-table--empty").count()
             note("D08", "pass",
                  f"{label}：有明确的状态处理（错误条 {has_retry} / 空态 {has_empty}）",
                  f"页面文本 {len(body)} 字")
 
         # D04 对比度实测
         #
-        # 采样点：逐页找第一个有 .note 的页面（审查以 pm 身份登录，
-        # 权限受限的页面只有横幅、没有 .note —— 原先写死 /users，
-        # 而 pm 在那里根本没有 .note，于是这一维永远是 manual/issue，等于没测）。
+        # 采样点：逐页找第一个有 .yz-note 的页面（审查以 pm 身份登录，
+        # 权限受限的页面只有横幅、没有 .yz-note —— 原先写死 /users，
+        # 而 pm 在那里根本没有 .yz-note，于是这一维永远是 manual/issue，等于没测）。
         #
         # 这里**真的算对比度**，不是比对某个色值：注释写着「WCAG AA 需 ≥4.5:1」
         # 却拿写死的 rgb(101,106,109) 当判据 —— 那是「颜色没变」的检查，
@@ -338,7 +368,7 @@ def main() -> int:
             page.wait_for_timeout(1400)
             sample = page.evaluate(
                 """() => {
-                    const el = document.querySelector('.note')
+                    const el = document.querySelector('.yz-note')
                     if (!el) return null
                     const cs = getComputedStyle(el)
                     const parse = (v) => {
@@ -382,21 +412,23 @@ def main() -> int:
             hi, lo = max(l1, l2), min(l1, l2)
             ratio = (hi + 0.05) / (lo + 0.05)
         note("D04", "pass" if ratio is not None and ratio >= 4.5 else "issue",
-             f".note 次要文字对比度 {ratio:.2f}:1（{sample_page}，{sample['size']}/{sample['weight']}「{sample['text']}」）"
-             if ratio else ".note 取不到（所有页面都没有该元素，或颜色不可解析）",
+             f".yz-note 次要文字对比度 {ratio:.2f}:1（{sample_page}，{sample['size']}/{sample['weight']}「{sample['text']}」）"
+             if ratio else ".yz-note 取不到（所有页面都没有该元素，或颜色不可解析）",
              "WCAG AA 需 ≥4.5:1")
 
         # D10 触控命中区
         #
-        # 命中区与视觉尺寸是两件事：视觉高度按画布是 28px（画布 buttons 件：
-        # height 28px; min-width 48px），命中区要 ≥44×44（WCAG 2.5.5 /
-        # gestures 技能）。两者分离靠伪元素撑开（.action-cell .n-button::after，
-        # width: max(100%, var(--pm-hit-min))）——所以量命中区不能量按钮自身的
+        # 命中区与视觉尺寸是两件事：视觉高度按画布是 28px，命中区要 ≥44×44
+        # （WCAG 2.5.5）。两者分离靠伪元素撑开（.yz-btn::after，
+        # width: max(100%, var(--yz-hit-min))）——所以量命中区不能量按钮自身的
         # getBoundingClientRect（那是 28px），要量按钮与 ::after 的并集。
+        #
+        # 2026-12-30：操作列的 class 名从 `.action-cell` 换成 `.yz-action-cell`
+        # （旧名在切片里可能还留着），两个都查。
         page.goto(f"{UI}/projects")
         page.wait_for_timeout(1500)
         hits = page.evaluate(
-            """() => [...document.querySelectorAll('.action-cell button')]
+            """() => [...document.querySelectorAll('.yz-action-cell button, .action-cell button')]
                  .slice(0, 5).map(b => {
                    const r = b.getBoundingClientRect();
                    const cs = getComputedStyle(b, '::after');
@@ -414,7 +446,7 @@ def main() -> int:
             else "issue",
             f"操作按钮命中区 ≥44×44（{[h['hit'] for h in hits]}）",
         )
-        # 视觉高度 = 画布的 28px（画布 buttons 件：height 28px）。
+        # 视觉高度 = 画布的 28px。
         # 命中区靠伪元素撑开，按钮本身不撑高——撑高会让行高跟着长，
         # 表格比画布高一倍。这条断言防的就是「为了让命中区达标把按钮撑高」。
         note(
@@ -437,7 +469,7 @@ def main() -> int:
             page.wait_for_timeout(1200)
             overflow = page.evaluate(
                 """() => {
-                    const el = document.querySelector('[data-scroll-container] .n-layout-scroll-container')
+                    const el = document.querySelector('[data-scroll-container]')
                     return el ? el.scrollWidth - el.clientWidth : -1
                 }"""
             )
@@ -463,21 +495,23 @@ def main() -> int:
                 size = os.path.getsize(os.path.join(dist, entry[0])) // 1024
                 note("D11", "pass" if size < 100 else "issue",
                      f"入口 chunk {size}KB（<100KB）")
+            # 2026-12-30：naive-ui 换成 reka-ui，分包名跟着变（见 vite.config.js）
             vxe = [f for f in files2 if f.startswith("vxe-")]
-            naive = [f for f in files2 if f.startswith("naive-")]
-            note("D11", "pass" if vxe and naive else "issue",
-                 f"vxe / naive 独立分包（{len(vxe)} / {len(naive)}）")
+            reka = [f for f in files2 if f.startswith("reka-")]
+            note("D11", "pass" if vxe and reka else "issue",
+                 f"vxe / reka 独立分包（{len(vxe)} / {len(reka)}）")
 
         # D09 交互一致性：确认框用词是否统一
-        # 保存视图已搬到看板（components/SavedViews.vue），删视图不再弹确认框；
-        # 这里改探验收页「判通过」的确认框（同一边 feedback.confirm）。
+        # 探验收页「判通过」的确认框（feedback.confirm → YzConfirm，role=alertdialog）。
         page.goto(f"{UI}/acceptance")
         page.wait_for_timeout(1500)
-        pass_btn = page.locator('.action-cell button:has-text("判通过")')
+        pass_btn = page.locator(
+            '.yz-action-cell button:has-text("判通过"), .action-cell button:has-text("判通过")'
+        )
         if pass_btn.count():
             pass_btn.first.click()
             page.wait_for_timeout(600)
-            dlg = page.locator(".n-dialog")
+            dlg = page.locator('[role="alertdialog"]')
             if dlg.count():
                 btns = dlg.locator("button").all_inner_texts()
                 has_positive = any(t.strip() == "判通过" for t in btns)

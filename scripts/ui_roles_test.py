@@ -113,7 +113,7 @@ def menu_labels(page) -> list[str]:
     """侧栏里可见的一级菜单名。"""
     return [
         e.text_content().strip()
-        for e in page.locator(".n-menu-item-content").all()
+        for e in page.locator(".yz-nav-item").all()
         if e.is_visible()
     ]
 
@@ -342,7 +342,7 @@ def main() -> int:
             page.wait_for_selector(".bl-row", timeout=15000)
             page.locator(".bl-row").first.click()
             page.wait_for_timeout(1200)
-            modal = page.locator(".n-modal")
+            modal = page.locator('[role=dialog]')
             ok(modal.count() >= 1, f"{who} 能打开工单详情弹窗")
             if who == "lead":
                 ok(visible(page, "button:has-text('修改记录')"),

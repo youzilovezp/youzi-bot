@@ -45,21 +45,21 @@ ISSUE_TITLE = f"登录提交报500-{TAG}"
 
 
 def pick_in(container, aria_label: str, option_text: str, wait_ms: int = 400) -> None:
-    container.locator(f'.n-select[aria-label="{aria_label}"]').first.click()
+    container.locator(f'[role="combobox"][aria-label="{aria_label}"]').first.click()
     container.page.wait_for_timeout(250)
-    container.page.locator(".n-base-select-option:visible", has_text=option_text).first.click()
+    container.page.locator('[role=option]:visible', has_text=option_text).first.click()
     container.page.wait_for_timeout(wait_ms)
 
 
 def wait_modal_closed(page) -> None:
-    page.locator(".n-modal:visible").last.wait_for(state="hidden", timeout=10000)
+    page.locator('[role=dialog]:visible').last.wait_for(state="hidden", timeout=10000)
     page.wait_for_timeout(700)
 
 
 def close_fu_modal(page) -> None:
     if page.locator(".fu-modal:visible").count():
         fm = page.locator(".fu-modal:visible").last
-        closer = fm.locator(".n-base-close")
+        closer = fm.locator(".yz-modal__close")
         (closer if closer.count() else fm.get_by_role("button", name="关闭", exact=True)).first.click()
         page.locator(".fu-modal:visible").last.wait_for(state="hidden", timeout=5000)
         page.wait_for_timeout(300)
@@ -93,9 +93,9 @@ def main() -> int:
 
         for user_name in ("sunhuaxiu", "xiaoquer", "zhaoyuchun"):
             scard = page.locator("section.bl-space", has_text=SP_NAME).first
-            scard.locator('.n-select[aria-label="添加成员"]').click()
+            scard.locator('[role="combobox"][aria-label="添加成员"]').click()
             page.wait_for_timeout(300)
-            page.locator(".n-base-select-option:visible", has_text=user_name).first.click()
+            page.locator('[role=option]:visible', has_text=user_name).first.click()
             page.wait_for_timeout(700)
         sp_info = next(s for s in api("/api/spaces", "admin") if s["name"] == SP_NAME)
         member_names = [m["name"] for m in sp_info["members"]]
@@ -106,9 +106,9 @@ def main() -> int:
         print("\n### 1. 管理员建项目（选空间与负责人）并登记两条需求")
         # 建项目归管理员（B1）：产品账号没有「建项目」按钮。
         as_user(page, "admin", "/projects")
-        page.locator(".pm-page-actions button", has_text="建项目").click()
+        page.locator(".yz-page-head__actions button", has_text="建项目").click()
         page.wait_for_selector("#new-project-name", timeout=8000)
-        modal = page.locator(".n-modal:visible").last
+        modal = page.locator('[role=dialog]:visible').last
         modal.locator("#new-project-name").fill(PROJ_NAME)
         pick_in(modal, "所属空间", SP_NAME)
         pick_in(modal, "指定负责人", "xiaoquer")
@@ -119,7 +119,7 @@ def main() -> int:
         as_user(page, "pm", "/projects")
         page.wait_for_timeout(900)
         ok(
-            page.locator(".pm-page-actions button", has_text="建项目").count() == 0,
+            page.locator(".yz-page-head__actions button", has_text="建项目").count() == 0,
             "产品账号没有「建项目」按钮（建项目归管理员）",
         )
 
@@ -158,12 +158,12 @@ def main() -> int:
         page.wait_for_timeout(1200)
         page.locator("button", has_text="新建需求").first.click()
         page.wait_for_selector("#req-title", timeout=6000)
-        rm_modal = page.locator(".n-modal:visible").last
+        rm_modal = page.locator('[role=dialog]:visible').last
         rm_modal.locator("#req-title").fill(REQ_B)
         rm_modal.locator('input[aria-label="需求文档链接"]').fill("https://example.com/export")
         rm_modal.locator('input[aria-label="需求文档版本"]').fill("v1.0")
-        rm_modal.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        rm_modal.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(800)
         reqs_list = api(f"/api/projects/{pid}/requirements", "dev")
         ok(len(reqs_list) == 2 and {r["title"] for r in reqs_list} == {REQ_A, REQ_B},
@@ -184,7 +184,7 @@ def main() -> int:
         as_user(page, "admin", f"/projects/{pid}?tab=overview")
         page.wait_for_selector("#ms-name", timeout=10000)
         page.wait_for_timeout(600)
-        asg_area = page.locator(".ov-root .inline-form").filter(has=page.locator('.n-select[aria-label="研发"]')).first
+        asg_area = page.locator(".ov-root .ov-inline-form").filter(has=page.locator('[role="combobox"][aria-label="研发"]')).first
         pick_in(asg_area, "研发", "xiaoquer")
         asg_area.locator("button", has_text="指派").click()
         page.wait_for_timeout(1500)
@@ -266,7 +266,7 @@ def main() -> int:
         page.wait_for_selector(".fu-modal", timeout=8000)
         page.locator(".fu-modal").last.get_by_role("button", name="不通过", exact=True).first.click()
         page.wait_for_timeout(700)
-        rj = page.locator(".n-modal:visible").last
+        rj = page.locator('[role=dialog]:visible').last
         ok("打回原因" in rj.inner_text(), "打开打回原因弹窗")
         # 空原因提交 → 被前端拦下，弹窗还在（主按钮是「确认打回」）
         rj.locator("button", has_text="确认打回").first.click()
@@ -319,27 +319,27 @@ def main() -> int:
         page.goto(f"{UI}/defects")
         page.wait_for_timeout(1200)
         dtitle = f"登录页样式错位-{TAG}"
-        page.locator(".pm-page-actions button", has_text="登记缺陷").click()
+        page.locator(".yz-page-head__actions button", has_text="登记缺陷").click()
         page.wait_for_selector("#defect-title", timeout=8000)
-        dm = page.locator(".n-modal:visible").last
+        dm = page.locator('[role=dialog]:visible').last
         pick_in(dm, "所属项目", PROJ_NAME)
         page.wait_for_timeout(600)
         pick_in(dm, "所属需求", REQ_A)
         dm.locator("#defect-title").fill(dtitle)
         # 负责人必选：不选会被客户端校验拦住（零业务种子下只有默认账号，研发叫 xiaoquer）
         pick_in(dm, "缺陷负责人", "xiaoquer")
-        dm.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        dm.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
         drow = page.locator(".vxe-body--row", has_text=dtitle)
         ok(drow.count() == 1 and REQ_A in drow.first.inner_text(), "缺陷登记后出现在列表且挂在第一条需求下")
 
         drow.first.locator("button", has_text="编辑").click()
-        page.wait_for_selector(".n-modal:visible", timeout=8000)
-        dm = page.locator(".n-modal:visible").last
+        page.wait_for_selector('[role=dialog]:visible', timeout=8000)
+        dm = page.locator('[role=dialog]:visible').last
         pick_in(dm, "缺陷状态", "已关闭")
-        dm.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        dm.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(800)
         ok("已关闭" in page.locator(".vxe-body--row", has_text=dtitle).first.inner_text(), "缺陷改为已关闭并落库")
 
@@ -360,12 +360,13 @@ def main() -> int:
         page.wait_for_timeout(1500)
         page.locator(".bl-row", has_text=f"今天到期工单-{TAG}").first.click()
         page.wait_for_selector(".fu-modal", timeout=8000)
-        page.locator(".fu-due .n-date-picker").click()
+        page.locator(".fu-due .yz-date__trigger").click()
         page.wait_for_timeout(500)
-        page.locator(".n-date-panel .n-date-panel-date--current").first.click()
+        # Reka 的「今天」日格带 data-today（naive-ui 时代是 --current 类）
+        page.locator('.yz-date__pop [data-reka-calendar-cell-trigger][data-today]').first.click()
         page.wait_for_timeout(1500)
         m_now = page.locator(".fu-modal").last
-        m_now.locator(".n-base-close").first.click()
+        m_now.locator(".yz-modal__close").first.click()
         page.wait_for_timeout(600)
         # 重新打开确认不显示已逾期
         page.locator(".bl-row", has_text=f"今天到期工单-{TAG}").first.click()
@@ -373,7 +374,7 @@ def main() -> int:
         page.wait_for_timeout(600)
         ok("已逾期" not in page.locator(".fu-modal").last.locator(".fu-due").inner_text(),
            "截止日期设为今天，不显示「已逾期」")
-        page.locator(".fu-modal").last.locator(".n-base-close").first.click()
+        page.locator(".fu-modal").last.locator(".yz-modal__close").first.click()
 
         # ==================== 6. 度量页 & 设置 & 人员 ====================
         print("\n### 6. 度量页数字与后端一致、新手引导开关、人员建号登录")
@@ -411,7 +412,7 @@ def main() -> int:
         page.fill("#new-username", new_username)
         page.fill("#new-password", "test123456")
         # 角色默认或选研发
-        page.locator(".n-modal button", has_text="开好账号").first.click()
+        page.locator('[role=dialog] button', has_text="开好账号").first.click()
         page.wait_for_timeout(1800)
         ok(new_username in page.locator("body").inner_text(), "管理员新建账号后出现在人员列表")
 

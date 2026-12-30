@@ -70,7 +70,7 @@ def as_user(page, uid: str, path: str) -> None:
 
 
 def modal(page):
-    return page.locator(".n-modal").first
+    return page.locator('[role=dialog]').first
 
 
 def click_row(page):
@@ -117,23 +117,23 @@ def main() -> None:
         # （我设成了 hover 色），否则读到的是聚焦态而不是静息色
         page.evaluate(
             """() => {
-              const btn = document.querySelector('.n-modal .n-button--primary-type');
+              const btn = document.querySelector('[role="dialog"] .yz-btn--primary');
               if (btn) btn.blur();
               document.activeElement?.blur?.();
             }"""
         )
         page.mouse.move(5, 5)
         page.wait_for_timeout(400)
-        # 断言「主按钮走 --pm-accent 这个 token」，不是某个具体色值：
-        # 塞探针元素读 var(--pm-accent) 的计算色再比。
+        # 断言「主按钮走 --yz-accent 这个 token」，不是某个具体色值：
+        # 塞探针元素读 var(--yz-accent) 的计算色再比。
         # 2026-12-29 视觉重做把强调色从 #006b9e 换成 azure，写死 rgb 会误报；
         # 要抓的错（主按钮硬编码别的色、主题覆盖没生效）照样抓得住。
         accent = page.evaluate(
             """() => {
-              const btn = document.querySelector('.n-modal .n-button--primary-type');
+              const btn = document.querySelector('[role="dialog"] .yz-btn--primary');
               if (!btn) return null;
               const probe = document.createElement('span');
-              probe.style.color = 'var(--pm-accent)';
+              probe.style.color = 'var(--yz-accent)';
               document.body.appendChild(probe);
               const want = getComputedStyle(probe).color;
               probe.remove();
@@ -142,39 +142,45 @@ def main() -> None:
         )
         ok(
             accent is not None and accent["got"] == accent["want"],
-            f"主按钮走 --pm-accent（实得 {accent['got'] if accent else '弹窗里没有主按钮'}"
+            f"主按钮走 --yz-accent（实得 {accent['got'] if accent else '弹窗里没有主按钮'}"
             f"，token 是 {accent['want'] if accent else '—'}）",
         )
         h = page.evaluate(
             """() => {
-              const el = document.querySelector('.n-modal .n-button');
+              const el = document.querySelector('[role="dialog"] .yz-btn');
               return el ? el.getBoundingClientRect().height : null;
             }"""
         )
         ok(h is not None and 26 <= h <= 30, f"弹窗控件高 {h}px（Plane 主力 28px）")
 
-        # Inter 字体确实生效
+        # Geist 字体确实生效
         fam = page.evaluate(
             """() => {
-              const el = document.querySelector('.n-modal .fu-title');
+              const el = document.querySelector('[role="dialog"] .fu-title');
               return el ? getComputedStyle(el).fontFamily : null;
             }"""
         )
-        ok("Inter" in (fam or ""), f"弹窗标题用 Inter（实得 {fam}）")
+        ok("Geist" in (fam or ""), f"弹窗标题用 Geist（实得 {fam}）")
 
-        # 圆角：面板 8px
+        # 圆角：面板走 --yz-radius-panel（1rem = 16px）。用 token 值比对而非写死数字
         br = page.evaluate(
             """() => {
-              const el = document.querySelector('.n-modal');
-              return el ? getComputedStyle(el).borderRadius : null;
+              const el = document.querySelector('[role="dialog"]');
+              const probe = document.createElement('span');
+              probe.style.borderRadius = 'var(--yz-radius-panel)';
+              document.body.appendChild(probe);
+              const want = getComputedStyle(probe).borderRadius;
+              probe.remove();
+              return el ? { got: getComputedStyle(el).borderRadius, want } : null;
             }"""
         )
-        ok(br == "8px", f"弹窗圆角 8px（实得 {br}）")
+        ok(br is not None and br["got"] == br["want"],
+           f"弹窗圆角走 --yz-radius-panel（实得 {br['got'] if br else '—'}，token 是 {br['want'] if br else '—'}）")
 
         # 待处理 → 有「开始处理」，且它是主按钮
         ok("开始处理" in text, "待处理工单有「开始处理」动作")
         ok(
-            page.locator(".n-modal .n-button--primary-type").count() == 1,
+            page.locator('[role=dialog] .yz-btn--primary').count() == 1,
             "待处理工单只有一个主按钮",
         )
 
@@ -206,7 +212,7 @@ def main() -> None:
             t_closed = modal(page).inner_text()
             ok("已到终态" in t_closed or "已结束，不能再改" in t_closed, "终态工单提示没有可用的状态流转")
             ok(
-                page.locator(".n-modal .n-button--primary-type").count() == 0,
+                page.locator('[role=dialog] .yz-btn--primary').count() == 0,
                 "终态工单没有主操作按钮",
             )
         else:
@@ -239,13 +245,26 @@ def main() -> None:
                 ok(modal(page).count() == 1, "判打回弹窗仍能打开")
                 t3 = modal(page).inner_text() if modal(page).count() else ""
                 ok("本操作会通知" in t3, "判打回弹窗仍写明通知对象")
+                # 判打回标题走 --yz-text-page（1.125rem = 18px），用 token 比对不写死数字。
+                # 这个标题在 RejectRoundModal.vue 里（`.rej-title`），不是
+                # RejectFollowUpModal —— 两个弹窗都叫「判打回/打回」，容易认错。
                 rej = page.evaluate(
                     """() => {
-                      const el = document.querySelector('.n-modal .rej-title');
-                      return el ? getComputedStyle(el).fontSize : null;
+                      const el = document.querySelector('[role="dialog"] .rej-title');
+                      if (!el) return null;
+                      const probe = document.createElement('span');
+                      probe.style.fontSize = 'var(--yz-text-page)';
+                      document.body.appendChild(probe);
+                      const want = getComputedStyle(probe).fontSize;
+                      probe.remove();
+                      return { got: getComputedStyle(el).fontSize, want };
                     }"""
                 )
-                ok(rej == "18px", f"判打回标题 18px（实得 {rej}）")
+                ok(
+                    rej is not None and rej["got"] == rej["want"],
+                    f"判打回标题走 --yz-text-page（实得 {rej['got'] if rej else '—'}"
+                    f"，token 是 {rej['want'] if rej else '—'}）",
+                )
                 page.keyboard.press("Escape")
                 page.wait_for_timeout(500)
 

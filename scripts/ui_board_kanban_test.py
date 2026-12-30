@@ -88,14 +88,14 @@ def main():
         login(page)
 
         # ---- 导航入口 ----
-        nav = page.locator(".n-menu").get_by_text("看板", exact=True)
+        nav = page.locator(".yz-sider__nav").get_by_text("看板", exact=True)
         ok(nav.count() >= 1, "侧栏导航里有「看板」")
         nav.first.click()
         page.wait_for_function("() => location.pathname === '/board'", timeout=10000)
         ok(page.locator("#page-title").inner_text().strip() == "看板", "页面标题是「看板」")
 
         # ---- 参考图红线划掉的部分不该出现 ----
-        menu_text = page.locator(".n-menu").inner_text()
+        menu_text = page.locator(".yz-sider__nav").inner_text()
         for gone in ["模板中心", "仪表盘", "看板集"]:
             ok(gone not in menu_text, f"侧栏没有参考图里被划掉的「{gone}」")
         tabs = [t.strip() for t in page.locator(".bl-tabs .bl-tab").all_inner_texts()]
@@ -148,7 +148,7 @@ def main():
         card.locator(".bl-card-title").click()
         page.wait_for_selector(".fu-title", timeout=8000)
         ok(page.locator(".fu-title").is_visible(), "点卡片标题打开详情弹窗")
-        modal_text = page.locator(".n-modal, .n-drawer").first.inner_text()
+        modal_text = page.locator('[role=dialog]').first.inner_text()
         ok("AI" not in modal_text, "详情弹窗里没有参考图里被划掉的 AI 写作入口")
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
@@ -190,7 +190,7 @@ def main():
         new_title = f"看板新建验证-{os.getpid()}"
         page.fill("#create-fu-title", new_title)
         page.fill("#create-fu-detail", "看板页的新增路径")
-        page.locator(".n-modal .n-button", has_text="建好卡片").click()
+        page.locator('[role=dialog] .yz-btn', has_text="建好卡片").click()
         page.wait_for_timeout(2500)
         # 建好卡片后不再自动弹详情弹窗，新卡片直接出现在看板上
         ok(page.locator(".fu-modal:visible").count() == 0,
@@ -260,7 +260,7 @@ def main():
         page.wait_for_selector(".bl-pop", timeout=5000)
         ok(page.locator(".bl-pop .bl-pop-row").count() >= 6, "字段浮层列出了字段")
         pop_row = page.locator(".bl-pop .bl-pop-row", has_text="来源")
-        pop_row.locator(".n-checkbox").click()
+        pop_row.locator(".yz-check").click()
         page.wait_for_timeout(300)
         ok(
             page.locator(".bl-table thead th").count() == head_before - 1,
@@ -298,7 +298,7 @@ def main():
         page.wait_for_timeout(500)
         page.locator(".bl-sort").first.click()
         page.wait_for_timeout(400)
-        page.locator(".n-base-select-option", has_text="严重度").first.click()
+        page.locator('[role=option]', has_text="严重度").first.click()
         page.wait_for_timeout(500)
         first_row = page.locator(".bl-row").first.inner_text()
         ok("P0" in first_row or "P1" in first_row,

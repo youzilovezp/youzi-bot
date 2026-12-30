@@ -326,7 +326,7 @@ def main() -> int:
 
         # 导航里有【看板】（工单入口）【项目】【缺陷】（需求 1:N 缺陷）
         as_user(page, "dev", "/projects", accounts=accounts)
-        nav = page.locator(".n-menu").inner_text()
+        nav = page.locator(".yz-sider__nav").inner_text()
         check("看板" in nav, "R4", "主导航里有「看板」")
         check("缺陷" in nav and "缺陷管理" not in nav, "R4", "主导航里有「缺陷」入口（原「缺陷管理」改名）")
 

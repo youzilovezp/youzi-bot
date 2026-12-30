@@ -1,47 +1,45 @@
 <template>
   <!-- 登记 / 编辑缺陷：所属需求必填（需求与缺陷一对多），需求来自项目的需求条目。
        支持就地新建需求（项目里还没需求时也能直接建）；关联需求文档由需求自动带出，不用手动选文档。 -->
-  <n-modal
+  <YzModal
     :show="show"
     :mask-closable="false"
     :close-on-esc="!submitting"
-    preset="card"
-    :bordered="false"
     :title="isEdit ? '编辑缺陷' : '登记缺陷'"
-    class="pm-modal"
-    :style="{ width: 'min(560px, 94vw)' }"
+    description="缺陷挂在一条需求下；项目与需求从层级里选。"
+    width="min(560px, 94vw)"
     @update:show="onUpdateShow"
   >
-    <div class="field-grid">
-      <div>
-        <span class="field-label field-label--required">所属项目</span>
-        <n-select
+    <div class="yz-field-grid">
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">所属项目</span>
+        <YzSelect
           v-if="!isEdit"
           aria-label="所属项目"
-          :value="form.project_id"
+          :model-value="form.project_id"
           :options="projectOptions"
           :disabled="submitting"
           filterable
           clearable
           placeholder="选择项目"
-          @update:value="onProjectChange"
+          @update:model-value="onProjectChange"
         />
         <p v-else class="defect-readonly">{{ defect?.project_name || '—' }}</p>
       </div>
-      <div>
-        <span class="field-label field-label--required">所属需求</span>
-        <n-select
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">所属需求</span>
+        <YzSelect
           aria-label="所属需求"
-          :value="form.requirement_id"
+          :model-value="form.requirement_id"
           :options="requirementOptions"
           :loading="reqLoading"
           :disabled="!form.project_id || submitting"
           filterable
           clearable
           placeholder="选择需求"
-          @update:value="(v) => { form.requirement_id = v; formError = '' }"
+          @update:model-value="onRequirementChange"
         />
-        <p v-if="reqError" class="field-error" role="alert">
+        <p v-if="reqError" class="yz-field__error" role="alert">
           需求加载失败：{{ reqError }}
         </p>
       </div>
@@ -49,61 +47,60 @@
 
     <!-- 选择「新建需求」时内联输入需求名与可选文档链接，提交时一并建好（1:1） -->
     <div v-if="form.requirement_id === NEW_REQ" class="new-req-box">
-      <label class="field-label field-label--required" for="defect-new-req-title">新需求名称</label>
-      <n-input
-        :input-props="{ id: 'defect-new-req-title', maxlength: 200 }"
-        v-model:value="newReqTitle"
+      <label class="yz-field-label yz-field-label--required" for="defect-new-req-title">新需求名称</label>
+      <YzInput
+        id="defect-new-req-title"
+        v-model="newReqTitle"
+        :maxlength="200"
         placeholder="例如：登录模块"
         :disabled="submitting"
       />
-      <span class="field-label field-label--optional" style="margin-top: 8px">需求文档链接（可选）</span>
-      <n-input
+      <span class="yz-field-label new-req-doc-label">需求文档链接（可选）</span>
+      <YzInput
         aria-label="新需求文档链接"
-        v-model:value="newReqDocUrl"
+        v-model="newReqDocUrl"
         placeholder="粘贴需求文档链接（可不填）"
         :disabled="submitting"
       />
     </div>
 
-    <div class="field-row">
-      <label class="field-label field-label--required" for="defect-title">标题</label>
-      <n-input
-        :input-props="{
-          id: 'defect-title',
-          maxlength: 200,
-          'aria-required': 'true',
-          'aria-invalid': formError ? 'true' : undefined,
-        }"
-        v-model:value="form.title"
+    <div class="yz-field-row">
+      <label class="yz-field-label yz-field-label--required" for="defect-title">标题</label>
+      <YzInput
+        id="defect-title"
+        v-model="form.title"
+        :maxlength="200"
+        aria-required="true"
+        :aria-invalid="formError ? 'true' : undefined"
         placeholder="如：登录页小屏下横向滚动"
-        @update:value="formError = ''"
+        @update:model-value="formError = ''"
       />
     </div>
 
-    <div class="field-grid">
-      <div>
-        <span class="field-label field-label--required">严重度</span>
-        <n-select
+    <div class="yz-field-grid">
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">严重度</span>
+        <YzSelect
           aria-label="缺陷严重度"
-          v-model:value="form.severity"
+          v-model="form.severity"
           :options="severityOptions"
           :disabled="submitting"
         />
       </div>
-      <div v-if="isEdit">
-        <span class="field-label field-label--required">状态</span>
-        <n-select
+      <div v-if="isEdit" class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">状态</span>
+        <YzSelect
           aria-label="缺陷状态"
-          v-model:value="form.status"
+          v-model="form.status"
           :options="statusOptions"
           :disabled="submitting"
         />
       </div>
-      <div v-else>
-        <span class="field-label field-label--required">负责人</span>
-        <n-select
+      <div v-else class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">负责人</span>
+        <YzSelect
           aria-label="缺陷负责人"
-          v-model:value="form.assignee_id"
+          v-model="form.assignee_id"
           :options="assigneeOptions"
           filterable
           placeholder="请选择负责人"
@@ -112,11 +109,11 @@
       </div>
     </div>
 
-    <div v-if="isEdit" class="field-row">
-      <span class="field-label field-label--optional">负责人</span>
-      <n-select
+    <div v-if="isEdit" class="yz-field-row">
+      <span class="yz-field-label">负责人</span>
+      <YzSelect
         aria-label="缺陷负责人"
-        v-model:value="form.assignee_id"
+        v-model="form.assignee_id"
         :options="assigneeOptions"
         filterable
         clearable
@@ -125,33 +122,31 @@
       />
     </div>
 
-    <div class="field-row">
-      <label class="field-label field-label--optional" for="defect-detail">详情</label>
-      <n-input
+    <div class="yz-field-row">
+      <label class="yz-field-label" for="defect-detail">详情</label>
+      <YzInput
+        id="defect-detail"
+        v-model="form.detail"
         type="textarea"
-        :input-props="{ id: 'defect-detail' }"
-        v-model:value="form.detail"
         placeholder="复现步骤、环境、期望结果（可不填）"
         :autosize="{ minRows: 3, maxRows: 6 }"
       />
     </div>
 
-    <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="yz-field__error" role="alert">{{ formError }}</p>
 
     <template #footer>
-      <div class="field-actions">
-        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
-        <n-button
-          type="primary"
-          :loading="submitting"
-          :disabled="submitting"
-          @click="submit"
-        >
-          {{ isEdit ? '保存' : '登记缺陷' }}
-        </n-button>
-      </div>
+      <YzButton :disabled="submitting" @click="onUpdateShow(false)">取消</YzButton>
+      <YzButton
+        variant="primary"
+        :loading="submitting"
+        :disabled="submitting"
+        @click="submit"
+      >
+        {{ isEdit ? '保存' : '登记缺陷' }}
+      </YzButton>
     </template>
-  </n-modal>
+  </YzModal>
 </template>
 
 <script setup>
@@ -159,6 +154,10 @@ import { computed, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText } from '../feedback.js'
 import { ROLE_LABELS } from '../terms.js'
+import YzButton from './ui/YzButton.vue'
+import YzInput from './ui/YzInput.vue'
+import YzModal from './ui/YzModal.vue'
+import YzSelect from './ui/YzSelect.vue'
 
 const NEW_REQ = '__new_requirement__'
 
@@ -228,7 +227,6 @@ const requirementOptions = computed(() => {
   return opts
 })
 
-
 const assigneeOptions = computed(() =>
   props.users.map((u) => ({
     label: `${u.name}（${ROLE_LABELS[u.role] || u.role}）`,
@@ -249,6 +247,11 @@ async function loadReqs(projectId) {
   } finally {
     reqLoading.value = false
   }
+}
+
+function onRequirementChange(v) {
+  form.requirement_id = v
+  formError.value = ''
 }
 
 function onProjectChange(pid) {
@@ -371,22 +374,23 @@ async function submit() {
 <style scoped>
 .defect-readonly {
   margin: 0;
-  padding: 6px 0;
-  font-size: var(--pm-text-body);
-  color: var(--pm-ink-soft);
+  padding: 0.375rem 0;
+  font-size: var(--yz-text-body);
+  color: var(--yz-ink-soft);
 }
+/* 就地新建需求：单独一块浅底，视觉上从「选已有的」里分出来 */
 .new-req-box {
-  margin: var(--pm-gap-10) 0;
-  padding: var(--pm-gap-10) var(--pm-gap-12);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius);
-  background: var(--pm-canvas);
+  margin: 0.625rem 0;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-base);
 }
-.new-req-box .field-label {
+.new-req-box .yz-field-label {
   display: block;
-  margin-bottom: var(--pm-gap-6);
+  margin-bottom: 0.375rem;
 }
-.new-req-box .field-label--optional {
-  margin-top: var(--pm-gap-10);
+.new-req-doc-label {
+  margin-top: 0.625rem;
 }
 </style>

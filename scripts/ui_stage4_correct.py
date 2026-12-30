@@ -22,7 +22,12 @@ import subprocess
 import sys
 import urllib.request
 
-from ui_testkit import expand_password_form, reset_db as reset_db_shared, suppress_onboarding  # noqa: E402
+from ui_testkit import (  # noqa: E402
+    expand_password_form,
+    pick_datetime,
+    reset_db as reset_db_shared,
+    suppress_onboarding,
+)
 
 from playwright.sync_api import sync_playwright
 from ui_browser import launch_browser  # noqa: E402
@@ -83,7 +88,7 @@ def login(page, username: str, password: str) -> None:
 
 def toast_text(page) -> str:
     return " | ".join(
-        m.inner_text().replace("\n", " ") for m in page.locator(".n-message").all()
+        m.inner_text().replace("\n", " ") for m in page.locator("li.yz-toast").all()
     )
 
 
@@ -127,11 +132,11 @@ def main() -> int:
             return 1
 
         ok(
-            page.locator(".n-menu-item-content", has_text="改记录").count() == 0,
+            page.locator(".yz-nav-item", has_text="改记录").count() == 0,
             "侧栏没有「改记录」入口了",
         )
         open_card(page, target["code"])
-        ok(page.locator(".n-modal").count() >= 1, "工单详情弹窗打开")
+        ok(page.locator('[role=dialog]').count() >= 1, "工单详情弹窗打开")
         ok(
             page.locator("button", has_text="修改记录").count() >= 1,
             "lead 看得到「修改记录」",
@@ -148,7 +153,7 @@ def main() -> int:
             page2 = ctx2.new_page()
             login(page2, accounts[who]["username"], accounts[who]["password"])
             ok(
-                page2.locator(".n-menu-item-content", has_text="改记录").count() == 0,
+                page2.locator(".yz-nav-item", has_text="改记录").count() == 0,
                 f"{who} 的侧栏没有「改记录」入口",
             )
             open_card(page2, target["code"])
@@ -166,7 +171,7 @@ def main() -> int:
         print("\n[3] 打开修改记录弹窗")
         page.locator("button", has_text="修改记录").first.click()
         page.wait_for_timeout(700)
-        corr = page.locator(".n-card:has(#correct-reason)")
+        corr = page.locator(".yz-modal:has(#correct-reason)")
         ok(corr.count() >= 1, "修改记录弹窗打开")
         ok(
             "修改原因" in (corr.first.inner_text() if corr.count() else ""),
@@ -179,11 +184,11 @@ def main() -> int:
         page.wait_for_timeout(300)
         corr.locator("[aria-label='新的责任归属']").click()
         page.wait_for_timeout(400)
-        page.locator(".n-base-select-option:visible", has_text="需求").first.click()
+        page.locator('[role=option]:visible', has_text="需求").first.click()
         page.wait_for_timeout(300)
         corr.locator("button", has_text="保存修改").click()
         page.wait_for_timeout(600)
-        err = corr.locator(".field-error")
+        err = corr.locator(".yz-field__error")
         ok(err.count() >= 1, "不填理由被拦住")
         ok(
             "修改原因" in (err.first.inner_text() if err.count() else ""),
@@ -263,7 +268,7 @@ def main() -> int:
             page.wait_for_timeout(1200)
             page.locator("button", has_text="修改打回时间").first.click()
             page.wait_for_timeout(700)
-            rej_modal = page.locator(".n-card:has(#rejection-reason)")
+            rej_modal = page.locator(".yz-modal:has(#rejection-reason)")
             ok(rej_modal.count() >= 1, "修改打回时间弹窗打开")
 
             before_rej = api("/api/rejections", cookie)
@@ -273,12 +278,10 @@ def main() -> int:
             # 不填理由
             rej_modal.locator("button", has_text="保存修改").click()
             page.wait_for_timeout(600)
-            ok(rej_modal.locator(".field-error").count() >= 1, "不填理由被拦")
+            ok(rej_modal.locator(".yz-field__error").count() >= 1, "不填理由被拦")
 
-            # 填理由并改时间（时间控件：输入后回车确认）
-            dt = rej_modal.locator(".corr-datetime input").first
-            dt.fill("2026-12-18 09:15")
-            dt.press("Enter")
+            # 填理由并改时间（datetime 模式：面板里选日期 + 填时分 + 点「确定」）
+            pick_datetime(page, rej_modal.locator(".corr-datetime .yz-date__trigger"), "2026-12-18 09:15")
             page.wait_for_timeout(300)
             rej_modal.locator("#rejection-reason").fill("打回时间录错了")
             rej_modal.locator("button", has_text="保存修改").click()

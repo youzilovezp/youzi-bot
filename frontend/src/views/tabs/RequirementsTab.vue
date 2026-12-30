@@ -6,18 +6,20 @@
   <div>
     <div class="req-head">
       <div>
-        <h3 class="pm-section-title">需求</h3>
-        <p class="note req-sub">每条需求自带它唯一的需求文档（可贴链接或传文件）；需求下挂任务卡片和缺陷。</p>
+        <h3 class="req-title">需求</h3>
+        <p class="yz-note yz-note--inline req-sub">
+          每条需求自带它唯一的需求文档（可贴链接或传文件）；需求下挂任务卡片和缺陷。
+        </p>
       </div>
-      <n-button type="primary" size="small" @click="openCreate">新建需求</n-button>
+      <YzButton variant="primary" @click="openCreate">新建需求</YzButton>
     </div>
 
-    <div v-if="error" class="error-banner" role="alert">
+    <div v-if="error" class="yz-banner yz-banner--error" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
-      <n-button size="small" @click="load">重试</n-button>
+      <YzButton size="sm" @click="load">重试</YzButton>
     </div>
 
-    <div class="table-panel">
+    <div class="yz-table-panel">
       <vxe-table
         show-overflow="title"
         :data="rows"
@@ -44,15 +46,16 @@
         </vxe-column>
         <vxe-column field="card" title="卡片" width="130">
           <template #default="{ row }">
-            <span v-if="row.card_status" class="pm-status-pill" :class="`pm-status-pill--${row.card_status}`">
+            <span v-if="row.card_status" class="yz-pill" :class="`yz-pill--${row.card_status}`">
               {{ row.card_status }}
             </span>
             <!-- 存量需求可能还没卡片（建卡是后加的规则）：给个入口补一张 -->
-            <n-button v-else size="tiny" @click="generateCard(row)">生成卡片</n-button>
+            <YzButton v-else size="sm" variant="ghost" @click="generateCard(row)">生成卡片</YzButton>
           </template>
         </vxe-column>
         <vxe-column field="defect_count" title="缺陷" width="100">
           <template #default="{ row }">
+            <!-- 缺陷入口：需求行上的「缺陷 N」就是去缺陷页看这条需求的缺陷 -->
             <button
               v-if="row.defect_count > 0"
               type="button"
@@ -67,17 +70,22 @@
         </vxe-column>
         <vxe-column field="status" title="状态" width="100">
           <template #default="{ row }">
-            <span class="pm-status-pill" :class="row.status === '已完成' ? 'pm-status-pill--已关闭' : 'pm-status-pill--处理中'">
+            <span
+              class="yz-pill"
+              :class="row.status === '已完成' ? 'yz-pill--已关闭' : 'yz-pill--处理中'"
+            >
               {{ row.status }}
             </span>
           </template>
         </vxe-column>
         <vxe-column title="操作" width="248">
           <template #default="{ row }">
-            <div class="action-cell">
-              <n-button size="small" @click="goCard(row)">看卡片</n-button>
-              <n-button size="small" @click="openEdit(row)">编辑</n-button>
-              <n-button size="small" quaternary type="error" @click="confirmDelete(row)">删除</n-button>
+            <div class="yz-action-cell">
+              <YzButton size="sm" variant="ghost" @click="goCard(row)">看卡片</YzButton>
+              <YzButton size="sm" variant="ghost" @click="openEdit(row)">编辑</YzButton>
+              <YzButton size="sm" variant="ghost" class="yz-btn--danger-text" @click="confirmDelete(row)">
+                删除
+              </YzButton>
             </div>
           </template>
         </vxe-column>
@@ -100,12 +108,12 @@ import api from '../../api/index.js'
 import RequirementModal from '../../components/RequirementModal.vue'
 import { confirm, errorText, notify } from '../../feedback.js'
 import { tableHeightFor } from '../../utils/tableHeight.js'
+import YzButton from '../../components/ui/YzButton.vue'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const router = useRouter()
 const rows = ref([])
 const error = ref(null)
-const loading = ref(false)
 const modalOpen = ref(false)
 const editing = ref(null)
 
@@ -114,8 +122,7 @@ const tableHeight = computed(() =>
 )
 
 function docHref(row) {
-  if (!row.doc_url) return '#'
-  return row.doc_url
+  return row.doc_url || '#'
 }
 
 /** 看卡片：卡片就是需求在看板上的那张脸，按需求定位到看板。 */
@@ -155,6 +162,7 @@ async function confirmDelete(row) {
     content: `它的专属需求文档会一起删除，它那张卡片也会跟着删（卡片就是需求本身）${row.defect_count ? `；注意当前还有 ${row.defect_count} 条缺陷，有缺陷时系统会拦截删除并提示先处理` : ''}。`,
     positiveText: '删除需求',
     negativeText: '取消',
+    type: 'danger',
   })
   if (!ok) return
   try {
@@ -167,14 +175,11 @@ async function confirmDelete(row) {
 }
 
 async function load() {
-  loading.value = true
   try {
     rows.value = (await api.projectRequirements(props.projectId)) || []
     error.value = null
   } catch (e) {
     error.value = e
-  } finally {
-    loading.value = false
   }
 }
 
@@ -192,45 +197,67 @@ onMounted(load)
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--pm-gap-16);
-  margin-bottom: var(--pm-gap-12);
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.req-title {
+  margin: 0 0 0.25rem;
+  font-size: var(--yz-text-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 .req-sub {
+  margin: 0;
+}
+.yz-note--inline {
   margin: 0;
 }
 .req-doc-cell {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 0.5rem;
 }
 .req-doc-link {
-  color: var(--pm-accent);
+  color: var(--yz-accent);
   text-decoration: none;
 }
 .req-doc-link:hover {
   text-decoration: underline;
 }
 .req-doc-ver {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
 }
 .req-none {
-  color: var(--pm-ink-ghost);
+  color: var(--yz-ink-ghost);
 }
-/* 缺陷入口：需求行上的「缺陷 N」就是去缺陷页看这条需求的缺陷 */
 .req-defect-link {
-  border: 1px solid var(--bl-warn-soft);
-  border-radius: var(--pm-radius, 4px);
-  background: var(--bl-warn-soft);
-  color: var(--bl-warn);
-  font-size: var(--pm-text-caption, 12px);
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--yz-warning-border);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-warning-tint);
+  color: var(--yz-warning);
+  font-size: var(--yz-text-caption);
   font-weight: 500;
-  padding: 0 8px;
-  height: 22px;
   cursor: pointer;
   white-space: nowrap;
 }
-.req-defect-link:hover { border-color: var(--bl-warn); }
-.req-defect-link:focus-visible { outline: 2px solid var(--pm-accent); outline-offset: 2px; }
+.req-defect-link:hover {
+  border-color: var(--yz-warning);
+}
+.req-defect-link:focus-visible {
+  outline: 2px solid var(--yz-accent);
+  outline-offset: 2px;
+}
+/* 行内的删除是破坏性操作：不能给一整块红底（操作列会变成最抢眼的东西），
+   只把文字与 hover 底换成危险色。 */
+.yz-btn--danger-text {
+  color: var(--yz-danger);
+}
+.yz-btn--danger-text:hover:not(:disabled) {
+  background: var(--yz-danger-tint);
+  color: var(--yz-danger-strong);
+}
 </style>

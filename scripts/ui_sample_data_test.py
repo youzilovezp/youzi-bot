@@ -90,7 +90,7 @@ def main() -> int:
         page.wait_for_timeout(1500)
         req_rows = page.locator(".vxe-body--row")
         ok(req_rows.count() == 6, f"需求列表 6 行（实际 {req_rows.count()}）")
-        req_text = page.locator(".table-panel").inner_text()
+        req_text = page.locator(".yz-table-panel").inner_text()
         ok("首页改版" in req_text and "登录与注册" in req_text, "两条示例需求都在")
         ok("打开原文" in req_text and "v1.0" in req_text, "需求文档链接与版本显示出来")
         # 每条需求都有卡片（列显示卡片状态）
@@ -111,7 +111,7 @@ def main() -> int:
         print("\n### 5. 缺陷页：3 条示例缺陷")
         page.goto(f"{UI}/defects")
         page.wait_for_timeout(1300)
-        dtext = page.locator(".table-panel").inner_text()
+        dtext = page.locator(".yz-table-panel").inner_text()
         ok("手机端首页轮播图被裁切" in dtext, "缺陷：手机端首页轮播图被裁切")
         ok("验证码 60 秒后无法重新获取" in dtext, "缺陷：验证码 60 秒后无法重新获取")
         ok("注册成功提示有错别字" in dtext, "缺陷：注册成功提示有错别字")

@@ -1,63 +1,65 @@
 <template>
   <!-- 管理员修改打回时间：改 rejections.rejected_at，修改原因必填。 -->
-  <n-modal
+  <YzModal
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
-    preset="card"
-    :bordered="false"
     title="修改打回时间"
-    class="pm-modal"
-    :style="{ width: 'min(520px, 94vw)' }"
+    width="min(520px, 94vw)"
+    initial-focus="#rejection-reason"
     @update:show="onUpdateShow"
   >
-      <div v-if="target" class="corr-target">
-        <span class="corr-target-title">第 {{ target.round_no }} 轮打回</span>
-        <span v-if="target.project_name" class="corr-target-sub">{{ target.project_name }}</span>
-      </div>
-      <p v-if="target?.summary" class="note corr-summary">{{ target.summary }}</p>
+    <div v-if="target" class="corr-target">
+      <span class="corr-target-title">第 {{ target.round_no }} 轮打回</span>
+      <span v-if="target.project_name" class="corr-target-sub">{{ target.project_name }}</span>
+    </div>
+    <p v-if="target?.summary" class="yz-note corr-summary">{{ target.summary }}</p>
 
-      <div class="field-row">
-        <span class="field-label field-label--required">打回时间</span>
-        <n-date-picker
-          v-model:value="newTime"
-          type="datetime"
+    <div class="yz-field-row">
+      <span class="yz-field-label yz-field-label--required">打回时间</span>
+      <div class="corr-datetime">
+        <YzDatePicker
+          v-model="newTime"
+          mode="datetime"
           format="yyyy-MM-dd HH:mm"
-          class="corr-datetime"
           aria-label="打回时间"
           placeholder="选择日期和时间"
           clearable
         />
-        <p class="field-hint">当前：{{ originalText }}</p>
       </div>
+      <p class="yz-field-hint">当前：{{ originalText }}</p>
+    </div>
 
-      <div class="field-row">
-        <label class="field-label field-label--required" for="rejection-reason">修改原因</label>
-        <n-input
-          type="textarea"
-          :input-props="{ id: 'rejection-reason' }"
-          v-model:value="reason"
-          placeholder="说明哪里不对、应改成什么"
-          :autosize="{ minRows: 2, maxRows: 5 }"
-        />
-      </div>
+    <div class="yz-field-row">
+      <label class="yz-field-label yz-field-label--required" for="rejection-reason">修改原因</label>
+      <YzInput
+        id="rejection-reason"
+        v-model="reason"
+        type="textarea"
+        placeholder="说明哪里不对、应改成什么"
+        :autosize="{ minRows: 2, maxRows: 5 }"
+        aria-required="true"
+        :status="error ? 'error' : undefined"
+      />
+      <p v-if="error" class="yz-field__error" role="alert">{{ error }}</p>
+    </div>
 
-      <div v-if="error" class="field-error" role="alert">{{ error }}</div>
-      <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
+    <div class="sr-only" role="status" aria-live="polite">{{ liveMessage }}</div>
+
     <template #footer>
-      <div class="field-actions">
-        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
-        <n-button
-          type="primary"
+      <div class="yz-field-actions">
+        <YzButton :disabled="submitting" @click="onUpdateShow(false)">取消</YzButton>
+        <YzButton
+          variant="primary"
           :loading="submitting"
           :disabled="submitting"
           @click="submit"
         >
           保存修改
-        </n-button>
+        </YzButton>
       </div>
     </template>
-  </n-modal>
+  </YzModal>
 </template>
 
 <script setup>
@@ -65,6 +67,10 @@ import { computed, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
+import YzModal from './ui/YzModal.vue'
+import YzButton from './ui/YzButton.vue'
+import YzInput from './ui/YzInput.vue'
+import YzDatePicker from './ui/YzDatePicker.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -149,18 +155,19 @@ async function submit() {
 .corr-target {
   display: flex;
   align-items: baseline;
-  gap: var(--pm-gap-8);
-  color: var(--pm-ink);
-  font-size: var(--pm-text-body);
+  gap: 0.5rem;
+  color: var(--yz-ink);
+  font-size: var(--yz-text-body);
   line-height: 1.5;
 }
 .corr-target-title { font-weight: 500; }
 .corr-target-sub {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
 }
 .corr-summary {
-  margin: var(--pm-gap-4) 0 var(--pm-gap-8);
+  margin: 0.25rem 0 0.5rem;
 }
+/* 宽度挂在包裹层：YzDatePicker 的根是 PopoverRoot（不渲染 DOM），class 落不到触发器上 */
 .corr-datetime { width: 14rem; max-width: 100%; }
 </style>

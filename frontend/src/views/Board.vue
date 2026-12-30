@@ -47,44 +47,51 @@
           {{ myWork.label }}
           <span class="tabular-nums">{{ myWork.count }}</span>
         </button>
-        <n-input
-          v-model:value="filters.q"
-          size="small"
-          clearable
-          class="bl-search"
-          placeholder="搜索编号 / 标题"
-          aria-label="搜索卡片"
-        />
+
+        <!-- 控件原语把 class 挂在内部元素上（外层不接收调用方的 class），
+             所以宽度约束写在这层包裹上，回归脚本的 `.bl-search input` 也仍然命中。 -->
+        <div class="bl-search">
+          <YzInput
+            v-model="filters.q"
+            clearable
+            placeholder="搜索编号 / 标题"
+            aria-label="搜索卡片"
+          />
+        </div>
+
         <span class="bl-filter-label">空间</span>
-        <n-select
-          v-model:value="spaceValue"
-          size="small"
-          class="bl-filter"
-          placeholder="选择空间"
-          aria-label="按空间筛选"
-          :options="spaceOptions"
-          :disabled="!mySpaces.length"
-        />
+        <div class="bl-filter">
+          <YzSelect
+            v-model="spaceValue"
+            placeholder="选择空间"
+            aria-label="按空间筛选"
+            :options="spaceOptions"
+            :disabled="!mySpaces.length"
+          />
+        </div>
+
         <span class="bl-filter-label">项目</span>
-        <n-select
-          v-model:value="scopeId"
-          size="small"
-          class="bl-filter bl-filter--project"
-          placeholder="选择项目"
-          aria-label="按项目筛选"
-          :options="projectOptions"
-        />
+        <div class="bl-filter bl-filter--project">
+          <YzSelect
+            v-model="scopeId"
+            placeholder="选择项目"
+            aria-label="按项目筛选"
+            :options="projectOptions"
+          />
+        </div>
+
         <span class="bl-filter-label">负责人</span>
-        <n-select
-          v-model:value="filters.assignee"
-          size="small"
-          clearable
-          filterable
-          class="bl-filter"
-          placeholder="全部负责人"
-          aria-label="按负责人筛选"
-          :options="assigneeOptions"
-        />
+        <div class="bl-filter">
+          <YzSelect
+            v-model="filters.assignee"
+            clearable
+            filterable
+            placeholder="全部负责人"
+            aria-label="按负责人筛选"
+            :options="assigneeOptions"
+          />
+        </div>
+
         <span class="bl-count" aria-live="polite">
           <template v-if="hasFilter">筛选后 {{ rows.length }} / 共 {{ rawRows.length }} 张</template>
           <template v-else>共 {{ rawRows.length }} 张</template>
@@ -95,7 +102,10 @@
         </button>
         <span class="bl-tools-spacer"></span>
         <SavedViews :config="savedViewConfig" :on-apply="applySavedView" />
-        <n-button size="small" quaternary :loading="loading" @click="reload">刷新</n-button>
+        <YzButton variant="ghost" :loading="loading" @click="reload">
+          <LucideRefreshCw :size="13" aria-hidden="true" />
+          刷新
+        </YzButton>
       </div>
     </header>
 
@@ -118,7 +128,7 @@
 
       <div v-if="error" class="bl-error" role="alert">
         <span class="bl-error-text">加载失败：{{ errorText(error) }}</span>
-        <n-button size="small" @click="reload">重试</n-button>
+        <YzButton @click="reload">重试</YzButton>
       </div>
 
       <p v-else-if="loading && !rows.length" class="bl-state" role="status">
@@ -181,6 +191,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { LucideRefreshCw } from '@lucide/vue'
 import api from '../api/index.js'
 import { errorText, notify } from '../feedback.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
@@ -194,6 +205,9 @@ import UndoFollowUpModal from '../components/UndoFollowUpModal.vue'
 import RejectFollowUpModal from '../components/RejectFollowUpModal.vue'
 import { currentUser } from '../auth.js'
 import SavedViews from '../components/SavedViews.vue'
+import YzButton from '../components/ui/YzButton.vue'
+import YzInput from '../components/ui/YzInput.vue'
+import YzSelect from '../components/ui/YzSelect.vue'
 
 const TABS = [
   { key: 'board', label: '看板' },
@@ -327,8 +341,8 @@ const projects = computed(() => projectsList.data.value || [])
 // 空间与项目不是「筛选到全部里再去掉」，它们是范围本身（scopeId / spaceId）。 ----
 const FILTER_KEYS = ['q', 'assignee']
 
-// q 是 input：空值用 ''；assignee 是 n-select：空值必须用 null，
-// 传 '' 会被 naive-ui 当成「已选中空字符串」而藏起 placeholder（看起来像个空白框）。
+// q 是输入框：空值用 ''；assignee 是下拉：空值必须用 null，
+// 传 '' 会被当成「已选中空字符串」而藏起 placeholder（看起来像个空白框）。
 const filters = reactive({ q: '', assignee: null })
 for (const k of FILTER_KEYS) {
   const v = route.query[k]
@@ -504,7 +518,7 @@ watch([spacesReady, scopeId, spaceId], reload)
 
 const spaceOptions = computed(() => {
   const opts = mySpaces.value.map((s) => ({ label: s.name, value: s.id }))
-  // 老链接带了空间 id 但不在我所属的空间里：补一个占位选项，避免 n-select 显示原始 UUID
+  // 老链接带了空间 id 但不在我所属的空间里：补一个占位选项，避免下拉显示原始 UUID
   if (spaceId.value && spaceId.value !== 'all' && !opts.some((o) => o.value === spaceId.value)) {
     opts.push({ label: '链接里的空间（我未加入）', value: spaceId.value })
   }
@@ -654,3 +668,238 @@ async function advance(item, target) {
   }
 }
 </script>
+
+<style scoped>
+/* 看板页是全站最宽的一页（.yz-main--board 不限宽、不留边），所以页头与内容
+   自己控制左右留白。页头是 chrome（控件层），可以玻璃；列与卡片不透明。 */
+.bl-page {
+  min-height: 100%;
+  color: var(--yz-ink);
+}
+
+.bl-head {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 0 1.5rem;
+  background: var(--yz-glass-bg);
+  border-bottom: 1px solid var(--yz-line);
+  -webkit-backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+}
+
+.bl-head-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding-top: 0.5rem;
+}
+
+.bl-title {
+  margin: 0;
+  color: var(--yz-ink);
+  font-size: var(--yz-text-page);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.bl-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.bl-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.bl-tab {
+  position: relative;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--yz-ink-faint);
+  font-size: var(--yz-text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: color var(--yz-dur) var(--yz-ease);
+}
+.bl-tab:hover {
+  color: var(--yz-ink);
+}
+.bl-tab--active {
+  color: var(--yz-accent);
+  font-weight: 600;
+}
+/* 激活态下划线带一圈辉光：页签是全页唯一的「我在哪」信号，值得一个光点 */
+.bl-tab--active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--yz-accent);
+  box-shadow: 0 0 12px var(--yz-glow-strong);
+}
+
+.bl-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.625rem;
+  padding: 0.625rem 0 0.75rem;
+}
+
+.bl-filter-label {
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* 控件原语的外层不接收 class，宽度锁在包裹层上 */
+.bl-search {
+  width: 13rem;
+  max-width: 100%;
+}
+.bl-filter {
+  width: 11.5rem;
+  max-width: 100%;
+}
+.bl-filter--project {
+  width: 13.5rem;
+}
+.bl-search :deep(.yz-input),
+.bl-filter :deep(.yz-select),
+.bl-filter :deep(.yz-select__trigger),
+.bl-filter :deep(.yz-select__anchor) {
+  width: 100%;
+}
+
+.bl-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: var(--yz-control-h);
+  padding: 0 0.625rem;
+  border: 1px solid var(--yz-line-strong);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-card);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    border-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
+}
+.bl-tool-btn:hover {
+  background: var(--yz-hover);
+  border-color: var(--yz-line-emphasis);
+  color: var(--yz-ink);
+}
+.bl-tool-btn--on {
+  background: var(--yz-selection-bg);
+  border-color: var(--yz-selection-border);
+  color: var(--yz-selection-text);
+}
+
+.bl-count {
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bl-hint {
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  line-height: 1.5;
+}
+
+.bl-tools-spacer {
+  flex: 1;
+}
+
+.bl-body {
+  padding: 1rem 1.5rem 2rem;
+}
+/* 换空间 / 换项目时有在途请求：旧数据原地留着但压暗，
+ * 否则页头已经是新项目、卡片还是旧的（台账里会直接导致「按错项目报进展」）。 */
+.bl-body--stale > :not(.bl-scope-note):not(.bl-error) {
+  opacity: 0.55;
+  transition: opacity var(--yz-dur-slow) var(--yz-ease);
+}
+
+.bl-scope-note {
+  margin: 0 0 0.75rem;
+}
+.bl-empty-space-note {
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-accent-tint);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-sm);
+}
+
+.bl-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--yz-danger-border);
+  border-radius: var(--yz-radius-card);
+  background: var(--yz-danger-tint);
+  color: var(--yz-danger-strong);
+  font-size: var(--yz-text-body);
+}
+.bl-error-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.bl-state {
+  margin: 0;
+  padding: 1.25rem 0;
+  color: var(--yz-ink-ghost);
+}
+
+@media (max-width: 640px) {
+  .bl-head {
+    padding: 0 1rem;
+  }
+  .bl-body {
+    padding: 0.75rem 1rem 1.5rem;
+  }
+  .bl-filter-label {
+    display: none;
+  }
+  .bl-filters .bl-mine {
+    order: -1;
+  }
+  .bl-search {
+    width: 100%;
+  }
+  .bl-filter,
+  .bl-filter--project {
+    flex: 1 1 10rem;
+    width: auto;
+    min-width: 0;
+  }
+}
+</style>

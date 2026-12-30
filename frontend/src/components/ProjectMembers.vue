@@ -12,68 +12,67 @@
   <section class="pm-members" :aria-label="`项目成员：${projectName || '当前项目'}`">
     <div class="pm-members-head">
       <div>
-        <span class="field-label">项目成员</span>
+        <span class="yz-field-label">项目成员</span>
         <p class="pm-members-note">
           这里记的是<strong>在这个项目里</strong>的身份。改动只影响这个项目，不影响他在别的项目里的权限。
         </p>
       </div>
-      <span class="bl-hint tabular-nums">{{ members.length }} 人</span>
+      <span class="pm-members-count tabular-nums">{{ members.length }} 人</span>
     </div>
 
-    <p v-if="loading" class="bl-hint" role="status">正在加载项目成员…</p>
-    <p v-else-if="error" class="error-banner" role="alert">
+    <p v-if="loading" class="pm-members-hint" role="status">正在加载项目成员…</p>
+    <div v-else-if="error" class="yz-banner yz-banner--error" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
-      <n-button size="small" @click="reload">重试</n-button>
-    </p>
+      <YzButton size="sm" @click="reload">重试</YzButton>
+    </div>
 
     <template v-else>
       <ul v-if="members.length" class="pm-members-list">
         <li v-for="m in members" :key="m.user_id" class="pm-member-row">
-          <span class="bl-owner-face bl-owner-face--sm" aria-hidden="true">
+          <span class="pm-member-face" aria-hidden="true">
             {{ (m.name || '?').slice(0, 1) }}
           </span>
           <span class="pm-member-name">{{ m.name }}</span>
           <span class="pm-member-global">全局：{{ roleLabel(m.global_role) }}</span>
 
           <template v-if="canManage">
-            <n-select
-              :value="m.role"
-              size="small"
-              class="pm-member-role"
-              :options="roleOptions"
-              :aria-label="`${m.name} 在这个项目里的角色`"
-              :disabled="busy === `role:${m.user_id}`"
-              @update:value="(r) => changeRole(m, r)"
-            />
-            <n-button
-              size="small"
-              quaternary
-              type="error"
+            <div class="pm-member-role">
+              <YzSelect
+                :model-value="m.role"
+                :options="roleOptions"
+                :aria-label="`${m.name} 在这个项目里的角色`"
+                :disabled="busy === `role:${m.user_id}`"
+                @update:model-value="(r) => changeRole(m, r)"
+              />
+            </div>
+            <YzButton
+              variant="ghost"
+              class="yz-btn--danger-text"
               :disabled="busy === `rm:${m.user_id}`"
               :aria-label="`把 ${m.name} 移出项目`"
               :title="`把 ${m.name} 移出项目`"
               @click="removeMember(m)"
             >
               移出
-            </n-button>
+            </YzButton>
           </template>
           <span v-else class="pm-member-role-text">项目内：{{ roleLabel(m.role) }}</span>
         </li>
       </ul>
-      <p v-else class="bl-hint">这个项目还没有成员记录。</p>
+      <p v-else class="pm-members-hint">这个项目还没有成员记录。</p>
 
       <!-- 加人：只有管理员看得见 -->
       <div v-if="canManage" class="pm-members-add">
-        <n-select
-          :value="null"
-          size="small"
-          class="pm-member-add-select"
-          placeholder="把人加进项目"
-          aria-label="把人加进项目"
-          :options="candidateOptions"
-          :disabled="busy === 'add' || !candidateOptions.length"
-          @update:value="(uid) => addMember(uid)"
-        />
+        <div class="pm-member-add-select">
+          <YzSelect
+            :model-value="null"
+            placeholder="把人加进项目"
+            aria-label="把人加进项目"
+            :options="candidateOptions"
+            :disabled="busy === 'add' || !candidateOptions.length"
+            @update:model-value="(uid) => addMember(uid)"
+          />
+        </div>
       </div>
     </template>
   </section>
@@ -85,6 +84,8 @@ import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { roleName as roleLabel } from '../terms.js'
+import YzButton from './ui/YzButton.vue'
+import YzSelect from './ui/YzSelect.vue'
 
 const props = defineProps({
   projectId: { type: String, required: true },
@@ -203,23 +204,33 @@ defineExpose({ reload })
 
 <style scoped>
 .pm-members {
-  margin-top: var(--pm-gap-16);
-  padding: var(--pm-gap-12) var(--pm-gap-16);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius);
-  background: var(--pm-surface);
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-panel);
 }
 .pm-members-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--pm-gap-8);
-  margin-bottom: var(--pm-gap-8);
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
 .pm-members-note {
-  margin: var(--pm-gap-4) 0 0;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  margin: 0.25rem 0 0;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
+}
+.pm-members-count {
+  flex: none;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
+}
+.pm-members-hint {
+  margin: 0;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
 }
 .pm-members-list {
   list-style: none;
@@ -229,32 +240,54 @@ defineExpose({ reload })
 .pm-member-row {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-8);
-  padding: var(--pm-gap-6) 0;
-  border-top: 1px solid var(--pm-line-soft);
+  gap: 0.5rem;
+  padding: 0.375rem 0;
+  border-top: 1px solid var(--yz-line-subtle);
+}
+.pm-member-face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--yz-line);
+  border-radius: 50%;
+  background: var(--yz-well);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-micro);
+  font-weight: 600;
 }
 .pm-member-name {
   font-weight: 600;
-  color: var(--pm-ink);
+  color: var(--yz-ink);
 }
 .pm-member-global {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
 }
 .pm-member-role {
-  width: 108px;
+  width: 6.75rem;
   margin-left: auto;
 }
 .pm-member-role-text {
   margin-left: auto;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
 }
 .pm-members-add {
-  padding-top: var(--pm-gap-8);
-  border-top: 1px solid var(--pm-line-soft);
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--yz-line-subtle);
 }
 .pm-member-add-select {
-  width: 220px;
+  width: 13.75rem;
+  max-width: 100%;
+}
+/* 行内的移出是破坏性操作：只换文字色，不铺红底 */
+.yz-btn--danger-text {
+  color: var(--yz-danger);
+}
+.yz-btn--danger-text:hover:not(:disabled) {
+  background: var(--yz-danger-tint);
+  color: var(--yz-danger-strong);
 }
 </style>

@@ -1,0 +1,307 @@
+/* 设计 token —— 全站唯一的颜色 / 字阶 / 圆角 / 阴影 / 动效出处。
+ *
+ * 2026-12-30 推倒重做（方向「Bold」）：
+ *   上一轮是「冷灰画布 + 白卡 + 1px 线」，干净但平。问题不在合规（15 维度审查 36 项全过），
+ *   在视觉野心。这一轮换的是**分层模型 + 光感 + 品牌色**：
+ *
+ *   1. 表面按「离用户多远」分八档，方向是越靠近用户越亮（亮色）/ 越靠近用户越亮（暗色）。
+ *   2. 中性层靠底色深浅分层，**不靠阴影**；阴影只在浮层离开页面平面时出现。
+ *   3. 唯一强调色是电光蓝（亮 #1a56f0 / 暗 #6ea0ff），只给主操作、选中项、焦点与光。
+ *   4. 品牌渐变（橙→红→粉→紫→蓝，取自 logo）**只给登录页与空状态这类没有数据的画面**，
+ *      不进控件、不进表格。
+ *
+ * **为什么不用 light-dark()**：自定义属性里 light-dark() 不解析（getPropertyValue 读出来是
+ * 函数文本），而 vxe-table 的变量覆盖层与少数需要读计算值的脚本必须拿到真实色值。
+ * 所以深色走 `.dark` class 覆盖：:root 定义亮色，.dark 重新定义同一批 token。
+ *
+ * **Glass Boundary Rule**：背后有几百行字的表面（表格、列表、看板列、统计卡）必须不透明；
+ * 玻璃与动效背景只给控件层（侧栏、顶栏、浮层、筛选器）。
+ * backdrop-filter 铺在滚动容器上会持续重绘。
+ *
+ * 命名：原始 token 用 --yz-*；Tailwind 的工具类映射在 app.css 的 @theme inline 里
+ * （bg-card / text-ink-faint / border-line 这类），组件里不写色值。
+ *
+ * 对比度：下面每一组前景/背景都按 WCAG 相对亮度公式实算过（亮暗各一遍），
+ * 最低的一对是 ghost 压 sunken 4.67:1（亮）。改色值前先重算。
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ── 表面：页面地 base（最沉）→ 浮层 raised（最亮）────────────────── */
+  --yz-base: #f3f5f9;
+  --yz-panel: #fafbfd;
+  --yz-card: #ffffff;
+  --yz-raised: #ffffff;
+  --yz-well: #e9edf4;
+  --yz-hover: #e6ebf3;
+  --yz-active: #d9e1ee;
+  --yz-sunken: #dfe5ee;
+
+  /* ── 墨色四级：从不纯黑。ghost 在最深的 sunken 上仍 4.67:1 ───────── */
+  --yz-ink: #0c1017;
+  --yz-ink-soft: #2a313c;
+  --yz-ink-faint: #4d5765;
+  --yz-ink-ghost: #5a6575;
+
+  /* ── 线：三级 + 强调边。line 系列是分隔线（不要求 3:1），emphasis 用于控件描边 ── */
+  --yz-line: #dfe4ec;
+  --yz-line-strong: #c6cfdb;
+  --yz-line-subtle: #eaeef4;
+  --yz-line-emphasis: #9aa8ba;
+
+  /* ── 唯一强调色 ───────────────────────────────────────────────────
+     白字压 accent 5.78:1；accent 压白 5.78:1；accent 压 base 5.30:1。
+     accent 压自己的浅底（tint）只有 4.66:1 —— 所以另给一档 accent-on-tint
+     （压 tint 6.42:1、压 tint-strong 5.59:1、压白 7.39:1）。
+     **不是**把 accent 改深：主按钮与焦点环要保持鲜亮。 */
+  --yz-accent: #1a56f0;
+  --yz-accent-hover: #1347d0;
+  --yz-accent-tint: #e8efff;
+  --yz-accent-tint-strong: #d3e0ff;
+  --yz-accent-on-tint: #1347d0;
+  --yz-on-accent: #ffffff;
+
+  /* 选中态：侧栏、表格行、看板卡片共用同一组 */
+  --yz-selection-bg: #e8efff;
+  --yz-selection-bg-strong: #d3e0ff;
+  --yz-selection-text: #1347d0;
+  --yz-selection-border: #b4c9fb;
+
+  /* ── 光感：聚光 / 玻璃 / 辉光都从这里取色，数据表面不用 ─────────── */
+  --yz-glow: rgb(26 86 240 / 0.14);
+  --yz-glow-strong: rgb(26 86 240 / 0.3);
+  --yz-spotlight: rgb(26 86 240 / 0.1);
+  --yz-spotlight-size: 280px;
+  --yz-glass-bg: rgb(255 255 255 / 0.74);
+  --yz-glass-border: rgb(255 255 255 / 0.62);
+  --yz-glass-blur: 18px;
+  --yz-glass-shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset,
+    0 14px 34px -14px rgb(12 16 23 / 0.2);
+  --yz-ambient: radial-gradient(
+    1100px 480px at 14% -12%,
+    rgb(26 86 240 / 0.12),
+    rgb(124 77 255 / 0.05) 45%,
+    transparent 72%
+  );
+
+  /* ── 状态色：只由小圆点 / 状态药丸承载，不铺大面 ─────────────────── */
+  --yz-state-idle: #8b95a3;
+  --yz-state-active: #3d4fe0;
+  --yz-state-pending: #c26a00;
+  --yz-state-done: #2a8a45;
+  --yz-state-danger: #d92d4b;
+
+  /* 状态药丸：文字压自己的浅底全部 ≥5.6:1，压 well 也 ≥5.6:1 */
+  --yz-pill-idle-fg: #44505f;
+  --yz-pill-idle-bg: #eef1f6;
+  --yz-pill-active-fg: #2f3fb8;
+  --yz-pill-active-bg: #e9ecfe;
+  --yz-pill-pending-fg: #8a4b00;
+  --yz-pill-pending-bg: #fdf1df;
+  --yz-pill-done-fg: #1f6a33;
+  --yz-pill-done-bg: #e5f5ea;
+  --yz-pill-danger-fg: #b01c37;
+  --yz-pill-danger-bg: #fdecef;
+
+  /* 语义色（错误条、警告条、链接） */
+  --yz-danger: #c81e3f;
+  --yz-danger-strong: #a81937;
+  --yz-danger-tint: #fdecef;
+  --yz-danger-border: rgb(200 30 63 / 0.28);
+  /* 压在 danger 实底上的文字：白字 5.66:1（hover 底 7.34:1） */
+  --yz-on-danger: #ffffff;
+  --yz-warning: #8a4b00;
+  --yz-warning-tint: #fdf1df;
+  --yz-warning-border: rgb(194 106 0 / 0.32);
+  --yz-success: #1f6a33;
+  --yz-success-tint: #e5f5ea;
+
+  /* ── 品牌渐变：取自 logo 的五色。只给登录页 / 空状态 / 品牌标记 ─────
+     最浅一档 #2456d6 上白字 6.22:1 —— 品牌面上的文字永远压在深段。 */
+  --yz-brand-1: #0d1b3e;
+  --yz-brand-2: #132a66;
+  --yz-brand-3: #1a3f9c;
+  --yz-brand-4: #2456d6;
+  --yz-brand-warm: #ff8a2a;
+  --yz-brand-rose: #ff4d8d;
+  --yz-brand-violet: #7a4dff;
+  --yz-brand-grad: linear-gradient(
+    135deg,
+    var(--yz-brand-1) 0%,
+    var(--yz-brand-2) 42%,
+    var(--yz-brand-3) 78%,
+    var(--yz-brand-4) 100%
+  );
+  --yz-brand-aurora: radial-gradient(
+      620px 380px at 12% 8%,
+      rgb(255 138 42 / 0.34),
+      transparent 68%
+    ),
+    radial-gradient(560px 420px at 88% 16%, rgb(255 77 141 / 0.3), transparent 66%),
+    radial-gradient(760px 520px at 62% 96%, rgb(122 77 255 / 0.36), transparent 70%),
+    var(--yz-brand-grad);
+
+  /* 登录页品牌面（深底浅字，两个主题下都是 —— 它是一块独立的品牌面，不跟页面的明暗）：
+   * 白字压最浅一档 #2456d6 是 6.22:1；次要文字 #c9d8f7 压最浅档只有 4.34:1，
+   * 所以次要文字只出现在深段（正文区落在 #132a66 附近，≥9:1）。 */
+  --yz-login-aside-fg: #ffffff;
+  --yz-login-aside-sub: #c9d8f7;
+  --yz-login-grid: rgb(255 255 255 / 0.06);
+  --yz-login-glow: rgb(124 196 255 / 0.28);
+  /* 文字区的暗色衬底：aurora 的三条 radial 用百分比定位（62% 96% 那条紫色），
+   * 品牌栏高度随视口变，落点就跟着移 —— 1440×900 实测第三条主张被压到
+   * 4.49:1（差 0.01 越线），而 1365×768 是 4.93:1。靠调 radial 的 alpha 治不了
+   * （换个视口换个落点又越线），所以给文字区一层**不随渐变落点变化**的衬底，
+   * 保证白字有确定的地板。值取 0.34：压最亮处后仍 ≥5:1，视觉上只压暗下半。 */
+  --yz-login-scrim: rgb(13 27 62 / 0.34);
+
+  /* ── 圆角：控件 8、卡片 12、面板与浮层 16 ─────────────────────────── */
+  --yz-radius-control: 0.5rem;
+  --yz-radius-card: 0.75rem;
+  --yz-radius-panel: 1rem;
+  --yz-radius-pill: 999px;
+
+  /* ── 动效：一条进场曲线 + 三档时长，退场单独一条 ───────────────────
+     主体只走 transform / opacity —— 一屏 500 行时每帧代价 ×500。 */
+  --yz-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --yz-ease-exit: cubic-bezier(0.32, 0.72, 0, 1);
+  --yz-dur-fast: 120ms;
+  --yz-dur: 160ms;
+  --yz-dur-slow: 220ms;
+
+  /* ── 阴影：静止时平，阴影是状态 ─────────────────────────────────── */
+  --yz-shadow-card: 0 1px 2px rgb(12 16 23 / 0.05), 0 2px 10px -3px rgb(12 16 23 / 0.07);
+  --yz-shadow-card-hover: 0 2px 4px rgb(12 16 23 / 0.06), 0 12px 26px -10px rgb(12 16 23 / 0.16);
+  --yz-shadow-panel: 0 1px 2px rgb(12 16 23 / 0.04), 0 6px 16px -6px rgb(12 16 23 / 0.1);
+  --yz-shadow-popover: 0 12px 14px -12px rgb(12 16 23 / 0.06),
+    0 34px 68px -16px rgb(12 16 23 / 0.2);
+  --yz-shadow-focus: 0 0 0 3px rgb(26 86 240 / 0.2);
+  --yz-shadow-focus-danger: 0 0 0 3px rgb(200 30 63 / 0.18);
+  --yz-shadow-glow: 0 8px 24px -8px rgb(26 86 240 / 0.45);
+  --yz-overlay: rgb(12 16 23 / 0.46);
+
+  /* ── 字阶：全 rem，随用户浏览器默认字号缩放 ──────────────────────── */
+  --yz-font: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, 'PingFang SC',
+    'Microsoft YaHei', sans-serif;
+  --yz-font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --yz-text-micro: 0.6875rem;
+  --yz-text-caption: 0.75rem;
+  --yz-text-sm: 0.8125rem;
+  --yz-text-body: 0.875rem;
+  --yz-text-title: 0.9375rem;
+  --yz-text-card-title: 1rem;
+  --yz-text-page: 1.125rem;
+  --yz-text-page-lg: 1.625rem;
+  --yz-text-stat: 1.5rem;
+  --yz-text-stat-lg: 2.125rem;
+  --yz-text-display: 2.75rem;
+
+  /* ── 控件尺寸：28px 是主力 ───────────────────────────────────────── */
+  --yz-control-h: 1.75rem;
+  --yz-control-h-lg: 2.25rem;
+  --yz-control-min-w: 3rem;
+  --yz-icon: 1rem;
+
+  /* ── 间距：只有一套 —— Tailwind 的 rem 刻度（p-4 = 1rem，随字号缩放）。
+   * 这里不另定义 --yz-gap-*：两套间距刻度迟早会漂。 */
+
+  /* ── 触控最小命中区：物理尺寸，不随字号缩放 ───────────────────────── */
+  --yz-hit-min: 44px;
+  --yz-sidebar-w: 15rem;
+}
+
+/* ── 深色模式 ────────────────────────────────────────────────────────
+ * 机制：`.dark` 用同一批 token 名重新定义一次，所有 var(--yz-*) 自动跟随。
+ * 深色不是「把亮色反过来」：暗底上纯白字刺眼，所以最高档文字用 #eef2f8；
+ * 分隔线靠亮度差而非黑色；阴影几乎不用，改用 1px 内描边撑边界。 */
+.dark {
+  color-scheme: dark;
+
+  --yz-base: #06080d;
+  --yz-panel: #0a0e15;
+  --yz-card: #0e141e;
+  --yz-raised: #141c29;
+  --yz-well: #080c12;
+  --yz-hover: #162030;
+  --yz-active: #1e2b3f;
+  --yz-sunken: #04060a;
+
+  --yz-ink: #eef2f8;
+  --yz-ink-soft: #c5cedb;
+  --yz-ink-faint: #97a3b4;
+  --yz-ink-ghost: #a4afbe;
+
+  --yz-line: #1c2634;
+  --yz-line-strong: #2a384b;
+  --yz-line-subtle: #141c28;
+  --yz-line-emphasis: #4c5d73;
+
+  /* 深色下强调色本身就亮：压卡片 7.15:1、压 tint 6.48:1、压 tint-strong 5.46:1，
+     不用另给 on-tint 一档；压在强调色上的字必须用深色（7.75:1，白字只有 2.4:1）。 */
+  --yz-accent: #6ea0ff;
+  --yz-accent-hover: #8fb6ff;
+  --yz-accent-tint: #101d38;
+  --yz-accent-tint-strong: #172a52;
+  --yz-accent-on-tint: #8fb6ff;
+  --yz-on-accent: #040814;
+
+  --yz-selection-bg: #101d38;
+  --yz-selection-bg-strong: #172a52;
+  --yz-selection-text: #8fb6ff;
+  --yz-selection-border: #243f73;
+
+  --yz-glow: rgb(110 160 255 / 0.2);
+  --yz-glow-strong: rgb(110 160 255 / 0.36);
+  --yz-spotlight: rgb(110 160 255 / 0.14);
+  --yz-glass-bg: rgb(14 20 30 / 0.72);
+  --yz-glass-border: rgb(255 255 255 / 0.09);
+  --yz-glass-shadow: 0 1px 0 rgb(255 255 255 / 0.05) inset,
+    0 26px 52px -14px rgb(0 0 0 / 0.65);
+  --yz-ambient: radial-gradient(
+    1100px 480px at 14% -12%,
+    rgb(110 160 255 / 0.16),
+    rgb(122 77 255 / 0.07) 45%,
+    transparent 72%
+  );
+
+  --yz-state-idle: #8b97a6;
+  --yz-state-active: #8b9cf0;
+  --yz-state-pending: #e0a05a;
+  --yz-state-done: #62b877;
+  --yz-state-danger: #f0606f;
+
+  --yz-pill-idle-fg: #b4bfcd;
+  --yz-pill-idle-bg: #1a222d;
+  --yz-pill-active-fg: #b3c0ff;
+  --yz-pill-active-bg: #1a2046;
+  --yz-pill-pending-fg: #f0c07f;
+  --yz-pill-pending-bg: #2c2111;
+  --yz-pill-done-fg: #86d39a;
+  --yz-pill-done-bg: #132a1b;
+  --yz-pill-danger-fg: #ff8fa3;
+  --yz-pill-danger-bg: #2f1620;
+
+  --yz-danger: #f0607a;
+  --yz-danger-strong: #ff8fa3;
+  --yz-danger-tint: #2f1620;
+  --yz-danger-border: rgb(240 96 122 / 0.34);
+  /* 深色下 danger 底变亮，白字只有 3.15:1 —— 用深色字（6.23:1 / hover 底 9.08:1） */
+  --yz-on-danger: #1a0509;
+  --yz-warning: #e0a05a;
+  --yz-warning-tint: #2c2111;
+  --yz-warning-border: rgb(224 160 90 / 0.34);
+  --yz-success: #62b877;
+  --yz-success-tint: #132a1b;
+
+  --yz-shadow-card: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --yz-shadow-card-hover: 0 0 0 1px rgb(255 255 255 / 0.11),
+    0 10px 24px -10px rgb(0 0 0 / 0.6);
+  --yz-shadow-panel: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --yz-shadow-popover: 0 26px 52px -14px rgb(0 0 0 / 0.75),
+    0 0 0 1px rgb(255 255 255 / 0.08);
+  --yz-shadow-focus: 0 0 0 3px rgb(110 160 255 / 0.34);
+  --yz-shadow-focus-danger: 0 0 0 3px rgb(240 96 122 / 0.3);
+  --yz-shadow-glow: 0 8px 24px -8px rgb(110 160 255 / 0.4);
+  --yz-overlay: rgb(2 4 8 / 0.7);
+}

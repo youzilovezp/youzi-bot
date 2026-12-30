@@ -124,7 +124,7 @@ def main() -> int:
         suppress_onboarding(page)
 
         ok(
-            page.locator(".app-menu", has_text="验收").count() > 0,
+            page.locator(".yz-sider__nav", has_text="验收").count() > 0,
             "验收人侧栏能看到「验收」入口",
         )
         ok(
@@ -230,8 +230,11 @@ def main() -> int:
             pass_btn = pending_rows.first.locator("button", has_text="判通过")
             pass_btn.first.click()
             page.wait_for_timeout(1200)
-            # 确认弹窗
-            confirm_btn = page.locator(".n-modal button", has_text="判通过").last
+            # 确认弹窗：YzConfirm 是 Reka 的 AlertDialog，role 是 **alertdialog**
+            # 不是 dialog（2026-12-30 换底座后这条选择器不匹配，判通过从未真正提交）。
+            confirm_btn = page.locator(
+                '[role=alertdialog] button, [role=dialog] button', has_text="判通过"
+            ).last
             if confirm_btn.count():
                 confirm_btn.click()
                 page.wait_for_timeout(1800)
@@ -245,7 +248,7 @@ def main() -> int:
         # ---------------------------------------------------------------
         as_user(page, "dev", "/projects")
         suppress_onboarding(page)
-        menu_items = page.locator(".app-menu .n-menu-item-content")
+        menu_items = page.locator(".yz-sider__nav .yz-nav-item")
         labels = [menu_items.nth(i).inner_text().strip() for i in range(menu_items.count())]
         ok(
             not any("验收" in lb for lb in labels),
@@ -256,7 +259,7 @@ def main() -> int:
         page.goto(f"{UI}/acceptance")
         page.wait_for_timeout(1200)
         ok(
-            page.locator(".notice-banner").count() > 0,
+            page.locator(".yz-banner--info").count() > 0,
             "研发直接访问 /acceptance 看到「没有验收权限」说明",
         )
 
@@ -268,7 +271,7 @@ def main() -> int:
         # 种子里的键还是 "pm"，但那个账号的角色现在是「产品」
         as_user(page, "pm", "/metrics")
         suppress_onboarding(page)
-        team_tab = page.locator(".metrics-tabs .n-tabs-tab", has_text="团队")
+        team_tab = page.locator(".metrics-tabs .yz-tabs__trigger", has_text="团队")
         ok(team_tab.count() > 0, "度量页有「团队」页签（product 可见）")
 
         if team_tab.count():
@@ -302,7 +305,7 @@ def main() -> int:
         as_user(page, "dev", "/metrics")
         suppress_onboarding(page)
         ok(
-            page.locator(".metrics-tabs .n-tabs-tab", has_text="团队").count() == 0,
+            page.locator(".metrics-tabs .yz-tabs__trigger", has_text="团队").count() == 0,
             "研发看不到「团队」页签",
         )
 

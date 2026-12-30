@@ -37,7 +37,7 @@ def ok(cond, name, detail=""):
 def page_scroll(pg):
     return pg.evaluate(
         """()=>{
-          const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container')
+          const e=document.querySelector('[data-scroll-container]')
                  ||document.querySelector('[data-scroll-container]');
           if(!e) return null;
           return {scrollTop:e.scrollTop,scrollHeight:e.scrollHeight,clientHeight:e.clientHeight};
@@ -84,7 +84,7 @@ def anchor_top_delta(pg, text):
     """
     return pg.evaluate(
         """(t)=>{
-          const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+          const e=document.querySelector('[data-scroll-container]');
           if(!e) return null;
           const box=e.getBoundingClientRect();
           let best=null;
@@ -125,9 +125,9 @@ def goto_projects(pg):
 
     看板面包屑 2026-12-24 已随顶部范围栏一起删掉，改走侧栏。
     """
-    pg.locator(".n-menu-item-content", has_text="看板").first.click()
+    pg.locator(".yz-nav-item", has_text="看板").first.click()
     pg.wait_for_timeout(1500)
-    pg.locator(".n-menu-item-content", has_text="项目").first.click()
+    pg.locator(".yz-nav-item", has_text="项目").first.click()
     pg.wait_for_timeout(1500)
 
 
@@ -137,9 +137,9 @@ def goto_acceptance(pg):
     用侧栏「项目」→ 再「验收」两步，避开直接 goto：
     直接 goto 是整页刷新，浏览器自己会做滚动还原，跟路由的还原打架。
     """
-    pg.locator(".n-menu-item-content", has_text="项目").first.click()
+    pg.locator(".yz-nav-item", has_text="项目").first.click()
     pg.wait_for_timeout(1500)
-    pg.locator(".n-menu-item-content", has_text="验收").first.click()
+    pg.locator(".yz-nav-item", has_text="验收").first.click()
     pg.wait_for_timeout(1500)
 
 
@@ -180,12 +180,12 @@ def main():
         pg.goto(f"{UI}/acceptance?filter=all", wait_until="networkidle")
         pg.wait_for_timeout(2000)
         pg.evaluate(
-            """()=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+            """()=>{const e=document.querySelector('[data-scroll-container]');
                if(e) e.scrollTop=20;}"""
         )
         pg.wait_for_timeout(600)
         # 离开 → 存位置
-        pg.locator(".n-menu-item-content", has_text="验收").first.click()
+        pg.locator(".yz-nav-item", has_text="验收").first.click()
         pg.wait_for_timeout(2500)
         m = read_map(pg)
         keys = list(m.keys())
@@ -227,13 +227,13 @@ def main():
             pending_scroll[0] = v
             for _ in range(10):
                 pg.evaluate(
-                    """(v)=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+                    """(v)=>{const e=document.querySelector('[data-scroll-container]');
                        if(e) e.scrollTop=v;}""",
                     v,
                 )
                 pg.wait_for_timeout(150)
                 actual = pg.evaluate(
-                    "()=>document.querySelector('[data-scroll-container] .n-layout-scroll-container')?.scrollTop"
+                    "()=>document.querySelector('[data-scroll-container]')?.scrollTop"
                 )
                 if actual == v:
                     return True
@@ -266,7 +266,7 @@ def main():
 
         # 2) 现在在 /acceptance?filter=all，滚到 60，然后离开 → 存到该 query 的键上
         set_page_scroll(60)
-        pg.locator(".n-menu-item-content", has_text="验收").first.click()
+        pg.locator(".yz-nav-item", has_text="验收").first.click()
         pg.wait_for_timeout(2500)
         m = read_map(pg)
         ok(
@@ -328,7 +328,7 @@ def main():
         pg.goto(f"{UI}/acceptance", wait_until="networkidle")
         pg.wait_for_timeout(2000)
         pg.evaluate(
-            """()=>{const e=document.querySelector('[data-scroll-container] .n-layout-scroll-container');
+            """()=>{const e=document.querySelector('[data-scroll-container]');
                if(e) e.scrollTop=Math.floor((e.scrollHeight-e.clientHeight)*0.6);}"""
         )
         pg.wait_for_timeout(700)
@@ -338,7 +338,7 @@ def main():
         # 换到**别的** path 再回来（原来点的是「验收」，
         # 而这一段本来就在验收页上，点它等于没换 path，
         # go_back 也就不是「换 path 再回来」了）。
-        pg.locator(".n-menu-item-content", has_text="看板").first.click()
+        pg.locator(".yz-nav-item", has_text="看板").first.click()
         pg.wait_for_timeout(2500)
         pg.go_back(wait_until="networkidle")
         pg.wait_for_timeout(2500)

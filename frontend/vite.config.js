@@ -1,12 +1,13 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
 
 // 本地 dev 的后端地址：compose 里后端对外是 18000（容器内 8000）；
 // 8000 在本机被别的服务占着，所以不要写死 8000。可用 VITE_API_TARGET 覆盖。
 const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:18000'
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), tailwindcss()],
   // vite 的依赖预构建缓存默认写在 node_modules/.vite —— 全机共用一份。
   // 本机常有多个 vite 实例同时跑（隔离验证、并行 agent 的 clone），
   // 它们会互相覆盖同一份预构建产物：后启动的改了 _metadata.json，
@@ -38,7 +39,16 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: 'vxe', test: /node_modules[\\/](vxe-table|@vxe-ui|xe-utils)/ },
-            { name: 'naive', test: /node_modules[\\/]naive-ui/ },
+            // Reka UI 单独成块（2026-12-30 换掉 naive-ui 后）：它带
+            // @floating-ui、@internationalized/date、@tanstack/vue-virtual、
+            // @vueuse/core 等一串传递依赖，不拆的话全落进入口包。
+            {
+              name: 'reka',
+              test: /node_modules[\\/](reka-ui|@floating-ui|@internationalized|@tanstack|aria-hidden|defu|ohash)[\\/]/,
+            },
+            // 图标库单独成块：lucide 的单个图标是按需打包的，但它的
+            // createLucideIcon 运行时与 Icon 组件是共用的。
+            { name: 'icons', test: /node_modules[\\/]@lucide[\\/]/ },
             // motion-v 会带进 framer-motion / motion-dom（它把它们列为运行时依赖），
             // 所以这三者要一起分到同一块，否则 framer-motion 会掉进 vendor 或入口。
             {

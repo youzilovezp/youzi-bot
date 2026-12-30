@@ -1,136 +1,139 @@
 <template>
   <div>
-    <header class="pm-page-head">
-      <div class="pm-page-head-main">
-        <h2 id="page-title">通知</h2>
-        <p class="pm-page-sub">
+    <header class="yz-page-head">
+      <div class="yz-page-head__main">
+        <h2 id="page-title" class="yz-page-head__title">通知</h2>
+        <p class="yz-page-head__sub">
           你收到和发出的指派通知。只在指派给某人时发送。
         </p>
       </div>
-      <div class="pm-page-actions">
-        <n-button :loading="outboxLoading" @click="loadOutbox">刷新</n-button>
+      <div class="yz-page-head__actions">
+        <YzButton :loading="outboxLoading" @click="loadOutbox">刷新</YzButton>
       </div>
     </header>
 
-    <div v-if="outboxError" class="error-banner" role="alert">
+    <div v-if="outboxError" class="yz-banner yz-banner--error" role="alert">
       <span>加载失败：{{ errorText(outboxError) }}</span>
-      <n-button size="small" @click="loadOutbox">重试</n-button>
+      <YzButton size="sm" @click="loadOutbox">重试</YzButton>
     </div>
 
-    <div class="pm-card">
-      <div class="pm-card-head">
-        <h3 class="pm-card-title">我的通知记录</h3>
-        <div class="pm-toolbar outbox-toolbar">
-          <n-select
-            v-model:value="directionFilter"
-            :options="directionOptions"
-            aria-label="按方向筛选"
-            clearable
-            placeholder="全部方向"
-            class="outbox-direction-filter"
-            @update:value="loadOutbox"
-          />
-          <n-select
-            v-model:value="eventTypeFilter"
-            :options="eventTypeOptions"
-            aria-label="按事件筛选"
-            clearable
-            placeholder="全部事件"
-            class="outbox-event-filter"
-            @update:value="loadOutbox"
-          />
-          <n-select
-            v-model:value="statusFilter"
-            :options="statusOptions"
-            aria-label="按状态筛选"
-            clearable
-            placeholder="全部状态"
-            class="outbox-status-filter"
-            @update:value="loadOutbox"
-          />
+    <div class="yz-card">
+      <div class="yz-card__head outbox-head">
+        <h3 class="yz-card__title">我的通知记录</h3>
+        <div class="yz-toolbar">
+          <!-- 宽度挂在包裹层：YzSelect 的根不渲染 DOM，class 落不到触发器上 -->
+          <div class="outbox-direction-filter">
+            <YzSelect
+              v-model="directionFilter"
+              :options="directionOptions"
+              aria-label="按方向筛选"
+              clearable
+              placeholder="全部方向"
+              @update:model-value="loadOutbox"
+            />
+          </div>
+          <div class="outbox-event-filter">
+            <YzSelect
+              v-model="eventTypeFilter"
+              :options="eventTypeOptions"
+              aria-label="按事件筛选"
+              clearable
+              placeholder="全部事件"
+              @update:model-value="loadOutbox"
+            />
+          </div>
+          <div class="outbox-status-filter">
+            <YzSelect
+              v-model="statusFilter"
+              :options="statusOptions"
+              aria-label="按状态筛选"
+              clearable
+              placeholder="全部状态"
+              @update:model-value="loadOutbox"
+            />
+          </div>
         </div>
       </div>
 
-      <div class="table-panel outbox-panel">
-      <vxe-table
-        ref="outboxTable"
-        class="outbox-table"
-        show-overflow="title"
-        :data="outbox"
-        :height="outboxHeight"
-        :empty-text="outboxEmpty"
-      >
-        <template #empty>
-          <EmptyState
-            :title="outboxEmptyTitle"
-            :description="outboxEmptyDesc"
-          />
-        </template>
-        <vxe-column field="direction" title="方向" width="84">
-          <template #default="{ row }">
-            <span
-              v-if="row.direction"
-              class="outbox-dir"
-              :class="row.direction === '发出的' ? 'outbox-dir--out' : 'outbox-dir--in'"
-            >
-              {{ row.direction }}
-            </span>
-            <span v-else class="note note--inline">—</span>
+      <div class="outbox-panel">
+        <vxe-table
+          ref="outboxTable"
+          class="outbox-table"
+          show-overflow="title"
+          :data="outbox"
+          :height="outboxHeight"
+          :empty-text="outboxEmpty"
+        >
+          <template #empty>
+            <EmptyState
+              :title="outboxEmptyTitle"
+              :description="outboxEmptyDesc"
+            />
           </template>
-        </vxe-column>
-        <vxe-column field="event_type" title="事件" width="140">
-          <template #default="{ row }">
-            <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="body" title="通知内容" min-width="260" class-name="wrap-cell">
-          <template #default="{ row }">
-            <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="counterpart" title="对方" width="120">
-          <template #default="{ row }">
-            <span v-if="counterpart(row) !== '—'" class="outbox-peer">{{ counterpart(row) }}</span>
-            <span v-else class="note note--inline">—</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="status" title="状态" width="104">
-          <template #default="{ row }">
-            <n-tag size="small" :type="statusType(row.status)">{{ row.status }}</n-tag>
-          </template>
-        </vxe-column>
-        <vxe-column field="created_at" title="时间" width="156">
-          <template #default="{ row }">
-            <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
-            <span v-if="row.sent_at" class="cell-sub tabular-nums">
-              发送 {{ formatDateTime(row.sent_at) }}
-            </span>
-          </template>
-        </vxe-column>
-        <vxe-column field="last_error" title="失败原因" min-width="220" class-name="wrap-cell">
-          <template #default="{ row }">
-            <span v-if="row.last_error" class="err-text" :title="row.last_error">
-              {{ friendlyError(row.last_error) }}
-            </span>
-            <span v-else class="note note--inline">—</span>
-          </template>
-        </vxe-column>
-        <vxe-column title="操作" width="88">
-          <template #default="{ row }">
-            <div v-if="row.status === '失败' || row.status === '已跳过'" class="action-cell">
-              <n-button
-                size="small"
-                :loading="busyId === row.id"
-                :disabled="busyId === row.id"
-                @click="retry(row)"
+          <vxe-column field="direction" title="方向" width="84">
+            <template #default="{ row }">
+              <span
+                v-if="row.direction"
+                class="outbox-dir"
+                :class="row.direction === '发出的' ? 'outbox-dir--out' : 'outbox-dir--in'"
               >
-                重试
-              </n-button>
-            </div>
-            <span v-else class="note note--inline">—</span>
-          </template>
-        </vxe-column>
-      </vxe-table>
+                {{ row.direction }}
+              </span>
+              <span v-else class="yz-note yz-note--inline">—</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="event_type" title="事件" width="140">
+            <template #default="{ row }">
+              <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="body" title="通知内容" min-width="260" class-name="wrap-cell">
+            <template #default="{ row }">
+              <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="counterpart" title="对方" width="120">
+            <template #default="{ row }">
+              <span v-if="counterpart(row) !== '—'" class="outbox-peer">{{ counterpart(row) }}</span>
+              <span v-else class="yz-note yz-note--inline">—</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="status" title="状态" width="104">
+            <template #default="{ row }">
+              <span class="yz-pill" :class="statusPillClass(row.status)">{{ row.status }}</span>
+            </template>
+          </vxe-column>
+          <vxe-column field="created_at" title="时间" width="156">
+            <template #default="{ row }">
+              <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
+              <span v-if="row.sent_at" class="outbox-cell-sub tabular-nums">
+                发送 {{ formatDateTime(row.sent_at) }}
+              </span>
+            </template>
+          </vxe-column>
+          <vxe-column field="last_error" title="失败原因" min-width="220" class-name="wrap-cell">
+            <template #default="{ row }">
+              <span v-if="row.last_error" class="err-text" :title="row.last_error">
+                {{ friendlyError(row.last_error) }}
+              </span>
+              <span v-else class="yz-note yz-note--inline">—</span>
+            </template>
+          </vxe-column>
+          <vxe-column title="操作" width="88">
+            <template #default="{ row }">
+              <div v-if="row.status === '失败' || row.status === '已跳过'" class="action-cell yz-action-cell">
+                <YzButton
+                  :loading="busyId === row.id"
+                  :disabled="busyId === row.id"
+                  @click="retry(row)"
+                >
+                  重试
+                </YzButton>
+              </div>
+              <span v-else class="yz-note yz-note--inline">—</span>
+            </template>
+          </vxe-column>
+        </vxe-table>
       </div>
     </div>
   </div>
@@ -144,6 +147,8 @@ import { confirm, errorText, notify } from '../feedback.js'
 import { formatDateTime } from '../utils/format.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import EmptyState from '../components/EmptyState.vue'
+import YzButton from '../components/ui/YzButton.vue'
+import YzSelect from '../components/ui/YzSelect.vue'
 
 const outbox = ref([])
 // 表格高度：行少贴合内容，行多封顶内滚
@@ -194,11 +199,17 @@ function friendlyError(raw) {
   return String(raw || '').replace(/^发送失败[:：]\s*/u, '飞书发送失败：')
 }
 
-function statusType(s) {
-  if (s === '已发') return 'success'
-  if (s === '失败') return 'error'
-  if (s === '已跳过') return 'default'
-  return 'warning'
+/** 状态药丸的色调：投出去的是「已发」（完成绿），没投出去的是「失败」（红）/「已跳过」（灰）。
+ *  映射成 app.css 里现成的药丸修饰类（--已关闭=绿、--P0=红、--plain=灰、--待处理=待办），
+ *  免得为四个状态再复制一套色值。 */
+const STATUS_PILL = {
+  已发: 'yz-pill--已关闭',
+  失败: 'yz-pill--P0',
+  已跳过: 'yz-pill--plain',
+  待发: 'yz-pill--待处理',
+}
+function statusPillClass(s) {
+  return STATUS_PILL[s] || 'yz-pill--plain'
 }
 
 /** 「对方」列：收到的是发件人，发出的是收件人；系统告警没有发件人 */
@@ -257,8 +268,8 @@ onMounted(loadOutbox)
 </script>
 
 <style scoped>
-.outbox-toolbar {
-  margin-bottom: 0;
+.outbox-head {
+  padding-bottom: 0.75rem;
 }
 .outbox-direction-filter { width: 8.5rem; }
 .outbox-event-filter { width: 12rem; }
@@ -267,37 +278,35 @@ onMounted(loadOutbox)
 .outbox-dir {
   display: inline-flex;
   align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: var(--pm-text-caption);
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border-radius: var(--yz-radius-pill);
+  font-size: var(--yz-text-caption);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
 }
 .outbox-dir--in {
-  color: var(--pm-accent-on-tint);
-  background: var(--pm-accent-subtle);
+  color: var(--yz-accent-on-tint);
+  background: var(--yz-accent-tint);
 }
 .outbox-dir--out {
-  color: var(--pm-status-done-fg);
-  background: var(--pm-status-done-bg);
+  color: var(--yz-pill-done-fg);
+  background: var(--yz-pill-done-bg);
 }
 .outbox-peer {
-  color: var(--pm-ink-soft);
+  color: var(--yz-ink-soft);
 }
-/* 发送记录：外层 pm-card 已经有边框与内边距，里面这张表贴边 */
+/* 发送记录：外层 yz-card 已经有边框，表格贴卡片边即可（不再套一层面板） */
 .outbox-panel {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  border-top: 1px solid var(--yz-line);
 }
 .outbox-table :deep(.vxe-body--row) {
   height: auto;
 }
 .outbox-event {
   font-weight: 500;
-  color: var(--pm-ink);
+  color: var(--yz-ink);
 }
 .outbox-body {
   display: -webkit-box;
@@ -308,7 +317,12 @@ onMounted(loadOutbox)
   word-break: break-word;
   line-height: 1.45;
   max-width: 100%;
-  color: var(--pm-ink-soft);
+  color: var(--yz-ink-soft);
+}
+.outbox-cell-sub {
+  display: block;
+  font-size: var(--yz-text-micro);
+  color: var(--yz-ink-ghost);
 }
 .err-text {
   display: -webkit-box;
@@ -319,7 +333,10 @@ onMounted(loadOutbox)
   word-break: break-word;
   line-height: 1.45;
   max-width: 100%;
-  color: var(--pm-danger-strong);
+  color: var(--yz-danger-strong);
+}
+.yz-note--inline {
+  margin: 0;
 }
 @media (max-width: 640px) {
   .outbox-direction-filter,

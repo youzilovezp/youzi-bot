@@ -146,13 +146,11 @@ const routes = [
 
 const router = createRouter({ history: createWebHistory(), routes })
 
-/** 内容滚动容器：n-layout-content 的内层 `.n-layout-scroll-container`
- *  才是真正带 overflow:auto 的那个（data-scroll-container 在它的父元素上）。 */
+/** 内容滚动容器：新外壳里 `[data-scroll-container]` 本身就是带 overflow:auto
+ *  的那个（`.yz-shell__scroll`）。2026-12-30 之前是 naive-ui 的
+ *  `n-layout-content` + 内层 `.n-layout-scroll-container`。 */
 function scrollContainer() {
-  return (
-    document.querySelector('[data-scroll-container] .n-layout-scroll-container') ||
-    document.querySelector('[data-scroll-container]')
-  )
+  return document.querySelector('[data-scroll-container]')
 }
 
 /**

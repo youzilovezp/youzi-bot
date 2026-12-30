@@ -3,79 +3,86 @@
        视图内容就是一组筛选参数（config），存在后端 saved_views 表。
        私有视图只有自己看得到；共享视图给同项目成员看（后端按 shared 过滤）。 -->
   <div class="sv-wrap">
-    <n-popover trigger="click" placement="bottom-start" @update:show="onShow">
-      <template #trigger>
-        <n-button size="small" quaternary class="sv-trigger">
+    <PopoverRoot v-model:open="open">
+      <PopoverTrigger as-child>
+        <YzButton variant="ghost" class="sv-trigger">
+          <Bookmark :size="13" aria-hidden="true" />
           保存视图
           <span v-if="views.length" class="tabular-nums sv-badge">{{ views.length }}</span>
-        </n-button>
-      </template>
+        </YzButton>
+      </PopoverTrigger>
 
-      <div class="sv-panel">
-        <div v-if="loadError" class="error-banner sv-error" role="alert">
-          <span>加载失败：{{ errorText(loadError) }}</span>
-          <n-button size="small" @click="load">重试</n-button>
-        </div>
+      <PopoverPortal>
+        <PopoverContent class="sv-panel" :side-offset="6" align="start">
+          <div v-if="loadError" class="yz-banner yz-banner--error sv-error" role="alert">
+            <span>加载失败：{{ errorText(loadError) }}</span>
+            <YzButton @click="load">重试</YzButton>
+          </div>
 
-        <!-- 保存当前 -->
-        <div class="sv-save">
-          <n-input
-            v-model:value="newName"
-            size="small"
-            placeholder="给这组筛选起个名"
-            maxlength="120"
-            class="sv-name"
-            aria-label="保存视图名称"
-            @keyup.enter="saveCurrent"
-          />
-          <n-checkbox v-model:checked="newShared" size="small">共享给成员</n-checkbox>
-          <n-button
-            size="small"
-            type="primary"
-            :loading="saving"
-            :disabled="!newName.trim()"
-            @click="saveCurrent"
-          >
-            保存
-          </n-button>
-        </div>
-
-        <div v-if="!views.length" class="sv-empty">还没有保存的视图。</div>
-
-        <ul v-else class="sv-list">
-          <li v-for="v in views" :key="v.id" class="sv-item">
-            <button type="button" class="sv-apply" :title="descText(v)" @click="applyView(v)">
-              <span class="sv-item-name">{{ v.name }}</span>
-              <span class="sv-item-desc">{{ descText(v) }}</span>
-            </button>
-            <span class="sv-item-tags">
-              <span v-if="v.shared" class="sv-tag" title="共享给成员">共享</span>
-              <span v-if="v.owner_id === myId" class="sv-tag sv-tag--mine" title="只有你能改">
-                我的
-              </span>
-            </span>
-            <button
-              v-if="v.owner_id === myId"
-              type="button"
-              class="sv-del"
-              :aria-label="`删除视图 ${v.name}`"
-              :disabled="deletingId === v.id"
-              @click.stop="remove(v)"
+          <!-- 保存当前 -->
+          <div class="sv-save">
+            <div class="sv-name">
+              <YzInput
+                v-model="newName"
+                placeholder="给这组筛选起个名"
+                :maxlength="120"
+                aria-label="保存视图名称"
+                @keyup.enter="saveCurrent"
+              />
+            </div>
+            <YzCheckbox v-model:checked="newShared">共享给成员</YzCheckbox>
+            <YzButton
+              variant="primary"
+              :loading="saving"
+              :disabled="!newName.trim()"
+              @click="saveCurrent"
             >
-              ×
-            </button>
-          </li>
-        </ul>
-      </div>
-    </n-popover>
+              保存
+            </YzButton>
+          </div>
+
+          <div v-if="!views.length" class="sv-empty">还没有保存的视图。</div>
+
+          <ul v-else class="sv-list">
+            <li v-for="v in views" :key="v.id" class="sv-item">
+              <button type="button" class="sv-apply" :title="descText(v)" @click="applyView(v)">
+                <span class="sv-item-name">{{ v.name }}</span>
+                <span class="sv-item-desc">{{ descText(v) }}</span>
+              </button>
+              <span class="sv-item-tags">
+                <span v-if="v.shared" class="sv-tag" title="共享给成员">共享</span>
+                <span v-if="v.owner_id === myId" class="sv-tag sv-tag--mine" title="只有你能改">
+                  我的
+                </span>
+              </span>
+              <button
+                v-if="v.owner_id === myId"
+                type="button"
+                class="sv-del"
+                :aria-label="`删除视图 ${v.name}`"
+                :disabled="deletingId === v.id"
+                @click.stop="remove(v)"
+              >
+                <LucideX :size="13" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        </PopoverContent>
+      </PopoverPortal>
+    </PopoverRoot>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui'
+import { Bookmark, LucideX } from '@lucide/vue'
 import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { errorText, notify } from '../feedback.js'
+import YzButton from './ui/YzButton.vue'
+import YzCheckbox from './ui/YzCheckbox.vue'
+import YzInput from './ui/YzInput.vue'
 
 const props = defineProps({
   /** 当前筛选条件（Board.vue 的 filters + 范围 + 视图）。存进 config。 */
@@ -90,6 +97,7 @@ const saving = ref(false)
 const deletingId = ref(null)
 const newName = ref('')
 const newShared = ref(false)
+const open = ref(false)
 
 const myId = computed(() => currentUser.value?.user_id || currentUser.value?.id)
 
@@ -141,6 +149,8 @@ async function saveCurrent() {
 function applyView(v) {
   props.onApply(v)
   notify.success(`已切到视图「${v.name}」`)
+  // 选完就收：面板留在屏幕上会挡住刚切过去的那批卡片
+  open.value = false
 }
 
 async function remove(v) {
@@ -157,9 +167,9 @@ async function remove(v) {
 }
 
 /** 打开面板时才拉：不是每次进看板都要一次请求。 */
-function onShow(show) {
+watch(open, (show) => {
   if (show) load()
-}
+})
 
 onMounted(load)
 </script>
@@ -168,126 +178,152 @@ onMounted(load)
 .sv-wrap {
   display: inline-flex;
 }
+
 .sv-trigger {
-  gap: var(--pm-gap-4);
+  gap: 0.25rem;
 }
+
 .sv-badge {
   display: inline-block;
   min-width: 1.1em;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--pm-line);
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  padding: 0 0.3125rem;
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-well);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-caption);
 }
+
+/* 浮层：它离开了页面平面，所以是唯一允许带阴影的一层；
+   内容是筛选器（chrome），不是数据表面。 */
 .sv-panel {
-  width: min(340px, 78vw);
-  padding: var(--pm-gap-4) 2px;
+  z-index: 60;
+  width: min(21.25rem, 78vw);
+  padding: 0.75rem;
+  background: var(--yz-raised);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-card);
+  box-shadow: var(--yz-shadow-popover);
 }
+
 .sv-save {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--pm-gap-8);
-  padding-bottom: var(--pm-gap-10);
-  margin-bottom: var(--pm-gap-8);
-  border-bottom: 1px solid var(--pm-line);
+  gap: 0.5rem;
+  padding-bottom: 0.625rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--yz-line);
 }
+
+/* 控件原语的外层不接收 class，宽度锁在包裹层上 */
 .sv-name {
   flex: 1 1 8rem;
   min-width: 0;
 }
+.sv-name :deep(.yz-input) {
+  width: 100%;
+}
+
 .sv-error {
-  margin-bottom: var(--pm-gap-8);
+  margin-bottom: 0.5rem;
 }
+
 .sv-empty {
-  padding: var(--pm-gap-12) 0;
-  color: var(--pm-ink-ghost);
-  font-size: var(--pm-text-caption);
+  padding: 0.75rem 0;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
 }
+
 .sv-list {
-  list-style: none;
+  max-height: 16.25rem;
   margin: 0;
   padding: 0;
-  max-height: 260px;
   overflow-y: auto;
+  list-style: none;
 }
+
 .sv-item {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-6);
-  padding: var(--pm-gap-6) var(--pm-gap-4);
-  border-radius: var(--pm-radius);
+  gap: 0.375rem;
+  padding: 0.375rem 0.25rem;
+  border-radius: var(--yz-radius-control);
+  transition: background-color var(--yz-dur) var(--yz-ease);
 }
 .sv-item:hover {
-  background: var(--pm-ground);
+  background: var(--yz-hover);
 }
+
 .sv-apply {
-  flex: 1;
-  min-width: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+  min-width: 0;
   padding: 2px 4px;
-  background: none;
   border: 0;
   border-radius: 3px;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
+  background: none;
   color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-.sv-apply:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 2px;
-}
+
 .sv-item-name {
-  font-size: var(--pm-text-body);
-  color: var(--pm-ink);
+  color: var(--yz-ink);
+  font-size: var(--yz-text-body);
 }
+
 .sv-item-desc {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
+  max-width: 100%;
   overflow: hidden;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 100%;
 }
+
 .sv-item-tags {
   display: inline-flex;
-  gap: var(--pm-gap-4);
   flex: none;
+  gap: 0.25rem;
 }
+
 .sv-tag {
-  padding: 1px 6px;
-  border: 1px solid var(--pm-line);
+  padding: 1px 0.375rem;
+  border: 1px solid var(--yz-line);
   border-radius: 4px;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-caption);
 }
 .sv-tag--mine {
-  color: var(--pm-accent);
-  border-color: var(--pm-accent);
+  border-color: var(--yz-selection-border);
+  color: var(--yz-accent-on-tint);
 }
+
 .sv-del {
+  display: inline-grid;
+  place-items: center;
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--yz-radius-control);
   background: none;
-  color: var(--pm-ink-ghost);
-  font-size: var(--pm-text-title);
-  line-height: 1;
+  color: var(--yz-ink-ghost);
   cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
 }
-.sv-del:hover {
-  background: var(--pm-danger-soft);
-  color: var(--pm-danger);
+.sv-del:hover:not(:disabled) {
+  background: var(--yz-danger-tint);
+  color: var(--yz-danger);
 }
-.sv-del:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 1px;
+.sv-del:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 </style>

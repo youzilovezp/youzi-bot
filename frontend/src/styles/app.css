@@ -1,0 +1,2026 @@
+@import 'tailwindcss';
+
+/* 主题映射：把 styles/tokens.css 的 --yz-* 暴露成 Tailwind 工具类。
+ *
+ * `inline` 是关键：工具类直接引用 `var(--yz-*)` 而不是 `var(--color-*)`，
+ * 于是 `.dark` 里重新定义同一批 --yz-* 时，所有工具类自动跟随，
+ * 不需要给每个组件写 `dark:` 变体。
+ *
+ * 颜色只有这一处出处（tokens.css）。.vue 里不写色值 —— 审查脚本 D04 静态检查。
+ */
+@theme inline {
+  /* 表面 */
+  --color-base: var(--yz-base);
+  --color-panel: var(--yz-panel);
+  --color-card: var(--yz-card);
+  --color-raised: var(--yz-raised);
+  --color-well: var(--yz-well);
+  --color-hover: var(--yz-hover);
+  --color-active: var(--yz-active);
+  --color-sunken: var(--yz-sunken);
+
+  /* 墨色 */
+  --color-ink: var(--yz-ink);
+  --color-ink-soft: var(--yz-ink-soft);
+  --color-ink-faint: var(--yz-ink-faint);
+  --color-ink-ghost: var(--yz-ink-ghost);
+
+  /* 线 */
+  --color-line: var(--yz-line);
+  --color-line-strong: var(--yz-line-strong);
+  --color-line-subtle: var(--yz-line-subtle);
+  --color-line-emphasis: var(--yz-line-emphasis);
+
+  /* 强调色 */
+  --color-accent: var(--yz-accent);
+  --color-accent-hover: var(--yz-accent-hover);
+  --color-accent-tint: var(--yz-accent-tint);
+  --color-accent-tint-strong: var(--yz-accent-tint-strong);
+  --color-accent-on-tint: var(--yz-accent-on-tint);
+  --color-on-accent: var(--yz-on-accent);
+  --color-selection-bg: var(--yz-selection-bg);
+  --color-selection-bg-strong: var(--yz-selection-bg-strong);
+  --color-selection-text: var(--yz-selection-text);
+  --color-selection-border: var(--yz-selection-border);
+
+  /* 语义 */
+  --color-danger: var(--yz-danger);
+  --color-danger-strong: var(--yz-danger-strong);
+  --color-danger-tint: var(--yz-danger-tint);
+  --color-danger-border: var(--yz-danger-border);
+  --color-warning: var(--yz-warning);
+  --color-warning-tint: var(--yz-warning-tint);
+  --color-warning-border: var(--yz-warning-border);
+  --color-success: var(--yz-success);
+  --color-success-tint: var(--yz-success-tint);
+
+  /* 状态点与药丸 */
+  --color-state-idle: var(--yz-state-idle);
+  --color-state-active: var(--yz-state-active);
+  --color-state-pending: var(--yz-state-pending);
+  --color-state-done: var(--yz-state-done);
+  --color-state-danger: var(--yz-state-danger);
+  --color-pill-idle-fg: var(--yz-pill-idle-fg);
+  --color-pill-idle-bg: var(--yz-pill-idle-bg);
+  --color-pill-active-fg: var(--yz-pill-active-fg);
+  --color-pill-active-bg: var(--yz-pill-active-bg);
+  --color-pill-pending-fg: var(--yz-pill-pending-fg);
+  --color-pill-pending-bg: var(--yz-pill-pending-bg);
+  --color-pill-done-fg: var(--yz-pill-done-fg);
+  --color-pill-done-bg: var(--yz-pill-done-bg);
+  --color-pill-danger-fg: var(--yz-pill-danger-fg);
+  --color-pill-danger-bg: var(--yz-pill-danger-bg);
+
+  /* 品牌 */
+  --color-brand-1: var(--yz-brand-1);
+  --color-brand-2: var(--yz-brand-2);
+  --color-brand-3: var(--yz-brand-3);
+  --color-brand-4: var(--yz-brand-4);
+  --color-brand-warm: var(--yz-brand-warm);
+  --color-brand-rose: var(--yz-brand-rose);
+  --color-brand-violet: var(--yz-brand-violet);
+
+  /* 圆角 */
+  --radius-control: var(--yz-radius-control);
+  --radius-card: var(--yz-radius-card);
+  --radius-panel: var(--yz-radius-panel);
+
+  /* 阴影 */
+  --shadow-card: var(--yz-shadow-card);
+  --shadow-card-hover: var(--yz-shadow-card-hover);
+  --shadow-panel: var(--yz-shadow-panel);
+  --shadow-popover: var(--yz-shadow-popover);
+  --shadow-focus: var(--yz-shadow-focus);
+  --shadow-focus-danger: var(--yz-shadow-focus-danger);
+  --shadow-glow: var(--yz-shadow-glow);
+
+  /* 字体 */
+  --font-sans: var(--yz-font);
+  --font-mono: var(--yz-font-mono);
+
+  /* 字阶（都带行高，标题收紧字距由工具类给） */
+  --text-micro: var(--yz-text-micro);
+  --text-micro--line-height: 1.4;
+  --text-caption: var(--yz-text-caption);
+  --text-caption--line-height: 1.5;
+  --text-sm: var(--yz-text-sm);
+  --text-sm--line-height: 1.45;
+  --text-body: var(--yz-text-body);
+  --text-body--line-height: 1.5;
+  --text-title: var(--yz-text-title);
+  --text-title--line-height: 1.4;
+  --text-card-title: var(--yz-text-card-title);
+  --text-card-title--line-height: 1.4;
+  --text-page: var(--yz-text-page);
+  --text-page--line-height: 1.35;
+  --text-page-lg: var(--yz-text-page-lg);
+  --text-page-lg--line-height: 1.25;
+  --text-stat: var(--yz-text-stat);
+  --text-stat--line-height: 1.2;
+  --text-stat-lg: var(--yz-text-stat-lg);
+  --text-stat-lg--line-height: 1.15;
+  --text-display: var(--yz-text-display);
+  --text-display--line-height: 1.05;
+
+  /* 动效曲线 */
+  --ease-out-expo: var(--yz-ease);
+  --ease-out-quick: var(--yz-ease-exit);
+}
+
+/* 深色变体：深色走 <html class="dark">，不用媒体查询（用户可以锁亮色）。 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ── 基础层 ────────────────────────────────────────────────────────── */
+@layer base {
+  html {
+    /* rem 让字号跟随用户/浏览器的默认字号设置 */
+    font-size: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--yz-font);
+    font-size: var(--yz-text-body);
+    font-weight: 450;
+    line-height: 1.5;
+    color: var(--yz-ink);
+    background: var(--yz-base);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* 中文没有真 600 字重时不合成粗体：PingFang SC 只有 Regular/Medium/Semibold，
+       合成出来的粗体会糊。 */
+    font-synthesis: none;
+  }
+
+  h1, h2, h3, h4 {
+    margin: 0;
+    color: var(--yz-ink);
+    letter-spacing: -0.02em;
+  }
+
+  button, input, select, textarea {
+    font-family: inherit;
+  }
+
+  /* 键盘焦点：只有键盘可见，鼠标点击不显示 */
+  :focus-visible {
+    outline: 2px solid var(--yz-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ── 原语样式 ───────────────────────────────────────────────────────
+ * 必须写在 @layer components 里：Tailwind v4 的层序是
+ * theme → base → components → utilities，写在层外的普通 CSS 会压过
+ * 工具类，调用方传的 class 就再也覆盖不了变体自带的属性。
+ */
+@layer components {
+  /* 按钮：视觉 28px，命中区 44px（伪元素，不参与布局） */
+  .yz-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--yz-radius-control);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      background-color var(--yz-dur) var(--yz-ease),
+      border-color var(--yz-dur) var(--yz-ease),
+      color var(--yz-dur) var(--yz-ease),
+      box-shadow var(--yz-dur) var(--yz-ease),
+      transform var(--yz-dur-fast) var(--yz-ease);
+  }
+  .yz-btn::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: max(100%, var(--yz-hit-min));
+    height: var(--yz-hit-min);
+    /* 下移 1px：命中区下缘正好落在 44px 边界上，点按钮下缘外 8px 时
+       浏览器按边界规则会命中下一行单元格。 */
+    transform: translate(-50%, -50%) translateY(1px);
+  }
+  .yz-btn--sm {
+    height: var(--yz-control-h);
+    padding: 0 0.75rem;
+    min-width: var(--yz-control-min-w);
+  }
+  .yz-btn--lg {
+    height: var(--yz-control-h-lg);
+    padding: 0 1.25rem;
+    font-size: var(--yz-text-body);
+  }
+
+  .yz-btn--primary {
+    background: var(--yz-accent);
+    color: var(--yz-on-accent);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, var(--yz-shadow-glow);
+  }
+  .yz-btn--primary:hover:not(:disabled) {
+    background: var(--yz-accent-hover);
+  }
+  .yz-btn--primary:active:not(:disabled) {
+    transform: translateY(0.5px);
+  }
+
+  .yz-btn--secondary {
+    background: var(--yz-card);
+    border-color: var(--yz-line-strong);
+    color: var(--yz-ink);
+    box-shadow: var(--yz-shadow-card);
+  }
+  .yz-btn--secondary:hover:not(:disabled) {
+    background: var(--yz-hover);
+    border-color: var(--yz-line-emphasis);
+  }
+  .yz-btn--secondary:active:not(:disabled) {
+    background: var(--yz-active);
+  }
+
+  .yz-btn--ghost {
+    background: transparent;
+    color: var(--yz-ink-soft);
+  }
+  .yz-btn--ghost:hover:not(:disabled) {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+
+  .yz-btn--danger {
+    background: var(--yz-danger);
+    color: var(--yz-on-danger);
+  }
+  .yz-btn--danger:hover:not(:disabled) {
+    background: var(--yz-danger-strong);
+  }
+
+  .yz-btn:disabled,
+  .yz-btn[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .yz-btn--loading {
+    cursor: progress;
+  }
+  .yz-btn__spin {
+    animation: yz-spin 0.8s linear infinite;
+  }
+
+  /* ── 输入框 ─────────────────────────────────────────────────────── */
+  .yz-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .yz-field__error {
+    margin: 0;
+    color: var(--yz-danger-strong);
+    font-size: var(--yz-text-caption);
+    line-height: 1.5;
+  }
+
+  .yz-input {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line-strong);
+    border-radius: var(--yz-radius-control);
+    box-shadow: var(--yz-shadow-card);
+    transition:
+      border-color var(--yz-dur) var(--yz-ease),
+      box-shadow var(--yz-dur) var(--yz-ease);
+  }
+  .yz-input:focus-within {
+    border-color: var(--yz-accent);
+    box-shadow: var(--yz-shadow-focus);
+  }
+  .yz-input--error {
+    border-color: var(--yz-danger);
+  }
+  .yz-input--error:focus-within {
+    box-shadow: var(--yz-shadow-focus-danger);
+  }
+  .yz-input--disabled {
+    background: var(--yz-well);
+    opacity: 0.6;
+  }
+  .yz-input__el {
+    flex: 1;
+    min-width: 0;
+    height: var(--yz-control-h);
+    padding: 0 0.625rem;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    font-weight: 450;
+    line-height: 1.4;
+  }
+  .yz-field--lg .yz-input__el {
+    height: var(--yz-control-h-lg);
+    font-size: var(--yz-text-body);
+  }
+  .yz-input__el::placeholder {
+    color: var(--yz-ink-ghost);
+  }
+  .yz-input__el:disabled {
+    cursor: not-allowed;
+  }
+  .yz-input__el--area {
+    height: auto;
+    padding: 0.5rem 0.625rem;
+    resize: vertical;
+    line-height: 1.5;
+  }
+  .yz-input__clear,
+  .yz-input__toggle {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: 0.125rem;
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: transparent;
+    color: var(--yz-ink-ghost);
+    cursor: pointer;
+    transition: background-color var(--yz-dur) var(--yz-ease), color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-input__clear:hover,
+  .yz-input__toggle:hover {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+
+  /* ── 下拉 ───────────────────────────────────────────────────────── */
+  /* 触发器与清除按钮是兄弟（<button> 不能嵌 <button>），清除按钮绝对定位在右侧 */
+  .yz-select {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .yz-select__trigger,
+  .yz-select__anchor {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    height: var(--yz-control-h);
+    min-width: 7rem;
+    padding: 0 0.375rem 0 0.625rem;
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line-strong);
+    border-radius: var(--yz-radius-control);
+    box-shadow: var(--yz-shadow-card);
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    line-height: 1.4;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color var(--yz-dur) var(--yz-ease),
+      box-shadow var(--yz-dur) var(--yz-ease),
+      background-color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-select__trigger--lg {
+    height: var(--yz-control-h-lg);
+    font-size: var(--yz-text-body);
+  }
+  .yz-select__trigger:hover:not(:disabled),
+  .yz-select__anchor:hover {
+    border-color: var(--yz-line-emphasis);
+  }
+  .yz-select__trigger:focus-visible,
+  .yz-select__anchor:focus-within {
+    border-color: var(--yz-accent);
+    box-shadow: var(--yz-shadow-focus);
+    outline: none;
+  }
+  .yz-select__trigger[data-state='open'],
+  .yz-select__anchor:has(.yz-select__search:focus) {
+    border-color: var(--yz-accent);
+  }
+  .yz-select__trigger--disabled,
+  .yz-select__trigger:disabled {
+    background: var(--yz-well);
+    color: var(--yz-ink-ghost);
+    cursor: not-allowed;
+    box-shadow: none;
+  }
+  .yz-select__value {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .yz-select__value[data-placeholder] {
+    color: var(--yz-ink-ghost);
+  }
+  /* 触发器上真正显示的那行文字（自己算的 label，见 YzSelect.vue 的注释） */
+  .yz-select__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .yz-select__label[data-placeholder] {
+    color: var(--yz-ink-ghost);
+  }
+  .yz-select__search {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    background: transparent;
+    border: 0;
+    outline: none;
+    color: var(--yz-ink);
+    font: inherit;
+  }
+  .yz-select__search::placeholder {
+    color: var(--yz-ink-ghost);
+  }
+  .yz-select__icon,
+  .yz-select__chevron {
+    display: grid;
+    place-items: center;
+    flex: none;
+    color: var(--yz-ink-faint);
+    transition: transform var(--yz-dur) var(--yz-ease);
+  }
+  .yz-select__trigger[data-state='open'] .yz-select__icon {
+    transform: rotate(180deg);
+  }
+  .yz-select__clear {
+    position: absolute;
+    right: 1.75rem;
+    top: 50%;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    transform: translateY(-50%);
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: transparent;
+    color: var(--yz-ink-ghost);
+    cursor: pointer;
+  }
+  /* 清除按钮绝对定位在触发器右侧，文字要让出它的位置 */
+  .yz-select--has-clear .yz-select__label {
+    padding-right: 1.5rem;
+  }
+  .yz-date:has(.yz-select__clear) .yz-date__text {
+    padding-right: 1.375rem;
+  }
+  .yz-select__anchor .yz-select__clear {
+    position: static;
+    transform: none;
+  }
+  /* 日期触发器右侧没有下拉箭头，清除按钮靠得更右 */
+  .yz-date .yz-select__clear {
+    right: 0.375rem;
+  }
+  .yz-select__clear:hover {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+
+  /* ── 浮层（弹窗 / 下拉 / 日期面板 / 提示）───────────────────────────
+     进场 transition + @starting-style，退场 keyframes ——
+     Reka 的 Presence 靠 animationName + animationend 判定何时卸载，
+     只写 transition 退场动画播不出来。 */
+  .yz-pop {
+    z-index: 60;
+    min-width: var(--reka-popover-content-available-width, 8rem);
+    max-height: min(24rem, var(--reka-popover-content-available-height, 24rem));
+    background: var(--yz-raised);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    box-shadow: var(--yz-shadow-popover);
+    overflow: hidden;
+    opacity: 1;
+    transform: none;
+    transition:
+      opacity var(--yz-dur) var(--yz-ease),
+      transform var(--yz-dur) var(--yz-ease);
+  }
+  .yz-pop[data-state='closed'] {
+    animation: yz-pop-out var(--yz-dur-fast) var(--yz-ease-exit) both;
+  }
+  .yz-pop[data-state='open'] {
+    animation: yz-pop-in var(--yz-dur) var(--yz-ease) both;
+  }
+  .yz-pop__viewport {
+    max-height: min(24rem, var(--reka-popover-content-available-height, 24rem));
+    padding: 0.25rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .yz-pop__empty {
+    padding: 0.75rem 0.625rem;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-sm);
+    text-align: center;
+  }
+
+  .yz-option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 1.75rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--yz-radius-control);
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    line-height: 1.4;
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+  }
+  .yz-option__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .yz-option__check {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--yz-accent);
+  }
+  .yz-option[data-highlighted],
+  .yz-option:hover {
+    background: var(--yz-hover);
+  }
+  .yz-option[data-state='checked'] {
+    background: var(--yz-selection-bg);
+    color: var(--yz-selection-text);
+    font-weight: 500;
+  }
+  .yz-option[data-disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  /* ── 弹窗 ───────────────────────────────────────────────────────── */
+  .yz-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--yz-overlay);
+    animation: yz-fade-in var(--yz-dur) var(--yz-ease) both;
+  }
+  .yz-overlay[data-state='closed'] {
+    animation: yz-fade-out var(--yz-dur-fast) var(--yz-ease-exit) both;
+  }
+
+  .yz-modal {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    max-height: min(85vh, 48rem);
+    max-width: 94vw;
+    transform: translate(-50%, -50%);
+    background: var(--yz-raised);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-panel);
+    box-shadow: var(--yz-shadow-popover);
+    animation: yz-modal-in var(--yz-dur-slow) var(--yz-ease) both;
+  }
+  .yz-modal[data-state='closed'] {
+    animation: yz-modal-out var(--yz-dur-fast) var(--yz-ease-exit) both;
+  }
+  @keyframes yz-modal-in {
+    from {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translate(-50%, -50%);
+    }
+  }
+  @keyframes yz-modal-out {
+    from {
+      opacity: 1;
+      transform: translate(-50%, -50%);
+    }
+    to {
+      opacity: 0;
+      transform: translate(-50%, -50%) scale(0.97);
+    }
+  }
+
+  .yz-modal__head {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 1rem 1.25rem 0.5rem;
+  }
+  .yz-modal__title {
+    flex: 1;
+    min-width: 0;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-card-title);
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: -0.01em;
+  }
+  .yz-modal__desc {
+    margin: 0;
+    padding: 0 1.25rem 0.5rem;
+    color: var(--yz-ink-faint);
+    font-size: var(--yz-text-sm);
+    line-height: 1.5;
+  }
+  .yz-modal__close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    /* 24×24：WCAG 2.5.8 的下限 */
+    width: 24px;
+    height: 24px;
+    margin: -0.125rem -0.25rem 0 0;
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: transparent;
+    color: var(--yz-ink-faint);
+    cursor: pointer;
+    transition: background-color var(--yz-dur) var(--yz-ease), color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-modal__close:hover {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+  .yz-modal__body {
+    flex: 1;
+    min-height: 0;
+    padding: 0.5rem 1.25rem 1rem;
+    overflow-y: auto;
+  }
+  .yz-modal__foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1.25rem;
+    border-top: 1px solid var(--yz-line-subtle);
+    background: var(--yz-panel);
+    border-radius: 0 0 var(--yz-radius-panel) var(--yz-radius-panel);
+  }
+
+  .yz-confirm {
+    width: min(26rem, 92vw);
+    padding-top: 1rem;
+  }
+  .yz-confirm .yz-modal__title {
+    padding: 0 1.25rem;
+  }
+  .yz-confirm .yz-modal__desc {
+    padding: 0.5rem 1.25rem 0;
+    color: var(--yz-ink-soft);
+  }
+  .yz-confirm__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 1rem 1.25rem 1.25rem;
+  }
+
+  /* ── 页签 ───────────────────────────────────────────────────────── */
+  .yz-tabs__list {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--yz-line);
+  }
+  .yz-tabs__trigger {
+    position: relative;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--yz-ink-faint);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition: color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-tabs__trigger:hover {
+    color: var(--yz-ink);
+  }
+  .yz-tabs__trigger[data-state='active'] {
+    color: var(--yz-accent);
+    font-weight: 600;
+  }
+  .yz-tabs__trigger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .yz-tabs__indicator {
+    position: absolute;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--yz-accent);
+    box-shadow: 0 0 12px var(--yz-glow-strong);
+    transition:
+      left var(--yz-dur-slow) var(--yz-ease),
+      width var(--yz-dur-slow) var(--yz-ease);
+  }
+
+  /* ── 复选 / 开关 ────────────────────────────────────────────────── */
+  .yz-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    user-select: none;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+  }
+  .yz-check--disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .yz-check__box {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    border: 1px solid var(--yz-line-emphasis);
+    border-radius: 4px;
+    background: var(--yz-card);
+    color: var(--yz-on-accent);
+    cursor: pointer;
+    transition:
+      background-color var(--yz-dur-fast) var(--yz-ease),
+      border-color var(--yz-dur-fast) var(--yz-ease);
+  }
+  /* 命中区撑到 24×24（WCAG 2.5.8），本体保持 16px */
+  .yz-check__box::after {
+    content: '';
+    position: absolute;
+    inset: 50%;
+    width: 24px;
+    height: 24px;
+    transform: translate(-50%, -50%);
+  }
+  .yz-check__box[data-state='checked'] {
+    background: var(--yz-accent);
+    border-color: var(--yz-accent);
+  }
+  .yz-check__box:focus-visible {
+    outline: 2px solid var(--yz-accent);
+    outline-offset: 2px;
+  }
+  .yz-check__indicator {
+    display: grid;
+    place-items: center;
+  }
+
+  .yz-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    width: 2.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--yz-radius-pill);
+    background: var(--yz-line-strong);
+    cursor: pointer;
+    transition: background-color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-switch[data-state='checked'] {
+    background: var(--yz-accent);
+  }
+  .yz-switch:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .yz-switch__thumb {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin-left: 0.125rem;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgb(12 16 23 / 0.3);
+    transition: transform var(--yz-dur) var(--yz-ease);
+  }
+  .yz-switch[data-state='checked'] .yz-switch__thumb {
+    transform: translateX(1rem);
+  }
+
+  /* ── 日期 ───────────────────────────────────────────────────────── */
+  .yz-date {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+  }
+  .yz-date__trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: var(--yz-control-h);
+    min-width: 8rem;
+    padding: 0 0.375rem 0 0.625rem;
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line-strong);
+    border-radius: var(--yz-radius-control);
+    box-shadow: var(--yz-shadow-card);
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--yz-dur) var(--yz-ease), box-shadow var(--yz-dur) var(--yz-ease);
+  }
+  .yz-date__trigger:hover:not(:disabled) {
+    border-color: var(--yz-line-emphasis);
+  }
+  .yz-date__trigger:focus-visible,
+  .yz-date__trigger[data-state='open'] {
+    border-color: var(--yz-accent);
+    box-shadow: var(--yz-shadow-focus);
+  }
+  .yz-date__trigger--disabled,
+  .yz-date__trigger:disabled {
+    background: var(--yz-well);
+    color: var(--yz-ink-ghost);
+    cursor: not-allowed;
+  }
+  .yz-date__icon {
+    flex: none;
+    color: var(--yz-ink-faint);
+  }
+  .yz-date__text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .yz-date__text--placeholder {
+    color: var(--yz-ink-ghost);
+  }
+  .yz-date__pop {
+    padding: 0.5rem;
+    overflow: visible;
+  }
+
+  .yz-cal {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+  .yz-cal__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+  .yz-cal__heading {
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .yz-cal__nav {
+    display: grid;
+    place-items: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-control);
+    background: var(--yz-card);
+    color: var(--yz-ink-soft);
+    cursor: pointer;
+    transition: background-color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-cal__nav:hover:not(:disabled) {
+    background: var(--yz-hover);
+  }
+  .yz-cal__nav:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .yz-cal__grid {
+    border-collapse: collapse;
+    width: 100%;
+  }
+  .yz-cal__weekday {
+    width: 2rem;
+    height: 1.75rem;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-micro);
+    font-weight: 500;
+    text-align: center;
+  }
+  .yz-cal__cell {
+    padding: 0;
+  }
+  .yz-cal__day {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    margin: 1px;
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: transparent;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background-color var(--yz-dur-fast) var(--yz-ease), color var(--yz-dur-fast) var(--yz-ease);
+  }
+  .yz-cal__day:hover:not([data-disabled]) {
+    background: var(--yz-hover);
+  }
+  .yz-cal__day[data-today] {
+    color: var(--yz-accent);
+    font-weight: 600;
+  }
+  .yz-cal__day[data-outside-view] {
+    color: var(--yz-ink-ghost);
+    opacity: 0.55;
+  }
+  .yz-cal__day[data-selected] {
+    background: var(--yz-accent);
+    color: var(--yz-on-accent);
+    font-weight: 600;
+  }
+  .yz-cal__day[data-disabled] {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .yz-cal__day[data-focused] {
+    outline: 2px solid var(--yz-accent);
+    outline-offset: -2px;
+  }
+
+  .yz-date__time {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--yz-line-subtle);
+  }
+  .yz-date__time-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--yz-ink-faint);
+    font-size: var(--yz-text-caption);
+  }
+  .yz-date__time-input {
+    width: 3rem;
+    height: 1.75rem;
+    padding: 0 0.25rem;
+    border: 1px solid var(--yz-line-strong);
+    border-radius: var(--yz-radius-control);
+    background: var(--yz-card);
+    color: var(--yz-ink);
+    font: inherit;
+    font-size: var(--yz-text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  .yz-date__time-apply {
+    height: 1.75rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: var(--yz-accent);
+    color: var(--yz-on-accent);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  /* ── 提示 ───────────────────────────────────────────────────────── */
+  .yz-tooltip {
+    z-index: 70;
+    max-width: 20rem;
+    padding: 0.375rem 0.625rem;
+    background: var(--yz-ink);
+    border-radius: var(--yz-radius-control);
+    color: var(--yz-card);
+    font-size: var(--yz-text-caption);
+    line-height: 1.45;
+    box-shadow: var(--yz-shadow-popover);
+    animation: yz-fade-in var(--yz-dur-fast) var(--yz-ease) both;
+  }
+
+  /* ── 吐司 ───────────────────────────────────────────────────────── */
+  .yz-toasts {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: min(24rem, 92vw);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    outline: none;
+  }
+  .yz-toast {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    background: var(--yz-raised);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    box-shadow: var(--yz-shadow-popover);
+    color: var(--yz-ink);
+    animation: yz-pop-in var(--yz-dur) var(--yz-ease) both;
+  }
+  .yz-toast[data-state='closed'] {
+    animation: yz-pop-out var(--yz-dur-fast) var(--yz-ease-exit) both;
+  }
+  .yz-toast__icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    margin-top: 1px;
+  }
+  .yz-toast__text {
+    flex: 1;
+    min-width: 0;
+  }
+  .yz-toast__title {
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    font-weight: 600;
+  }
+  .yz-toast__desc {
+    color: var(--yz-ink-soft);
+    font-size: var(--yz-text-sm);
+    line-height: 1.5;
+    word-break: break-word;
+  }
+  .yz-toast__close {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: transparent;
+    color: var(--yz-ink-ghost);
+    cursor: pointer;
+  }
+  .yz-toast__close:hover {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+  .yz-toast--success {
+    border-color: var(--yz-pill-done-bg);
+  }
+  .yz-toast--success .yz-toast__icon {
+    color: var(--yz-state-done);
+  }
+  .yz-toast--error {
+    border-color: var(--yz-danger-border);
+    background: var(--yz-danger-tint);
+  }
+  .yz-toast--error .yz-toast__icon,
+  .yz-toast--error .yz-toast__desc {
+    color: var(--yz-danger-strong);
+  }
+  .yz-toast--warning .yz-toast__icon {
+    color: var(--yz-state-pending);
+  }
+  .yz-toast--info .yz-toast__icon {
+    color: var(--yz-accent);
+  }
+
+  /* ── 空状态 ─────────────────────────────────────────────────────── */
+  .yz-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 2.5rem 1rem;
+    text-align: center;
+  }
+  .yz-empty__icon {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--yz-radius-card);
+    background: var(--yz-well);
+    color: var(--yz-ink-faint);
+  }
+  .yz-empty__title {
+    margin: 0;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-title);
+    font-weight: 600;
+  }
+  .yz-empty__desc {
+    margin: 0;
+    max-width: 28rem;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-sm);
+    line-height: 1.5;
+  }
+
+  /* ── 加载遮罩 ───────────────────────────────────────────────────── */
+  .yz-spin {
+    position: relative;
+  }
+  .yz-spin__mask,
+  .yz-spin__body {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--yz-dur) var(--yz-ease);
+  }
+  .yz-spin__mask {
+    background: color-mix(in srgb, var(--yz-base) 60%, transparent);
+    border-radius: inherit;
+  }
+  .yz-spin--on .yz-spin__mask,
+  .yz-spin--on .yz-spin__body {
+    opacity: 1;
+  }
+  /* 遮罩期间内容点不动：避免数据没到时点出重复请求 */
+  .yz-spin--on > :not(.yz-spin__mask):not(.yz-spin__body) {
+    pointer-events: none;
+  }
+  .yz-spin__icon {
+    color: var(--yz-accent);
+    animation: yz-spin 0.8s linear infinite;
+  }
+
+  /* ── 应用外壳 ───────────────────────────────────────────────────── */
+  .yz-shell {
+    display: flex;
+    height: 100vh;
+    background: var(--yz-base);
+  }
+  .yz-shell__main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--yz-base);
+    background-image: var(--yz-ambient);
+    background-repeat: no-repeat;
+  }
+  /* 内容滚动容器：路由的滚动还原与回归脚本都认 [data-scroll-container] */
+  .yz-shell__scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .yz-main {
+    box-sizing: border-box;
+    max-width: 92.5rem;
+    margin: 0 auto;
+    padding: 1.5rem 2rem 2.5rem;
+    outline: none;
+  }
+  .yz-main--public,
+  .yz-main--board {
+    max-width: none;
+    padding: 0;
+  }
+  .yz-main--kbd:focus {
+    outline: 2px solid var(--yz-accent);
+    outline-offset: -2px;
+  }
+  /* 页面入场只淡入不位移（keyframes 在下面）：父元素一旦有非 none 的
+     transform，内部所有 position:sticky 都会相对动画容器而不是滚动区吸顶。 */
+  .yz-main > * {
+    animation: yz-page-in 180ms var(--yz-ease) both;
+  }
+  .yz-main--board,
+  .yz-main--board > * {
+    animation: none;
+  }
+
+  .yz-sider {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: none;
+    width: var(--yz-sidebar-w);
+    background: var(--yz-glass-bg);
+    border-right: 1px solid var(--yz-line);
+    box-shadow: var(--yz-glass-shadow);
+    -webkit-backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+    backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+  }
+  /* 侧栏顶部一束品牌光：交代「光源在上」，把视线引到品牌与第一组导航 */
+  .yz-sider::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 16rem;
+    pointer-events: none;
+    background: radial-gradient(17rem 12rem at 18% 0%, var(--yz-glow), transparent 70%);
+  }
+  .yz-sider > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .yz-sider__brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5625rem;
+    height: 3.25rem;
+    padding: 0 0.875rem;
+    border-bottom: 1px solid var(--yz-line-subtle);
+  }
+  .yz-sider__mark {
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 0.5rem;
+    flex: none;
+    /* 一圈淡底把品牌标记从侧栏底色里「拎」出来 */
+    box-shadow: 0 0 0 1px var(--yz-line), 0 2px 8px -2px rgb(12 16 23 / 0.25);
+  }
+  .yz-sider__brand-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.15;
+  }
+  .yz-sider__name {
+    color: var(--yz-ink);
+    font-size: var(--yz-text-title);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .yz-sider__sub {
+    margin-top: 0.125rem;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-micro);
+    white-space: nowrap;
+  }
+  .yz-sider__close {
+    display: none;
+  }
+
+  .yz-sider__nav {
+    flex: 1;
+    min-height: 0;
+    padding: 0.5rem 0 0.75rem;
+    overflow-y: auto;
+  }
+  .yz-sider__group-title {
+    margin: 0;
+    padding: 0.875rem 0.75rem 0.25rem;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-micro);
+    font-weight: 500;
+    line-height: 1.4;
+    letter-spacing: 0.06em;
+  }
+
+  .yz-nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2rem;
+    margin: 1px 0.5rem;
+    padding: 0 0.5rem;
+    border-radius: var(--yz-radius-control);
+    color: var(--yz-ink-soft);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    text-decoration: none;
+    transition:
+      background-color var(--yz-dur) var(--yz-ease),
+      color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-nav-item:hover {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+  .yz-nav-item--active {
+    background: var(--yz-selection-bg);
+    color: var(--yz-selection-text);
+  }
+  /* 选中项左侧一道 2px 强调色竖条：淡蓝底在整屏里不够显眼 */
+  .yz-nav-item--active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 2px;
+    height: 0.875rem;
+    transform: translateY(-50%);
+    border-radius: 0 2px 2px 0;
+    background: var(--yz-accent);
+  }
+  .yz-nav-item__icon {
+    flex: none;
+    color: var(--yz-ink-faint);
+    transition: color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-nav-item--active .yz-nav-item__icon {
+    color: var(--yz-accent);
+  }
+  .yz-nav-item__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .yz-sider__foot {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: auto;
+    padding: 0.5rem 0.625rem 0.625rem;
+    border-top: 1px solid var(--yz-line-subtle);
+  }
+  .yz-sider__user {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.25rem 0.375rem;
+    font-size: var(--yz-text-sm);
+    line-height: 1.35;
+  }
+  .yz-sider__avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 1px solid var(--yz-accent-tint-strong);
+    border-radius: 50%;
+    background: var(--yz-accent-tint);
+    color: var(--yz-accent-on-tint);
+    font-size: var(--yz-text-micro);
+    font-weight: 600;
+  }
+  .yz-sider__user-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    line-height: 1.3;
+  }
+  .yz-sider__user-name {
+    color: var(--yz-ink);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .yz-sider__user-role {
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-micro);
+  }
+  .yz-sider__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+  .yz-sider__link,
+  .yz-sider__icon-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3125rem;
+    flex: none;
+    height: 1.625rem;
+    padding: 0 0.375rem;
+    border: 0;
+    border-radius: var(--yz-radius-control);
+    background: none;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-caption);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color var(--yz-dur) var(--yz-ease),
+      color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-sider__link:hover,
+  .yz-sider__icon-btn:hover {
+    background: var(--yz-hover);
+    color: var(--yz-ink);
+  }
+  .yz-sider__link:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* 窄屏顶栏与抽屉 */
+  .yz-mobile-bar {
+    display: none;
+  }
+  .yz-scrim {
+    display: none;
+  }
+
+  @media (max-width: 900px) {
+    .yz-mobile-bar {
+      position: sticky;
+      top: 0;
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 3.5rem;
+      padding: 0 1rem;
+      background: var(--yz-glass-bg);
+      border-bottom: 1px solid var(--yz-line);
+      -webkit-backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+      backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+    }
+    .yz-mobile-bar__brand {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--yz-ink);
+      font-size: var(--yz-text-title);
+      font-weight: 600;
+    }
+    .yz-mobile-bar__mark {
+      width: 1.5rem;
+      height: 1.5rem;
+      border-radius: 0.375rem;
+    }
+    .yz-mobile-bar__btn {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      margin-right: -0.5rem;
+      border: 0;
+      border-radius: var(--yz-radius-control);
+      background: none;
+      color: var(--yz-ink-soft);
+      cursor: pointer;
+    }
+    .yz-mobile-bar__btn:hover {
+      background: var(--yz-hover);
+      color: var(--yz-ink);
+    }
+
+    .yz-sider {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 60;
+      height: 100vh;
+      transform: translateX(-100%);
+      visibility: hidden;
+      box-shadow: var(--yz-shadow-popover);
+      transition:
+        transform var(--yz-dur-slow) var(--yz-ease),
+        visibility 0s linear var(--yz-dur-slow);
+    }
+    .yz-sider--open {
+      transform: translateX(0);
+      visibility: visible;
+      transition:
+        transform var(--yz-dur-slow) var(--yz-ease),
+        visibility 0s;
+    }
+    .yz-sider__close {
+      display: grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      margin-left: auto;
+      border: 0;
+      border-radius: var(--yz-radius-control);
+      background: none;
+      color: var(--yz-ink-soft);
+      cursor: pointer;
+    }
+    .yz-sider__close:hover {
+      background: var(--yz-hover);
+      color: var(--yz-ink);
+    }
+    .yz-scrim {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      background: var(--yz-overlay);
+    }
+    .yz-main {
+      padding: 1.25rem 1rem 2rem;
+    }
+    .yz-main--board,
+    .yz-main--public {
+      padding: 0;
+    }
+  }
+
+  /* ── 页头（各页共用）────────────────────────────────────────────── */
+  .yz-page-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+  }
+  .yz-page-head__main {
+    min-width: 0;
+  }
+  .yz-page-head__title {
+    margin: 0;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-page-lg);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+  }
+  .yz-page-head__sub {
+    margin: 0.25rem 0 0;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-caption);
+    line-height: 1.5;
+  }
+  .yz-page-head__actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /* ── 卡片 / 面板 / 说明条 ───────────────────────────────────────── */
+  .yz-card {
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    box-shadow: var(--yz-shadow-card);
+  }
+  .yz-card__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1.25rem 0;
+  }
+  .yz-card__title {
+    margin: 0;
+    color: var(--yz-ink);
+    font-size: var(--yz-text-title);
+    font-weight: 600;
+  }
+  .yz-card__body {
+    padding: 1rem 1.25rem 1.25rem;
+  }
+
+  .yz-note {
+    margin: 0 0 0.5rem;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-caption);
+    line-height: 1.5;
+  }
+
+  .yz-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.625rem 0.75rem;
+    margin-bottom: 1rem;
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    font-size: var(--yz-text-body);
+    line-height: 1.5;
+  }
+  .yz-banner--error {
+    border-color: var(--yz-danger-border);
+    background: var(--yz-danger-tint);
+    color: var(--yz-danger-strong);
+  }
+  .yz-banner--warning {
+    border-color: var(--yz-warning-border);
+    background: var(--yz-warning-tint);
+    color: var(--yz-warning);
+  }
+  .yz-banner--info {
+    border-color: var(--yz-line);
+    background: var(--yz-panel);
+    color: var(--yz-ink-soft);
+  }
+
+  /* ── 表单字段 ───────────────────────────────────────────────────── */
+  .yz-field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin-bottom: 1rem;
+  }
+  .yz-field-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--yz-ink-soft);
+    font-size: var(--yz-text-caption);
+    font-weight: 500;
+    line-height: 1.4;
+  }
+  .yz-field-label--required::after {
+    content: '*';
+    color: var(--yz-danger);
+  }
+  .yz-field-hint {
+    margin: 0;
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-caption);
+    line-height: 1.5;
+  }
+  .yz-field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 1rem;
+  }
+  @media (max-width: 560px) {
+    .yz-field-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .yz-field-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+  }
+
+  /* ── 工具条 / 筛选 / 表格面板 ───────────────────────────────────── */
+  .yz-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem 0.75rem;
+  }
+  .yz-toolbar__spacer {
+    flex: 1;
+    min-width: 0;
+  }
+  .yz-filter-card {
+    padding: 0.75rem 1rem;
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    box-shadow: var(--yz-shadow-card);
+  }
+  .yz-table-panel {
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    box-shadow: var(--yz-shadow-card);
+    overflow: hidden;
+  }
+
+  /* ── 状态点 / 药丸 ──────────────────────────────────────────────── */
+  .yz-dot {
+    display: inline-block;
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--yz-state-idle);
+  }
+  .yz-dot--待处理 { background: var(--yz-state-idle); }
+  .yz-dot--处理中 { background: var(--yz-state-active); }
+  .yz-dot--待确认 { background: var(--yz-state-pending); }
+  .yz-dot--已关闭 { background: var(--yz-state-done); }
+  .yz-dot--P0 { background: var(--yz-state-danger); }
+  .yz-dot--P1 { background: var(--yz-state-pending); }
+  .yz-dot--P2 { background: var(--yz-state-active); }
+  .yz-dot--P3 { background: var(--yz-state-idle); }
+
+  .yz-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.375rem;
+    padding: 0 0.5625rem;
+    border: 1px solid transparent;
+    border-radius: var(--yz-radius-pill);
+    font-size: var(--yz-text-caption);
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .yz-pill--待处理 { color: var(--yz-pill-idle-fg); background: var(--yz-pill-idle-bg); }
+  .yz-pill--处理中 { color: var(--yz-pill-active-fg); background: var(--yz-pill-active-bg); }
+  .yz-pill--待确认 { color: var(--yz-pill-pending-fg); background: var(--yz-pill-pending-bg); }
+  .yz-pill--已关闭 { color: var(--yz-pill-done-fg); background: var(--yz-pill-done-bg); }
+  .yz-pill--P0 { color: var(--yz-pill-danger-fg); background: var(--yz-pill-danger-bg); }
+  .yz-pill--P1 { color: var(--yz-pill-pending-fg); background: var(--yz-pill-pending-bg); }
+  .yz-pill--P2 { color: var(--yz-pill-active-fg); background: var(--yz-pill-active-bg); }
+  .yz-pill--P3 { color: var(--yz-pill-idle-fg); background: var(--yz-pill-idle-bg); }
+  .yz-pill--plain { color: var(--yz-ink-soft); background: var(--yz-well); }
+
+  /* ── KPI / 统计卡 ───────────────────────────────────────────────── */
+  .yz-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.875rem 1rem;
+    background: var(--yz-card);
+    border: 1px solid var(--yz-line);
+    border-radius: var(--yz-radius-card);
+    box-shadow: var(--yz-shadow-card);
+    text-align: left;
+    transition:
+      border-color var(--yz-dur) var(--yz-ease),
+      box-shadow var(--yz-dur) var(--yz-ease),
+      transform var(--yz-dur) var(--yz-ease);
+  }
+  button.yz-kpi {
+    cursor: pointer;
+  }
+  button.yz-kpi:hover {
+    border-color: var(--yz-line-emphasis);
+    box-shadow: var(--yz-shadow-card-hover);
+    transform: translateY(-1px);
+  }
+  .yz-kpi--active {
+    border-color: var(--yz-selection-border);
+    background: var(--yz-selection-bg);
+  }
+  .yz-kpi__label {
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-caption);
+    font-weight: 500;
+  }
+  .yz-kpi__value {
+    color: var(--yz-ink);
+    font-size: var(--yz-text-stat);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .yz-kpi__sub {
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-micro);
+    line-height: 1.4;
+  }
+
+  /* ── 分段控件（待验收 / 全部轮次）───────────────────────────────── */
+  .yz-segment {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    background: var(--yz-well);
+    border-radius: var(--yz-radius-control);
+  }
+  .yz-segment__btn {
+    height: 1.5rem;
+    padding: 0 0.625rem;
+    border: 0;
+    border-radius: calc(var(--yz-radius-control) - 2px);
+    background: transparent;
+    color: var(--yz-ink-faint);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+      background-color var(--yz-dur) var(--yz-ease),
+      color var(--yz-dur) var(--yz-ease);
+  }
+  .yz-segment__btn:hover {
+    color: var(--yz-ink);
+  }
+  .yz-segment__btn[aria-pressed='true'] {
+    background: var(--yz-card);
+    color: var(--yz-ink);
+    box-shadow: 0 1px 2px rgb(12 16 23 / 0.12);
+  }
+
+  /* 表格操作列：命中区与视觉尺寸分离（44px 命中区，28px 视觉） */
+  .yz-action-cell {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  /* 读屏跳转链：平时藏在屏幕外，Tab 第一下就露出来（WCAG 2.4.1） */
+  .skip-link {
+    position: fixed;
+    left: 0.75rem;
+    top: 0.75rem;
+    z-index: 90;
+    padding: 0.5rem 0.875rem;
+    background: var(--yz-accent);
+    color: var(--yz-on-accent);
+    border-radius: var(--yz-radius-control);
+    font-size: var(--yz-text-sm);
+    font-weight: 500;
+    text-decoration: none;
+    transform: translateY(-200%);
+    transition: transform var(--yz-dur) var(--yz-ease);
+  }
+  .skip-link:focus {
+    transform: translateY(0);
+    outline: 2px solid var(--yz-on-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ── 页面与动效原语 ──────────────────────────────────────────────────
+ * 下面这些是「由 token 拼出来的原子」，组件用工具类即可，不必重复写。
+ */
+
+/* 数字等宽：刷新时不左右跳 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 页面入场：只淡入不位移 —— 父元素一旦有非 none 的 transform，
+ * 内部所有 position:sticky 都会相对动画容器而不是滚动区吸顶。 */
+@keyframes yz-page-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 浮层入场：极小的缩放 + 淡入（浮层是「本来就在那儿，只是刚出现」） */
+@keyframes yz-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes yz-pop-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+}
+
+@keyframes yz-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes yz-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes yz-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* 聚光：指针位置照亮的一圈柔光，落在卡片上。
+ * var(--yz-mx) / var(--yz-my) 由 useSpotlight 写入（px），缺省时落在左上角。 */
+.yz-spotlight {
+  position: relative;
+}
+.yz-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--yz-dur-slow) var(--yz-ease);
+  background: radial-gradient(
+    var(--yz-spotlight-size) circle at var(--yz-mx, 20%) var(--yz-my, 0%),
+    var(--yz-spotlight),
+    transparent 70%
+  );
+}
+.yz-spotlight:hover::before,
+.yz-spotlight:focus-within::before {
+  opacity: 1;
+}
+
+/* 描边辉光：只亮卡片朝指针的那一道边。用 mask 把渐变裁成 1px 环。 */
+.yz-glow-edge {
+  position: relative;
+}
+.yz-glow-edge::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--yz-dur-slow) var(--yz-ease);
+  background: radial-gradient(
+    340px circle at var(--yz-mx, 20%) var(--yz-my, 0%),
+    var(--yz-glow-strong),
+    transparent 65%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.yz-glow-edge:hover::after,
+.yz-glow-edge:focus-within::after {
+  opacity: 1;
+}
+
+/* 玻璃：只给 chrome（侧栏 / 顶栏 / 浮层 / 筛选器）。
+ * backdrop-filter 在大表格 + 滚动容器上很贵，铺在数据表面上会持续重绘。 */
+.yz-glass {
+  background: var(--yz-glass-bg);
+  border-color: var(--yz-glass-border);
+  box-shadow: var(--yz-glass-shadow);
+  -webkit-backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+  backdrop-filter: blur(var(--yz-glass-blur)) saturate(1.4);
+}
+
+/* 页面顶部一束很淡的光：交代「光源在上」 */
+.yz-ambient {
+  background-image: var(--yz-ambient);
+}
+
+/* 品牌面：登录页品牌栏、空状态、404 这类没有数据的画面 */
+.yz-brand-surface {
+  background-image: var(--yz-brand-aurora);
+}
+
+/* 数字滚动时短暂提亮，滚完落回墨色（靠 class 切换，不靠 JS 逐帧改颜色） */
+.is-rolling {
+  color: var(--yz-accent);
+  transition: color var(--yz-dur-slow) var(--yz-ease);
+}
+
+/* ── reduced-motion：更少更温和，不是零 ────────────────────────────
+ * 颜色 / 透明度反馈保留，位移与缩放去掉；循环动画压到 1 次。
+ * 不用全局 `animation-duration: 0.01ms` —— 那会让退场动画瞬间消失，
+ * 反而更突兀；只压位移与循环。 */
+@media (prefers-reduced-motion: reduce) {
+  .yz-spotlight::before,
+  .yz-glow-edge::after {
+    transition: none;
+  }
+  .yz-reduced-none {
+    animation: none !important;
+    transition: none !important;
+  }
+}

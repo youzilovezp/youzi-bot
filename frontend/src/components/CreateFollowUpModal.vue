@@ -4,134 +4,137 @@
        卡片就是需求在看板上的那张脸。所以这里不再问「所属需求是哪条」——
        填的标题就是需求标题，提交时先建需求（自动生成它那张卡片）。
        验收打回产生的问题由验收流程自动生成，不在这里建。 -->
-  <n-modal
+  <YzModal
     :show="show"
     :mask-closable="false"
     :close-on-esc="!hasContent"
-    preset="card"
-    :bordered="false"
     title="新建卡片"
-    class="pm-modal"
-    :style="{ width: 'min(560px, 94vw)' }"
+    width="min(560px, 94vw)"
+    initial-focus="#create-fu-title"
     @update:show="onUpdateShow"
   >
-      <p class="note">
-        卡片就是这条需求在看板上的那张脸，建好后它自己会有一张卡片。
-        <template v-if="spaceName">当前范围：{{ spaceName }}。</template>
-      </p>
+    <p class="yz-note">
+      卡片就是这条需求在看板上的那张脸，建好后它自己会有一张卡片。
+      <template v-if="spaceName">当前范围：{{ spaceName }}。</template>
+    </p>
 
-      <div class="field-row">
-        <label class="field-label field-label--required" for="create-fu-title">需求标题</label>
-        <n-input
-          :input-props="{ id: 'create-fu-title', maxlength: 200, 'aria-required': 'true', 'aria-invalid': formError ? 'true' : undefined }"
-          v-model:value="form.title"
-          placeholder="如：列表分页文案写错"
-          autofocus
-          @update:value="formError = ''"
+    <div class="yz-field-row">
+      <label class="yz-field-label yz-field-label--required" for="create-fu-title">需求标题</label>
+      <YzInput
+        id="create-fu-title"
+        v-model="form.title"
+        placeholder="如：列表分页文案写错"
+        :maxlength="200"
+        aria-required="true"
+        :status="formError ? 'error' : undefined"
+        @update:model-value="formError = ''"
+      />
+      <p v-if="formError" class="yz-field__error" role="alert">{{ formError }}</p>
+    </div>
+
+    <div class="yz-field-grid">
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">所属项目</span>
+        <YzSelect
+          aria-label="新建卡片所属项目"
+          v-model="form.project_id"
+          :options="projectOptions"
+          :loading="loadingOptions"
+          filterable
+          placeholder="请选择所属项目"
+          @update:model-value="onProjectPicked"
         />
-        <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
+        <!-- 当前空间没有项目时直接提示：所属项目必选，空空间需先建项目 -->
+        <p
+          v-if="spaceId && !inSpaceProjects.length && canCreateProject"
+          class="space-hint"
+        >
+          「{{ spaceName }}」里还没有项目，直接在当前空间新建一个项目再挂卡片。
+        </p>
+        <p
+          v-else-if="spaceId && !inSpaceProjects.length"
+          class="space-hint"
+        >
+          「{{ spaceName }}」里还没有项目，请联系 PM 或管理员先建项目；现在建单不会出现在本空间。
+        </p>
+        <p
+          v-else-if="spaceId && !form.project_id"
+          class="space-hint"
+        >
+          请选择所属项目，否则卡片不会出现在「{{ spaceName }}」空间里。
+        </p>
       </div>
-
-      <div class="field-grid">
-        <div>
-          <span class="field-label field-label--required">所属项目</span>
-          <n-select
-            aria-label="新建卡片所属项目"
-            v-model:value="form.project_id"
-            :options="projectOptions"
-            :loading="loadingOptions"
-            filterable
-            placeholder="请选择所属项目"
-            @update:value="onProjectPicked"
-          />
-          <!-- 当前空间没有项目时直接提示：所属项目必选，空空间需先建项目 -->
-          <p
-            v-if="spaceId && !inSpaceProjects.length && canCreateProject"
-            class="space-hint"
-          >
-            「{{ spaceName }}」里还没有项目，直接在当前空间新建一个项目再挂卡片。
-          </p>
-          <p
-            v-else-if="spaceId && !inSpaceProjects.length"
-            class="space-hint"
-          >
-            「{{ spaceName }}」里还没有项目，请联系 PM 或管理员先建项目；现在建单不会出现在本空间。
-          </p>
-          <p
-            v-else-if="spaceId && !form.project_id"
-            class="space-hint"
-          >
-            请选择所属项目，否则卡片不会出现在「{{ spaceName }}」空间里。
-          </p>
-        </div>
-        <div>
-          <span class="field-label field-label--required">负责人</span>
-          <n-select
-            aria-label="新建卡片负责人"
-            v-model:value="form.assignee_id"
-            :options="userOptions"
-            :loading="loadingOptions"
-            filterable
-            placeholder="请选择负责人"
-          />
-        </div>
-      </div>
-
-      <div class="field-grid">
-        <div>
-          <span class="field-label field-label--required">来源</span>
-          <n-select
-            aria-label="新建卡片来源"
-            v-model:value="form.source"
-            :options="sourceOptions"
-          />
-        </div>
-        <div>
-          <span class="field-label field-label--required">严重度</span>
-          <n-select
-            aria-label="新建卡片严重度"
-            v-model:value="form.severity"
-            :options="severityOptions"
-          />
-        </div>
-      </div>
-
-      <div class="field-row">
-        <label class="field-label field-label--optional" for="create-fu-detail">详情</label>
-        <n-input
-          type="textarea"
-          :input-props="{ id: 'create-fu-detail' }"
-          v-model:value="form.detail"
-          placeholder="复现步骤、环境、期望结果"
-          :autosize="{ minRows: 3, maxRows: 6 }"
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">负责人</span>
+        <YzSelect
+          aria-label="新建卡片负责人"
+          v-model="form.assignee_id"
+          :options="userOptions"
+          :loading="loadingOptions"
+          filterable
+          placeholder="请选择负责人"
         />
       </div>
+    </div>
 
-      <!-- 选择「新建项目」时显示：项目建在当前空间里，卡片挂到新项目下 -->
-      <div v-if="creatingNewProject" class="field-row new-project-row">
-        <label class="field-label field-label--required" for="create-new-project-name">
-          新项目名（建在「{{ spaceName }}」下）
-        </label>
-        <n-input
-          :input-props="{ id: 'create-new-project-name', maxlength: 200, 'aria-required': 'true' }"
-          v-model:value="newProjectName"
-          placeholder="输入项目名"
+    <div class="yz-field-grid">
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">来源</span>
+        <YzSelect
+          aria-label="新建卡片来源"
+          v-model="form.source"
+          :options="sourceOptions"
         />
       </div>
+      <div class="yz-field-row">
+        <span class="yz-field-label yz-field-label--required">严重度</span>
+        <YzSelect
+          aria-label="新建卡片严重度"
+          v-model="form.severity"
+          :options="severityOptions"
+        />
+      </div>
+    </div>
+
+    <div class="yz-field-row">
+      <label class="yz-field-label" for="create-fu-detail">详情</label>
+      <YzInput
+        id="create-fu-detail"
+        v-model="form.detail"
+        type="textarea"
+        placeholder="复现步骤、环境、期望结果"
+        :autosize="{ minRows: 3, maxRows: 6 }"
+      />
+    </div>
+
+    <!-- 选择「新建项目」时显示：项目建在当前空间里，卡片挂到新项目下 -->
+    <div v-if="creatingNewProject" class="yz-field-row new-project-row">
+      <label class="yz-field-label yz-field-label--required" for="create-new-project-name">
+        新项目名（建在「{{ spaceName }}」下）
+      </label>
+      <YzInput
+        id="create-new-project-name"
+        v-model="newProjectName"
+        placeholder="输入项目名"
+        :maxlength="200"
+        aria-required="true"
+      />
+    </div>
+
     <template #footer>
-      <div class="field-actions">
-        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
-        <n-button
-          type="primary"
+      <div class="yz-field-actions">
+        <YzButton :disabled="submitting" @click="onUpdateShow(false)">取消</YzButton>
+        <YzButton
+          variant="primary"
           :loading="submitting"
           :disabled="submitting"
           @click="submit"
         >
           {{ submitting && creatingNewProject ? '正在建项目…' : '建好卡片' }}
-        </n-button>
+        </YzButton>
       </div>
     </template>
-  </n-modal>
+  </YzModal>
 </template>
 
 <script setup>
@@ -140,6 +143,10 @@ import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { errorText, notify } from '../feedback.js'
 import { ROLE_LABELS } from '../terms.js'
+import YzModal from './ui/YzModal.vue'
+import YzButton from './ui/YzButton.vue'
+import YzInput from './ui/YzInput.vue'
+import YzSelect from './ui/YzSelect.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -342,30 +349,17 @@ async function submit() {
 </script>
 
 <style scoped>
-.field-row {
-  margin: var(--pm-gap-10) 0;
-}
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--pm-gap-12);
-  margin: var(--pm-gap-10) 0;
-}
 .space-hint {
-  margin: var(--pm-gap-6) 0 0;
-  font-size: var(--pm-text-caption);
+  margin: 0.375rem 0 0;
+  font-size: var(--yz-text-caption);
   line-height: 1.5;
-  color: var(--pm-warning);
+  color: var(--yz-warning);
 }
 .new-project-row {
-  padding: var(--pm-gap-10) var(--pm-gap-12);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius);
-  background: var(--pm-canvas);
-}
-@media (max-width: 560px) {
-  .field-grid {
-    grid-template-columns: 1fr;
-  }
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-base);
+  margin-bottom: 0;
 }
 </style>

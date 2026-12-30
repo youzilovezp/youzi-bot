@@ -9,21 +9,21 @@
     不通过必须填原因：服务端也会拦（CommandError → 400），
     但前端先拦一遍，用户不用等一个来回才知道少填了什么。
   -->
-  <n-modal
+  <YzModal
     :show="show"
-    preset="card"
-    style="max-width: 520px"
     :title="passed ? '复验通过' : '复验不通过'"
     :mask-closable="!busy"
     :closable="!busy"
+    :initial-focus="passed ? '' : '#vf-reason'"
+    width="min(520px, 94vw)"
     @update:show="onUpdateShow"
   >
     <div v-if="item" class="vf">
       <div class="vf-target">
-        <span class="mono-code">{{ item.code || '—' }}</span>
+        <span class="vf-code tabular-nums">{{ item.code || '—' }}</span>
         <span class="vf-title">{{ item.title }}</span>
       </div>
-      <p class="vf-note">
+      <p class="yz-note vf-note">
         {{
           passed
             ? '通过后这张工单就关闭了。如果还有问题，选「不通过」打回给研发。'
@@ -31,38 +31,45 @@
         }}
       </p>
 
-      <div v-if="!passed" class="vf-field">
-        <label class="field-label field-label--required" for="vf-reason">哪里不对</label>
-        <n-input
+      <div v-if="!passed" class="yz-field-row vf-field">
+        <label class="yz-field-label yz-field-label--required" for="vf-reason">哪里不对</label>
+        <YzInput
           id="vf-reason"
-          v-model:value="reason"
+          v-model="reason"
           type="textarea"
           placeholder="说清现象与期望，研发照着能改"
           :autosize="{ minRows: 3, maxRows: 6 }"
           :disabled="busy"
+          aria-required="true"
+          :status="error ? 'error' : undefined"
         />
-        <div v-if="error" class="field-error" role="alert">{{ error }}</div>
+        <p v-if="error" class="yz-field__error" role="alert">{{ error }}</p>
       </div>
+    </div>
 
+    <template #footer>
       <div class="vf-actions">
-        <n-button :disabled="busy" @click="close">取消</n-button>
-        <n-button
-          :type="passed ? 'primary' : 'error'"
+        <YzButton :disabled="busy" @click="close">取消</YzButton>
+        <YzButton
+          :variant="passed ? 'primary' : 'danger'"
           :loading="busy"
           :disabled="!passed && !reason.trim()"
           @click="submit"
         >
           {{ passed ? '确认通过' : '打回研发' }}
-        </n-button>
+        </YzButton>
       </div>
-    </div>
-  </n-modal>
+    </template>
+  </YzModal>
 </template>
 
 <script setup>
 import { ref, watch } from 'vue'
 import api from '../api/index.js'
 import { notify } from '../feedback.js'
+import YzModal from './ui/YzModal.vue'
+import YzButton from './ui/YzButton.vue'
+import YzInput from './ui/YzInput.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -123,38 +130,35 @@ async function submit() {
 .vf {
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-12);
+  gap: 0.75rem;
 }
 .vf-target {
   display: flex;
   align-items: baseline;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
   flex-wrap: wrap;
+}
+.vf-code {
+  flex: none;
+  color: var(--yz-ink-ghost);
+  font-family: var(--yz-font-mono);
+  font-size: var(--yz-text-caption);
 }
 .vf-title {
   font-weight: 600;
-  color: var(--pm-ink);
+  color: var(--yz-ink);
 }
+/* 说明文字用最淡一档：它是背景信息，不该跟标题抢注意力 */
 .vf-note {
   margin: 0;
-  /* 之前写的是 var(--pm-ink-2) —— 这个 token 全仓从没定义过，
-     于是这条颜色声明是死的，文字退回继承色（深色模式下会偏亮）。
-     说明文字该用最淡档，与 .note 一致。 */
-  color: var(--pm-ink-ghost);
   line-height: 1.6;
 }
 .vf-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-6);
+  margin-bottom: 0;
 }
 .vf-actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--pm-gap-8);
-}
-.field-error {
-  color: var(--pm-danger);
-  font-size: var(--pm-text-caption);
+  gap: 0.5rem;
 }
 </style>

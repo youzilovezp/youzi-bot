@@ -13,7 +13,7 @@
  * 所有动效必须变成「立刻到位」。这里在入口统一拦一道，
  * 不让每个调用点各写一遍判断（漏一处就等于没做）。
  *
- * 画布规则（见 styles/plane.css 的 --pm-ease / --pm-dur-*）：
+ * 画布规则（见 styles/tokens.css 的 var(--yz-ease) / --yz-dur-*）：
  *   一条进场曲线 + 三档时长；主体只走 transform / opacity。
  *   **列表行与表格行不做逐项入场编排**（一屏 500 行时每帧代价 ×500）——
  *   enterList 只给「卡片」这种几十个以内的集合用。
@@ -25,7 +25,7 @@ import { prefersReducedMotion } from './composables/useReducedMotion.js'
  * 画布规定的动效参数。
  *
  * motion-v 用**秒**（framer-motion 的约定），CSS 用毫秒 —— 两边别混。
- * 曲线与 styles/plane.css 的 --pm-ease / --pm-ease-exit 是同一条。
+ * 曲线与 styles/tokens.css 的 var(--yz-ease) / var(--yz-ease-exit) 是同一条。
  */
 export const MOTION = {
   duration: 0.18,

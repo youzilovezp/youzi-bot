@@ -1,42 +1,45 @@
 <template>
   <div>
-    <header class="pm-page-head">
-      <div class="pm-page-head-main">
+    <header class="yz-page-head">
+      <div class="yz-page-head__main">
         <!-- 面包屑 + 项目名：原来只写「项目详情」，用户看不出这是哪个项目（评估鸿沟） -->
-        <n-breadcrumb class="pd-crumb">
-          <n-breadcrumb-item>
-            <router-link class="crumb-link" to="/projects">项目</router-link>
-          </n-breadcrumb-item>
-          <n-breadcrumb-item>{{ projectName || '项目详情' }}</n-breadcrumb-item>
-        </n-breadcrumb>
+        <nav class="pd-crumb" aria-label="面包屑">
+          <ol class="pd-crumb__list">
+            <li>
+              <router-link class="crumb-link" to="/projects">项目</router-link>
+            </li>
+            <li aria-current="page">{{ projectName || '项目详情' }}</li>
+          </ol>
+        </nav>
         <div class="pd-title-row">
-          <h2 id="page-title">{{ projectName || '项目详情' }}</h2>
+          <h2 id="page-title" class="yz-page-head__title">{{ projectName || '项目详情' }}</h2>
         </div>
         <p v-if="projectMeta.description" class="pd-desc">{{ projectMeta.description }}</p>
       </div>
-      <div class="pm-page-actions">
-        <n-button @click="goBoard">打开看板</n-button>
+      <div class="yz-page-head__actions">
+        <YzButton @click="goBoard">打开看板</YzButton>
       </div>
     </header>
 
-    <n-tabs :value="tab" class="pd-tabs" @update:value="setTab">
-      <n-tab name="overview">概览</n-tab>
-      <n-tab name="requirements">需求</n-tab>
-    </n-tabs>
+    <YzTabs
+      :model-value="tab"
+      :items="tabItems"
+      aria-label="项目详情页签"
+      class="pd-tabs"
+      @update:model-value="setTab"
+    />
 
     <div class="pd-body" :data-tab="tab">
       <!-- 首次切到该 Tab 才挂载，之后一直留着（v-show）：
            切回去不重新拉数据、不丢滚动位置与表单草稿 -->
       <div v-if="visited.overview" v-show="tab === 'overview'">
-        <OverviewTab :project-id="projectId" @changed="load" />
+        <OverviewTab :project-id="projectId" @changed="loadProjectName" />
       </div>
 
       <div v-if="visited.requirements" v-show="tab === 'requirements'">
         <RequirementsTab :project-id="projectId" />
       </div>
-
     </div>
-
   </div>
 </template>
 
@@ -46,6 +49,8 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '../api/index.js'
 import OverviewTab from './tabs/OverviewTab.vue'
 import RequirementsTab from './tabs/RequirementsTab.vue'
+import YzButton from '../components/ui/YzButton.vue'
+import YzTabs from '../components/ui/YzTabs.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -56,6 +61,11 @@ const projectId = computed(() => route.params.id)
  *  这个页面只管项目的资料与需求（概览 / 需求）；
  *  干活的看板是另一个页面 /board，侧栏只有那一个入口，不再在这里重复。 */
 const TAB_KEYS = ['overview', 'requirements']
+
+const tabItems = [
+  { value: 'overview', label: '概览' },
+  { value: 'requirements', label: '需求' },
+]
 
 const tab = computed({
   get: () => {
@@ -134,81 +144,52 @@ onMounted(() => {
 
 <style scoped>
 .pd-crumb {
-  margin-bottom: var(--pm-gap-8);
-  font-size: var(--pm-text-caption);
+  margin-bottom: 0.5rem;
+  font-size: var(--yz-text-caption);
+}
+.pd-crumb__list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--yz-ink-ghost);
+}
+/* 分隔符是纯装饰：读屏念「项目 项目详情」就够了，不该多念一个符号 */
+.pd-crumb__list > li + li::before {
+  content: '/';
+  margin-right: 0.375rem;
+  color: var(--yz-ink-ghost);
 }
 .crumb-link {
-  color: var(--pm-ink-ghost);
+  color: var(--yz-ink-ghost);
   text-decoration: none;
 }
 .crumb-link:hover {
-  color: var(--pm-accent);
+  color: var(--yz-accent);
   text-decoration: underline;
 }
 .crumb-link:focus-visible {
-  outline: 2px solid var(--pm-accent);
+  outline: 2px solid var(--yz-accent);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--yz-radius-control);
 }
 .pd-title-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--pm-gap-10);
-}
-.pd-title-row h2 {
-  margin: 0;
+  gap: 0.625rem;
 }
 .pd-desc {
-  margin: var(--pm-gap-6) 0 0;
-  font-size: var(--pm-text-body);
+  margin: 0.375rem 0 0;
+  font-size: var(--yz-text-body);
   line-height: 1.6;
-  color: var(--pm-ink-faint);
+  color: var(--yz-ink-faint);
   max-width: 72ch;
 }
-.pd-tabs :deep(.n-tabs-nav) {
-  border-bottom: 1px solid var(--pm-line);
-}
-.pd-tabs :deep(.n-tabs-tab) {
-  padding-bottom: var(--pm-gap-10);
-  font-weight: 500;
-}
-.pd-tabs :deep(.n-tabs-tab--active) {
-  font-weight: 600;
-}
 .pd-body {
-  margin-top: var(--pm-gap-16);
-}
-.pd-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-12);
-}
-.pd-section-head .pm-section-title {
-  margin: 0;
-}
-.pd-section {
-  margin-top: var(--pm-gap-24);
-  padding-top: var(--pm-gap-20);
-  border-top: 1px solid var(--pm-line-soft);
-}
-.result-cell {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.prio-badge {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: var(--pm-text-micro);
-  font-weight: 600;
-  line-height: 1;
+  margin-top: 1rem;
 }
 </style>

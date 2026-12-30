@@ -16,7 +16,7 @@
         <header class="bl-col-head">
           <span class="bl-col-no" aria-hidden="true">{{ STATUSES.indexOf(col) + 1 }}</span>
           <h3 class="bl-col-name">{{ col }}</h3>
-          <span class="bl-col-count" :title="`${col}：${board[col].length} 张卡片`">
+          <span class="bl-col-count tabular-nums" :title="`${col}：${board[col].length} 张卡片`">
             {{ board[col].length }}
           </span>
           <button
@@ -27,7 +27,8 @@
             :aria-label="onlyCol === col ? '显示全部列' : `只看「${col}」这一列`"
             @click="onlyCol = onlyCol === col ? null : col"
           >
-            ⋯
+            <LucideMaximize2 v-if="onlyCol !== col" :size="14" aria-hidden="true" />
+            <LucideMinimize2 v-else :size="14" aria-hidden="true" />
           </button>
         </header>
 
@@ -68,7 +69,8 @@
              「测试了几次 / 修复时长 / 返工周期」这些口径弄脏。 -->
         <footer v-if="!isTerminal(col)" class="bl-col-foot">
           <button type="button" class="bl-add" :aria-label="`在「${col}」新增卡片`" @click="emit('add', col)">
-            ＋ 添加卡片
+            <LucidePlus :size="14" aria-hidden="true" />
+            添加卡片
           </button>
         </footer>
       </section>
@@ -79,6 +81,7 @@
 <script setup>
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
+import { LucideMaximize2, LucideMinimize2, LucidePlus } from '@lucide/vue'
 import { notify } from '../../feedback.js'
 import { FOLLOW_UP_STATUSES, canTransition, nextTransitions } from '../../followUpState.js'
 import { enterList, flipFrom } from '../../motion.js'
@@ -103,7 +106,7 @@ function isTerminal(status) {
   return nextTransitions(status).length === 0
 }
 
-/** 「只看这一列」：列头 ⋯ 打开的聚焦态 */
+/** 「只看这一列」：列头的聚焦按钮 */
 const onlyCol = ref(null)
 /** 列表重建版本：拖拽后 SortableJS 搬过真实 DOM 节点，vdom 不知情，
  *  换 key 让 Vue 整列重画，避免同一张卡在两列各出现一份 */
@@ -190,7 +193,7 @@ const shownColumns = computed(() =>
 /**
  * 拖拽结束：先按服务端数据重排（清掉 SortableJS 的 DOM 残局），再决定要不要发命令。
  *
- * 动效上补一段 FLIP：`epoch++` 让整列换 key 重挂载，SortableJS 自己的 150ms 补间
+ * 动效上补一段 FLIP：`epoch ++` 让整列换 key 重挂载，SortableJS 自己的 150ms 补间
  * 随旧节点一起销毁 —— 卡片和它挤开的邻居都是「瞬移」到新位置的。
  * 这里在重挂载**之前**记下所有卡片的位置，重挂载之后用 transform 从旧位置滑过去，
  * 视觉上就是一次连续的列内重排（见 motion.js 的 flipFrom）。
@@ -237,3 +240,210 @@ function onDragEnd(e) {
   })
 }
 </script>
+
+<style scoped>
+.bl-board-wrap {
+  min-width: 0;
+}
+
+/* 桌面优先：4 列等宽铺满可视区，不出现「第 4 列被切一半 + 横向大滚动条」。
+ * 宽度实在放不下（<1180px 含侧栏）时退回横向滚动的 flex。 */
+.bl-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+@media (max-width: 1180px) {
+  .bl-board {
+    display: flex;
+    overflow-x: auto;
+  }
+}
+/* 只看一列：这一列铺满整行（否则单列只占 1/4 宽、右边全空，像页面坏了） */
+.bl-board--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1180px) {
+  .bl-board--single .bl-col {
+    flex: 1 1 auto;
+  }
+}
+
+/* 列：panel 表面（比页面地亮一档），卡片再亮一档 —— 靠底色深浅分层，不靠内阴影。
+ * 数据表面不透明（Glass Boundary Rule）：背后是几百行卡片，玻璃会持续重绘。 */
+.bl-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+  width: 100%;
+  padding: 0.625rem;
+  background: var(--yz-panel);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-panel);
+}
+@media (max-width: 1180px) {
+  .bl-col {
+    flex: 0 0 16.5rem;
+  }
+}
+
+.bl-col-head {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 1.75rem;
+  padding: 0 0.25rem;
+}
+
+/* 序号徽章：列的「第几步」，与表格分组头的序号同一套样式 */
+.bl-col-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--yz-line);
+  border-radius: 0.25rem;
+  background: var(--yz-card);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-micro);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-col-name {
+  margin: 0;
+  color: var(--yz-ink);
+  font-size: var(--yz-text-body);
+  font-weight: 600;
+}
+
+.bl-col-count {
+  padding: 0 0.375rem;
+  border: 1px solid var(--yz-line-subtle);
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-card);
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  line-height: 1.375rem;
+}
+
+.bl-col-more {
+  display: inline-grid;
+  place-items: center;
+  margin-left: auto;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--yz-radius-control);
+  background: transparent;
+  color: var(--yz-ink-ghost);
+  cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
+}
+.bl-col-more:hover {
+  background: var(--yz-card);
+  color: var(--yz-ink);
+}
+.bl-col-more[aria-pressed='true'] {
+  background: var(--yz-selection-bg);
+  color: var(--yz-selection-text);
+}
+
+.bl-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  border-radius: var(--yz-radius-control);
+}
+.bl-cards--empty::after {
+  content: '把卡片拖到这里，或点下方「添加卡片」';
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.5rem;
+  padding: 0.5rem;
+  border: 1px dashed var(--yz-line-strong);
+  border-radius: var(--yz-radius-control);
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  text-align: center;
+}
+
+.bl-col-foot {
+  padding-top: 0.25rem;
+}
+
+.bl-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: var(--yz-radius-control);
+  background: transparent;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
+}
+.bl-add:hover {
+  background: var(--yz-card);
+  color: var(--yz-ink);
+}
+
+.bl-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.bl-tools-spacer {
+  flex: 1;
+}
+
+.bl-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: var(--yz-control-h);
+  padding: 0 0.625rem;
+  border: 1px solid var(--yz-line-strong);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-card);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    border-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
+}
+.bl-tool-btn:hover {
+  background: var(--yz-hover);
+  border-color: var(--yz-line-emphasis);
+  color: var(--yz-ink);
+}
+.bl-tool-btn--on {
+  background: var(--yz-selection-bg);
+  border-color: var(--yz-selection-border);
+  color: var(--yz-selection-text);
+}
+</style>

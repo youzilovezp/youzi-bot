@@ -73,26 +73,26 @@ def login(page, username: str, password: str) -> None:
 
 def toast_text(page) -> str:
     return " | ".join(
-        m.inner_text().replace("\n", " ") for m in page.locator(".n-message").all()
+        m.inner_text().replace("\n", " ") for m in page.locator("li.yz-toast").all()
     )
 
 
 def close_modals(page) -> None:
     """关掉可能残留的 modal（遮罩会拦截点击）。"""
     for _ in range(4):
-        if page.locator(".n-modal-container").count() == 0:
+        if page.locator(".yz-modal").count() == 0:
             return
         # 先试 Escape（n-modal 的 mask-closable=false 时 Escape 仍然有效）
         page.keyboard.press("Escape")
         page.wait_for_timeout(400)
-        if page.locator(".n-modal-container").count() == 0:
+        if page.locator(".yz-modal").count() == 0:
             return
         # 不行就点「取消」按钮
-        cancel = page.locator(".n-modal-container button", has_text="取消")
+        cancel = page.locator(".yz-modal button", has_text="取消")
         if cancel.count():
             cancel.first.click()
         else:
-            page.locator(".n-modal-container").first.click(
+            page.locator(".yz-modal").first.click(
                 position={"x": 5, "y": 5}, force=True
             )
         page.wait_for_timeout(400)
@@ -136,7 +136,7 @@ def main() -> int:
         ok(page.locator("h2", has_text="人员").count() >= 1, "人员页有标题")
         # 菜单里也有入口
         ok(
-            page.locator(".n-menu-item-content", has_text="人员").count() >= 1,
+            page.locator(".yz-nav-item", has_text="人员").count() >= 1,
             "主导航有「人员」入口",
         )
 
@@ -152,9 +152,9 @@ def main() -> int:
         # 角色选 qa（角色文案 2026-12-24 改造后是「测试」，旧文案「验收」已不存在）
         page.locator('[aria-label="新建角色"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-base-select-option", has_text="测试").first.click()
+        page.locator('[role=option]', has_text="测试").first.click()
         page.wait_for_timeout(200)
-        page.locator(".n-modal button", has_text="开好账号").first.click()
+        page.locator('[role=dialog] button', has_text="开好账号").first.click()
         page.wait_for_timeout(1200)
 
         ok("已建好账号" in toast_text(page), f"建号成功提示（{toast_text(page)}）")
@@ -198,9 +198,9 @@ def main() -> int:
         page.wait_for_timeout(400)
         page.locator('[aria-label="修改角色"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-base-select-option", has_text="研发").first.click()
+        page.locator('[role=option]', has_text="研发").first.click()
         page.wait_for_timeout(200)
-        page.locator(".n-modal button", has_text="保存").first.click()
+        page.locator('[role=dialog] button', has_text="保存").first.click()
         page.wait_for_timeout(1200)
 
         ok("已保存" in toast_text(page), f"改角色成功提示（{toast_text(page)}）")
@@ -218,7 +218,7 @@ def main() -> int:
         ok(prefill == new_feishu, f"改信息弹窗预填了当前 open_id（{prefill}）")
         # 清空 = 解绑
         page.locator("#edit-feishu").fill("")
-        page.locator(".n-modal button", has_text="保存").first.click()
+        page.locator('[role=dialog] button', has_text="保存").first.click()
         page.wait_for_timeout(1200)
         rows = api("/api/admin/users?include_inactive=true", cookie)
         found = next((r for r in rows if r["username"] == new_username), None)
@@ -237,7 +237,7 @@ def main() -> int:
         row.locator("button", has_text="改信息").click()
         page.wait_for_timeout(400)
         page.locator("#edit-feishu").fill(new_feishu)
-        page.locator(".n-modal button", has_text="保存").first.click()
+        page.locator('[role=dialog] button', has_text="保存").first.click()
         page.wait_for_timeout(1200)
         rows = api("/api/admin/users?include_inactive=true", cookie)
         found = next((r for r in rows if r["username"] == new_username), None)
@@ -253,8 +253,8 @@ def main() -> int:
         row.locator("button", has_text="停用").click()
         page.wait_for_timeout(500)
         # 确认弹窗
-        ok(page.locator(".n-dialog").count() >= 1, "停用有确认弹窗")
-        page.locator(".n-dialog button", has_text="停用").last.click()
+        ok(page.locator('[role=alertdialog]').count() >= 1, "停用有确认弹窗")
+        page.locator('[role=alertdialog] button', has_text="停用").last.click()
         page.wait_for_timeout(1200)
 
         rows = api("/api/admin/users?include_inactive=true", cookie)
@@ -289,7 +289,7 @@ def main() -> int:
         row = page.locator("tr", has=page.locator("td", has_text=new_username)).first
         row.locator("button", has_text="启用").click()
         page.wait_for_timeout(500)
-        page.locator(".n-dialog button", has_text="启用").last.click()
+        page.locator('[role=alertdialog] button', has_text="启用").last.click()
         page.wait_for_timeout(1200)
 
         rows = api("/api/admin/users?include_inactive=true", cookie)
@@ -303,7 +303,7 @@ def main() -> int:
         row.locator("button", has_text="重置密码").click()
         page.wait_for_timeout(400)
         page.locator("#reset-password").fill("resetpass456")
-        page.locator(".n-modal button", has_text="重置密码").first.click()
+        page.locator('[role=dialog] button', has_text="重置密码").first.click()
         page.wait_for_timeout(1200)
 
         ok("已重置" in toast_text(page), f"重置密码成功提示（{toast_text(page)}）")
@@ -327,7 +327,7 @@ def main() -> int:
         # 菜单里不该有「人员」入口
         page6.goto(f"{UI}/projects")
         page6.wait_for_timeout(1200)
-        menu_items = [t.strip() for t in page6.locator(".n-menu-item-content").all_inner_texts()]
+        menu_items = [t.strip() for t in page6.locator(".yz-nav-item").all_inner_texts()]
         ok("人员" not in menu_items, f"PM 侧栏没有「人员」入口（{menu_items}）")
         # 直接敲地址进页面，也只看到权限提示，看不到「新建账号」
         page6.goto(f"{UI}/users")

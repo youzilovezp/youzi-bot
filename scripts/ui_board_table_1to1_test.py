@@ -123,9 +123,9 @@ def main() -> int:
         print("\n### 3. 表格配置存在同一个 table_id 上")
         page.goto(f"{UI}/board?project={pa}&view=table")
         page.wait_for_timeout(2000)
-        page.locator('.n-select[aria-label="分组方式"]').click()
+        page.locator('[role="combobox"][aria-label="分组方式"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-base-select-option:visible", has_text="不分组").first.click()
+        page.locator('[role=option]:visible', has_text="不分组").first.click()
         page.wait_for_timeout(1200)  # 等 400ms debounce 落库
         saved = api(f"/api/projects/{pa}/table", ADMIN)
         ok(saved["id"] == t_a["id"], "改配置后 table_id 不变（还是那一张表格）")
@@ -134,7 +134,7 @@ def main() -> int:
 
         page.reload()
         page.wait_for_timeout(2000)
-        val = page.locator('.n-select[aria-label="分组方式"]').inner_text()
+        val = page.locator('[role="combobox"][aria-label="分组方式"]').inner_text()
         ok("不分组" in val, f"刷新后表格保留自己的配置（{val.strip()}）")
         ok(api(f"/api/projects/{pa}/table", ADMIN)["id"] == t_a["id"], "刷新后表格 id 依然不变")
 

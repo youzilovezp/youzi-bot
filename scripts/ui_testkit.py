@@ -406,8 +406,13 @@ def switch_to(page, who: str, accounts: dict | None = None) -> None:
 
 
 def toast_text(page) -> str:
+    """读当前所有吐司的文本。
+
+    2026-12-30：naive-ui 的 `.n-message` 换成 Reka Toast 的 `li.yz-toast`
+    （ToastRoot 默认渲染成 <li>，class 是 yz-toast yz-toast--{status}）。
+    """
     return " | ".join(
-        m.inner_text().replace("\n", " ") for m in page.locator(".n-message").all()
+        m.inner_text().replace("\n", " ") for m in page.locator("li.yz-toast").all()
     )
 
 
@@ -540,10 +545,13 @@ def label_has(page, selector: str, concept: str) -> bool:
 def click_option(page, concept: str, last: bool = True) -> str:
     """在下拉里点某个概念对应的选项，返回命中的别名。
 
+    2026-12-30：naive-ui 的 `.n-base-select-option` 换成 Reka 的
+    `[role='option']`（YzSelect 的选项根元素就是 role=option）。
+
     找不到就抛 AssertionError —— 明确失败比静默点错选项好。
     """
     for alias in WORDING_ALIASES.get(concept, (concept,)):
-        loc = page.locator(f'.n-base-select-option:has-text("{alias}")')
+        loc = page.locator(f'[role="option"]:has-text("{alias}")')
         if loc.count() > 0:
             (loc.last if last else loc.first).click()
             return alias
@@ -553,7 +561,9 @@ def click_option(page, concept: str, last: bool = True) -> str:
 # ---------------------------------------------------------------------------
 # 滚动位置还原
 # ---------------------------------------------------------------------------
-SCROLL_CONTAINER = "[data-scroll-container] .n-layout-scroll-container"
+# 2026-12-30：新外壳里 `[data-scroll-container]` 本身就是带 overflow:auto 的那个
+# （`.yz-shell__scroll`），不再有 naive-ui 的 `.n-layout-scroll-container` 内层。
+SCROLL_CONTAINER = "[data-scroll-container]"
 
 
 def scroll_top_text(page) -> str | None:
@@ -565,6 +575,11 @@ def scroll_top_text(page) -> str | None:
     位置是对的，数值变了。
 
     所以判断「位置还原了没有」要看视口顶部的内容，不能只看数值。
+
+    2026-12-30：新原语里大量内联 SVG（图标、select 箭头）都是**无文字的叶子
+    节点**，且比文字更靠上 —— 原实现把 `<path>` 当成「视口顶行」，返回空串，
+    断言 `top_before != ""` 直接挂。所以现在跳过 SVG 命名空间、只认
+    有非空文字的叶子元素。
     """
     try:
         return page.evaluate(
@@ -573,14 +588,18 @@ def scroll_top_text(page) -> str | None:
               if(!e) return null;
               const top=e.getBoundingClientRect().top;
               let best=null,bestD=Infinity;
+              const SVG_NS='http://www.w3.org/2000/svg';
               for(const n of e.querySelectorAll('*')){
+                if(n.namespaceURI===SVG_NS) continue;   // 图标不是「内容」
                 const r=n.getBoundingClientRect();
                 if(r.height===0||r.width===0) continue;
-                if(n.children.length) continue;      // 只看叶子节点
+                if(n.children.length) continue;          // 只看叶子节点
+                const txt=(n.textContent||'').replace(/\\s+/g,' ').trim();
+                if(!txt) continue;                       // 空文字的叶子不算内容
                 const d=r.top-top;
                 if(d>=-2&&d<bestD){bestD=d;best=n;}
               }
-              return best?best.innerText.replace(/\\s+/g,' ').trim():null;
+              return best?best.textContent.replace(/\\s+/g,' ').trim():null;
             }""",
             SCROLL_CONTAINER,
         )
@@ -644,3 +663,131 @@ def wait_scroll_top(page, want: str | None, timeout_ms: int = 8000) -> tuple[int
             return scroll_top, top
         page.wait_for_timeout(200)
 
+
+
+# ---------------------------------------------------------------------------
+# 日期选择（2026-12-30：n-date-picker 的 input 没了）
+# ---------------------------------------------------------------------------
+# YzDatePicker 的触发器是 <button class="yz-date__trigger">，面板是 Reka 日历
+# （Portal 里），**没有可 fill 的文本输入框** —— 旧脚本里
+# `.ov-ms-date input` / `.corr-datetime input` / `.fu-due input` 这类断言全部失效。
+# 日格上有 `data-value` 与 `data-reka-calendar-cell-trigger`。
+# **data-value 的格式随模式变**：date 模式是 'YYYY-MM-DD'，datetime 模式是
+# 'YYYY-MM-DDTHH:mm:ss'（带当前时分秒）。所以定位一律用**前缀匹配**
+# `[data-value^="YYYY-MM-DD"]`，精确匹配在 datetime 模式下必然落空
+# （实测踩过：报「日历里找不到 2026-12-18 这一格」）。
+# 月份标题是 `.yz-cal__heading`（形如「2026年12月」），
+# 翻月按钮是 `.yz-cal__nav`（aria-label 上一月 / 下一月）。
+def pick_date(page, trigger, ymd: str, *, timeout_ms: int = 6000) -> None:
+    """打开 trigger 指向的日期选择器，翻到 ymd 所在月并点那一天。
+
+    trigger 是 Playwright Locator（指向 .yz-date__trigger 或包着它的元素）。
+    ymd 形如 '2026-12-31'。
+
+    翻月而不是直接点：Reka 的 CalendarRoot 默认不显示其它月份的日期
+    （`disableDaysOutsideCurrentView`），跨月必须先翻。
+    最多翻 24 次 —— 超出就是选错了元素或日期写错了，明确失败比死等好。
+    """
+    trigger.first.click()
+    page.wait_for_selector(".yz-cal__heading", timeout=timeout_ms)
+    year, month, day = (int(x) for x in ymd.split("-"))
+    want = f"{year}年{month}月"
+
+    for _ in range(24):
+        heading = page.locator(".yz-cal__heading").first.inner_text().replace(" ", "")
+        if heading == want:
+            break
+        # heading 形如「2026年12月」；比较年月大小决定翻哪个方向
+        cur_y = int(heading.split("年")[0])
+        cur_m = int(heading.split("年")[1].rstrip("月"))
+        forward = (cur_y, cur_m) < (year, month)
+        page.locator(
+            '.yz-cal__nav[aria-label="下一月"]' if forward else '.yz-cal__nav[aria-label="上一月"]'
+        ).first.click()
+        page.wait_for_timeout(150)
+    else:
+        raise AssertionError(f"翻了 24 个月还没到 {want}（当前 {heading}）")
+
+    cell = page.locator(
+        f'[data-reka-calendar-cell-trigger][data-value^="{ymd}"]:not([data-outside-view])'
+    )
+    if not cell.count():
+        raise AssertionError(f"日历里找不到 {ymd} 这一格")
+    cell.first.click()
+    page.wait_for_timeout(250)
+    # 面板不一定自动收（datetime 模式要等「确定」），按 Esc 收掉，
+    # 免得它盖住后面的按钮。
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+
+
+def date_trigger_text(page, selector: str) -> str:
+    """读日期选择器触发器上显示的文字（判断当前选中的日期）。"""
+    return page.locator(selector).first.inner_text().strip()
+
+
+def pick_datetime(page, trigger, ymd_hm: str, *, timeout_ms: int = 6000) -> None:
+    """datetime 模式：点 trigger → 选日期 → 填时分 → 点「确定」。
+
+    ymd_hm 形如 '2026-12-18 09:15'。`pick_date` 末尾会按 Esc 收面板，
+    但 datetime 模式的时间是**在面板里填的**，所以这里不用它，
+    自己点完日格后填 `.yz-date__time-input`（第一个是小时，第二个是分钟）
+    再点 `.yz-date__time-apply`。
+    """
+    ymd, hm = ymd_hm.split(" ")
+    hour, minute = hm.split(":")
+    trigger.first.click()
+    page.wait_for_selector(".yz-cal__heading", timeout=timeout_ms)
+    year, month, day = (int(x) for x in ymd.split("-"))
+    want = f"{year}年{month}月"
+
+    for _ in range(24):
+        heading = page.locator(".yz-cal__heading").first.inner_text().replace(" ", "")
+        if heading == want:
+            break
+        cur_y = int(heading.split("年")[0])
+        cur_m = int(heading.split("年")[1].rstrip("月"))
+        forward = (cur_y, cur_m) < (year, month)
+        page.locator(
+            '.yz-cal__nav[aria-label="下一月"]' if forward else '.yz-cal__nav[aria-label="上一月"]'
+        ).first.click()
+        page.wait_for_timeout(150)
+    else:
+        raise AssertionError(f"翻了 24 个月还没到 {want}（当前 {heading}）")
+
+    cell = page.locator(
+        f'[data-reka-calendar-cell-trigger][data-value^="{ymd}"]:not([data-outside-view])'
+    )
+    if not cell.count():
+        raise AssertionError(f"日历里找不到 {ymd} 这一格")
+    cell.first.click()
+    page.wait_for_timeout(200)
+
+    # 时间输入框在面板底部（CalendarRoot 之后），点完日格才会渲染出来
+    inputs = page.locator(".yz-date__time-input")
+    if inputs.count() >= 2:
+        inputs.nth(0).fill(str(int(hour)))
+        inputs.nth(1).fill(str(int(minute)))
+        page.locator(".yz-date__time-apply").first.click()
+    page.wait_for_timeout(250)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(150)
+
+
+# ---------------------------------------------------------------------------
+# 读下拉触发器上的文字（2026-12-30：filterable 的触发器是 <input>）
+# ---------------------------------------------------------------------------
+# YzSelect 有两条渲染路径，触发器元素不同：
+#   - 不可筛选：`<button role="combobox" class="yz-select__trigger">`，
+#     选中项文字在 innerText（`.yz-select__label`）。
+#   - 可筛选（filterable）：`<input role="combobox" class="yz-select__search">`，
+#     选中值在 **value 属性**里；`innerText` 对 <input> 恒为空。
+# 所以不能一律 `inner_text()` —— filterable 的下拉会读到空串。
+def select_text(locator) -> str:
+    """读一个 YzSelect 触发器当前显示的文字（两种渲染路径都认）。"""
+    return locator.first.evaluate(
+        """el => {
+            if (el.tagName === 'INPUT') return (el.value || '').trim()
+            return (el.innerText || '').trim()
+        }"""
+    )

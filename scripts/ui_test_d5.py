@@ -14,9 +14,9 @@ UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
 
 def menu_groups(pg):
     return pg.evaluate(
-        """() => [...document.querySelectorAll('.n-menu-item-group')].map(g => ({
-            title: ((g.querySelector('.n-menu-item-group-title') || {}).innerText || '').trim(),
-            items: [...g.querySelectorAll('.n-menu-item-content')].map(e => e.innerText.trim()),
+        """() => [...document.querySelectorAll('.yz-sider__group')].map(g => ({
+            title: ((g.querySelector('.yz-sider__group-title') || {}).innerText || '').trim(),
+            items: [...g.querySelectorAll('.yz-nav-item')].map(e => e.innerText.trim()),
         }))"""
     )
 
@@ -24,7 +24,7 @@ def menu_groups(pg):
 def selected(pg):
     return [
         e.inner_text().strip()
-        for e in pg.locator(".n-menu-item-content--selected").all()
+        for e in pg.locator(".yz-nav-item--active").all()
     ]
 
 
@@ -76,7 +76,7 @@ def main():
         M.ok("页面不存在" in main_txt, "未知路由渲染「页面不存在」态")
         M.ok(pg.locator("#page-title").inner_text().strip() == "页面不存在", "未知路由有页面标题")
         M.ok("页面不存在" in pg.title(), f"document.title 是页面不存在（{pg.title()}）")
-        M.ok(pg.locator(".n-menu-item-content--selected").count() == 0, "未知路由侧栏不高亮任何项")
+        M.ok(pg.locator(".yz-nav-item--active").count() == 0, "未知路由侧栏不高亮任何项")
 
         # 4. 从「页面不存在」页能走回正常页面
         # 按钮在 NotFound 页上，回首页（首页 = /board）。

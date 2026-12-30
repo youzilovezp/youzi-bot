@@ -33,6 +33,7 @@ from ui_testkit import (  # noqa: E402
     ok,
     passed,
     seed_path,
+    select_text,
     set_accounts,
     suppress_onboarding,
 )
@@ -118,7 +119,9 @@ def main() -> int:
         ok("登录页小屏下横向滚动" not in body_text, "别的需求的缺陷被筛掉了")
 
         # 筛选框里应该显示当前选中的需求（不能一片空白）
-        sel_text = page.locator(".defect-filter-requirement").inner_text()
+        # 2026-12-30：需求筛选器是可筛选的 YzSelect —— 它的触发器是 <input>，
+        # 选中值在 value 属性里（innerText 对 <input> 恒为空），要用 select_text 读。
+        sel_text = select_text(page.locator(".defect-filter-requirement [role=combobox]"))
         ok(f"带缺陷的需求-{TAG}" in sel_text, f"需求筛选框显示当前需求（实际「{sel_text.strip()}」）")
 
         print("\n### 5. 需求列表里的「缺陷 2」是同一个入口")

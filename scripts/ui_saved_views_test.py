@@ -65,18 +65,22 @@ def main() -> int:
             print("\n没有「保存视图」入口，后面的步骤没法做。")
             return 1
 
-        trigger.first.click()
-        page.wait_for_timeout(1000)
-        ok(page.locator(".sv-panel").count() > 0, "面板打开了")
-
         # ---------------------------------------------------------------
         print("\n### 2. 填关键词 + 保存")
         # ---------------------------------------------------------------
+        # 顺序是「先调筛选，再开面板存」—— 真实用户就是这么做的。
+        # 2026-12-30 换 Reka 后 popover 的 DismissableLayer 在 focusout 时就会关：
+        # 先开面板再去填看板搜索框，焦点一动面板就没了（旧 naive popover 只认
+        # clickoutside，Playwright 的 fill() 不派发点击所以侥幸没关）。
         search = page.locator('input[aria-label="搜索卡片"]')
         ok(search.count() > 0, "看板有搜索框")
         keyword = f"关键词{TAG}"
         search.first.fill(keyword)
         page.wait_for_timeout(900)
+
+        trigger.first.click()
+        page.wait_for_timeout(1000)
+        ok(page.locator(".sv-panel").count() > 0, "面板打开了")
 
         name_input = page.locator('input[aria-label="保存视图名称"]')
         ok(name_input.count() > 0, "面板里有视图名称输入框")
@@ -112,6 +116,11 @@ def main() -> int:
             page.locator('input[aria-label="搜索卡片"]').first.input_value() == "",
             "先清空搜索词",
         )
+        # 清搜索框时焦点离开面板 → popover 收起（同第 2 步：Reka 的
+        # DismissableLayer 在 focusout 就关）。改完筛选再重新打开面板点视图。
+        if page.locator(".sv-panel").count() == 0:
+            page.locator(".sv-trigger").first.click()
+            page.wait_for_timeout(1000)
 
         apply_btn = page.locator(".sv-item", has_text=view_name).locator(".sv-apply")
         ok(apply_btn.count() > 0, "视图有可点击的应用按钮")
@@ -140,7 +149,7 @@ def main() -> int:
             return 1
         shared_name = f"共享视图-{TAG}"
         name_input.first.fill(shared_name)
-        cb = page.locator(".sv-save .n-checkbox")
+        cb = page.locator(".sv-save .yz-check")
         if cb.count():
             cb.first.click()
             page.wait_for_timeout(300)

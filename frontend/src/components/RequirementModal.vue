@@ -1,41 +1,44 @@
 <template>
   <!-- 新建 / 编辑需求：需求名称 + 需求自带的文档（链接或上传文件，可选）+ 状态。
        需求与需求文档一对一：在这里填写的文档专属于这条需求，不再从文档池里选。 -->
-  <n-modal
+  <YzModal
     :show="show"
     :mask-closable="false"
     :close-on-esc="!submitting"
-    preset="card"
-    :bordered="false"
     :title="isEdit ? '编辑需求' : '新建需求'"
-    class="pm-modal"
-    :style="{ width: 'min(560px, 94vw)' }"
+    description="需求与它的需求文档一对一；文档可贴链接或上传文件。"
+    width="min(560px, 94vw)"
+    initial-focus="#req-title"
     @update:show="onUpdateShow"
   >
-    <div class="field-row">
-      <label class="field-label field-label--required" for="req-title">需求名称</label>
-      <n-input
-        :input-props="{ id: 'req-title', maxlength: 200, 'aria-required': 'true' }"
-        v-model:value="form.title"
+    <div class="yz-field-row">
+      <label class="yz-field-label yz-field-label--required" for="req-title">需求名称</label>
+      <YzInput
+        id="req-title"
+        v-model="form.title"
+        :maxlength="200"
+        aria-required="true"
+        :status="formError ? 'error' : undefined"
         placeholder="如：登录模块"
-        autofocus
-        @update:value="formError = ''"
+        @update:model-value="formError = ''"
       />
     </div>
 
-    <div class="field-row">
-      <span class="field-label">需求文档（可选，与需求一对一）</span>
-      <div class="req-doc-mode segmented" role="group" aria-label="文档方式">
+    <div class="yz-field-row">
+      <span class="yz-field-label">需求文档（可选，与需求一对一）</span>
+      <div class="yz-segment req-doc-mode" role="group" aria-label="文档方式">
         <button
           type="button"
-          :class="{ active: mode === 'link' }"
+          class="yz-segment__btn"
+          :aria-pressed="mode === 'link'"
           @click="switchMode('link')"
         >
           贴链接
         </button>
         <button
           type="button"
-          :class="{ active: mode === 'upload' }"
+          class="yz-segment__btn"
+          :aria-pressed="mode === 'upload'"
           @click="switchMode('upload')"
         >
           上传文件
@@ -43,15 +46,14 @@
       </div>
 
       <template v-if="mode === 'link'">
-        <n-input
+        <YzInput
           aria-label="需求文档链接"
-          v-model:value="form.doc_url"
+          v-model="form.doc_url"
           placeholder="粘贴飞书/文档链接（不填则暂不关联文档）"
           clearable
-          class="req-doc-input"
-          @update:value="formError = ''"
+          @update:model-value="formError = ''"
         />
-        <p v-if="isEdit && originalDocUrl && !form.doc_url" class="note req-doc-hint">
+        <p v-if="isEdit && originalDocUrl && !form.doc_url" class="yz-field-hint">
           留空保存将移除这条需求当前的需求文档。
         </p>
       </template>
@@ -64,47 +66,53 @@
             aria-label="需求文档文件"
             @change="onPickFile"
           />
-          <span class="note">{{ pickedFileName || (originalFileName ? `当前：${originalFileName}（重新选择即替换）` : '未选择文件（可不传）') }}</span>
+          <span class="yz-note yz-note--inline">
+            {{
+              pickedFileName ||
+              (originalFileName ? `当前：${originalFileName}（重新选择即替换）` : '未选择文件（可不传）')
+            }}
+          </span>
         </div>
       </template>
 
       <div class="req-version-row">
-        <span class="field-label field-label--optional">版本号</span>
-        <n-input
-          aria-label="需求文档版本"
-          v-model:value="form.doc_version"
-          placeholder="如 v1.0"
-          clearable
-          class="req-version-input"
-        />
+        <label class="yz-field-label" for="req-doc-version">版本号</label>
+        <div class="req-version-input">
+          <YzInput
+            id="req-doc-version"
+            aria-label="需求文档版本"
+            v-model="form.doc_version"
+            placeholder="如 v1.0"
+            clearable
+          />
+        </div>
       </div>
     </div>
 
-    <div v-if="isEdit" class="field-row">
-      <span class="field-label">需求状态</span>
-      <n-select
-        aria-label="需求状态"
-        v-model:value="form.status"
-        :options="statusOptions"
-      />
+    <div v-if="isEdit" class="yz-field-row">
+      <span class="yz-field-label">需求状态</span>
+      <YzSelect aria-label="需求状态" v-model="form.status" :options="statusOptions" />
     </div>
 
-    <p v-if="formError" class="field-error" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="yz-field__error" role="alert">{{ formError }}</p>
+
     <template #footer>
-      <div class="field-actions">
-        <n-button :disabled="submitting" @click="onUpdateShow(false)">取消</n-button>
-        <n-button type="primary" :loading="submitting" :disabled="submitting" @click="submit">
-          {{ isEdit ? '保存' : '新建需求' }}
-        </n-button>
-      </div>
+      <YzButton :disabled="submitting" @click="onUpdateShow(false)">取消</YzButton>
+      <YzButton variant="primary" :loading="submitting" :disabled="submitting" @click="submit">
+        {{ isEdit ? '保存' : '新建需求' }}
+      </YzButton>
     </template>
-  </n-modal>
+  </YzModal>
 </template>
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import api from '../api/index.js'
 import { errorText } from '../feedback.js'
+import YzButton from './ui/YzButton.vue'
+import YzInput from './ui/YzInput.vue'
+import YzModal from './ui/YzModal.vue'
+import YzSelect from './ui/YzSelect.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -213,49 +221,37 @@ async function submit() {
 </script>
 
 <style scoped>
-.field-row {
-  margin: var(--pm-gap-10) 0;
-}
 .req-doc-mode {
-  display: inline-flex;
-  margin-bottom: var(--pm-gap-8);
-}
-.req-doc-mode button {
-  border: 1px solid var(--pm-line);
-  background: var(--pm-surface);
-  padding: 4px 12px;
-  font-size: var(--pm-text-caption);
-  cursor: pointer;
-}
-.req-doc-mode button.active {
-  border-color: var(--pm-accent);
-  color: var(--pm-accent-on-tint);
-  background: var(--pm-accent-subtle);
-}
-.req-doc-input {
-  margin-bottom: var(--pm-gap-8);
+  align-self: flex-start;
+  margin-bottom: 0.5rem;
 }
 .req-file-row {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-10);
   flex-wrap: wrap;
-  margin-bottom: var(--pm-gap-8);
+  gap: 0.625rem;
+  margin-bottom: 0.5rem;
+}
+/* 原生文件框：只给最小可用的外观，保留浏览器自己的「选择文件」按钮 */
+.req-file-input {
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
 }
 .req-version-row {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
 }
-.req-version-row .field-label {
+.req-version-row .yz-field-label {
   margin: 0;
   white-space: nowrap;
 }
 .req-version-input {
-  max-width: 260px;
+  max-width: 16.25rem;
+  flex: 1;
+  min-width: 0;
 }
-.req-doc-hint {
+.yz-note--inline {
   margin: 0;
-  font-size: var(--pm-text-caption);
 }
 </style>

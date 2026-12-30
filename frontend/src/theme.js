@@ -2,7 +2,7 @@
  * 主题（亮色 / 深色）管理。
  *
  * 为什么单独一个模块：深色不是「反色滤镜」，而是整套 token 换值
- * （见 styles/plane.css 的 .dark 块）。换值靠给 <html> 加一个 class，
+ * （见 styles/tokens.css 的 .dark 块）。换值靠给 <html> 加一个 class，
  * 所以这里只管三件事：
  *   1. 决定用哪个主题；
  *   2. 把决定落到 DOM 上（document.documentElement.classList）；
@@ -14,13 +14,13 @@
  *   'system'（跟随系统，默认）/ 'light' / 'dark'
  * 选 light/dark 就锁死，选 system 才跟随。
  *
- * **落地时机**：必须在 plane.css 加载之后、Vue 挂载之前跑一次，
+ * **落地时机**：必须在 tokens.css 加载之后、Vue 挂载之前跑一次，
  * 否则首屏会先闪一下亮色再切深色（FOUC）。main.js 里在 app.mount 前调
  * applyStoredTheme()，且脚本本身是同步的（不 await），保证不阻塞首屏。
  *
- * **与 naive-ui 的关系**：naive-ui 的主题覆盖值（planeTheme.js）是从
- * CSS 变量读真实色值再灌进去的，所以切主题时必须**重新计算**覆盖值，
- * 否则 naive-ui 的组件还是亮色配色。见 planeTheme.js 的 watchTheme()。
+ * **组件库不需要再喂值**：2026-12-30 之前要把 CSS 变量读出来灌进 naive-ui 的
+ * 主题覆盖层（planeTheme.js，已随换底座删除）。Reka UI 是无头的，样式全在
+ * tokens.css 与 app.css 里 —— 换 class 就够了，没有第二处要同步。
  */
 
 /** 存储键：localStorage 里放主题偏好。 */
@@ -73,11 +73,11 @@ export function resolveTheme(pref = storedTheme()) {
 /**
  * 把实际主题落到 DOM 上。
  *
- * 只切 class，不动 color-scheme —— plane.css 的 .dark 块里已经写了
+ * 只切 class，不动 color-scheme —— tokens.css 的 .dark 块里已经写了
  * `color-scheme: dark`，:root 里写了 `color-scheme: light`，
  * 由 CSS 自己管（native-ui 的表单控件、滚动条会跟着走）。
  *
- * 返回实际主题，调用方（planeTheme.js）需要据此重算 naive-ui 覆盖值。
+ * 返回实际主题（调用方多数只用它的副作用，即 class 已经切好了）。
  */
 export function applyTheme(theme) {
   const root = document.documentElement

@@ -1,400 +1,141 @@
 <template>
   <!-- 概览 Tab：看板状态 + 健康度 + 里程碑 + 阻塞 + 接手 -->
   <div v-if="data" class="ov-root">
-    <div class="ov-lead note">
+    <p class="yz-note ov-lead">
       项目健康度、里程碑、阻塞项与研发接手；看板状态在上方维护。
-    </div>
+    </p>
 
     <div class="ov-meta-bar">
       <div class="ov-meta-item">
-        <span class="field-label">看板状态（人工表态）</span>
-        <n-select
-          v-if="canSetStatus"
-          size="small"
-          class="ov-status-select"
-          :value="data.project.board_status"
-          :options="boardStatusOptions"
-          aria-label="看板状态"
-          :disabled="busy === 'boardStatus'"
-          @update:value="changeBoardStatus"
-        />
-        <span v-else class="bl-status" :class="boardStatusClass(data.project.board_status)">
-          {{ data.project.board_status || '暂无状态' }}
-        </span>
+        <span class="yz-field-label">看板状态（人工表态）</span>
+        <div v-if="canSetStatus" class="ov-status-select">
+          <YzSelect
+            aria-label="看板状态"
+            :model-value="data.project.board_status"
+            :options="boardStatusOptions"
+            :disabled="busy === 'boardStatus'"
+            @update:model-value="changeBoardStatus"
+          />
+        </div>
+        <BoardStatusPill v-else :status="data.project.board_status" />
       </div>
       <div class="ov-meta-item">
-        <span class="field-label">项目负责人</span>
-        <n-select
-          v-if="canSetOwner"
-          size="small"
-          class="ov-owner-select"
-          :value="data.project.pm_id"
-          :options="ownerOptions"
-          aria-label="项目负责人"
-          placeholder="默认是你自己"
-          filterable
-          :disabled="busy === 'owner'"
-          @update:value="changeOwner"
-        />
+        <span class="yz-field-label">项目负责人</span>
+        <div v-if="canSetOwner" class="ov-owner-select">
+          <YzSelect
+            aria-label="项目负责人"
+            :model-value="data.project.pm_id"
+            :options="ownerOptions"
+            placeholder="默认是你自己"
+            filterable
+            :disabled="busy === 'owner'"
+            @update:model-value="changeOwner"
+          />
+        </div>
         <span v-else class="ov-meta-text">{{ data.project.pm_name || '未指定' }}</span>
       </div>
     </div>
 
     <!-- 健康度信号：可排序的数值，不用颜色块 -->
-    <div class="kpi-strip health-grid">
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">高优先级问题没关</span>
-        <span class="kpi-value health-value" :class="{ 'health-value--danger': data.health.open_high_severity > 0 }">
+    <div class="yz-kpi-strip health-grid">
+      <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+        <span class="yz-kpi__label">高优先级问题没关</span>
+        <span
+          class="yz-kpi__value"
+          :class="{ 'yz-kpi__value--danger': data.health.open_high_severity > 0 }"
+        >
           {{ data.health.open_high_severity }}
         </span>
-        <span class="kpi-sub">未关的 P0 / P1 工单与缺陷</span>
+        <span class="yz-kpi__sub">未关的 P0 / P1 工单与缺陷</span>
       </div>
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">逾期里程碑</span>
-        <span class="kpi-value health-value" :class="{ 'health-value--warn': data.health.overdue_milestones > 0 }">
+      <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+        <span class="yz-kpi__label">逾期里程碑</span>
+        <span
+          class="yz-kpi__value"
+          :class="{ 'yz-kpi__value--warn': data.health.overdue_milestones > 0 }"
+        >
           {{ data.health.overdue_milestones }}
         </span>
-        <span class="kpi-sub">过了计划日期还没完成</span>
+        <span class="yz-kpi__sub">过了计划日期还没完成</span>
       </div>
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">停留天数</span>
-        <span class="kpi-value health-value">
+      <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+        <span class="yz-kpi__label">停留天数</span>
+        <span class="yz-kpi__value">
           {{ data.health.stay_days ?? '—' }}
-          <span v-if="isStalled(data.health.stay_days)" class="health-stalled">停滞</span>
+          <span v-if="isStalled(data.health.stay_days)" class="ov-stalled">停滞</span>
         </span>
-        <span class="kpi-sub">多久没动了</span>
+        <span class="yz-kpi__sub">多久没动了</span>
       </div>
     </div>
 
     <!-- 里程碑与阻塞项是度量口径的输入，小白第一眼看不出来为什么要填，
-         所以默认收起来；summary 上带数量，想看/要加的都还在一手之内。 -->
-    <details class="ov-fold" :open="msOpen" @toggle="msOpen = $event.target.open">
-      <summary class="ov-fold-head" :aria-expanded="msOpen ? 'true' : 'false'">
-        <span class="ov-fold-title">里程碑</span>
-        <span class="ov-fold-count tabular-nums">{{ data.milestones.length }}</span>
-        <span class="ov-fold-note">过期未完成的计入「逾期里程碑」</span>
-      </summary>
-      <div class="ov-fold-body">
-        <div class="inline-form">
-          <div>
-            <label class="field-label" for="ms-name">里程碑名</label>
-            <n-input
-              :input-props="{ id: 'ms-name' }"
-              v-model:value="msForm.name"
-              placeholder="如：接口联调完成"
-              class="ov-ms-name"
-              maxlength="200"
-            />
-          </div>
-          <div>
-            <span class="field-label">计划日期</span>
-            <n-date-picker
-              v-model:formatted-value="msForm.planned_at"
-              type="date"
-              value-format="yyyy-MM-dd"
-              placeholder="选择计划日期"
-              class="ov-ms-date"
-              clearable
-              aria-label="里程碑计划日期"
-            />
-          </div>
-          <n-button
-            type="primary"
-            :loading="busy === 'milestone'"
-            :disabled="busy === 'milestone'"
-            @click="submitMilestone"
-          >
-            加里程碑
-          </n-button>
-      </div>
-      <div class="table-panel">
-      <vxe-table
-        show-overflow="title"
-        :data="data.milestones"
-        :height="msHeight"
-        empty-text="还没有里程碑。填上面的表单加第一个。"
-      >
-        <vxe-column field="name" title="名称" min-width="180" />
-        <vxe-column field="status" title="状态" width="110">
-          <template #default="{ row }">
-            <span class="stage-pill" :class="`stage-pill--${row.status}`">
-              <i class="pm-dot" aria-hidden="true" />
-              {{ row.status }}
-            </span>
-          </template>
-        </vxe-column>
-        <vxe-column
-          field="planned_at"
-          title="计划"
-          width="130"
-          :formatter="({ cellValue }) => formatDate(cellValue)"
-        />
-        <vxe-column
-          field="actual_at"
-          title="实际"
-          width="130"
-          :formatter="({ cellValue }) => formatDate(cellValue)"
-        />
-        <vxe-column title="操作" width="176">
-          <template #default="{ row }">
-            <div class="action-cell">
-              <template v-if="canMaintain">
-                <n-button
-                  v-if="row.status === '未开始'"
-                  size="small"
-                  :disabled="busyId === row.id"
-                  @click="moveMilestone(row, '进行中')"
-                >
-                  开始
-                </n-button>
-                <template v-else-if="row.status === '进行中'">
-                  <n-button
-                    size="small"
-                    type="primary"
-                    :disabled="busyId === row.id"
-                    @click="moveMilestone(row, '已完成')"
-                  >
-                    完成
-                  </n-button>
-                  <n-button
-                    size="small"
-                    :disabled="busyId === row.id"
-                    @click="moveMilestone(row, '已延期')"
-                  >
-                    延期
-                  </n-button>
-                </template>
-                <template v-else-if="row.status === '已延期'">
-                  <n-button
-                    size="small"
-                    :disabled="busyId === row.id"
-                    @click="moveMilestone(row, '进行中')"
-                  >
-                    恢复
-                  </n-button>
-                  <n-button
-                    size="small"
-                    type="primary"
-                    :disabled="busyId === row.id"
-                    @click="moveMilestone(row, '已完成')"
-                  >
-                    完成
-                  </n-button>
-                </template>
-              </template>
-              <span v-if="row.status === '已完成'" class="note note--inline">已完成</span>
-            </div>
-          </template>
-        </vxe-column>
-      </vxe-table>
-      </div>
-      </div>
-    </details>
+         所以默认收起来（里程碑例外：它直接决定「逾期里程碑」这个数）；
+         summary 上带数量，想看/要加的都还在一手之内。 -->
+    <MilestoneFold
+      :milestones="data.milestones"
+      :can-maintain="canMaintain"
+      :busy="busy"
+      :busy-id="busyId"
+      @add="submitMilestone"
+      @move="moveMilestone"
+    />
 
-    <details class="ov-fold" :open="blkOpen" @toggle="blkOpen = $event.target.open">
-      <summary class="ov-fold-head" :aria-expanded="blkOpen ? 'true' : 'false'">
-        <span class="ov-fold-title">阻塞项</span>
-        <span class="ov-fold-count tabular-nums">{{ openBlockers }}</span>
-        <span class="ov-fold-note">尚未解决的阻塞，计入上方统计</span>
-      </summary>
-      <div class="ov-fold-body">
-        <div class="inline-form">
-          <div class="ov-blk-title-wrap">
-            <label class="field-label" for="blk-title">阻塞描述</label>
-            <n-input
-              :input-props="{ id: 'blk-title' }"
-              v-model:value="blkForm.title"
-              placeholder="卡在哪里"
-              maxlength="200"
-            />
-          </div>
-          <div>
-            <span class="field-label">级别</span>
-            <n-select
-              aria-label="级别"
-              v-model:value="blkForm.level"
-              :options="levelOptions"
-              class="ov-level-select"
-            />
-          </div>
-          <n-button
-            type="primary"
-            :loading="busy === 'blocker'"
-            :disabled="busy === 'blocker'"
-            @click="submitBlocker"
-          >
-            登记阻塞
-          </n-button>
-      </div>
-      <div class="table-panel">
-      <vxe-table
-        show-overflow="title"
-        :data="data.blockers"
-        :height="blkHeight"
-        empty-text="没有登记阻塞项。"
-      >
-        <vxe-column field="title" title="描述" min-width="200" />
-        <vxe-column field="level" title="级别" width="80" />
-        <vxe-column field="owner_name" title="负责人" width="110" />
-        <vxe-column
-          field="raised_at"
-          title="登记时间"
-          width="200"
-          :formatter="({ cellValue }) => formatDateTime(cellValue)"
-        />
-        <vxe-column title="操作" width="110">
-          <template #default="{ row }">
-            <div class="action-cell">
-              <n-button
-                v-if="!row.cleared_at"
-                size="small"
-                :disabled="busyId === row.id"
-                @click="clearBlocker(row)"
-              >
-                解除
-              </n-button>
-              <span v-else class="note note--inline">已解除</span>
-            </div>
-          </template>
-        </vxe-column>
-      </vxe-table>
-      </div>
-      </div>
-    </details>
+    <BlockerFold
+      :blockers="data.blockers"
+      :busy="busy"
+      :busy-id="busyId"
+      @add="submitBlocker"
+      @clear="clearBlocker"
+    />
 
-
-    <h4 class="pm-sub-title">谁在负责</h4>
-    <div class="inline-form">
-      <div>
-        <span class="field-label field-label--required">选人</span>
-        <n-select
-          aria-label="研发"
-          v-model:value="asgForm.dev_id"
-          :options="devOptions"
-          placeholder="选研发"
-          class="ov-dev-select"
-        />
-      </div>
-      <div>
-        <span class="field-label">担任角色</span>
-        <n-select
-          aria-label="角色"
-          v-model:value="asgForm.role"
-          :options="roleOptions"
-          class="ov-role-select"
-        />
-      </div>
-      <n-button
-        type="primary"
-        :loading="busy === 'assignment'"
-        :disabled="busy === 'assignment'"
-        @click="submitAssignment"
-      >
-        指派
-      </n-button>
-    </div>
-    <div class="table-panel">
-    <vxe-table
-      show-overflow="title"
-      :data="data.assignments"
-      :height="asgHeight"
-      empty-text="还没有指派。选一个人点「指派」，把他加进这个项目的负责人。"
-    >
-      <vxe-column field="dev_name" title="研发" width="120" />
-      <vxe-column field="role" title="担任" width="90" />
-      <vxe-column
-        field="assigned_at"
-        title="接手时间"
-        min-width="180"
-        :formatter="({ cellValue }) => formatDateTime(cellValue)"
-      />
-      <vxe-column
-        field="ended_at"
-        title="结束时间"
-        min-width="180"
-        :formatter="({ cellValue }) => formatDateTime(cellValue)"
-      />
-      <vxe-column title="操作" width="230">
-        <template #default="{ row }">
-          <div class="action-cell">
-            <n-button
-              v-if="row.in_hand && canSubmit(row)"
-              size="small"
-              type="primary"
-              :disabled="busyId === row.id"
-              @click="submitAcceptance(row)"
-            >
-              提交验收
-            </n-button>
-            <n-button
-              v-if="row.in_hand"
-              size="small"
-              :disabled="busyId === row.id"
-              @click="endAsg(row)"
-            >
-              结束
-            </n-button>
-            <span v-else class="note note--inline">已交接</span>
-          </div>
-        </template>
-      </vxe-column>
-    </vxe-table>
-    </div>
+    <AssignmentPanel
+      :assignments="data.assignments"
+      :dev-options="devOptions"
+      :busy="busy"
+      :busy-id="busyId"
+      @add="submitAssignment"
+      @end="endAsg"
+      @submit-acceptance="submitAcceptance"
+    />
 
     <!-- 项目级成员：谁在这个项目里、是什么身份（权限随项目走的落地界面） -->
-    <ProjectMembers
-      :project-id="projectId"
-      :project-name="data.project?.name"
-    />
+    <ProjectMembers :project-id="projectId" :project-name="data.project?.name" />
   </div>
 
   <!-- 失败：保留上一次数据 + 可重试入口（原来是 alert 后界面不动） -->
-  <div v-else-if="loadError" class="error-banner" role="alert">
+  <div v-else-if="loadError" class="yz-banner yz-banner--error" role="alert">
     <span>概览加载失败：{{ errorText(loadError) }}</span>
-    <n-button size="small" @click="load">重试</n-button>
+    <YzButton size="sm" @click="load">重试</YzButton>
   </div>
-  <div v-else class="pm-card note" role="status">正在加载项目概览…</div>
+  <div v-else class="yz-note ov-loading" role="status">正在加载项目概览…</div>
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import api from '../../api/index.js'
 import { currentUser } from '../../auth.js'
 import { useSpotlight } from '../../composables/useSpotlight.js'
 import { errorText, notify } from '../../feedback.js'
-import { formatDate, formatDateTime } from '../../utils/format.js'
-import { isStalled, STALL_DAYS } from '../../utils/health.js'
-import { tableHeightFor } from '../../utils/tableHeight.js'
-import { BOARD_STATUSES, boardStatusClass } from '../../boardStatus.js'
+import { isStalled } from '../../utils/health.js'
+import { BOARD_STATUSES } from '../../boardStatus.js'
 import ProjectMembers from '../../components/ProjectMembers.vue'
+import AssignmentPanel from '../projects/AssignmentPanel.vue'
+import BlockerFold from '../projects/BlockerFold.vue'
+import BoardStatusPill from '../projects/BoardStatusPill.vue'
+import MilestoneFold from '../projects/MilestoneFold.vue'
+import YzButton from '../../components/ui/YzButton.vue'
+import YzSelect from '../../components/ui/YzSelect.vue'
 
 const props = defineProps({ projectId: { type: String, required: true } })
 const emit = defineEmits(['changed'])
 
-/** KPI 卡的聚光与描边辉光：指针位置写 CSS 变量，样式在 primitives.css */
+/** KPI 卡的聚光与描边辉光：指针位置写 CSS 变量，样式在 app.css */
 const { onPointerMove: onSpotlight } = useSpotlight()
 
 const data = ref(null)
-/** 还没解除的阻塞项数（summary 上的数字，已解除的不算） */
-const openBlockers = computed(
-  () => (data.value?.blockers || []).filter((b) => !b.cleared_at).length
-)
-// 表格高度：行少贴合内容，行多封顶 560 内滚
-const msHeight = computed(() => tableHeightFor(data.value?.milestones))
-const blkHeight = computed(() => tableHeightFor(data.value?.blockers))
-const asgHeight = computed(() => tableHeightFor(data.value?.assignments))
 const loadError = ref(null)
 const devOptions = ref([])
-const levelOptions = ['高', '中', '低'].map((v) => ({ label: v, value: v }))
-const roleOptions = ['主责', '协作'].map((v) => ({ label: v, value: v }))
-
-const msForm = reactive({ name: '', planned_at: null })
-const blkForm = reactive({ title: '', level: '中' })
-const asgForm = reactive({ dev_id: null, role: '主责' })
 const userOptionsAll = ref([])
-// 里程碑是健康度（逾期数）的直接输入，默认展开，让人一眼看到去哪维护
-const msOpen = ref(true)
-const blkOpen = ref(false)
 
 const boardStatusOptions = BOARD_STATUSES.map((s) => ({ label: s, value: s }))
 const canMaintain = computed(() => {
@@ -505,25 +246,16 @@ async function runRowWrite(row, fn, successMessage) {
   }
 }
 
-async function submitMilestone() {
-  if (!msForm.name.trim()) {
-    notify.warning('里程碑名不能为空')
-    return
-  }
+/** 子组件把「填好的表单 + 清空回调」交回来：写成功后由这里清空 */
+async function submitMilestone(payload) {
   await runWrite(
     'milestone',
     async () => {
-      const rawDate = msForm.planned_at
-      const plannedAt =
-        typeof rawDate === 'number'
-          ? new Date(rawDate).toISOString().slice(0, 10)
-          : rawDate || null
       await api.addMilestone(props.projectId, {
-        name: msForm.name.trim(),
-        planned_at: plannedAt,
+        name: payload.name,
+        planned_at: payload.planned_at,
       })
-      msForm.name = ''
-      msForm.planned_at = null
+      payload.done()
     },
     '里程碑已添加'
   )
@@ -538,19 +270,15 @@ async function moveMilestone(row, target) {
   emit('changed')
 }
 
-async function submitBlocker() {
-  if (!blkForm.title.trim()) {
-    notify.warning('阻塞描述不能为空')
-    return
-  }
+async function submitBlocker(payload) {
   await runWrite(
     'blocker',
     async () => {
       await api.addBlocker(props.projectId, {
-        title: blkForm.title.trim(),
-        level: blkForm.level,
+        title: payload.title,
+        level: payload.level,
       })
-      blkForm.title = ''
+      payload.done()
     },
     '阻塞项已登记'
   )
@@ -560,19 +288,15 @@ async function clearBlocker(row) {
   await runRowWrite(row, () => api.clearBlocker(row.id), '阻塞项已解除')
 }
 
-async function submitAssignment() {
-  if (!asgForm.dev_id) {
-    notify.warning('先选一个研发')
-    return
-  }
+async function submitAssignment(payload) {
   await runWrite(
     'assignment',
     async () => {
       await api.assignDev(props.projectId, {
-        dev_id: asgForm.dev_id,
-        role: asgForm.role,
+        dev_id: payload.dev_id,
+        role: payload.role,
       })
-      asgForm.dev_id = null
+      payload.done()
     },
     '已指派'
   )
@@ -587,11 +311,8 @@ async function endAsg(row) {
  *
  * 为什么不由前端自己判：前端曾按**全局** role 判，而后端按**项目级**角色判
  * （权限随项目走）——两边规则不一样，前端就会给一个点了必定 403 的按钮。
- * 规则只有一份，在后端；前端只照着显示。
+ * 规则只有一份，在后端；前端只照着显示（按钮的出现条件在 AssignmentPanel）。
  */
-function canSubmit(row) {
-  return Boolean(row?.in_hand && row?.can_submit)
-}
 
 /** 取最新一份需求文档的版本号，随这一轮一起记下来 */
 async function latestDocVersion() {
@@ -640,169 +361,77 @@ defineExpose({ load })
 </script>
 
 <style scoped>
-.ov-stage {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-16);
-}
-.ov-stage .note {
-  margin: 0;
-}
-.ov-stage-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  font-size: var(--pm-text-body);
-  font-weight: 600;
-  line-height: 1;
-}
-.ov-stage-pill .pm-dot {
-  width: 7px;
-  height: 7px;
-  background: currentColor;
-}
-.health-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: var(--pm-gap-8);
-}
-.health-value {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: var(--pm-text-page-lg);
-  line-height: 1.2;
-}
-.health-value--danger {
-  color: var(--pm-danger-strong);
-}
-.health-value--warn {
-  color: var(--pm-tag-warning-fg);
-}
-.health-stalled {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  background: var(--pm-tag-warning-bg);
-  font-size: var(--pm-text-micro);
-  font-weight: 600;
-  color: var(--pm-tag-warning-fg);
-}
-.ov-stall-note {
-  margin-bottom: var(--pm-gap-20);
+.ov-root {
+  min-width: 0;
 }
 .ov-lead {
-  margin: 0 0 var(--pm-gap-16);
+  margin: 0 0 1rem;
   max-width: 68ch;
   line-height: 1.7;
 }
-/* 里程碑 / 阻塞项：默认收起的一行，展开后才是一整块表单与表格 */
-.ov-fold {
-  margin-top: var(--pm-gap-16);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-lg);
-  background: var(--pm-ground);
-  padding: 0 var(--pm-gap-14);
-}
-.ov-fold-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--pm-gap-8);
-  padding: var(--pm-gap-12) 0;
-  cursor: pointer;
-  list-style: none;
-}
-.ov-fold-head::-webkit-details-marker {
-  display: none;
-}
-.ov-fold-head::before {
-  content: '▸';
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-faint);
-  transition: transform 0.15s ease;
-}
-.ov-fold[open] .ov-fold-head::before {
-  transform: rotate(90deg);
-}
-.ov-fold-head:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.ov-fold-title {
-  font-size: var(--pm-text-title);
-  font-weight: 600;
-}
-.ov-fold-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--pm-tag-default-bg);
-  font-size: var(--pm-text-micro);
-  font-weight: 600;
-  color: var(--pm-ink-soft);
-}
-.ov-fold-note {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-faint);
-}
-.ov-fold-body {
-  padding-bottom: var(--pm-gap-8);
-}
-.pm-sub-title {
-  margin: var(--pm-gap-24) 0 var(--pm-gap-10);
-  padding-top: var(--pm-gap-4);
-  font-size: var(--pm-text-title);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-@media (max-width: 760px) {
-  .health-grid {
-    grid-template-columns: 1fr;
-  }
-}
-.ov-root { min-width: 0; }
-.ov-ms-name { width: 14rem; max-width: 100%; }
-.ov-status-select { width: 10.5rem; }
-.ov-owner-select { width: 12rem; }
 .ov-meta-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--pm-gap-24);
-  padding: var(--pm-gap-12) var(--pm-gap-14);
-  margin-bottom: var(--pm-gap-16);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-lg);
-  background: var(--pm-ground);
+  gap: 1.5rem;
+  padding: 0.75rem 0.875rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-card);
 }
 .ov-meta-item {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
 }
-.ov-meta-item .field-label {
+.ov-meta-item .yz-field-label {
   margin: 0;
   white-space: nowrap;
 }
 .ov-meta-text {
   font-weight: 500;
 }
-.ov-ms-date { width: 11rem; max-width: 100%; }
-.ov-blk-title-wrap { flex: 1; min-width: 14rem; }
-.ov-level-select { width: 6.5rem; }
-.ov-dev-select { width: 11rem; max-width: 100%; }
-.ov-role-select { width: 7rem; }
-.ov-fold-body { min-width: 0; }
+.ov-status-select {
+  width: 10.5rem;
+}
+.ov-owner-select {
+  width: 12rem;
+}
+
+.yz-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.5rem;
+}
+@media (max-width: 760px) {
+  .yz-kpi-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 数值卡：只有数字变色，不铺色块（Bold 方向的状态色规则） */
+.yz-kpi__value--danger {
+  color: var(--yz-danger-strong);
+}
+.yz-kpi__value--warn {
+  color: var(--yz-pill-pending-fg);
+}
+.ov-stalled {
+  display: inline-flex;
+  align-items: center;
+  height: 1.25rem;
+  margin-left: 0.5rem;
+  padding: 0 0.4375rem;
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-pill-pending-bg);
+  font-size: var(--yz-text-micro);
+  font-weight: 600;
+  vertical-align: middle;
+  color: var(--yz-pill-pending-fg);
+}
+.ov-loading {
+  margin: 0;
+  padding: 1rem 0;
+}
 </style>

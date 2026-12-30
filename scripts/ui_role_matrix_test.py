@@ -70,11 +70,11 @@ ROLE_OF = {
 def sidebar_labels(page) -> set[str]:
     """侧栏里所有一级菜单的显示名。
 
-    侧栏是 naive-ui 的 n-menu，一级项的类名是 .n-menu-item-content
+    侧栏是 naive-ui 的 n-menu，一级项的类名是 .yz-nav-item
     （分组标题不带这个类名，所以自然被过滤掉）。
     """
     labels = set()
-    items = page.locator(".app-menu .n-menu-item-content")
+    items = page.locator(".yz-sider__nav .yz-nav-item")
     for i in range(items.count()):
         text = (items.nth(i).inner_text() or "").strip()
         if text:
@@ -163,7 +163,7 @@ def main() -> int:
         as_user(page, "dev", "/acceptance")
         page.wait_for_timeout(1200)
         ok(
-            page.locator(".notice-banner").count() > 0,
+            page.locator(".yz-banner--info").count() > 0,
             "研发访问 /acceptance 看到权限说明",
         )
 
@@ -174,11 +174,11 @@ def main() -> int:
         # 看的是同一份数据），所以页面能打开；
         # 但「团队」页签属于产品与管理员，测试不该看到。
         ok(
-            page.locator(".metrics-tabs .n-tabs-tab", has_text="团队").count() == 0,
+            page.locator(".metrics-tabs .yz-tabs__trigger", has_text="团队").count() == 0,
             "测试访问 /metrics 看不到「团队」页签",
         )
         ok(
-            page.locator(".metrics-tabs .n-tabs-tab", has_text="需求").count() > 0,
+            page.locator(".metrics-tabs .yz-tabs__trigger", has_text="需求").count() > 0,
             "测试访问 /metrics 能看到个人层「需求」页签",
         )
         # 后端也要拦住：不能靠前端藏页签就算数
@@ -188,7 +188,7 @@ def main() -> int:
         as_user(page, "dev", "/users")
         page.wait_for_timeout(1200)
         ok(
-            page.locator(".notice-banner").count() > 0,
+            page.locator(".yz-banner--info").count() > 0,
             "研发访问 /users 看到权限说明",
         )
 
@@ -217,7 +217,7 @@ def main() -> int:
         ).first.click()
         page.wait_for_timeout(700)
         # 用组件自己的类名判断弹窗开没开：
-        # naive-ui 的 n-modal 标题在 .n-modal-title 里，
+        # naive-ui 的 n-modal 标题在 .yz-modal__title 里，
         # 但不同版本类名会变，用内容类名更稳。
         ok(
             page.locator(".vf-title").count() > 0,
@@ -287,7 +287,7 @@ def main() -> int:
         as_user(page, "dev", "/board")
         page.wait_for_timeout(1600)
         ok(
-            page.locator(".notice-banner").count() == 0,
+            page.locator(".yz-banner--info").count() == 0,
             "研发访问 /board 正常打开（看板是研发的入口）",
         )
 
@@ -311,11 +311,11 @@ def main() -> int:
             "产品能看到空间卡片（不是「只有管理员能看空间」的横幅）",
         )
         ok(
-            page.locator(".notice-banner", has_text="只有管理员能看空间").count() == 0,
+            page.locator(".yz-banner--info", has_text="只有管理员能看空间").count() == 0,
             "产品看到的不是「没有权限」横幅",
         )
         ok(
-            page.locator(".notice-banner", has_text="只读").count() > 0,
+            page.locator(".yz-banner--info", has_text="只读").count() > 0,
             "产品看到的是「只读」提示（说清楚看得见但改不动）",
         )
         ok(
@@ -428,7 +428,7 @@ def main() -> int:
         # 改成 qa
         dev_row.locator(".pm-member-role").click()
         page.wait_for_timeout(700)
-        page.locator(".n-base-select-option", has_text="测试").first.click()
+        page.locator('[role=option]', has_text="测试").first.click()
         page.wait_for_timeout(1200)
         members2 = api(f"/api/project-members/{proj2}", ADMIN)
         mrow2 = next((m for m in members2 if m.get("user_id") == dev_id), None)

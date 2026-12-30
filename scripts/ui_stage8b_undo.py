@@ -75,13 +75,13 @@ def main() -> int:
         print("\n== 3. 撤销必须填理由 ==")
         undo_btn.first.click()
         page.wait_for_timeout(600)
-        modal = page.locator(".n-modal", has_text="撤销上一次移动")
+        modal = page.locator('[role=dialog]', has_text="撤销上一次移动")
         check(modal.count() > 0, "打开撤销弹窗")
         check(page.locator("#undo-reason").count() > 0, "弹窗有理由输入框")
         # 直接点确认（不填理由）
-        page.locator(".n-modal button", has_text="确认撤销").first.click()
+        page.locator('[role=dialog] button', has_text="确认撤销").first.click()
         page.wait_for_timeout(700)
-        err = page.locator(".n-modal .field-error")
+        err = page.locator('[role=dialog] .yz-field__error')
         check(
             err.count() > 0
             and (
@@ -98,7 +98,7 @@ def main() -> int:
         before = api("/api/follow-ups", "pm")
         before_status = next(r["status"] for r in before if r["id"] == fu_pending)
         page.locator("#undo-reason").fill("浏览器回归：拖错了列")
-        page.locator(".n-modal button", has_text="确认撤销").first.click()
+        page.locator('[role=dialog] button', has_text="确认撤销").first.click()
         page.wait_for_timeout(1500)
         after = api("/api/follow-ups", "pm")
         after_row = next(r for r in after if r["id"] == fu_pending)
@@ -143,7 +143,7 @@ def main() -> int:
             lead_undo.first.click()
             page.wait_for_timeout(600)
             page.locator("#undo-reason").fill("lead 撤销：状态填错了")
-            page.locator(".n-modal button", has_text="确认撤销").first.click()
+            page.locator('[role=dialog] button', has_text="确认撤销").first.click()
             page.wait_for_timeout(1500)
             after2 = api("/api/follow-ups", "pm")
             st = next(r["status"] for r in after2 if r["id"] == fu_in_progress)

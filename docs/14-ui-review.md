@@ -5,6 +5,98 @@
 > 也是按清单逐项走过的结论。每条结论都指向可复现的证据（脚本 + 命令 + 文件行号），
 > 没有证据的维度不写「通过」。
 
+## 2026-12-30 推倒重做（方向「Bold」，底座换成 Reka UI + Tailwind v4）
+
+用户明确说「当前的 UI 完全可以推倒重做，无历史包袱……当前的 UI 只能说比之前好了一点，
+但是远远不够」，并要「动态的 UI 库」「震撼的视觉效果」。同时定下三条：
+
+1. **底座**：换 Reka UI + Tailwind v4 + 自持组件（shadcn-vue 式），不要 naive-ui；
+2. **回归**：43 个 UI 回归脚本跟着重写，保持全绿；
+3. **视觉方向**：强品牌感。
+
+### 为什么换掉 naive-ui（2026-12-30 核实 npm / GitHub 元数据）
+
+| 库 | ★ | 最近 push | npm 最新 | 近 3 月提交 | 判断 |
+|---|---|---|---|---|---|
+| reka-ui | 7.0k | 2026-12-30 | 2.13.1 | 极活跃 | **选它**：无头、a11y 质量最好、正在做 Vapor |
+| shadcn-vue | 11.0k | 2026-12-29 | CLI 2.9.0 | 活跃 | 视觉上限最高，但组件是抄进仓库的、无升级路径 |
+| naive-ui | 18.7k | 2026-11-14 | 2.45.3 | **4 次** | 维护节奏明显放缓（Q4 只 4 次提交）；主题系统仍是最灵活的，但**不为它的新功能做规划** |
+| ant-design-vue | 21.8k | 2026-12-25 | **4.2.6（2024-11-11）** | **0** | **事实上停更**，21.8k star 是历史存量 |
+
+`mcgrapeng` 名下 728 个仓库里**只有 11 个是自建**，其余全是 fork，且**没有任何一个是 UI 库 /
+组件库 / 动效库 / 着色器库**。唯一有价值的是 `Culprit`（Apache-2.0，2026-12-30 仍在推）：
+一个 Vue 3 运维控制台，前端是 Tailwind + Reka UI + shadcn-vue 式自持组件 + motion-v + number-flow。
+它是**可直接抄的实现**，不是能 `npm install` 的包 —— 登录页的两个特效（交互网格、SVG 光带）
+就改写自它（后者又改写自 Inspira UI，MIT）。
+
+### 关键决策与代价
+
+| 决策 | 选了什么 | 为什么不选另一个 |
+|---|---|---|
+| 组件底座 | **Reka UI 2.13.1**（MIT）+ **Tailwind v4.3.5**（MIT）+ 自持原语 | shadcn-vue 的 CLI 抄组件没有升级路径；Nuxt UI v4 依赖极重（tiptap / embla / tanstack-table 全在 dependencies 里）。自持原语只覆盖真正用到的 13 个，代码归自己 |
+| 表格 | **vxe-table 保留** | Reka 没有表格；TanStack Table 顶不上 vxe 的虚拟滚动 + 可编辑 + 导出 |
+| 动效 | **motion-v 2.15.0**（已在）+ **CSS `@starting-style` / keyframes** | GSAP 许可不是 OSI（Webflow 保留改条款权）；`@vueuse/motion` 与 `@vueuse/core 15` peer 冲突且已被 motion-v 覆盖 |
+| 字体 | **Geist Variable** + **Geist Mono Variable**（自托管，OFL-1.1）+ `font-synthesis: none` | Inter 是「每个 AI 生成的界面都用它的那张脸」（Culprit 的原话）；Geist 与 Inter 一样 0 个 CJK 字形，中文回落到 PingFang SC |
+| 3D / 着色器 | **不用** | three 的 npm 包没有 min 构建（675 kB + 1.5 MB）；WebGL 场景会让 UI 回归的截图与断言不稳定 |
+| 登录页背景 | **自写 2D canvas → 纯 CSS/SVG 特效**（交互网格 + 两条流动光带） | 零依赖、零 JS 循环；canvas 版本要 DPR 上限 2 + 页面隐藏时暂停 + 卸载 cancelAnimationFrame |
+| 图标 | **@lucide/vue 1.96**（ISC） | 2214 个图标按需打包；基础名带 `Lucide` 前缀（`LucideX` / `LucideSearch` / `LucidePlus`） |
+| 吐司 | Reka `createToastManager()` | 能在组件树之外调用（api 层、事件回调）；naive-ui 的 `useMessage()` 只能从 provider 子孙注入 |
+
+### 换底座踩到的坑（全部是读 Reka 源码 + 浏览器实测得来的，不是猜的）
+
+1. **`ToastProvider` 不渲染吐司**：它只提供 context，列表必须由它的**子组件**调 `useToastManager()`
+   拿 `toasts` 自己 v-for。`type` 只区分 `foreground` / `background`（影响 aria-live 强度），
+   成功/错误这类语义要自己加 `status` 字段做样式。
+2. **`TooltipRoot` 必须包在 `TooltipProvider` 里**，否则报
+   `Injection Symbol(reka-ui@2.13.1:TooltipProviderContext) not found` —— 整个应用挂载失败。
+3. **`SelectValue` 首次渲染是空的**：它从 `optionsSet` 读 label，而 `optionsSet` 由 `SelectItem`
+   挂载时注册，内容在 Portal 里默认不挂载。触发器上的文字要自己算（保留 `SelectValue` 只为
+   它定位 `valueElement`）。
+4. **`<button>` 不能嵌 `<button>`**：清除按钮放进 `SelectTrigger` / `PopoverTrigger` 会被浏览器
+   提前闭合到外面，点它还会连带打开下拉、而打开的下拉又给页面其他元素加 `pointer-events: none`，
+   后续控件全部点不动。清除按钮必须是触发器的**兄弟**。
+5. **退场动画必须用 keyframes**：Reka 的 Presence 靠 `getComputedStyle(node).animationName`
+   + `animationend` 判定何时卸载，只写 transition 退场播不出来。
+6. **`ComboboxInput` 不传 `displayValue` 显示的是内部 value**（如项目 id）而不是 label。
+7. **lucide v1.96 的基础名带 `Lucide` 前缀**（`X` → `LucideX`），复合名多数是裸名（`ChevronDown`）。
+8. **SVG 里的 `<circle>` 会继承父层的 `stroke`**：光斑圆不显式写 `stroke: none`，
+   暗底上就是一个不该有的细圆环。
+
+### 登录页视觉上的两个真 bug（截图发现，断言补上）
+
+1. **亮色下光带完全看不见**：`mix-blend-mode: screen` 在浅底（`#f3f5f9`）上把彩色洗白。
+   亮色改 `normal` + `opacity: 0.55`，暗色保留 `screen`。
+2. **暗色下一个细圆环**：光斑 `<circle>` 继承了网格 SVG 的 `stroke: rgb(42,56,75) 1px`。
+   显式 `stroke: none` + 指针没动过时 `v-if` 不渲染。
+
+### 验证
+
+| 检查 | 结果 |
+|---|---|
+| 原语层运行时（浏览器实测 13 个原语） | **63 项全过** |
+| 应用外壳（侧栏 / 主题 / 键盘 / 404 / 窄屏抽屉） | **29 项全过** |
+| 登录页（结构 / 特效 / 表单 / 校验 / 窄屏 / 控制台） | **29 项全过** |
+| 前端单测 `npx vitest run` | **8 文件 93 项全过** |
+| 后端单测 `pytest tests -q` | **597 passed, 1 skipped** |
+| 全量 UI 回归 `ui_regression_serial.sh --all` | **40 个脚本 / 40 通过 / 0 失败** |
+| `npm run build` | 入口 chunk **32 KB**（< 100 KB 红线）；reka 250 KB / motion 80 KB / Board 109 KB / vxe 632 KB 独立分包 |
+| 全仓 token 迁移 | 1201 处 `--pm-*` → `--yz-*`，**无未映射项**；349 处丢失的 `var()` 包装已修回 |
+| 静态自查 | 74 个 SFC 全部编译通过；`<n-` / `naive-ui` / `--pm-` **0 处**（仅注释里说明历史）；色值字面量 **0 处** |
+
+**回归脚本跟着重写（40 个断言型脚本 + testkit）**：选择器按新 DOM 改（`.n-message` → `li.yz-toast`、`.n-base-select-option` → `[role=option]`、`.n-modal` / `.n-card` → `[role=dialog]`、`.n-menu-item-content--selected` → `.yz-nav-item--active`、`.n-tabs-tab` → `.yz-tabs__trigger`、`SCROLL_CONTAINER` → `[data-scroll-container]`），
+断言从写死的设计值改成对 token 做比对（`--pm-accent` → `--yz-accent`、`Inter` → `Geist`、
+圆角 8px → `--yz-radius-panel`、判打回标题 18px → `--yz-text-page`），
+以及三处**被新底座提前暴露的真脚本缺陷**：
+1. 日期填充 `.ov-ms-date input`（`YzDatePicker` 没有文本输入框）→ 新增 `pick_date` / `pick_datetime` 助手；
+2. 判打回/判通过的确认弹窗 `YzConfirm` 是 Reka **AlertDialog**（`role=alertdialog`），
+   旧选择器 `[role=dialog] button` 匹配不到 → 判通过从未真正提交；
+3. 保存视图面板：Reka Popover 的 DismissableLayer **在 focusout 就关**（旧 naive 只认
+   clickoutside，Playwright 的 `fill()` 不派发点击所以侥幸没关）→ 测试改成「先调筛选，再开面板存」。
+
+> **本机 vite 的文件监听不可靠**（rolldown-vite 的 FSEvents mach service 在沙箱里收不到变更）：
+> 改完前端**必须重启 vite**。实测有一轮「29/29 全过」跑的是旧代码（服务端返回的模块里没有
+> 修复），是假绿 —— 之后每次验证前先 `curl` 服务端确认代码含修复再跑断言。
+
 ## 2026-12-29 视觉重做（方向「Instrument」）
 
 用户要求「当前的 UI 完全可以推倒重做，无历史包袱」，并点名要动态的、震撼的视觉效果。

@@ -157,7 +157,7 @@ def main() -> int:
         ok("平均接受耗时" not in body, "需求页签不混入快速跟进的时效统计")
 
         print("\n### 5. 点「快速跟进」页签：时效统计与接口一致")
-        page.locator('.n-tabs-tab:has-text("快速跟进")').click()
+        page.locator('.yz-tabs__trigger:has-text("快速跟进")').click()
         page.wait_for_timeout(1600)
         ok("tab=followups" in page.url, f"页签写进 URL（{page.url}）")
         body = page.locator("body").inner_text()

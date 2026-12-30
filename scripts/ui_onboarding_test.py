@@ -79,7 +79,7 @@ def body_text(page) -> str:
 
 
 def click_primary(page) -> None:
-    page.locator(".tour-card .n-button--primary-type").first.click()
+    page.locator(".tour-card .yz-btn--primary").first.click()
     page.wait_for_timeout(250)
 
 
@@ -110,7 +110,7 @@ def check_desktop_flow(browser, accounts) -> None:
     ring_ok = page.evaluate(
         """() => {
             const r = document.querySelector('.tour-ring').getBoundingClientRect();
-            const t = document.querySelector('.app-sider').getBoundingClientRect();
+            const t = document.querySelector('.yz-sider').getBoundingClientRect();
             return r.top <= t.top + 1 && r.bottom >= t.bottom - 1;
         }"""
     )
@@ -140,7 +140,7 @@ def check_desktop_flow(browser, accounts) -> None:
     ok(title_text(page) == "可以开始了", f"第 5 步是结束页（{title_text(page)}）")
     ok(page.locator(".tour-skip").count() == 0, "最后一页不显示「跳过引导」")
     ok(
-        page.locator(".tour-card .n-button--primary-type").inner_text().strip() == "开始使用",
+        page.locator(".tour-card .yz-btn--primary").inner_text().strip() == "开始使用",
         "最后一页主按钮是「开始使用」",
     )
     seen_texts += [title_text(page), body_text(page)]

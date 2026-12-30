@@ -32,7 +32,7 @@ from ui_browser import launch_browser  # noqa: E402
 from ui_full_sections import Ctx, check_metrics, check_settings  # noqa: E402
 import ui_testkit as M  # noqa: E402
 from ui_testkit import (  # noqa: E402
-    UI, api, as_user as _as_user, failed, ok, passed,
+    UI, api, as_user as _as_user, failed, ok, passed, pick_date,
     set_accounts, suppress_onboarding, switch_to as _switch_to, toast_text as _toast_text,
 )
 
@@ -54,7 +54,7 @@ def pick_option(page, *keywords: str):
     关键词要挑**语义锚点**（如 "P0" / "里程碑"），不要挑整句文案。
     """
     for kw in keywords:
-        loc = page.locator(f'.n-base-select-option:has-text("{kw}")').last
+        loc = page.locator(f'[role="option"]:has-text("{kw}")').last
         if loc.count() > 0:
             loc.click()
             return kw
@@ -110,7 +110,7 @@ def main() -> None:
         ok(anon_page.locator("#login-password-submit").count() == 1, "登录页有账号密码提交按钮")
         ok(anon_page.locator("#login-username").count() == 1, "登录页有账号输入框")
         ok(anon_page.locator("#login-password").count() == 1, "登录页有密码输入框")
-        ok(anon_page.locator(".n-menu").count() == 0, "登录页不显示侧边导航")
+        ok(anon_page.locator(".yz-sider__nav").count() == 0, "登录页不显示侧边导航")
         ok(anon_page.locator(".retry-bar").count() == 0, "不是只画一条 401 错误条")
 
         # 飞书登录按钮的三种状态（正常 / 老后端 / 连不上）：
@@ -232,7 +232,7 @@ def main() -> None:
               window.__spinSeen = false;
               window.__reqMs = null;
               const obs=new MutationObserver(()=>{
-                if(document.querySelector('.n-spin-body')) window.__spinSeen = true;
+                if(document.querySelector('.yz-spin--on')) window.__spinSeen = true;
               });
               obs.observe(document.body,{subtree:true,childList:true});
               const t0=performance.now();
@@ -255,7 +255,7 @@ def main() -> None:
             """()=>{
               const t=document.querySelector('.vxe-table');
               const cs=t?getComputedStyle(t):null;
-              return {spin: !!document.querySelector('.n-spin-body'),
+              return {spin: !!document.querySelector('.yz-spin--on'),
                       pe: cs?cs.pointerEvents:null};
             }"""
         )
@@ -280,9 +280,9 @@ def main() -> None:
         as_user(admin, "/projects")
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
-        page.locator(".n-modal input").first.fill("点击验证-新建项目")
-        page.locator(".n-modal textarea").fill("验证用")
-        page.locator('.n-modal button:has-text("建好项目")').click()
+        page.locator('[role=dialog] input').first.fill("点击验证-新建项目")
+        page.locator('[role=dialog] textarea').fill("验证用")
+        page.locator('[role="dialog"] button:has-text("建好项目")').click()
         page.wait_for_timeout(1500)
         names = [r.inner_text() for r in page.locator(".vxe-body--row").all()]
         ok(any("点击验证-新建项目" in n for n in names), "建项目后出现在列表")
@@ -301,10 +301,10 @@ def main() -> None:
         # 空名校验
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
-        page.locator('.n-modal button:has-text("建好项目")').click()
+        page.locator('[role="dialog"] button:has-text("建好项目")').click()
         page.wait_for_timeout(400)
-        ok(page.locator(".field-error").count() >= 1, "空项目名被拦下（内联报错）")
-        page.locator('.n-modal button:has-text("取消")').click()
+        ok(page.locator(".yz-field__error").count() >= 1, "空项目名被拦下（内联报错）")
+        page.locator('[role="dialog"] button:has-text("取消")').click()
         page.wait_for_timeout(400)
 
         # 筛选条只有三项：项目名称（模糊）/ 负责人 / 空间（下拉）。
@@ -315,12 +315,12 @@ def main() -> None:
             and page.locator('[aria-label="风险筛选"]').count() == 0,
             "阶段与风险不再是筛选条下拉（快捷口径在顶部 KPI 卡）",
         )
-        page.locator('[aria-label="按项目名称筛选（模糊）"] input').fill("点击验证")
+        page.locator('[aria-label="按项目名称筛选（模糊）"]').fill("点击验证")
         page.wait_for_timeout(700)
         filtered = page.locator(".vxe-body--row").count()
         ok(filtered >= 1, f"项目名称模糊查询有结果（{filtered} 行）")
         ok("q=" in page.url, "筛选写进 URL")
-        page.locator('[aria-label="按项目名称筛选（模糊）"] input').fill("")
+        page.locator('[aria-label="按项目名称筛选（模糊）"]').fill("")
         page.wait_for_timeout(600)
 
         # 筛选读回：URL 是唯一真相，界面跟着 URL 走。
@@ -340,7 +340,7 @@ def main() -> None:
             }"""
         )
         page.wait_for_timeout(1500)
-        got = page.locator('[aria-label="按项目名称筛选（模糊）"] input').input_value()
+        got = page.locator('[aria-label="按项目名称筛选（模糊）"]').input_value()
         ok(got == "点击验证", f"页内导航后筛选框跟着 URL（实测 {got!r}）")
         ok(
             page.locator(".vxe-body--row").count() >= 1,
@@ -355,7 +355,7 @@ def main() -> None:
             }"""
         )
         page.wait_for_timeout(1500)
-        got2 = page.locator('[aria-label="按项目名称筛选（模糊）"] input').input_value()
+        got2 = page.locator('[aria-label="按项目名称筛选（模糊）"]').input_value()
         ok(
             got2 == "点击验证-新建项目",
             f"页内换筛选后筛选框跟着 URL 变（实测 {got2!r}）",
@@ -404,9 +404,9 @@ def main() -> None:
         )
         page.wait_for_timeout(800)
         ok("/projects/" in page.url and "tab=" in page.url or "/projects/" in page.url, "详情按钮进到项目详情")
-        ok(page.locator(".n-breadcrumb").count() == 1, "详情页有面包屑")
+        ok(page.locator(".pd-crumb").count() == 1, "详情页有面包屑")
         # 面包屑回列表
-        page.locator(".n-breadcrumb-item").first.click()
+        page.locator(".pd-crumb .crumb-link").first.click()
         page.wait_for_timeout(1200)
         # 不要在这里写死端口：隔离验证跑在别的端口上
         ok("/projects" in page.url, "面包屑能回到项目列表")
@@ -425,30 +425,30 @@ def main() -> None:
         # 固定 sleep 不够：整套回归跑到这一步时前后台都忙，
         # 1800ms 偶尔只有部分 tab 渲染出来（跟「工单表有行」同一个坑）。
         try:
-            page.wait_for_selector(".n-tabs-tab", timeout=15000)
+            page.wait_for_selector(".yz-tabs__trigger", timeout=15000)
         except Exception:
             pass
         for tab in ["概览", "需求"]:
-            item = page.locator(f".n-tabs-tab:has-text('{tab}')")
+            item = page.locator(f".yz-tabs__trigger:has-text('{tab}')")
             ok(item.count() == 1, f"Tab「{tab}」存在")
             if item.count() == 0:
                 continue
             item.click()
             page.wait_for_timeout(900)
             ok(page.url.find("tab=") >= 0, f"切到「{tab}」后 URL 带 tab 参数")
-        ok(page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0,
+        ok(page.locator(".pd-tabs .yz-tabs__trigger", has_text="验收轮次").count() == 0,
            "项目详情不再显示「验收轮次」Tab（已按用户要求移除）")
         page.goto(f"{UI}/projects/{proj}?tab=rounds")
         page.wait_for_timeout(1000)
-        ok("tab=overview" in page.url and page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0,
+        ok("tab=overview" in page.url and page.locator(".pd-tabs .yz-tabs__trigger", has_text="验收轮次").count() == 0,
            "老链接 ?tab=rounds 归一到概览且不显示验收轮次")
 
         print("\n### 4. 概览 Tab：里程碑 / 阻塞 / 指派")
-        page.locator(".n-tabs-tab:has-text('概览')").click()
+        page.locator(".yz-tabs__trigger:has-text('概览')").click()
         page.wait_for_timeout(1500)
         ok("当前阶段" not in page.locator(".ov-root").inner_text(), "概览不再显示「当前阶段」（不闭环字段已移除）")
         ok(page.locator(".ov-meta-bar").count() == 1 and "看板状态" in page.locator(".ov-meta-bar").inner_text(), "概览保留可闭环的「看板状态」维护")
-        ok(page.locator(".health-grid .kpi-value").count() >= 3, "概览显示健康度数值卡")
+        ok(page.locator(".health-grid .yz-kpi__value").count() >= 3, "概览显示健康度数值卡")
         ok(page.locator("#progress-body").count() == 0 and "进展流水" not in page.locator(".ov-root").inner_text(),
            "概览不再显示「进展流水」区块（已按用户要求移除）")
         # 2026-12-24：验收流程的界面恢复了（原始需求 3）。
@@ -463,12 +463,8 @@ def main() -> None:
             page.locator(".ov-fold-head", has_text="里程碑").click()
             page.wait_for_timeout(300)
         page.locator("#ms-name").fill("点击验证-新里程碑")
-        # 计划日期若是日期选择器（n-date-picker），往里层的 input 填值后回车
-        ms_date = page.locator(".ov-ms-date input, input.ov-ms-date").first
-        ms_date.fill("2026-12-31")
-        ms_date.press("Enter")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(200)
+        # 计划日期是 YzDatePicker：触发器是 <button>，面板是日历格，没有可填的 input。
+        pick_date(page, page.locator(".ov-ms-date .yz-date__trigger"), "2026-12-31")
         page.locator('button:has-text("加里程碑")').click()
         page.wait_for_timeout(1500)
         ms_after = len(api(f"/api/projects/{proj}/overview", pm)["milestones"])
@@ -493,7 +489,7 @@ def main() -> None:
         page.locator("#blk-title").fill("点击验证-新阻塞")
         page.locator('[aria-label="级别"]').click()
         page.wait_for_timeout(300)
-        page.locator('.n-base-select-option:has-text("高")').last.click()
+        page.locator('[role="option"]:has-text("高")').last.click()
         page.wait_for_timeout(200)
         page.locator('button:has-text("登记阻塞")').click()
         page.wait_for_timeout(1500)
@@ -513,9 +509,9 @@ def main() -> None:
         asg_before = len(api(f"/api/projects/{proj}/overview", pm)["assignments"])
         page.locator('[aria-label="研发"]').click()
         page.wait_for_timeout(400)
-        opts = page.locator(".n-base-select-option").all()
+        opts = page.locator('[role=option]').all()
         ok(len(opts) >= 1, f"研发下拉有候选（{len(opts)} 个）")
-        page.locator(".n-base-select-option", has_text="王五").first.click()
+        page.locator('[role=option]', has_text="王五").first.click()
         page.wait_for_timeout(300)
         page.locator('button:has-text("指派")').click()
         page.wait_for_timeout(1500)
@@ -533,16 +529,16 @@ def main() -> None:
             ok(a["ended_at"] is not None, "结束接手后 ended_at 有值")
 
         print("\n### 5. 需求 Tab：需求与需求文档一对一维护")
-        page.locator(".n-tabs-tab:has-text('需求')").first.click()
+        page.locator(".yz-tabs__trigger:has-text('需求')").first.click()
         page.wait_for_timeout(1300)
         page.locator("button", has_text="新建需求").first.click()
         page.wait_for_selector("#req-title", timeout=8000)
-        modal = page.locator(".n-modal:visible").last
+        modal = page.locator('[role=dialog]:visible').last
         modal.locator("#req-title").fill("点击验证-新需求")
         modal.locator('input[aria-label="需求文档链接"]').fill("https://example.com/new-doc")
         modal.locator('input[aria-label="需求文档版本"]').fill("v2.0")
-        modal.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        modal.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(1200)
         reqs_now = api(f"/api/projects/{proj}/requirements", pm)
         req_new = next((r for r in reqs_now if r["title"] == "点击验证-新需求"), None)
@@ -555,7 +551,7 @@ def main() -> None:
         ok(row_new.locator("button", has_text="版本").count() == 0, "需求行没有「版本」按钮（版本历史已删）")
 
         print("\n### 6. 验收轮次界面已移除：老链接跳回看板 + 后端轮次接口仍可对账")
-        ok(page.locator(".pd-tabs .n-tabs-tab", has_text="验收轮次").count() == 0, "验收轮次 Tab 不存在")
+        ok(page.locator(".pd-tabs .yz-tabs__trigger", has_text="验收轮次").count() == 0, "验收轮次 Tab 不存在")
         ok(len(api(f"/api/projects/{proj}/rounds", pm)) >= 1, "后端轮次记录仍可查（保留历史口径与对账）")
         M.set_accounts(accounts)
         M.api(f"/api/commands/reject-round?round_id={seed['round_pending']}", "qa", "POST", {
@@ -685,7 +681,7 @@ def main() -> None:
         ok(page.locator("h2", has_text="验收").count() > 0, "验收页打开了（标题是「验收」）")
         # 侧栏「验收」入口只给 qa / lead —— 走到这一步时身份是 qa（步骤 8 切过来的），
         # 所以应该看到。pm / 研发看不到，由 ui_acceptance_flow_test.py 盯。
-        ok(page.locator(".n-menu").get_by_text("验收", exact=True).count() >= 1,
+        ok(page.locator(".yz-sider__nav").get_by_text("验收", exact=True).count() >= 1,
            "qa 侧栏有「验收」入口（只有 qa / lead 能判结论）")
 
         print("\n### 10. 度量页")

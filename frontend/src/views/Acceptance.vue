@@ -5,238 +5,178 @@
       研发的活全部在「看板 → 我负责的」里，这一页对他只是干扰。
       后端本来就不允许研发判结论，所以这里根本没必要拉数据。
     -->
-    <div v-if="!canReview" class="notice-banner" role="status">
+    <div v-if="!canReview" class="yz-banner yz-banner--info" role="status">
       <span>
         当前账号（{{ meName }}）是研发，没有验收权限。待办见看板「我负责的」。
       </span>
     </div>
 
     <template v-else>
-    <header class="pm-page-head">
-      <div class="pm-page-head-main">
-        <h2 id="page-title">验收</h2>
-        <p class="pm-page-sub">研发提交后，验收人在这里判「通过」或「打回」。</p>
-      </div>
-      <div class="pm-page-actions">
-        <div class="segmented" role="group" aria-label="验收轮次筛选">
-          <button
-            type="button"
-            class="seg-btn"
-            :class="{ 'seg-btn--active': filter === 'pending' }"
-            :aria-pressed="filter === 'pending'"
-            @click="setFilter('pending')"
-          >
-            待验收
-          </button>
-          <button
-            type="button"
-            class="seg-btn"
-            :class="{ 'seg-btn--active': filter === 'all' }"
-            :aria-pressed="filter === 'all'"
-            @click="setFilter('all')"
-          >
-            全部轮次
-          </button>
+      <header class="yz-page-head">
+        <div class="yz-page-head__main">
+          <h2 id="page-title" class="yz-page-head__title">验收</h2>
+          <p class="yz-page-head__sub">研发提交后，验收人在这里判「通过」或「打回」。</p>
         </div>
-        <n-button :loading="loading" @click="reload">刷新</n-button>
-      </div>
-    </header>
-
-    <!-- 接口失败：保留上一次数据 + 可重试入口（原来是 console.error 吞掉，列表变空） -->
-    <div v-if="error" class="error-banner" role="alert">
-      <span>加载失败：{{ errorText(error) }}</span>
-      <span v-if="stale" class="note note--inline">（当前显示的是上一次的数据）</span>
-      <n-button size="small" @click="reload">重试</n-button>
-    </div>
-
-    <div class="kpi-strip" aria-label="验收轮次摘要">
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">全部轮次</span>
-        <span class="kpi-value">{{ summary.total }}</span>
-        <span class="kpi-sub">待验收 + 已出结论的</span>
-      </div>
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">待验收</span>
-        <span class="kpi-value kpi-value--accent">{{ summary.pending }}</span>
-        <span class="kpi-sub">等验收人判结论</span>
-      </div>
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">已超时</span>
-        <span class="kpi-value" :class="{ 'kpi-value--danger': summary.overdue > 0 }">
-          {{ summary.overdue }}
-        </span>
-        <span class="kpi-sub">超过约定时间还没判</span>
-      </div>
-      <div class="kpi pm-spotlight pm-glow-edge" @pointermove="onSpotlight">
-        <span class="kpi-label">已结束</span>
-        <span class="kpi-value">{{ summary.closed }}</span>
-        <span class="kpi-sub">已通过或已打回</span>
-      </div>
-    </div>
-
-    <n-spin :show="loading" :delay="SPIN_DELAY_MS">
-      <div class="table-panel">
-      <vxe-table
-        ref="acceptanceTable"
-        show-overflow="title"
-        :data="rows"
-        :height="tableHeight"
-        :empty-text="emptyText"
-        @cell-click="onCellClick"
-      >
-        <template #empty>
-          <EmptyState
-            :title="loading ? '正在加载…' : error ? '加载失败' : filter === 'pending' ? '没有待验收的轮次' : '还没有验收轮次'"
-            :description="emptyText"
-            :action-label="filter === 'pending' && !loading && !error ? '查看全部轮次' : ''"
-            @action="setFilter('all')"
-          />
-        </template>
-        <vxe-column field="round_no" title="轮次" width="64" />
-        <vxe-column field="project_name" title="项目" min-width="160">
-          <template #default="{ row }">
-            <router-link
-              class="cell-main project-link"
-              :to="`/projects/${row.project_id}`"
-              @click.stop
+        <div class="yz-page-head__actions">
+          <div class="yz-segment" role="group" aria-label="验收轮次筛选">
+            <button
+              type="button"
+              class="yz-segment__btn"
+              :aria-pressed="filter === 'pending'"
+              @click="setFilter('pending')"
             >
-              {{ row.project_name }}
-            </router-link>
-          </template>
-        </vxe-column>
-        <vxe-column field="doc_version" title="对照的需求版本" width="110">
-          <template #default="{ row }">
-            <span class="mono-code">{{ row.doc_version || '—' }}</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="submitted_at" title="提交时间" min-width="150">
-          <template #default="{ row }">
-            <span class="tabular-nums">{{ formatDateTime(row.submitted_at) }}</span>
-          </template>
-        </vxe-column>
-        <vxe-column field="result" title="结论" width="140">
-          <template #default="{ row }">
-            <span class="result-cell">
-              <span class="stage-pill" :class="`stage-pill--${row.result}`">
-                <i class="pm-dot" aria-hidden="true" />
-                {{ row.result }}
-              </span>
-              <n-tag
-                v-if="row.is_overdue"
-                size="small"
-                type="warning"
-                title="待验收已超过约定时间"
-              >
-                已超时
-              </n-tag>
-            </span>
-          </template>
-        </vxe-column>
-        <vxe-column title="操作" width="188" class-name="action-col">
-          <template #default="{ row }">
-            <div class="action-cell">
-              <template v-if="row.result === '待验收' && canVerdict">
-                <n-button
-                  size="small"
-                  :disabled="busyId === row.id"
-                  @click.stop="openReject(row)"
-                >
-                  判打回
-                </n-button>
-                <n-button
-                  size="small"
-                  type="primary"
-                  :loading="busyId === row.id"
-                  :disabled="busyId === row.id"
-                  @click.stop="onPass(row)"
-                >
-                  判通过
-                </n-button>
-              </template>
-              <span v-else class="note note--inline">{{ row.result === '待验收' ? '等验收人判' : '已出结论' }}</span>
-            </div>
-          </template>
-        </vxe-column>
-      </vxe-table>
-      </div>
-    </n-spin>
-
-    <RejectRoundModal
-      v-model:show="rejectModal"
-      :round="currentRound"
-      :assignee-options="assigneeOptions"
-      @submitted="reload"
-    />
-
-    <!--
-      待复验工单（2026-12-24 角色改造的 A2 决策）。
-
-      为什么要这块：测试与产品两个角色都没有「看板」菜单，
-      而工单复验（待确认 → 已关闭）的按钮原来只在看板卡片上 ——
-      没有看板就没人能复验，工单永远卡在「待确认」。
-      所以把复验入口放到验收页：这里本来就是验收人的工作台。
-
-      这一块与上面的「验收轮次」是两件事：
-      轮次 = 提交验收后等人判结论；工单 = 研发修完等人复验。
-    -->
-    <section class="pm-verify-section" aria-labelledby="verify-section-title">
-      <header class="pm-verify-head">
-        <div>
-          <h3 id="verify-section-title">待复验工单</h3>
-          <p class="pm-page-sub">研发说改好了，等你确认能不能关掉。</p>
+              待验收
+            </button>
+            <button
+              type="button"
+              class="yz-segment__btn"
+              :aria-pressed="filter === 'all'"
+              @click="setFilter('all')"
+            >
+              全部轮次
+            </button>
+          </div>
+          <YzButton :loading="loading" @click="reload">刷新</YzButton>
         </div>
-        <n-button :loading="pendingLoading" @click="loadPending">刷新</n-button>
       </header>
 
-      <div v-if="pendingError" class="error-banner" role="alert">
-        <span>加载失败：{{ errorText(pendingError) }}</span>
-        <n-button size="small" @click="loadPending">重试</n-button>
+      <!-- 接口失败：保留上一次数据 + 可重试入口（原来是 console.error 吞掉，列表变空） -->
+      <div v-if="error" class="yz-banner yz-banner--error" role="alert">
+        <span>加载失败：{{ errorText(error) }}</span>
+        <span v-if="stale" class="yz-note yz-note--inline">（当前显示的是上一次的数据）</span>
+        <YzButton size="sm" @click="reload">重试</YzButton>
       </div>
 
-      <n-spin :show="pendingLoading" :delay="SPIN_DELAY_MS">
-        <div v-if="!pendingLoading && !pendingError && !pendingRows.length" class="pm-verify-empty">
-          <EmptyState
-            title="没有待复验的工单"
-            description="研发提交复验后，工单会出现在这里等你确认。"
-          />
+      <div class="yz-kpi-strip" aria-label="验收轮次摘要">
+        <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+          <span class="yz-kpi__label">全部轮次</span>
+          <span class="yz-kpi__value">{{ summary.total }}</span>
+          <span class="yz-kpi__sub">待验收 + 已出结论的</span>
         </div>
-        <div v-else class="pm-verify-list">
-          <article
-            v-for="row in pendingRows"
-            :key="row.id"
-            class="pm-verify-item"
-          >
-            <div class="pm-verify-item-main">
-              <span class="mono-code">{{ row.code || '—' }}</span>
-              <span class="pm-verify-title">{{ row.title }}</span>
-              <span v-if="row.project_name" class="pm-verify-project">{{ row.project_name }}</span>
-            </div>
-            <div class="pm-verify-item-meta">
-              <span v-if="row.assignee_name">负责人 {{ row.assignee_name }}</span>
-              <span v-if="row.resolved_at">修好于 {{ formatDateTime(row.resolved_at) }}</span>
-            </div>
-            <div class="pm-verify-item-actions">
-              <n-button size="small" @click="openVerify(row, false)">不通过</n-button>
-              <n-button
-                size="small"
-                type="primary"
-                :disabled="busyId === row.id"
-                @click="openVerify(row, true)"
-              >
-                通过
-              </n-button>
-            </div>
-          </article>
+        <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+          <span class="yz-kpi__label">待验收</span>
+          <span class="yz-kpi__value yz-kpi__value--accent">{{ summary.pending }}</span>
+          <span class="yz-kpi__sub">等验收人判结论</span>
         </div>
-      </n-spin>
-    </section>
+        <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+          <span class="yz-kpi__label">已超时</span>
+          <span class="yz-kpi__value" :class="{ 'yz-kpi__value--danger': summary.overdue > 0 }">
+            {{ summary.overdue }}
+          </span>
+          <span class="yz-kpi__sub">超过约定时间还没判</span>
+        </div>
+        <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
+          <span class="yz-kpi__label">已结束</span>
+          <span class="yz-kpi__value">{{ summary.closed }}</span>
+          <span class="yz-kpi__sub">已通过或已打回</span>
+        </div>
+      </div>
 
-    <VerifyFollowUpModal
-      v-model:show="verifyModal"
-      :item="verifyTarget"
-      :passed="verifyPassed"
-      @done="onVerified"
-    />
+      <YzSpinner :show="loading" :delay="SPIN_DELAY_MS">
+        <div class="yz-table-panel">
+          <vxe-table
+            ref="acceptanceTable"
+            show-overflow="title"
+            :data="rows"
+            :height="tableHeight"
+            :empty-text="emptyText"
+            @cell-click="onCellClick"
+          >
+            <template #empty>
+              <EmptyState
+                :title="loading ? '正在加载…' : error ? '加载失败' : filter === 'pending' ? '没有待验收的轮次' : '还没有验收轮次'"
+                :description="emptyText"
+                :action-label="filter === 'pending' && !loading && !error ? '查看全部轮次' : ''"
+                @action="setFilter('all')"
+              />
+            </template>
+            <vxe-column field="round_no" title="轮次" width="64" />
+            <vxe-column field="project_name" title="项目" min-width="160">
+              <template #default="{ row }">
+                <router-link
+                  class="yz-link yz-cell-main"
+                  :to="`/projects/${row.project_id}`"
+                  @click.stop
+                >
+                  {{ row.project_name }}
+                </router-link>
+              </template>
+            </vxe-column>
+            <vxe-column field="doc_version" title="对照的需求版本" width="110">
+              <template #default="{ row }">
+                <span class="yz-mono">{{ row.doc_version || '—' }}</span>
+              </template>
+            </vxe-column>
+            <vxe-column field="submitted_at" title="提交时间" min-width="150">
+              <template #default="{ row }">
+                <span class="tabular-nums">{{ formatDateTime(row.submitted_at) }}</span>
+              </template>
+            </vxe-column>
+            <vxe-column field="result" title="结论" width="140">
+              <template #default="{ row }">
+                <span class="yz-result-cell">
+                  <span class="yz-pill" :class="`yz-pill--${row.result}`">
+                    <i class="yz-dot" :class="`yz-dot--${row.result}`" aria-hidden="true" />
+                    {{ row.result }}
+                  </span>
+                  <span
+                    v-if="row.is_overdue"
+                    class="yz-pill yz-pill--overdue"
+                    title="待验收已超过约定时间"
+                  >
+                    已超时
+                  </span>
+                </span>
+              </template>
+            </vxe-column>
+            <vxe-column title="操作" width="188" class-name="action-col">
+              <template #default="{ row }">
+                <div class="action-cell yz-action-cell">
+                  <template v-if="row.result === '待验收' && canVerdict">
+                    <YzButton
+                      size="sm"
+                      :disabled="busyId === row.id"
+                      @click.stop="openReject(row)"
+                    >
+                      判打回
+                    </YzButton>
+                    <YzButton
+                      variant="primary"
+                      :loading="busyId === row.id"
+                      :disabled="busyId === row.id"
+                      @click.stop="onPass(row)"
+                    >
+                      判通过
+                    </YzButton>
+                  </template>
+                  <span v-else class="yz-note yz-note--inline">{{ row.result === '待验收' ? '等验收人判' : '已出结论' }}</span>
+                </div>
+              </template>
+            </vxe-column>
+          </vxe-table>
+        </div>
+      </YzSpinner>
+
+      <RejectRoundModal
+        v-model:show="rejectModal"
+        :round="currentRound"
+        :assignee-options="assigneeOptions"
+        @submitted="reload"
+      />
+
+      <!-- 待复验工单区块：数据与加载都收在子组件里，页面只接「要复验哪一条」 -->
+      <PendingVerifySection
+        ref="verifySection"
+        :busy-id="busyId"
+        @verify="openVerify"
+      />
+
+      <VerifyFollowUpModal
+        v-model:show="verifyModal"
+        :item="verifyTarget"
+        :passed="verifyPassed"
+        @done="onVerified"
+      />
     </template>
   </div>
 </template>
@@ -256,6 +196,9 @@ import { passConfirmText } from '../roundVerdict.js'
 import RejectRoundModal from '../components/RejectRoundModal.vue'
 import VerifyFollowUpModal from '../components/VerifyFollowUpModal.vue'
 import EmptyState from '../components/EmptyState.vue'
+import PendingVerifySection from './acceptance/PendingVerifySection.vue'
+import YzButton from '../components/ui/YzButton.vue'
+import YzSpinner from '../components/ui/YzSpinner.vue'
 import { currentUser } from '../auth.js'
 
 const { onPointerMove: onSpotlight } = useSpotlight()
@@ -310,28 +253,12 @@ const busyId = ref(null)
 const assigneeOptions = ref([])
 
 // ---------------------------------------------------------------------------
-// 待复验工单（状态 = 待确认，等验收人确认能不能关掉）
+// 待复验工单：列表在 PendingVerifySection 里，这里只管弹窗与「复验完刷新谁」
 // ---------------------------------------------------------------------------
-const pendingRows = ref([])
-const pendingLoading = ref(false)
-const pendingError = ref(null)
+const verifySection = ref(null)
 const verifyModal = ref(false)
 const verifyTarget = ref(null)
 const verifyPassed = ref(true)
-
-async function loadPending() {
-  pendingLoading.value = true
-  pendingError.value = null
-  try {
-    const rows = await api.followUps({ status: '待确认' })
-    pendingRows.value = rows || []
-  } catch (e) {
-    pendingError.value = e
-    pendingRows.value = []
-  } finally {
-    pendingLoading.value = false
-  }
-}
 
 function openVerify(row, passed) {
   verifyTarget.value = row
@@ -340,7 +267,7 @@ function openVerify(row, passed) {
 }
 
 function onVerified() {
-  loadPending()
+  verifySection.value?.reload()
   reload()
 }
 
@@ -351,8 +278,6 @@ const emptyText = computed(() => {
     ? '没有待验收的轮次。研发提交验收后会出现在这里。'
     : '还没有任何验收轮次。项目详情页 → 概览 → 指派研发后，由研发点「提交验收」。'
 })
-
-
 
 function reload() {
   run()
@@ -414,96 +339,97 @@ onMounted(() => {
   if (!canReview.value) return
   run()
   loadAssignees()
-  loadPending()
+  // 待复验列表由 PendingVerifySection 自己挂载时拉（canReview 为 false 时整块不渲染）
 })
 </script>
 
 <style scoped>
-.result-cell {
+/* KPI 一行四张：窄屏两列，再窄一列 */
+.yz-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+@media (max-width: 900px) {
+  .yz-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .yz-kpi-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 「待验收」是这个工作台的主数字，用强调色；「已超时」有值时给危险色 */
+.yz-kpi__value--accent {
+  color: var(--yz-accent);
+}
+.yz-kpi__value--danger {
+  color: var(--yz-danger);
+}
+
+.yz-table-panel :deep(.vxe-body--row) {
+  cursor: pointer;
+}
+
+/* 表格里的项目链接：默认墨色（数据行不该一片蓝），hover 才转强调色 */
+.yz-link {
+  color: var(--yz-ink);
+  text-decoration: none;
+}
+.yz-link:hover {
+  color: var(--yz-accent);
+  text-decoration: underline;
+}
+.yz-link:focus-visible {
+  outline: 2px solid var(--yz-accent);
+  outline-offset: 2px;
+  border-radius: 0.1875rem;
+}
+.yz-cell-main {
+  font-weight: 500;
+}
+.yz-mono {
+  font-family: var(--yz-font-mono);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
+}
+.yz-note--inline {
+  margin: 0;
+}
+
+.yz-result-cell {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--pm-gap-6);
+  gap: 0.375rem;
 }
-.table-panel :deep(.vxe-body--row) {
-  cursor: pointer;
+/* 结论药丸的三态：轮次只有「待验收 / 通过 / 打回」三种结论 */
+.yz-pill--待验收 {
+  color: var(--yz-pill-pending-fg);
+  background: var(--yz-pill-pending-bg);
 }
-.project-link {
-  color: var(--pm-ink);
-  text-decoration: none;
+.yz-pill--通过 {
+  color: var(--yz-pill-done-fg);
+  background: var(--yz-pill-done-bg);
 }
-.project-link:hover {
-  color: var(--pm-accent);
-  text-decoration: underline;
+.yz-pill--打回 {
+  color: var(--yz-pill-danger-fg);
+  background: var(--yz-pill-danger-bg);
 }
-.project-link:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 2px;
-  border-radius: 3px;
+.yz-dot--待验收 {
+  background: var(--yz-state-pending);
+}
+.yz-dot--通过 {
+  background: var(--yz-state-done);
+}
+.yz-dot--打回 {
+  background: var(--yz-state-danger);
+}
+.yz-pill--overdue {
+  color: var(--yz-pill-pending-fg);
+  background: var(--yz-pill-pending-bg);
 }
 
-/* 待复验工单区块 */
-.pm-verify-section {
-  margin-top: var(--pm-gap-24);
-  padding-top: var(--pm-gap-16);
-  border-top: 1px solid var(--pm-line);
-}
-.pm-verify-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--pm-gap-12);
-  margin-bottom: var(--pm-gap-12);
-}
-.pm-verify-head h3 {
-  margin: 0 0 var(--pm-gap-4);
-  font-size: var(--pm-text-card-title);
-  color: var(--pm-ink);
-}
-.pm-verify-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-8);
-}
-.pm-verify-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--pm-gap-12);
-  flex-wrap: wrap;
-  padding: var(--pm-gap-10) var(--pm-gap-12);
-  background: var(--pm-surface);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius);
-}
-.pm-verify-item-main {
-  display: flex;
-  align-items: baseline;
-  gap: var(--pm-gap-8);
-  flex-wrap: wrap;
-  min-width: 0;
-}
-.pm-verify-title {
-  font-weight: 600;
-  color: var(--pm-ink);
-}
-.pm-verify-project {
-  color: var(--pm-ink-ghost);
-  font-size: var(--pm-text-caption);
-}
-.pm-verify-item-meta {
-  display: flex;
-  gap: var(--pm-gap-12);
-  flex-wrap: wrap;
-  color: var(--pm-ink-ghost);
-  font-size: var(--pm-text-caption);
-}
-.pm-verify-item-actions {
-  display: flex;
-  gap: var(--pm-gap-8);
-  flex-shrink: 0;
-}
-.pm-verify-empty {
-  padding: var(--pm-gap-16) 0;
-}
 </style>

@@ -45,10 +45,14 @@ def open_first_detail(page, project_id: str) -> None:
 
 
 def pick_day(page, day: int) -> None:
-    """在打开的日期面板里点当月某一天（按 aria-label / td 文本精确匹配本月格子）。"""
-    # naive-ui 日期格子：非相邻月的天不带 --outside 类
+    """在打开的日期面板里点当月某一天。
+
+    2026-12-30：naive-ui 的日期格换成 Reka 的 CalendarCellTrigger
+    （`[data-reka-calendar-cell-trigger]`，带 `data-value='YYYY-MM-DD'`）。
+    相邻月的天带 `data-outside-view`，要排除掉，否则点 1 号可能点到上个月的 1 号。
+    """
     cells = page.locator(
-        ".n-date-panel-dates .n-date-panel-date:not(.n-date-panel-date--outside)"
+        "[data-reka-calendar-cell-trigger]:not([data-outside-view])"
     )
     for i in range(cells.count()):
         txt = (cells.nth(i).inner_text() or "").strip()
@@ -96,9 +100,9 @@ def main() -> int:
 
         # ---- 1. 日历是中文 ----
         print("\n### 1. 截止日期面板是中文，不是英文")
-        page.locator(".fu-due .n-date-picker").click()
+        page.locator(".fu-due .yz-date__trigger").click()
         page.wait_for_timeout(600)
-        panel = page.locator(".n-date-panel").first
+        panel = page.locator(".yz-date__pop").first
         ptext = panel.inner_text()
         ok("年" in ptext and "月" in ptext, f"日历标题是中文年月（{ptext.splitlines()[0] if ptext else ''}）")
         ok("Clear" not in ptext and "Now" not in ptext and "Dec " not in ptext, "日历里没有 Clear/Now/Dec 英文")
@@ -116,7 +120,9 @@ def main() -> int:
         open_first_detail(page, pid)
         due_box_text = page.locator(".fu-due").inner_text()
         ok("已逾期" not in due_box_text, "今天设置的截止日期不显示「已逾期」标记")
-        shown_val = page.locator('.fu-due input[aria-label="截止日期"], .fu-due .n-date-picker input').first.input_value()
+        # 触发器上没有 input 了（YzDatePicker 的触发器是 <button>，里面是
+        # <span class="yz-date__text"> 显示格式化后的日期）。
+        shown_val = page.locator(".fu-due .yz-date__text").first.inner_text().strip()
         ok(shown_val.startswith(now.strftime("%Y-%m")), f"日期框显示的是 {now.strftime('%Y-%m')} 当月日期（{shown_val}）")
 
         # 后端度量页「已逾期」口径也一致（不同步出现页面说不逾期、度量说逾期）
@@ -127,24 +133,24 @@ def main() -> int:
         print("\n### 3. 选过去的日期要二次确认，且「已逾期」不折成竖排")
         open_first_detail(page, pid)
         if past_day is not None:
-            page.locator(".fu-due .n-date-picker").click()
+            page.locator(".fu-due .yz-date__trigger").click()
             page.wait_for_timeout(500)
             pick_day(page, past_day)
             page.wait_for_timeout(600)
             # 弹出了确认框（naive-ui n-dialog）
-            ok(page.locator(".n-dialog").count() >= 1, "选了过去的日期弹出二次确认框")
+            ok(page.locator('[role=alertdialog]').count() >= 1, "选了过去的日期弹出二次确认框")
             # 点「重新选」→ 不改库
-            page.locator(".n-dialog button", has_text="重新选").first.click()
+            page.locator('[role=alertdialog] button', has_text="重新选").first.click()
             page.wait_for_timeout(600)
             row2 = next(r for r in api(f"/api/follow-ups?project_id={pid}", "pm") if r["id"] == fu)
             ok(row2["due_at"] == row["due_at"], "点「重新选」后数据库里的截止日期没变")
 
             # 再选一次并点「确定设过去日期」
-            page.locator(".fu-due .n-date-picker").click()
+            page.locator(".fu-due .yz-date__trigger").click()
             page.wait_for_timeout(500)
             pick_day(page, past_day)
             page.wait_for_timeout(600)
-            page.locator(".n-dialog button", has_text="确定设过去日期").first.click()
+            page.locator('[role=alertdialog] button', has_text="确定设过去日期").first.click()
             page.wait_for_timeout(1800)
             row3 = next(r for r in api(f"/api/follow-ups?project_id={pid}", "pm") if r["id"] == fu)
             ok(row3["due_at"] != row["due_at"], "确认后过去日期已保存")

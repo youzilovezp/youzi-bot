@@ -3,58 +3,58 @@
        产品是**只读可见**：能看到有哪些空间、里面有哪些项目与成员，
        但改不动 —— 加人、删空间、改归属仍然只有管理员能做（后端也这么判）。
        真正的门禁在后端 /api/spaces 的写接口，这里只是不给不该有的界面。 -->
-  <div class="spaces-page">
-    <div v-if="!canView" class="notice-banner" role="status">
+  <div>
+    <div v-if="!canView" class="yz-banner yz-banner--info" role="status">
       <span>只有产品和管理员能看空间。当前账号（{{ meName }}）没有这个权限。</span>
     </div>
 
     <template v-else>
-      <header class="pm-page-head">
-        <div class="pm-page-head-main">
-          <h2 id="page-title">空间</h2>
-          <p class="pm-page-sub">
+      <header class="yz-page-head">
+        <div class="yz-page-head__main">
+          <h2 id="page-title" class="yz-page-head__title">空间</h2>
+          <p class="yz-page-head__sub">
             空间用来给项目分组并管理成员。项目负责人由<span class="spaces-em">空间创建者</span>关联（创建者不一定是管理员）。
           </p>
         </div>
-        <div class="pm-page-actions">
-          <n-button size="small" :loading="loading" @click="reload">刷新</n-button>
+        <div class="yz-page-head__actions">
+          <YzButton :loading="loading" @click="reload">刷新</YzButton>
         </div>
       </header>
 
       <!-- 只读提示：产品看得见但改不动，说清楚免得以为是自己坏了 -->
-      <p v-if="!isAdmin" class="notice-banner" role="status">
+      <p v-if="!isAdmin" class="yz-banner yz-banner--info" role="status">
         <span>你对空间是只读的：能看到空间、成员和项目，但加人、删空间、改归属只有管理员能做。</span>
       </p>
 
-      <div v-if="isAdmin" class="pm-panel spaces-create-card">
+      <div v-if="isAdmin" class="yz-card spaces-create-card">
         <div class="spaces-create">
           <label for="space-new-name" class="spaces-label">新空间名称</label>
-          <n-input
-            :input-props="{ id: 'space-new-name', 'aria-required': 'true' }"
-            v-model:value="newName"
-            size="small"
-            class="bl-space-new"
-            placeholder="例如：后端平台组"
-            :disabled="creating"
-            @keyup.enter="create"
-          />
-          <n-button
-            size="small"
-            type="primary"
+          <div class="bl-space-new">
+            <YzInput
+              id="space-new-name"
+              v-model="newName"
+              aria-required="true"
+              placeholder="例如：后端平台组"
+              :disabled="creating"
+              @keyup.enter="create"
+            />
+          </div>
+          <YzButton
+            variant="primary"
             :loading="creating"
             :disabled="!newName.trim() || creating"
             @click="create"
           >
             新建空间
-          </n-button>
+          </YzButton>
           <p v-if="createError" class="spaces-error" role="alert">{{ createError }}</p>
         </div>
       </div>
 
       <div class="spaces-body">
-        <div v-if="error" class="error-banner" role="alert">
+        <div v-if="error" class="yz-banner yz-banner--error" role="alert">
           <span>加载失败：{{ errorText(error) }}</span>
-          <n-button size="small" @click="reload">重试</n-button>
+          <YzButton size="sm" @click="reload">重试</YzButton>
         </div>
 
         <div v-else-if="loading && !spaces.length" class="bl-skeleton" aria-busy="true" role="status">
@@ -72,145 +72,29 @@
         />
 
         <div v-else class="bl-space-list" :aria-busy="acting ? 'true' : undefined">
-          <section v-for="sp in spaces" :key="sp.id" class="bl-card bl-space" :aria-label="`空间：${sp.name}`">
-            <div class="bl-space-head">
-              <template v-if="renamingId === sp.id">
-                <label class="sr-only" :for="`rename-${sp.id}`">空间新名称</label>
-                <n-input
-                  :input-props="{ id: `rename-${sp.id}`, 'aria-required': 'true' }"
-                  v-model:value="renameText"
-                  size="small"
-                  class="bl-space-rename"
-                  placeholder="空间名称"
-                  @keyup.enter="submitRename(sp)"
-                  @keydown.esc="cancelRename"
-                />
-                <n-button
-                  size="small"
-                  quaternary
-                  type="primary"
-                  :disabled="!renameText.trim() || renameText.trim() === sp.name || acting"
-                  :loading="acting && actingKey === `rename:${sp.id}`"
-                  @click="submitRename(sp)"
-                >
-                  保存
-                </n-button>
-                <n-button size="small" quaternary :disabled="acting" @click="cancelRename">取消</n-button>
-                <p v-if="renameError" class="spaces-error spaces-error-line" role="alert">
-                  {{ renameError }}
-                </p>
-              </template>
-              <template v-else>
-                <h3 class="bl-ov-name">{{ sp.name }}</h3>
-                <span class="bl-hint">
-                  创建者 {{ sp.creator_name || '—' }} · {{ sp.members.length }} 人 ·
-                  {{ sp.projects.length }} 个项目
-                </span>
-                <span class="bl-head-spacer"></span>
-                <n-button v-if="isAdmin" size="small" quaternary :disabled="acting" @click="startRename(sp)">改名</n-button>
-                <n-button
-                  v-if="isAdmin"
-                  size="small"
-                  quaternary
-                  type="error"
-                  :disabled="sp.projects.length > 0 || acting"
-                  :title="sp.projects.length ? '先把空间里的项目挪走再删' : '删掉这个空空间'"
-                  @click="removeSpace(sp)"
-                >
-                  删除空间
-                </n-button>
-              </template>
-            </div>
-
-            <!-- 成员：创建者移不出去（负责人由创建者关联） -->
-            <div class="bl-field">
-              <span class="bl-label">成员</span>
-              <div class="bl-member-row">
-                <span v-for="m in sp.members" :key="m.id" class="bl-member-chip">
-                  <span class="bl-owner-face bl-owner-face--sm" aria-hidden="true">
-                    {{ m.name.slice(0, 1) }}
-                  </span>
-                  <span class="bl-chip-text">{{ m.name }}</span>
-                  <span class="bl-chip-role">
-                    {{ roleLabel(m.role) }}{{ m.is_admin ? ' · 管理员' : '' }}{{ m.is_creator ? ' · 创建者' : '' }}
-                  </span>
-                  <button
-                    v-if="isAdmin && !m.is_creator"
-                    type="button"
-                    class="bl-chip-x"
-                    :disabled="acting"
-                    :aria-label="`把 ${m.name} 移出空间`"
-                    :title="`把 ${m.name} 移出空间`"
-                    @click="removeMember(sp, m)"
-                  >
-                    <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
-                      <path d="M3 3l6 6M9 3 3 9" />
-                    </svg>
-                  </button>
-                </span>
-                <n-select
-                  v-if="isAdmin"
-                  :value="null"
-                  size="small"
-                  class="bl-add-select"
-                  placeholder="添加成员"
-                  aria-label="添加成员"
-                  :disabled="acting"
-                  :options="memberOptions(sp)"
-                  @update:value="(uid) => addMember(sp, uid)"
-                />
-              </div>
-            </div>
-
-            <!-- 空间里的项目：可以挪走；也可以把别处的项目挪进来 -->
-            <div class="bl-field">
-              <span class="bl-label">空间里的项目</span>
-              <p v-if="!sp.projects.length" class="bl-hint">这个空间还没有项目。</p>
-              <ul v-else class="bl-space-boards">
-                <li v-for="p in sp.projects" :key="p.id" class="bl-space-board-row">
-                  <router-link class="bl-task-title bl-space-board-title" :to="`/projects/${p.id}`">
-                    {{ p.name }}
-                  </router-link>
-                  <div class="bl-space-board-meta">
-                    <span class="bl-hint">负责人</span>
-                    <n-select
-                      v-if="isAdmin && p.can_set_owner"
-                      size="small"
-                      class="bl-space-owner-select"
-                      :value="p.pm_id"
-                      :options="ownerSelectOptions(p)"
-                      aria-label="项目负责人"
-                      placeholder="默认是你自己"
-                      :disabled="acting"
-                      @update:value="(uid) => changeProjectOwner(p, uid)"
-                    />
-                    <span v-else class="bl-hint">{{ p.pm_name || '未指定' }}</span>
-                  </div>
-                  <span class="bl-head-spacer"></span>
-                  <n-button
-                    v-if="isAdmin"
-                    size="small"
-                    quaternary
-                    :disabled="acting"
-                    @click="moveProjectOut(sp, p)"
-                  >
-                    移出空间
-                  </n-button>
-                </li>
-              </ul>
-              <n-select
-                v-if="isAdmin"
-                :value="null"
-                size="small"
-                class="bl-add-select bl-add-select--wide"
-                placeholder="把项目挪进这个空间"
-                aria-label="把项目挪进这个空间"
-                :disabled="acting"
-                :options="projectOptions(sp)"
-                @update:value="(pid) => moveProject({ id: pid }, sp.id)"
-              />
-            </div>
-          </section>
+          <SpaceCard
+            v-for="sp in spaces"
+            :key="sp.id"
+            :space="sp"
+            :is-admin="isAdmin"
+            :users="users"
+            :projects="projects"
+            :acting="acting"
+            :acting-key="actingKey"
+            :renaming-id="renamingId"
+            :rename-text="renameText"
+            :rename-error="renameError"
+            @update:rename-text="renameText = $event"
+            @start-rename="startRename"
+            @cancel-rename="cancelRename"
+            @submit-rename="submitRename"
+            @remove-space="removeSpace"
+            @add-member="addMember"
+            @remove-member="removeMember"
+            @move-out="moveProjectOut"
+            @move-in="moveProject"
+            @change-owner="changeProjectOwner"
+          />
         </div>
       </div>
     </template>
@@ -222,10 +106,12 @@ import { computed, onMounted, ref } from 'vue'
 import api from '../api/index.js'
 import { currentUser } from '../auth.js'
 import { confirm, errorText, notify } from '../feedback.js'
-import { roleName as roleLabel } from '../terms.js'
 import { canSeeSpaces } from '../menuMatrix.js'
 import { useAsyncList } from '../composables/useAsyncList.js'
 import EmptyState from '../components/EmptyState.vue'
+import YzButton from '../components/ui/YzButton.vue'
+import YzInput from '../components/ui/YzInput.vue'
+import SpaceCard from './admin/SpaceCard.vue'
 
 const isAdmin = computed(
   () => Boolean(currentUser.value?.is_admin) || currentUser.value?.role === 'admin'
@@ -333,7 +219,7 @@ async function removeSpace(sp) {
     title: `删除空间「${sp.name}」？`,
     content: '只删除这个空空间，不会删掉任何项目。此操作会留审计记录。',
     positiveText: '删除空间',
-    type: 'error',
+    type: 'danger',
   })
   if (!ok) return
   await run(`delete:${sp.id}`, () => api.deleteSpace(sp.id), `空间「${sp.name}」已删除`)
@@ -375,16 +261,6 @@ function moveProject(p, spaceId) {
   )
 }
 
-function ownerSelectOptions(p) {
-  const opts = users.value
-    .filter((u) => u.active !== false)
-    .map((u) => ({ label: u.name, value: u.id }))
-  if (p.pm_id && !opts.some((o) => o.value === p.pm_id)) {
-    opts.unshift({ label: p.pm_name || p.pm_id, value: p.pm_id })
-  }
-  return opts
-}
-
 function changeProjectOwner(p, uid) {
   if (!p?.id || uid === p.pm_id) return
   run(
@@ -393,58 +269,31 @@ function changeProjectOwner(p, uid) {
     '负责人已更新'
   )
 }
-
-/** 候选人 = 启用的人里不在这个空间的 */
-function memberOptions(sp) {
-  const inSpace = new Set(sp.members.map((m) => m.id))
-  return users.value
-    .filter((u) => u.active !== false && !inSpace.has(u.id))
-    .map((u) => ({ label: `${u.name}（${roleLabel(u.role)}）`, value: u.id }))
-}
-
-/** 可挪进这个空间的项目 = 当前不在这个空间里的那些 */
-function projectOptions(sp) {
-  return projects.value
-    .filter((p) => p.space_id !== sp.id)
-    .map((p) => ({
-      label: p.space_name ? `${p.name}（现在在「${p.space_name}」）` : p.name,
-      value: p.id,
-    }))
-}
 </script>
 
 <style scoped>
-.bl-space-board-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--pm-gap-6, 6px);
-  min-width: 0;
-}
-.bl-space-owner-select {
-  width: 136px;
-}
 .spaces-create-card {
-  padding: var(--pm-gap-12) var(--pm-gap-16);
-  margin-bottom: var(--pm-gap-16);
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
 }
 .spaces-body {
-  margin-top: var(--pm-gap-4);
+  margin-top: 0.25rem;
 }
 .spaces-em {
-  color: var(--pm-ink);
+  color: var(--yz-ink);
   font-weight: 600;
 }
 .spaces-create {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
 }
 .spaces-label {
-  font-size: var(--pm-text-sm);
-  color: var(--pm-ink-soft);
+  font-size: var(--yz-text-sm);
+  color: var(--yz-ink-soft);
 }
+/* 宽度挂在包裹层：YzInput 的根是 yz-field 之外的 div，class 落不到输入框上 */
 .bl-space-new {
   width: 16rem;
   max-width: 100%;
@@ -452,132 +301,34 @@ function projectOptions(sp) {
 .spaces-error {
   margin: 0;
   flex-basis: 100%;
-  color: var(--pm-tag-error-fg);
-  font-size: var(--pm-text-caption);
-}
-.spaces-error-line {
-  margin-top: var(--pm-gap-4);
+  color: var(--yz-danger-strong);
+  font-size: var(--yz-text-caption);
 }
 .bl-space-list {
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-12);
-}
-.bl-space {
-  gap: var(--pm-gap-12);
-  padding: var(--pm-gap-16);
-}
-.bl-space-head {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-8);
-  flex-wrap: wrap;
-}
-.bl-space-rename {
-  width: 16rem;
-  max-width: 100%;
-}
-.bl-member-row {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-8);
-  flex-wrap: wrap;
-}
-.bl-member-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pm-gap-6);
-  min-height: 28px;
-  padding: 0 var(--pm-gap-6) 0 var(--pm-gap-8);
-  border-radius: 999px;
-  background: var(--bl-col-bg);
-  font-size: var(--pm-text-sm);
-  color: var(--bl-ink);
-}
-.bl-owner-face--sm {
-  width: 1.25rem;
-  height: 1.25rem;
-  font-size: var(--pm-text-micro);
-}
-.bl-chip-role {
-  color: var(--bl-ink-soft);
-  font-size: var(--pm-text-caption);
-}
-.bl-chip-x {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin: 0 -2px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--bl-ink-soft);
-  cursor: pointer;
-}
-.bl-chip-x:hover:not(:disabled) {
-  background: var(--bl-danger-soft);
-  color: var(--bl-danger);
-}
-.bl-chip-x:focus-visible {
-  outline: 2px solid var(--bl-ring);
-  outline-offset: 1px;
-  color: var(--bl-danger);
-}
-.bl-chip-x:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.bl-add-select {
-  width: 14rem;
-}
-.bl-add-select--wide {
-  width: 18rem;
-  max-width: 100%;
-}
-.bl-space-boards {
-  list-style: none;
-  margin: 0 0 var(--pm-gap-8);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-6);
-}
-.bl-space-board-row {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-10);
-  flex-wrap: wrap;
-  padding: var(--pm-gap-4) var(--pm-gap-10);
-  border-radius: var(--pm-radius);
-  background: var(--bl-col-bg);
-  font-size: var(--pm-text-sm);
-}
-.bl-space-board-title {
-  min-width: 8rem;
+  gap: 0.75rem;
 }
 .bl-skeleton {
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-12);
+  gap: 0.75rem;
 }
 .bl-skeleton-card {
   display: flex;
   flex-direction: column;
-  gap: var(--pm-gap-10);
-  padding: var(--pm-gap-16);
-  background: var(--bl-surface);
-  border: 1px solid var(--bl-line);
-  border-radius: var(--pm-radius-lg);
+  gap: 0.625rem;
+  padding: 1rem;
+  background: var(--yz-card);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-card);
 }
 .bl-skeleton-line {
   display: block;
   width: 60%;
   height: 0.875rem;
-  border-radius: var(--pm-radius);
-  background: var(--bl-col-bg);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-well);
 }
 .bl-skeleton-line--title {
   width: 30%;

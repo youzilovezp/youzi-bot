@@ -1,62 +1,71 @@
 <template>
   <div>
-    <header class="pm-page-head">
-      <div class="pm-page-head-main">
-        <h2 id="page-title">设置</h2>
-        <p class="pm-page-sub">账号与使用偏好。</p>
+    <header class="yz-page-head">
+      <div class="yz-page-head__main">
+        <h2 id="page-title" class="yz-page-head__title">设置</h2>
+        <p class="yz-page-head__sub">账号与使用偏好。</p>
       </div>
     </header>
 
-    <div class="settings-grid settings-grid--single">
-      <div class="pm-card settings-card settings-card--wide">
-        <div class="pm-card-head">
-          <h3 class="pm-card-title">新手引导</h3>
+    <div class="settings-grid">
+      <div class="yz-card">
+        <div class="yz-card__head">
+          <h3 class="yz-card__title">新手引导</h3>
           <span class="settings-who">{{ onboardingEnabled ? '已开启' : '已关闭' }}</span>
         </div>
-        <div class="guide-row">
-          <div class="guide-copy">
-            <p class="guide-lead">第一次进入时，用 5 步带你认一遍主要入口。</p>
-            <p class="guide-sub">关闭后不再自动弹出，随时可以在这里重新打开。</p>
-          </div>
-          <n-switch
-            :value="onboardingEnabled"
-            aria-label="新手引导"
-            @update:value="onToggleGuide"
-          />
-        </div>
-        <div class="settings-actions">
-          <n-button size="small" @click="startOnboarding">重新播放引导</n-button>
-        </div>
-      </div>
-
-      <div class="pm-card settings-card settings-card--wide">
-        <div class="settings-login-grid">
-          <div class="settings-login-main">
-            <div class="pm-card-head">
-              <h3 class="pm-card-title">登录状态</h3>
-              <span v-if="me" class="settings-who">
-                <span class="pm-dot settings-who-dot" aria-hidden="true" />
-                已登录：{{ me.name }}（{{ me.is_admin ? `管理员 · ${roleLabel(me.role)}` : roleLabel(me.role) }}）
-              </span>
-              <span v-else class="settings-who">未登录</span>
+        <div class="yz-card__body">
+          <div class="guide-row">
+            <div class="guide-copy">
+              <p class="guide-lead">第一次进入时，用 5 步带你认一遍主要入口。</p>
+              <p class="guide-sub">关闭后不再自动弹出，随时可以在这里重新打开。</p>
             </div>
-            <div class="settings-actions">
-              <n-button v-if="me" :loading="loggingOut" :disabled="loggingOut" @click="logout">
-                登出
-              </n-button>
-            </div>
+            <YzSwitch
+              :model-value="onboardingEnabled"
+              aria-label="新手引导"
+              @update:model-value="onToggleGuide"
+            />
           </div>
-
-          <div class="settings-panel settings-login-facts">
-            <h4 class="settings-panel-title">登录方式</h4>
-            <dl class="settings-fact-list">
-              <div><dt>默认</dt><dd>飞书 OAuth</dd></div>
-              <div><dt>备用</dt><dd>账号密码</dd></div>
-            </dl>
+          <div class="settings-actions">
+            <YzButton @click="startOnboarding">重新播放引导</YzButton>
           </div>
         </div>
       </div>
 
+      <div class="yz-card">
+        <div class="yz-card__head">
+          <h3 class="yz-card__title">登录状态</h3>
+          <span v-if="me" class="settings-who">
+            <i class="yz-dot settings-who-dot" aria-hidden="true" />
+            已登录：{{ me.name }}（{{ me.is_admin ? `管理员 · ${roleLabel(me.role)}` : roleLabel(me.role) }}）
+          </span>
+          <span v-else class="settings-who">未登录</span>
+        </div>
+        <div class="yz-card__body">
+          <div class="settings-login-grid">
+            <div>
+              <p class="guide-sub">登出后当前会话立即失效，需要重新登录。</p>
+              <div class="settings-actions">
+                <YzButton
+                  v-if="me"
+                  :loading="loggingOut"
+                  :disabled="loggingOut"
+                  @click="logout"
+                >
+                  登出
+                </YzButton>
+              </div>
+            </div>
+
+            <div class="settings-panel">
+              <h4 class="settings-panel-title">登录方式</h4>
+              <dl class="settings-fact-list">
+                <div><dt>默认</dt><dd>飞书 OAuth</dd></div>
+                <div><dt>备用</dt><dd>账号密码</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -73,6 +82,8 @@ import {
   setOnboardingEnabled,
   startOnboarding,
 } from '../onboarding.js'
+import YzButton from '../components/ui/YzButton.vue'
+import YzSwitch from '../components/ui/YzSwitch.vue'
 
 const router = useRouter()
 function roleLabel(role) {
@@ -139,157 +150,93 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+/* 两张卡一行；设置页只有两项，窄屏叠成一条 */
 .settings-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--pm-gap-16);
-  align-items: stretch;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
 }
-.settings-grid--single {
-  grid-template-columns: minmax(0, 560px);
-}
-.settings-grid--single .settings-login-grid {
-  grid-template-columns: 1fr;
-}
-.settings-grid .pm-card {
-  margin-bottom: 0;
-}
-.settings-card--wide {
-  grid-column: 1 / -1;
-}
-.settings-card .pm-card-head {
-  margin-bottom: var(--pm-gap-8);
+@media (max-width: 980px) {
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .guide-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--pm-gap-16);
+  gap: 1rem;
 }
 .guide-copy {
   min-width: 0;
 }
 .guide-lead {
-  margin: 0 0 var(--pm-gap-4);
-  font-size: var(--pm-text-body);
-  color: var(--pm-ink-soft);
+  margin: 0 0 0.25rem;
+  font-size: var(--yz-text-body);
+  color: var(--yz-ink-soft);
 }
 .guide-sub {
   margin: 0;
-  font-size: var(--pm-text-caption);
+  font-size: var(--yz-text-caption);
   line-height: 1.6;
-  color: var(--pm-ink-ghost);
+  color: var(--yz-ink-ghost);
 }
 .settings-login-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
-  gap: var(--pm-gap-24);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
   align-items: start;
 }
 .settings-panel {
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-card);
-  background: var(--pm-canvas);
-  padding: var(--pm-gap-12) var(--pm-gap-14);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-base);
+  padding: 0.75rem 0.875rem;
 }
 .settings-panel-title {
-  margin: 0 0 var(--pm-gap-8);
-  font-size: var(--pm-text-caption);
+  margin: 0 0 0.5rem;
+  font-size: var(--yz-text-caption);
   font-weight: 600;
-  color: var(--pm-ink-soft);
-}
-.settings-login-facts .settings-panel-title {
-  margin-bottom: var(--pm-gap-10);
+  color: var(--yz-ink-soft);
 }
 .settings-fact-list {
   margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 0.375rem;
 }
 .settings-fact-list > div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
 }
 .settings-fact-list dt {
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-faint);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-faint);
 }
 .settings-fact-list dd {
   margin: 0;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-soft);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
   text-align: right;
-}
-.settings-card-head {
-  display: flex;
-  align-items: center;
-  gap: var(--pm-gap-10);
-  margin-bottom: var(--pm-gap-10);
-}
-.settings-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  flex: none;
-  background: var(--pm-accent-subtle);
-  color: var(--pm-accent-on-tint);
-}
-.settings-kicker {
-  margin: 2px 0 0;
-  font-size: var(--pm-text-micro);
-  line-height: 1.4;
-  color: var(--pm-ink-ghost);
-}
-.settings-desc {
-  margin: 0 0 var(--pm-gap-14);
-  font-size: var(--pm-text-body);
-  line-height: 1.65;
-  color: var(--pm-ink-faint);
-}
-.settings-link-card {
-  display: flex;
-  flex-direction: column;
-  transition: border-color var(--pm-dur) var(--pm-ease),
-    box-shadow var(--pm-dur) var(--pm-ease),
-    transform var(--pm-dur) var(--pm-ease);
-}
-.settings-link-card:hover {
-  border-color: var(--pm-line-strong);
-  box-shadow: var(--pm-shadow-card-hover);
-  transform: translateY(-1px);
-}
-.settings-link-card .n-button {
-  margin-top: auto;
-  align-self: flex-start;
 }
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--pm-gap-8);
-  margin: var(--pm-gap-14) 0 0;
+  gap: 0.5rem;
+  margin: 0.875rem 0 0;
 }
 .settings-who {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
+  gap: 0.375rem;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
 }
 .settings-who-dot {
-  background: var(--pm-state-done);
-}
-@media (max-width: 980px) {
-  .settings-grid {
-    grid-template-columns: 1fr;
-  }
-  .settings-login-grid {
-    grid-template-columns: 1fr;
-  }
+  background: var(--yz-state-done);
 }
 </style>

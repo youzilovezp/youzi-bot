@@ -149,7 +149,7 @@ def main() -> int:
 
         # 缺陷页是独立入口（菜单名叫「缺陷」，需求 1:N 缺陷）；看板承载的是快速跟进工单，两者分开
         ok(
-            page.locator('.n-menu-item-content-header:has-text("缺陷")').count() == 1,
+            page.locator('.yz-nav-item:has-text("缺陷")').count() == 1,
             "侧边栏有「缺陷」入口",
         )
 
@@ -161,7 +161,7 @@ def main() -> int:
         if row.count():
             row.click()
             page.wait_for_timeout(1200)
-            mbody = page.locator(".fu-modal, .n-modal").first.inner_text() if page.locator(".fu-modal, .n-modal").count() else ""
+            mbody = page.locator('.fu-modal, [role=dialog]').first.inner_text() if page.locator('.fu-modal, [role=dialog]').count() else ""
             ok("所属需求" in mbody, "工单详情弹窗有「所属需求」")
             ok("截止日期" in mbody, "工单详情弹窗有「截止日期」")
             page.keyboard.press("Escape")

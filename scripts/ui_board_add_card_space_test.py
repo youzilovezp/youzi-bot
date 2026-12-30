@@ -28,15 +28,16 @@ from ui_testkit import (  # noqa: E402
     load_accounts,
     ok,
     passed,
+    select_text,
     set_accounts,
     suppress_onboarding,
 )
 
 
 def pick_select(page, aria_label: str, text: str, wait_ms: int = 400) -> None:
-    page.locator(f'.n-select[aria-label="{aria_label}"]').first.click()
+    page.locator(f'[role="combobox"][aria-label="{aria_label}"]').first.click()
     page.wait_for_timeout(250)
-    page.locator(".n-base-select-option:visible", has_text=text).first.click()
+    page.locator('[role=option]:visible', has_text=text).first.click()
     page.wait_for_timeout(wait_ms)
 
 
@@ -73,15 +74,15 @@ def main() -> int:
         print("\n### 1. 空空间「本空间全部项目」添加卡片")
         as_user(page, "admin", f"/board?space={space_id}&view=board")
         page.wait_for_timeout(1500)
-        sel_project = page.locator('.n-select[aria-label="按项目筛选"]').inner_text()
+        sel_project = select_text(page.locator('[role="combobox"][aria-label="按项目筛选"]'))
         ok("本空间全部项目" in sel_project, f"项目范围是「本空间全部项目」（{sel_project.strip()}）")
         ok("共 0 张" in page.locator("body").inner_text(), "建卡前空间看板是 0 张")
 
         page.locator('.bl-col[data-col="待处理"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
-        modal = page.locator(".n-modal").first
+        modal = page.locator('[role=dialog]').first
         # 弹窗默认选中「新建项目」，预填项目名
-        proj_val = modal.locator('.n-select[aria-label="新建卡片所属项目"]').inner_text()
+        proj_val = select_text(modal.locator('[role="combobox"][aria-label="新建卡片所属项目"]'))
         ok("新建项目" in proj_val, f"空空间下默认选「新建项目」（{proj_val.strip()}）")
         ok(
             page.locator("#create-new-project-name").is_visible(),
@@ -101,12 +102,12 @@ def main() -> int:
         page.fill("#create-fu-title", title1)
         page.fill("#create-fu-detail", "点击新建按钮返回 404")
         # 来源选「线上」（与截图里的线上工单一致）
-        modal.locator('.n-select[aria-label="新建卡片来源"]').click()
+        modal.locator('[role="combobox"][aria-label="新建卡片来源"]').click()
         page.wait_for_timeout(250)
-        page.locator(".n-base-select-option:visible", has_text="线上").first.click()
+        page.locator('[role=option]:visible', has_text="线上").first.click()
         page.wait_for_timeout(250)
 
-        modal.locator(".n-button--primary-type").click()
+        modal.locator(".yz-btn--primary").click()
         page.wait_for_timeout(1600)
 
         ok("已创建卡片" in page.locator("body").inner_text(), "提示已创建卡片")
@@ -138,11 +139,11 @@ def main() -> int:
         print("\n### 2. 空间已有项目时添加卡片默认挂进空间项目")
         page.locator('.bl-col[data-col="待处理"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
-        proj_val2 = page.locator('.n-select[aria-label="新建卡片所属项目"]').inner_text()
+        proj_val2 = select_text(page.locator('[role="combobox"][aria-label="新建卡片所属项目"]'))
         ok("猎豹test" in proj_val2, f"默认选中了空间里的项目（{proj_val2.strip()}）")
         title2 = "空间内第二张卡片"
         page.fill("#create-fu-title", title2)
-        page.locator('.n-button--primary-type', has_text="建好卡片").first.click()
+        page.locator('.yz-btn--primary', has_text="建好卡片").first.click()
         page.wait_for_timeout(2500)
         ok(page.locator(".fu-modal:visible").count() == 0, "建好卡片后不自动弹详情弹窗")
         ok(page.locator('.bl-col[data-col="待处理"] .bl-card', has_text=title2).count() == 1,
@@ -153,7 +154,7 @@ def main() -> int:
         page.locator('.bl-col[data-col="处理中"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
         page.fill("#create-fu-title", "不应自动推进的卡片")
-        page.locator('.n-button--primary-type', has_text="建好卡片").first.click()
+        page.locator('.yz-btn--primary', has_text="建好卡片").first.click()
         page.wait_for_timeout(3000)
         ok(page.locator(".fu-modal:visible").count() == 0, "建好卡片后不自动弹详情弹窗")
         ok(
@@ -174,12 +175,12 @@ def main() -> int:
         page.wait_for_timeout(1200)
         page.locator('.bl-col[data-col="待处理"] .bl-add').click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
-        modal = page.locator(".n-modal").first
-        ok("新建项目" not in modal.locator('.n-select[aria-label="新建卡片所属项目"]').inner_text(),
+        modal = page.locator('[role=dialog]').first
+        ok("新建项目" not in select_text(modal.locator('[role="combobox"][aria-label="新建卡片所属项目"]')),
            "研发不能建项目时不出现「新建项目」选项")
         ok("不会出现在本空间" in modal.inner_text() and "联系 PM 或管理员" in modal.inner_text(),
            "明确提示空间还没有项目、需联系 PM/管理员")
-        modal.locator(".n-button", has_text="取消").first.click()
+        modal.locator(".yz-btn", has_text="取消").first.click()
         page.wait_for_timeout(400)
 
         ok(not [e for e in errs if "401" not in e], f"页面无 JS 异常（{[e for e in errs if '401' not in e]}）")

@@ -40,10 +40,15 @@ from ui_testkit import (  # noqa: E402
 
 
 def pick(page, aria_label: str, text: str, wait_ms: int = 450) -> None:
-    """在指定 aria-label 的 naive-ui 下拉里选含 text 的选项。"""
-    page.locator(f'.n-select[aria-label="{aria_label}"]').first.click()
+    """在指定 aria-label 的下拉里选含 text 的选项。
+
+    2026-12-30：naive-ui 的 `.yz-select__trigger` / `[role="option"]` 换成 Reka 的
+    `[role="combobox"]`（触发器）/ `[role="option"]`（选项）。aria-label 落在
+    触发器上（YzSelect 把它挂在 .yz-select__trigger / .yz-select__search）。
+    """
+    page.locator(f'[role="combobox"][aria-label="{aria_label}"]').first.click()
     page.wait_for_timeout(250)
-    page.locator(".n-base-select-option:visible", has_text=text).first.click()
+    page.locator('[role="option"]:visible', has_text=text).first.click()
     page.wait_for_timeout(wait_ms)
 
 
@@ -91,10 +96,10 @@ def main() -> int:
         as_user(page, "pm", "/defects")
         page.wait_for_selector(".vxe-body--row", timeout=15000)
         ok(page.locator("#page-title").inner_text().strip() == "缺陷", "页面标题是「缺陷」")
-        nav_text = page.locator(".n-menu").inner_text()
+        nav_text = page.locator(".yz-sider__nav").inner_text()
         ok("缺陷" in nav_text and "缺陷管理" not in nav_text, "侧栏导航里是「缺陷」（不再叫「缺陷管理」）")
         ok(
-            page.locator("#app-sider .n-menu-item-content--selected", has_text="缺陷").count() == 1,
+            page.locator("#app-sider .yz-nav-item--active", has_text="缺陷").count() == 1,
             "侧栏高亮「缺陷」",
         )
         rows = row_texts(page)
@@ -128,45 +133,45 @@ def main() -> int:
 
         # ---- 3. 登记缺陷（项目 → 需求两级联动 + 校验） ----
         print("\n### 3. 登记缺陷")
-        page.locator(".pm-page-actions button", has_text="登记缺陷").click()
-        page.wait_for_selector(".n-modal", timeout=6000)
-        modal = page.locator(".n-modal").first
+        page.locator(".yz-page-head__actions button", has_text="登记缺陷").click()
+        page.wait_for_selector('[role="dialog"]', timeout=6000)
+        modal = page.locator('[role="dialog"]').first
         ok("登记缺陷" in modal.inner_text(), "打开了登记缺陷弹窗")
         # 不选项目直接提交 → 客户端校验拦住
-        modal.locator(".n-button--primary-type").click()
+        modal.locator(".yz-btn--primary").click()
         page.wait_for_timeout(300)
         ok("请先选择所属项目" in modal.inner_text(), "未选项目时提示「请先选择所属项目」")
 
-        modal.locator('.n-select[aria-label="所属项目"]').click()
+        modal.locator('[role="combobox"][aria-label="所属项目"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-base-select-option:visible", has_text=proj_name).first.click()
+        page.locator('[role="option"]:visible', has_text=proj_name).first.click()
         page.wait_for_timeout(800)  # 等需求文档加载
-        modal.locator('.n-select[aria-label="所属需求"]').click()
+        modal.locator('[role="combobox"][aria-label="所属需求"]').click()
         page.wait_for_timeout(300)
-        opts = page.locator(".n-base-select-option:visible").all_inner_texts()
+        opts = page.locator('[role="option"]:visible').all_inner_texts()
         opts_joined = "\n".join(opts)
         ok("登录与权限需求" in opts_joined, f"需求下拉列出项目第一条需求（{opts}）")
         ok(any("导出模块" in t for t in opts), "需求下拉列出项目第二条需求（导出模块）")
-        page.locator(".n-base-select-option:visible", has_text="导出模块").first.click()
+        page.locator('[role="option"]:visible', has_text="导出模块").first.click()
         page.wait_for_timeout(250)
 
         title_new = "导出按钮点了没反应"
         page.fill("#defect-title", title_new)
         page.fill("#defect-detail", "点导出无响应，控制台报错 500")
         # 负责人必选：没选负责人直接提交 → 客户端校验拦住
-        modal.locator(".n-button--primary-type").click()
+        modal.locator(".yz-btn--primary").click()
         page.wait_for_timeout(300)
         ok("请选择负责人" in modal.inner_text(), "未选负责人时提示「请选择负责人」")
-        modal.locator('.n-select[aria-label="缺陷严重度"]').click()
+        modal.locator('[role="combobox"][aria-label="缺陷严重度"]').click()
         page.wait_for_timeout(250)
-        page.locator(".n-base-select-option:visible", has_text="P1").first.click()
+        page.locator('[role="option"]:visible', has_text="P1").first.click()
         page.wait_for_timeout(250)
-        modal.locator('.n-select[aria-label="缺陷负责人"]').click()
+        modal.locator('[role="combobox"][aria-label="缺陷负责人"]').click()
         page.wait_for_timeout(250)
-        page.locator(".n-base-select-option:visible", has_text="李四").first.click()
+        page.locator('[role="option"]:visible', has_text="李四").first.click()
         page.wait_for_timeout(250)
-        modal.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal", state="hidden", timeout=8000)
+        modal.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
         ok("已登记缺陷" in page.locator("body").inner_text(), "登记成功后有提示")
         rows = "\n".join(row_texts(page))
@@ -192,7 +197,7 @@ def main() -> int:
             "POST",
             {"requirement_id": req_id, "title": title_second, "severity": "P2"},
         )
-        page.locator(".pm-page-actions button", has_text="刷新").click()
+        page.locator(".yz-page-head__actions button", has_text="刷新").click()
         page.wait_for_timeout(900)
         pick(page, "按项目筛选", proj_name)
         pick(page, "按需求筛选", "导出模块")
@@ -207,24 +212,24 @@ def main() -> int:
         print("\n### 5. 编辑缺陷")
         row = page.locator(".vxe-body--row", has_text=title_new).first
         row.locator("button", has_text="编辑").click()
-        page.wait_for_selector(".n-modal", timeout=6000)
-        modal = page.locator(".n-modal").first
+        page.wait_for_selector('[role="dialog"]', timeout=6000)
+        modal = page.locator('[role="dialog"]').first
         ok("编辑缺陷" in modal.inner_text(), "打开了编辑缺陷弹窗")
         ok(proj_name in modal.inner_text(), "编辑时展示所属项目")
-        modal.locator('.n-select[aria-label="缺陷状态"]').click()
+        modal.locator('[role="combobox"][aria-label="缺陷状态"]').click()
         page.wait_for_timeout(250)
-        page.locator(".n-base-select-option:visible", has_text="处理中").first.click()
+        page.locator('[role="option"]:visible', has_text="处理中").first.click()
         page.wait_for_timeout(250)
-        modal.locator('.n-select[aria-label="缺陷严重度"]').click()
+        modal.locator('[role="combobox"][aria-label="缺陷严重度"]').click()
         page.wait_for_timeout(250)
-        page.locator(".n-base-select-option:visible", has_text="P0").first.click()
+        page.locator('[role="option"]:visible', has_text="P0").first.click()
         page.wait_for_timeout(250)
-        modal.locator('.n-select[aria-label="缺陷负责人"]').click()
+        modal.locator('[role="combobox"][aria-label="缺陷负责人"]').click()
         page.wait_for_timeout(250)
-        page.locator(".n-base-select-option:visible", has_text="王芳").first.click()
+        page.locator('[role="option"]:visible', has_text="王芳").first.click()
         page.wait_for_timeout(250)
-        modal.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal", state="hidden", timeout=8000)
+        modal.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
         ok("已保存" in page.locator("body").inner_text(), "保存后有提示")
         row = page.locator(".vxe-body--row", has_text=title_new).first.inner_text()

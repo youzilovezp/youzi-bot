@@ -2,7 +2,7 @@
  *
  * 为什么需要这个文件：vxe-table 自带一整套 CSS 变量当默认样式，
  * 它的字体族是系统栈（-apple-system…）、字号固定 14px、表头字重 700、
- * 正文颜色 rgba(0,0,0,0.7)。这些值和 plane.css 的设计系统对不上：
+ * 正文颜色 rgba(0,0,0,0.7)。这些值和 styles/tokens.css 的设计系统对不上：
  *   - 字体族不同（表格不是 Inter）
  *   - 字号是 px，用户改浏览器字号对表格无效
  *   - 表头 700 字重违反画布「weights above 600」的规则
@@ -18,39 +18,39 @@
 
 :root {
   /* 字体族：跟正文一致（画布规则：全站一个字体） */
-  --vxe-ui-font-family: var(--pm-font);
+  --vxe-ui-font-family: var(--yz-font);
 
   /* 字号：跟字阶 token 走 rem，用户改浏览器字号时表格一起变。
      Plane 列表行是 13px（body-sm），比页面正文低一档才显紧凑；
      表头 12px / 正文 13px / 次级 11px。 */
-  --vxe-ui-font-size-default: var(--pm-text-sm);
-  --vxe-ui-font-size-medium: var(--pm-text-sm);
-  --vxe-ui-font-size-small: var(--pm-text-caption);
-  --vxe-ui-font-size-mini: var(--pm-text-micro);
-  --vxe-ui-font-size-large: var(--pm-text-sm);
-  --vxe-ui-font-size-xlarge: var(--pm-text-title);
+  --vxe-ui-font-size-default: var(--yz-text-sm);
+  --vxe-ui-font-size-medium: var(--yz-text-sm);
+  --vxe-ui-font-size-small: var(--yz-text-caption);
+  --vxe-ui-font-size-mini: var(--yz-text-micro);
+  --vxe-ui-font-size-large: var(--yz-text-sm);
+  --vxe-ui-font-size-xlarge: var(--yz-text-title);
 
   /* 正文颜色：画布的墨色四级，不用纯黑掺白 */
-  --vxe-ui-font-color: var(--pm-ink);
-  --vxe-ui-font-tinge-color: var(--pm-ink-soft);
-  --vxe-ui-font-lighten-color: var(--pm-ink-faint);
-  --vxe-ui-font-darken-color: var(--pm-ink-ghost);
-  --vxe-ui-font-disabled-color: var(--pm-ink-ghost);
+  --vxe-ui-font-color: var(--yz-ink);
+  --vxe-ui-font-tinge-color: var(--yz-ink-soft);
+  --vxe-ui-font-lighten-color: var(--yz-ink-faint);
+  --vxe-ui-font-darken-color: var(--yz-ink-ghost);
+  --vxe-ui-font-disabled-color: var(--yz-ink-ghost);
 
   /* 表头：Plane 列表头是 12px/500 三级灰、无底色；背景透明，让白色面板透出来。
-     底色改成 --pm-surface-well（凹槽）：表头比正文沉一行，
+     底色改成 --yz-well（凹槽）：表头比正文沉一行，
      视线扫下来先落在数据上而不是表头上。 */
   --vxe-ui-table-header-font-weight: 500;
-  --vxe-ui-table-header-font-color: var(--pm-ink-ghost);
-  --vxe-ui-table-header-background-color: var(--pm-surface-well);
-  --vxe-ui-table-row-hover-background-color: var(--pm-surface-hover);
+  --vxe-ui-table-header-font-color: var(--yz-ink-ghost);
+  --vxe-ui-table-header-background-color: var(--yz-well);
+  --vxe-ui-table-row-hover-background-color: var(--yz-hover);
 
   /* 行底色：vxe 的数据行底色来自 --vxe-ui-layout-background-color（默认纯白）。
      深色模式下不覆盖它，数据行会是一条白带、深色文字压在上面 ——
      整张表看着像嵌了块白板。这里让它跟卡片同一档（surface-card）。 */
-  --vxe-ui-layout-background-color: var(--pm-surface-card);
-  --vxe-ui-table-row-background-color: var(--pm-surface-card);
-  --vxe-ui-table-border-background-color: var(--pm-surface-card);
+  --vxe-ui-layout-background-color: var(--yz-card);
+  --vxe-ui-table-row-background-color: var(--yz-card);
+  --vxe-ui-table-border-background-color: var(--yz-card);
 
   /* 行高：40px。原来 48px 是为了塞下 44px 的操作按钮，
      现在按钮改用伪元素撑命中区（视觉仍是 28px），行高可以降回来。
@@ -71,8 +71,15 @@
   --vxe-ui-table-row-line-height: 1.35rem;
 
   /* 行线：画布的发丝线 */
-  --vxe-ui-table-border-color: var(--pm-line);
-  --vxe-ui-table-border-hover-color: var(--pm-line-strong);
+  --vxe-ui-table-border-color: var(--yz-line);
+  --vxe-ui-table-border-hover-color: var(--yz-line-strong);
+
+  /* 圆角与浮层阴影：vxe 的下拉 / 筛选面板也走设计体系的同一套值，
+   * 否则表格的浮层和全局浮层不是一个圆角。 */
+  --vxe-ui-border-radius-default: var(--yz-radius-control);
+  --vxe-ui-table-border-radius: var(--yz-radius-card);
+  --vxe-ui-popup-border-radius: var(--yz-radius-card);
+  --vxe-ui-popup-box-shadow: var(--yz-shadow-popover);
 }
 
 /* 行高用 min-height 而不是 height。
@@ -151,15 +158,15 @@
   overflow: visible;
 }
 
-.vxe-table .vxe-cell--wrapper:has(.action-cell) {
+.vxe-table .vxe-cell--wrapper:has(.action-cell, .yz-action-cell) {
   overflow: visible;
 }
 /* 操作列单元格本身也不能裁切：按钮的 44px 命中区伪元素要能越过行底，
    否则点按钮下缘外 8px 会被下一行单元格挡住（实测 elementFromPoint 落到下一行）。 */
-.vxe-table .vxe-cell:has(.action-cell) {
+.vxe-table .vxe-cell:has(.action-cell, .yz-action-cell) {
   overflow: visible;
 }
-.vxe-table--render-default .vxe-body--column:not(.col--active).col--ellipsis > .vxe-cell:has(.action-cell) {
+.vxe-table--render-default .vxe-body--column:not(.col--active).col--ellipsis > .vxe-cell:has(.action-cell, .yz-action-cell) {
   overflow: visible;
 }
 
@@ -168,24 +175,24 @@
  * ——实测匹配成功但 computed overflow 仍是 hidden。
  * 它的优先级是 (0,5,3)：:not(.col--active) 里的 .col--active 也计一个类。
  * 这里用同样的类数量把优先级拉平：结构照抄，把 :not(.col--active) 换成
- * :not(.col--active)（同样是类），再加 :has(.action-cell) 一个限定。 */
-.vxe-table--render-default .vxe-body--column:not(.col--active) > .vxe-cell > .vxe-cell--wrapper:has(.action-cell) {
+ * :not(.col--active)（同样是类），再加 :has(.action-cell, .yz-action-cell) 一个限定。 */
+.vxe-table--render-default .vxe-body--column:not(.col--active) > .vxe-cell > .vxe-cell--wrapper:has(.action-cell, .yz-action-cell) {
   overflow: visible;
 }
 
 /* 统一表格皮肤（Plane 列表风）：
  * - 表头 12px / 500 / ghost 色，零字距，安静不抢数据；
- * - 行悬停用 --pm-surface 浅底（变量已在上面的 :root 里设）；
+ * - 行悬停用 var(--yz-panel) 浅底（变量已在上面的 :root 里设）；
  * - 各页去掉 border prop（无竖向网格线），由 .table-panel 提供外框。 */
 .vxe-table .vxe-header--column {
-  font-size: var(--pm-text-caption);
+  font-size: var(--yz-text-caption);
   font-weight: 500;
-  color: var(--pm-ink-ghost);
+  color: var(--yz-ink-ghost);
   letter-spacing: 0;
 }
 .vxe-table--render-default .vxe-body--row:hover,
 .vxe-table--render-default .vxe-body--row:hover > .vxe-body--column {
-  background-color: var(--pm-surface-hover);
+  background-color: var(--yz-hover);
 }
 
 /* 自定义 .sort-head 表头：关掉 vxe 自带的上下双箭头与默认 trigger，避免一套表头画两个箭头 */
@@ -197,14 +204,16 @@
   padding-right: 10px;
 }
 
-/* 人员等表格的操作列：动作按钮之间留出清晰间隔，且不让固定列把主表撑出双份滚动条 */
-.action-cell .n-button--quaternary-type {
+/* 人员等表格的操作列：动作按钮之间留出清晰间隔，且不让固定列把主表撑出双份滚动条。
+ * （2026-12-30：naive-ui 的 `.n-button--quaternary-type` 已随库移除，改为按
+ *   新的 `.yz-btn--ghost` 命中；`.action-cell` 现在是 `.yz-action-cell` 的旧名别名。） */
+.action-cell .yz-btn--ghost,
+.yz-action-cell .yz-btn--ghost {
   padding-left: 6px;
   padding-right: 6px;
 }
 
-/* 对话框正文里的链接与引用默认可读 */
-.n-dialog .n-dialog__content a,
-.n-modal a {
-  color: var(--pm-accent);
+/* 弹窗正文里的链接与引用默认可读（Reka 的 Dialog 不带这层默认值） */
+.yz-modal a {
+  color: var(--yz-accent);
 }

@@ -99,7 +99,7 @@ def main():
         # 「任一风险」补齐滞留天数（原来只覆盖 P0/P1 与逾期里程碑）
         pg.goto(f"{UI}/projects", wait_until="networkidle")
         pg.wait_for_timeout(600)
-        pg.locator(".kpi--button", has_text="有风险的").click()
+        pg.locator(".yz-kpi", has_text="有风险的").click()
         pg.wait_for_timeout(700)
         body_txt = pg.locator("main").inner_text()
         M.ok("risk=any" in pg.url, f"KPI「有风险的」写 risk=any（{pg.url}）")
@@ -129,7 +129,7 @@ def main():
         pg.wait_for_selector('.vxe-body--row button:has-text("判通过")', timeout=15000)
         pg.locator('.vxe-body--row button:has-text("判通过")').first.click()
         pg.wait_for_timeout(600)
-        dlg = pg.locator(".n-dialog")
+        dlg = pg.locator('[role=alertdialog]')
         M.ok(dlg.count() == 1, "判通过弹出确认框")
         dtext = dlg.inner_text() if dlg.count() else ""
         # 确认框文案：「本轮不能再打回」/「修改记录改不了这一轮的通过结论」
@@ -157,25 +157,25 @@ def main():
         pg.wait_for_timeout(900)
         pg.locator('.vxe-body--row button:has-text("判打回")').first.click()
         pg.wait_for_timeout(700)
-        M.ok(pg.locator(".n-modal").count() == 1, "判打回弹窗打开")
+        M.ok(pg.locator('[role=dialog]').count() == 1, "判打回弹窗打开")
         # naive-ui 的 n-select 会把 aria-label 同时挂在外层 div 和内部 input 上，
-        # 所以用 div.n-select 限定，只命中外层那个。
-        M.ok(pg.locator('.n-modal .n-select[aria-label="打回原因分类"]').count() == 1,
+        # 所以用 div.yz-select__trigger 限定，只命中外层那个。
+        M.ok(pg.locator('[role="dialog"] [role="combobox"][aria-label="打回原因分类"]').count() == 1,
              "表单有「打回原因分类」")
         M.ok(pg.locator("#issue-detail-0").count() == 1, "每条问题有「详情」输入")
 
         pg.locator("#reject-summary").fill("D6-打回摘要")
         pg.locator("#issue-title-0").fill("D6-问题一")
         pg.locator("#issue-detail-0").fill("复现：进入设置页后白屏")
-        pg.locator('.n-modal .n-select[aria-label="打回原因分类"]').click()
+        pg.locator('[role="dialog"] [role="combobox"][aria-label="打回原因分类"]').click()
         pg.wait_for_timeout(400)
-        pg.locator('.n-base-select-option:has-text("功能缺陷")').first.click()
+        pg.locator('[role="option"]:has-text("功能缺陷")').first.click()
         pg.wait_for_timeout(300)
         pg.locator(
-            '.n-modal button:has-text("打回并生成工单"), .n-modal button:has-text("提交打回")'
+            '[role="dialog"] button:has-text("打回并生成工单"), [role="dialog"] button:has-text("提交打回")'
         ).click()
         pg.wait_for_timeout(1800)
-        M.ok(pg.locator(".n-modal").count() == 0, "提交打回后弹窗关闭")
+        M.ok(pg.locator('[role=dialog]').count() == 0, "提交打回后弹窗关闭")
 
         fus = M.api(f"/api/follow-ups?project_id={proj}", "qa")
         fu = next((f for f in fus if f["title"] == "D6-问题一"), None)

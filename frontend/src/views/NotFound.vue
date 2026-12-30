@@ -3,20 +3,16 @@
        之前没有兜底路由：内容区是空壳，侧栏高亮兜到「设置」，
        用户既不知道发生了什么，也会被引到一个无关页面（A4）。 -->
   <div class="nf-page">
-    <div class="pm-card empty-state nf-card">
-      <div class="empty-state-icon nf-icon" aria-hidden="true">
-        <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="10" cy="10" r="7" />
-          <path d="M7.6 7.6a2.5 2.5 0 0 1 4.8 1c0 1.6-2.4 1.8-2.4 3.4" />
-          <path d="M10 14.6v.2" />
-        </svg>
+    <div class="yz-card nf-card">
+      <div class="nf-icon" aria-hidden="true">
+        <CircleHelp :size="20" />
       </div>
       <h2 id="page-title" class="nf-title">页面不存在</h2>
-      <p class="empty-state-desc">这个地址没有对应的页面，可能是链接写错了或已过期。</p>
+      <p class="nf-desc">这个地址没有对应的页面，可能是链接写错了或已过期。</p>
       <p class="nf-path">
         <code>{{ path }}</code>
       </p>
-      <n-button type="primary" @click="goHome">回到看板</n-button>
+      <YzButton variant="primary" size="lg" @click="goHome">回到看板</YzButton>
     </div>
   </div>
 </template>
@@ -24,6 +20,8 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { CircleHelp } from '@lucide/vue'
+import YzButton from '../components/ui/YzButton.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -36,29 +34,52 @@ function goHome() {
 </script>
 
 <style scoped>
+/* 404 是「没有数据的画面」：居中一张卡，品牌面只在卡片背后露一点 */
 .nf-page {
   display: flex;
   justify-content: center;
-  padding-top: var(--pm-gap-32);
+  padding-top: 2rem;
 }
 .nf-card {
-  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 30rem;
   width: 100%;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+}
+.nf-icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--yz-radius-card);
+  background: var(--yz-well);
+  color: var(--yz-ink-faint);
 }
 .nf-title {
-  margin: 0;
-  font-size: var(--pm-text-page);
+  margin: 0.25rem 0 0;
+  font-size: var(--yz-text-page);
   font-weight: 600;
 }
+.nf-desc {
+  margin: 0;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-sm);
+  line-height: 1.5;
+}
 .nf-path {
-  margin: var(--pm-gap-8) 0 var(--pm-gap-16);
-  padding: 6px 10px;
-  border-radius: var(--pm-radius);
-  background: var(--pm-surface);
-  border: 1px solid var(--pm-line);
-  font-family: var(--pm-font-mono);
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-faint);
+  margin: 0.5rem 0 1rem;
+  padding: 0.375rem 0.625rem;
+  max-width: 100%;
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-panel);
+  border: 1px solid var(--yz-line);
+  font-family: var(--yz-font-mono);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-faint);
   word-break: break-all;
 }
 </style>

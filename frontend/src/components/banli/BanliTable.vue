@@ -1,20 +1,12 @@
 <template>
   <div class="bl-table-wrap">
     <div class="bl-tools">
-      <n-select
-        v-model:value="sort"
-        size="small"
-        class="bl-sort"
-        aria-label="排序方式"
-        :options="SORT_OPTIONS"
-      />
-      <n-select
-        v-model:value="group"
-        size="small"
-        class="bl-sort"
-        aria-label="分组方式"
-        :options="GROUP_OPTIONS"
-      />
+      <div class="bl-sort">
+        <YzSelect v-model="sort" aria-label="排序方式" :options="SORT_OPTIONS" />
+      </div>
+      <div class="bl-sort">
+        <YzSelect v-model="group" aria-label="分组方式" :options="GROUP_OPTIONS" />
+      </div>
       <button
         type="button"
         class="bl-tool-btn"
@@ -22,6 +14,7 @@
         :aria-pressed="compact"
         @click="compact = !compact"
       >
+        <LucideRows :size="13" aria-hidden="true" />
         紧凑模式
       </button>
 
@@ -34,25 +27,26 @@
           aria-haspopup="true"
           @click="fieldsOpen = !fieldsOpen"
         >
+          <LucideSlidersHorizontal :size="13" aria-hidden="true" />
           字段设置
         </button>
         <div v-if="fieldsOpen" class="bl-pop" role="group" aria-label="显示字段">
           <p class="bl-pop-title">显示的字段（工单列固定）</p>
           <div v-for="(f, i) in fields" :key="f.key" class="bl-pop-row">
-            <label class="bl-pop-check">
-              <n-checkbox
-                :checked="group === 'status' && f.key === 'status' ? true : f.on"
-                :disabled="f.locked || (group === 'status' && f.key === 'status')"
-                :aria-label="`显示「${f.label}」列`"
-                @update:checked="(v) => setFieldOn(f, v)"
-              />
+            <YzCheckbox
+              class="bl-pop-check"
+              :checked="group === 'status' && f.key === 'status' ? true : f.on"
+              :disabled="f.locked || (group === 'status' && f.key === 'status')"
+              :aria-label="`显示「${f.label}」列`"
+              @update:checked="(v) => setFieldOn(f, v)"
+            >
               <span class="bl-pop-row-label">
                 {{ f.label }}
                 <span v-if="group === 'status' && f.key === 'status'" class="bl-pop-row-note">
                   分组已显示
                 </span>
               </span>
-            </label>
+            </YzCheckbox>
             <button
               type="button"
               class="bl-pop-move"
@@ -60,7 +54,7 @@
               :aria-label="`把「${f.label}」往前移`"
               @click="moveField(i, -1)"
             >
-              ↑
+              <ArrowUp :size="13" aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -69,15 +63,18 @@
               :aria-label="`把「${f.label}」往后移`"
               @click="moveField(i, 1)"
             >
-              ↓
+              <ArrowDown :size="13" aria-hidden="true" />
             </button>
           </div>
         </div>
       </span>
 
-      <button type="button" class="bl-tool-btn" @click="exportCsv">导出 CSV</button>
+      <button type="button" class="bl-tool-btn" @click="exportCsv">
+        <Download :size="13" aria-hidden="true" />
+        导出 CSV
+      </button>
       <span class="bl-tools-spacer"></span>
-      <span class="bl-count">共 {{ visibleRows.length }} 行</span>
+      <span class="bl-count tabular-nums">共 {{ visibleRows.length }} 行</span>
     </div>
 
     <div v-if="visibleRows.length" class="bl-table-scroll">
@@ -98,16 +95,15 @@
                   :aria-expanded="!collapsed.has(g.key)"
                   @click="toggleGroup(g.key)"
                 >
-                  <span
+                  <ChevronRight
                     class="bl-group-chev"
                     :class="{ 'bl-group-chev--closed': collapsed.has(g.key) }"
+                    :size="14"
                     aria-hidden="true"
-                  >
-                    ▾
-                  </span>
+                  />
                   <span v-if="g.no" class="bl-col-no" aria-hidden="true">{{ g.no }}</span>
                   {{ g.key }}
-                  <span class="bl-group-count">{{ g.items.length }}</span>
+                  <span class="bl-group-count tabular-nums">{{ g.items.length }}</span>
                 </button>
                 <button
                   v-if="nextTransitions(g.key).length"
@@ -115,7 +111,8 @@
                   class="bl-group-add"
                   @click="emit('add', g.key)"
                 >
-                  ＋ 添加卡片
+                  <LucidePlus :size="13" aria-hidden="true" />
+                  添加卡片
                 </button>
               </td>
             </tr>
@@ -136,10 +133,10 @@
                     <span class="bl-task-title">{{ item.title }}</span>
                   </template>
                   <template v-else-if="f.key === 'severity'">
-                    <span v-if="item.severity" class="bl-tag" :class="severityClass(item.severity)">
+                    <span v-if="item.severity" class="yz-pill" :class="`yz-pill--${severityKey(item.severity)}`">
                       {{ item.severity }}
                     </span>
-                    <span v-else>—</span>
+                    <span v-else class="bl-td--ghost">—</span>
                   </template>
                   <template v-else-if="f.key === 'assignee'">
                     <span v-if="item.assignee_name" class="bl-card-chip">
@@ -164,8 +161,8 @@
                     {{ item.created_at ? formatDateCompact(item.created_at) : '—' }}
                   </template>
                   <template v-else-if="f.key === 'status'">
-                    <span class="pm-status-pill bl-status-cell" :class="`pm-status-pill--${item.status}`">
-                      <span class="pm-dot" :class="`pm-dot--${item.status}`" aria-hidden="true" />
+                    <span class="yz-pill" :class="`yz-pill--${item.status}`">
+                      <span class="yz-dot" :class="`yz-dot--${item.status}`" aria-hidden="true" />
                       {{ item.status }}
                     </span>
                   </template>
@@ -183,8 +180,10 @@
                   </template>
                 </td>
                 <td class="bl-td-act" @click.stop>
-                  <UndoButton :item="item" quaternary @undo="emit('undo', item)" />
-                  <span v-if="!item.can_undo" class="bl-td-act-empty" aria-hidden="true">—</span>
+                  <div class="yz-action-cell">
+                    <UndoButton :item="item" @undo="emit('undo', item)" />
+                    <span v-if="!item.can_undo" class="bl-td-act-empty" aria-hidden="true">—</span>
+                  </div>
                 </td>
               </tr>
             </template>
@@ -197,15 +196,18 @@
       v-else
       class="bl-state"
       title="当前范围内还没有工单"
-      description="切到看板视图，在列底点「＋ 添加卡片」建一个。"
+      description="切到看板视图，在列底点「添加卡片」建一个。"
     />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { ArrowDown, ArrowUp, ChevronRight, Download, LucidePlus, LucideRows, LucideSlidersHorizontal } from '@lucide/vue'
 import EmptyState from '../EmptyState.vue'
 import UndoButton from '../UndoButton.vue'
+import YzCheckbox from '../ui/YzCheckbox.vue'
+import YzSelect from '../ui/YzSelect.vue'
 import { formatDateCompact } from '../../utils/format.js'
 import { notify } from '../../feedback.js'
 import { FOLLOW_UP_STATUSES, nextTransitions } from '../../followUpState.js'
@@ -374,9 +376,10 @@ function cellClass(key) {
   return { 'bl-td--task': key === 'task' }
 }
 
-function severityClass(level) {
-  const lv = String(level || '').toLowerCase()
-  return ['p0', 'p1', 'p2', 'p3'].includes(lv) ? `bl-tag--${lv}` : 'bl-tag--p3'
+/** 严重度药丸的变体键：app.css 的 .yz-pill--P0..P3 已经按状态色给好了四种语义 */
+function severityKey(level) {
+  const lv = String(level || '').toUpperCase()
+  return ['P0', 'P1', 'P2', 'P3'].includes(lv) ? lv : 'P3'
 }
 
 function initial(name) {
@@ -443,3 +446,339 @@ onUnmounted(() => {
   document.removeEventListener('keydown', onDocKey)
 })
 </script>
+
+<style scoped>
+/* 表格面板：数据表面不透明。密集行是主体 —— 行高靠 padding 压，不靠阴影/分隔线堆叠。 */
+.bl-table-wrap {
+  padding: 0.75rem;
+  background: var(--yz-card);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-card);
+  box-shadow: var(--yz-shadow-panel);
+}
+
+.bl-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.bl-tools-spacer {
+  flex: 1;
+}
+
+/* 控件原语的外层不接收 class，宽度锁在包裹层上 */
+.bl-sort {
+  width: 9.5rem;
+  max-width: 100%;
+}
+.bl-sort :deep(.yz-select),
+.bl-sort :deep(.yz-select__trigger) {
+  width: 100%;
+}
+
+.bl-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  height: var(--yz-control-h);
+  padding: 0 0.625rem;
+  border: 1px solid var(--yz-line-strong);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-card);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-sm);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    border-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
+}
+.bl-tool-btn:hover {
+  background: var(--yz-hover);
+  border-color: var(--yz-line-emphasis);
+  color: var(--yz-ink);
+}
+.bl-tool-btn--on {
+  background: var(--yz-selection-bg);
+  border-color: var(--yz-selection-border);
+  color: var(--yz-selection-text);
+}
+
+.bl-count {
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+}
+
+.bl-table-scroll {
+  overflow-x: auto;
+}
+
+.bl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--yz-text-sm);
+}
+.bl-table th,
+.bl-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: middle;
+}
+.bl-table th {
+  border-bottom: 1px solid var(--yz-line);
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* 紧凑模式：行距再压一档，一屏多看几行 */
+.bl-table--compact th,
+.bl-table--compact td {
+  padding: 0.25rem 0.5rem;
+}
+
+/* 行：悬停给底色（不透明、只改底色），光感不落数据行 */
+.bl-row {
+  cursor: pointer;
+  transition: background-color var(--yz-dur) var(--yz-ease);
+}
+.bl-row:hover td {
+  background: var(--yz-hover);
+}
+.bl-row:focus-visible {
+  outline: 2px solid var(--yz-accent);
+  outline-offset: -2px;
+}
+
+.bl-td--task {
+  min-width: 14rem;
+}
+.bl-td--ghost {
+  color: var(--yz-ink-ghost);
+}
+
+.bl-task-code {
+  margin-right: 0.375rem;
+  color: var(--yz-ink-ghost);
+  font-variant-numeric: tabular-nums;
+}
+.bl-task-title {
+  color: var(--yz-ink);
+  font-weight: 500;
+}
+
+.bl-card-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.bl-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--yz-accent-tint);
+  color: var(--yz-accent-on-tint);
+  font-size: var(--yz-text-micro);
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* 缺陷入口（表格）：卡片就是需求，这个按钮就是「这条需求目前有哪些缺陷」 */
+.bl-td-defects {
+  display: inline-flex;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--yz-warning-border);
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-warning-tint);
+  color: var(--yz-warning);
+  font-size: var(--yz-text-caption);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color var(--yz-dur) var(--yz-ease);
+}
+.bl-td-defects:hover {
+  border-color: var(--yz-warning);
+}
+
+/* 分组头：一整行压 well 底色，组名与计数在同一行里 */
+.bl-group-row td {
+  background: var(--yz-well);
+  border-top: 1px solid var(--yz-line);
+  border-bottom: 1px solid var(--yz-line);
+}
+.bl-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--yz-ink);
+  font-size: var(--yz-text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.bl-group-chev {
+  flex: none;
+  color: var(--yz-ink-ghost);
+  transition: transform var(--yz-dur) var(--yz-ease);
+}
+.bl-group-chev--closed {
+  transform: rotate(0deg);
+}
+.bl-group-chev:not(.bl-group-chev--closed) {
+  transform: rotate(90deg);
+}
+.bl-col-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.25rem;
+  border: 1px solid var(--yz-line);
+  border-radius: 0.25rem;
+  background: var(--yz-card);
+  color: var(--yz-ink-soft);
+  font-size: var(--yz-text-micro);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bl-group-count {
+  padding: 0 0.375rem;
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-card);
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  font-weight: 400;
+}
+.bl-group-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 26px;
+  margin-left: 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  cursor: pointer;
+  transition: color var(--yz-dur) var(--yz-ease);
+}
+.bl-group-add:hover {
+  color: var(--yz-ink);
+}
+/* 命中区 ≥24×24（WCAG 2.5.8）：视觉保持紧凑，伪元素扩大可点范围 */
+.bl-group-add::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 24px);
+  height: max(100%, 26px);
+  transform: translate(-50%, -50%);
+}
+
+.bl-table .bl-th-act,
+.bl-table .bl-td-act {
+  width: 4.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.bl-td-act-empty {
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+}
+
+/* 字段设置浮层：浮层可以带阴影（它离开了页面平面） */
+.bl-pop-anchor {
+  position: relative;
+}
+.bl-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  width: 14rem;
+  padding: 0.5rem;
+  background: var(--yz-raised);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-card);
+  box-shadow: var(--yz-shadow-popover);
+}
+.bl-pop-title {
+  margin: 0 0 0.375rem;
+  padding: 0 0.25rem;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+}
+.bl-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem;
+  border-radius: var(--yz-radius-control);
+  font-size: var(--yz-text-sm);
+}
+.bl-pop-row:hover {
+  background: var(--yz-hover);
+}
+.bl-pop-check {
+  flex: 1;
+  min-width: 0;
+}
+.bl-pop-row-label {
+  flex: 1;
+  min-width: 0;
+  color: var(--yz-ink-soft);
+}
+.bl-pop-row-note {
+  margin-left: 0.25rem;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+}
+.bl-pop-move {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--yz-radius-control);
+  background: transparent;
+  color: var(--yz-ink-ghost);
+  cursor: pointer;
+  transition:
+    background-color var(--yz-dur) var(--yz-ease),
+    color var(--yz-dur) var(--yz-ease);
+}
+.bl-pop-move:hover:not(:disabled) {
+  background: var(--yz-well);
+  color: var(--yz-ink);
+}
+.bl-pop-move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.bl-state {
+  padding: 1.25rem 0;
+  margin: 0;
+  color: var(--yz-ink-ghost);
+}
+</style>

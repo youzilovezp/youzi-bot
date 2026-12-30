@@ -189,13 +189,13 @@ def main() -> None:
         page.wait_for_timeout(1400)
         page.locator('button:has-text("建项目")').click()
         page.wait_for_timeout(400)
-        page.locator(".n-modal input").first.fill("回归-并发项目")
+        page.locator('[role=dialog] input').first.fill("回归-并发项目")
         posts.clear()
         page.evaluate(
             """() => {
                 // 弹窗提交按钮的文案随设计变过（「创建」→「建好项目」），
                 // 这里按「主按钮」找，别绑死整句。
-                const btns = [...document.querySelectorAll('.n-modal button')];
+                const btns = [...document.querySelectorAll('[role="dialog"] button')];
                 const btn = btns.find(b => b.textContent.includes('建好项目'))
                          || btns.find(b => b.textContent.includes('创建'));
                 if (!btn) return;
@@ -218,9 +218,9 @@ def main() -> None:
         login_page(page, qa)
         page.goto(f"{UI}/acceptance?filter=pending")
         page.wait_for_timeout(1400)
-        page.locator(".seg-btn", has_text="全部轮次").click()
+        page.locator(".yz-segment__btn", has_text="全部轮次").click()
         page.wait_for_timeout(50)
-        page.locator(".seg-btn", has_text="待验收").click()
+        page.locator(".yz-segment__btn", has_text="待验收").click()
         page.wait_for_timeout(2600)
         ok("filter=pending" in page.url, f"URL 停在 pending（{page.url.split('5173')[-1]}）")
         # pending 的结果集不含非待验收 → 行数应为 0（种子里两轮已打回）
@@ -242,12 +242,12 @@ def main() -> None:
             page.wait_for_timeout(1800)
             page.locator('button:has-text("判打回")').first.click()
             page.wait_for_timeout(600)
-            ok(page.locator(".n-modal").count() == 1, "判打回弹窗已打开")
+            ok(page.locator('[role=dialog]').count() == 1, "判打回弹窗已打开")
             page.locator('button:has-text("打回并生成工单"), button:has-text("提交打回")').click()
             page.wait_for_timeout(400)
-            ok(page.locator(".field-error").count() >= 1, "空标题提交有内联报错（不是 alert）")
-            ok(page.locator(".n-modal").count() == 1, "校验失败弹窗不关")
-            # 用 id 不用 .n-modal input nth(1)：D6 在标题前面加了「打回原因分类」
+            ok(page.locator(".yz-field__error").count() >= 1, "空标题提交有内联报错（不是 alert）")
+            ok(page.locator('[role=dialog]').count() == 1, "校验失败弹窗不关")
+            # 用 id 不用 [role="dialog"] input nth(1)：D6 在标题前面加了「打回原因分类」
             # n-select（能过滤 → 内部也有 input），按序号取就填进了那个下拉框，
             # 标题没填 → 提交一直过不了校验 → 后面 5 条断言连锁失败。
             page.locator("#issue-title-0").fill("回归-问题标题")
@@ -258,9 +258,9 @@ def main() -> None:
             ok(draft >= 1, "填写内容写入草稿")
             page.keyboard.press("Escape")
             page.wait_for_timeout(500)
-            ok(page.locator(".n-dialog").count() == 1, "Esc 有内容时弹确认（不静默丢失）")
-            if page.locator(".n-dialog").count():
-                page.locator('.n-dialog button:has-text("继续填写")').click()
+            ok(page.locator('[role=alertdialog]').count() == 1, "Esc 有内容时弹确认（不静默丢失）")
+            if page.locator('[role=alertdialog]').count():
+                page.locator('[role="alertdialog"] button:has-text("继续填写")').click()
                 page.wait_for_timeout(400)
             ok(
                 page.locator("#issue-title-0").input_value() == "回归-问题标题",
@@ -268,11 +268,11 @@ def main() -> None:
             )
             page.mouse.click(40, 400)
             page.wait_for_timeout(400)
-            ok(page.locator(".n-modal").count() == 1, "点遮罩不关闭（mask-closable=false）")
+            ok(page.locator('[role=dialog]').count() == 1, "点遮罩不关闭（mask-closable=false）")
             page.locator('button:has-text("打回并生成工单"), button:has-text("提交打回")').click()
             page.wait_for_timeout(2000)
-            ok(page.locator(".n-modal").count() == 0, "提交成功关闭弹窗")
-            ok(page.locator(".n-message").count() >= 1, "成功有 toast 反馈")
+            ok(page.locator('[role=dialog]').count() == 0, "提交成功关闭弹窗")
+            ok(page.locator("li.yz-toast").count() >= 1, "成功有 toast 反馈")
         else:
             ok(True, "（种子没有待验收轮次，跳过弹窗流程）")
 
@@ -311,7 +311,7 @@ def main() -> None:
             "· you.zi 研发过程管理" in page.title() and "项目详情" not in page.title(),
             f"标题带项目名：{page.title()}",
         )
-        ok(page.locator(".n-breadcrumb").count() == 1, "有面包屑")
+        ok(page.locator(".pd-crumb").count() == 1, "有面包屑")
         ok(
             page.evaluate("() => document.activeElement.tagName") == "MAIN",
             "切页后焦点落在 main",
@@ -333,7 +333,7 @@ def main() -> None:
         # 增长的那 28px）—— 这时用户看到的仍是同一批内容，位置是对的。
         page.wait_for_timeout(300)
         top_before = scroll_top_text(page)
-        page.locator('.n-menu-item:has-text("项目")').click()
+        page.locator('.yz-nav-item:has-text("项目")').click()
         page.wait_for_timeout(1200)
         page.go_back()
         # 还原是异步的（router.js 用 rAF 轮询到能滚到目标位置为止），
@@ -348,7 +348,7 @@ def main() -> None:
             top_before is not None
             and top_before != ""
             and top_after == top_before,
-            f"返回后滚动位置还原（{before} → {after}，视口顶行{'一致' if top_before == top_after else '变了'}）",
+            f"返回后滚动位置还原（{before} → {after}，视口顶行前={top_before!r} 后={top_after!r}）",
         )
         page.set_viewport_size({"width": 1440, "height": 900})
 
@@ -363,9 +363,9 @@ def main() -> None:
         if pending_round:
             page.locator('button:has-text("判通过")').first.click()
             page.wait_for_timeout(500)
-            ok(page.locator(".n-dialog").count() == 1, "判通过用 n-dialog 确认（不是原生 confirm）")
-            if page.locator(".n-dialog").count():
-                page.locator('.n-dialog button:has-text("取消")').click()
+            ok(page.locator('[role=alertdialog]').count() == 1, "判通过用 n-dialog 确认（不是原生 confirm）")
+            if page.locator('[role=alertdialog]').count():
+                page.locator('[role="alertdialog"] button:has-text("取消")').click()
                 page.wait_for_timeout(300)
         else:
             ok(True, "（无待验收轮次，跳过确认框检查）")
@@ -383,22 +383,22 @@ def main() -> None:
             "() => [...document.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label'))"
         )
         ok(len(aria) >= 3, f"下拉框有可访问名称（{aria[:6]}）")
-        # .note 元素不存在时 querySelector 返回 null，
+        # .yz-note 元素不存在时 querySelector 返回 null，
         # getComputedStyle(null) 会抛 TypeError —— 那会让脚本直接崩掉，
         # 后面的断言一条都跑不到，测试形同虚设。
         # 所以取不到就返回 null，由断言自己区分「元素不存在」和「颜色不对」。
         #
-        # 断言的是「.note 用的是 --pm-ink-ghost 这个 token」，不是某个具体色值：
-        # 做法是塞一个探针元素（color: var(--pm-ink-ghost)）读它的计算色，
-        # 再与 .note 的计算色比。2026-12-29 视觉重做换了整套色板，
+        # 断言的是「.yz-note 用的是 --yz-ink-ghost 这个 token」，不是某个具体色值：
+        # 做法是塞一个探针元素（color: var(--yz-ink-ghost)）读它的计算色，
+        # 再与 .yz-note 的计算色比。2026-12-29 视觉重做换了整套色板，
         # 写死 rgb(101,106,109) 会把「token 换了值」误报成「note 没走 token」。
         # 要抓的错（note 硬编码了别的色、没走 token）这个断言照样抓得住。
         note_color = page.evaluate(
             """() => {
-                const el = document.querySelector('.note');
+                const el = document.querySelector('.yz-note');
                 if (!el) return null;
                 const probe = document.createElement('span');
-                probe.style.color = 'var(--pm-ink-ghost)';
+                probe.style.color = 'var(--yz-ink-ghost)';
                 document.body.appendChild(probe);
                 const want = getComputedStyle(probe).color;
                 probe.remove();
@@ -407,20 +407,20 @@ def main() -> None:
         )
         ok(
             note_color is not None and note_color["got"] == note_color["want"],
-            f".note 次要文字色走 --pm-ink-ghost（实际 {note_color['got'] if note_color else '页面里没有 .note 元素'}"
+            f".yz-note 次要文字色走 --yz-ink-ghost（实际 {note_color['got'] if note_color else '页面里没有 .yz-note 元素'}"
             f"，token 是 {note_color['want'] if note_color else '—'}）",
         )
         # 操作按钮的命中区：视觉高度是画布的 28px（画布 buttons 件：
         # height 28px; min-width 48px），但**命中区**要 ≥44×44
         # （WCAG 2.5.5 / gestures 技能）。
         #
-        # 两者分离的实现是伪元素撑开（.action-cell .n-button::after，
+        # 两者分离的实现是伪元素撑开（.yz-action-cell .yz-btn::after，
         # width: max(100%, var(--pm-hit-min))），所以量命中区不能量
         # 按钮自身的 getBoundingClientRect —— 那是 28px。
         # 这里量按钮与其 ::after 的并集：命中区 = 两者在页面上的覆盖范围。
         hit = page.evaluate(
             """() => {
-              const btns = [...document.querySelectorAll('.action-cell button')].slice(0, 3);
+              const btns = [...document.querySelectorAll('.yz-action-cell button')].slice(0, 3);
               return btns.map(b => {
                 const r = b.getBoundingClientRect();
                 const cs = getComputedStyle(b, '::after');
@@ -482,10 +482,10 @@ def main() -> None:
             files = os.listdir(dist)
             entry = [f for f in files if f.startswith("index-") and f.endswith(".js")]
             vxe = [f for f in files if f.startswith("vxe-") and f.endswith(".js")]
-            naive = [f for f in files if f.startswith("naive-") and f.endswith(".js")]
+            reka = [f for f in files if f.startswith("reka-") and f.endswith(".js")]
             ok(len(entry) == 1 and os.path.getsize(os.path.join(dist, entry[0])) < 100_000,
                f"入口 chunk < 100KB（{os.path.getsize(os.path.join(dist, entry[0]))//1024} KB）")
-            ok(len(vxe) == 1 and len(naive) == 1, f"vxe / naive 独立分包（vxe={len(vxe)} naive={len(naive)}）")
+            ok(len(vxe) == 1 and len(reka) == 1, f"vxe / reka 独立分包（vxe={len(vxe)} reka={len(reka)}）")
         else:
             ok(False, "未找到 dist，先跑 vite build")
 

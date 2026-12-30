@@ -91,7 +91,7 @@ def check_metrics(c: Ctx) -> None:
     ok("平均接受耗时" not in body, "「需求」页签不混入快速跟进的时效统计")
 
     # ---- 页签 2：快速跟进 ----
-    page.locator('.n-tabs-tab:has-text("快速跟进")').click()
+    page.locator('.yz-tabs__trigger:has-text("快速跟进")').click()
     page.wait_for_timeout(1400)
     body = page.locator("body").inner_text()
     st = c.api("/api/metrics/tasks?days=7", c.pm)
@@ -126,7 +126,7 @@ def check_metrics(c: Ctx) -> None:
     # 换区间：天数切到 14 天，趋势长度跟着变
     page.locator('[aria-label="趋势区间"]').click()
     page.wait_for_timeout(400)
-    page.locator('.n-base-select-option:has-text("近 14 日")').first.click()
+    page.locator('[role="option"]:has-text("近 14 日")').first.click()
     page.wait_for_timeout(1200)
     ok("近 14 日累积完成趋势" in page.locator("body").inner_text(), "切到近 14 日")
 

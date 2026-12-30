@@ -59,10 +59,10 @@
           </button>
           <span v-else class="tour-skip-spacer" aria-hidden="true"></span>
           <div class="tour-btns">
-            <n-button v-if="stepIndex > 0" size="small" quaternary @click="prev">上一步</n-button>
-            <n-button size="small" type="primary" @click="next">
+            <YzButton v-if="stepIndex > 0" variant="ghost" @click="prev">上一步</YzButton>
+            <YzButton variant="primary" @click="next">
               {{ nextLabel }}
-            </n-button>
+            </YzButton>
           </div>
         </div>
       </section>
@@ -72,6 +72,7 @@
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
+import YzButton from './ui/YzButton.vue'
 import { currentUser } from '../auth.js'
 import {
   finishOnboarding,
@@ -93,7 +94,7 @@ const steps = computed(() => {
     },
     {
       key: 'nav',
-      target: '.app-sider',
+      target: '.yz-sider',
       placement: 'right',
       title: '左边是导航',
       body: '常用的入口都在这里：【看板】处理工单，【项目】看立项和需求，【缺陷】登记缺陷，【度量】看完成情况，【通知】里是和你有关的提醒。',
@@ -109,7 +110,7 @@ const steps = computed(() => {
     },
     {
       key: 'help',
-      target: '.sider-foot',
+      target: '.yz-sider__foot',
       placement: 'right',
       title: '有不懂的随时查',
       body: '左下角有【用法说明】；想再看一遍或关掉这个引导，去【设置】里的「新手引导」。',
@@ -383,7 +384,7 @@ watch(stepIndex, () => {
 /* 遮罩四块围着高亮区，颜色走 token，不在这儿写死色值 */
 .tour-scrim {
   position: fixed;
-  background: var(--pm-overlay);
+  background: var(--yz-overlay);
 }
 
 .tour-scrim--full {
@@ -397,14 +398,14 @@ watch(stepIndex, () => {
 
 .tour-ring {
   position: fixed;
-  border: 2px solid var(--pm-accent);
-  border-radius: var(--pm-radius-lg);
-  box-shadow: var(--pm-shadow-focus);
+  border: 2px solid var(--yz-accent);
+  border-radius: var(--yz-radius-control);
+  box-shadow: var(--yz-shadow-focus);
   pointer-events: none;
-  transition: top var(--pm-dur-slow) var(--pm-ease),
-    left var(--pm-dur-slow) var(--pm-ease),
-    width var(--pm-dur-slow) var(--pm-ease),
-    height var(--pm-dur-slow) var(--pm-ease);
+  transition: top var(--yz-dur-slow) var(--yz-ease),
+    left var(--yz-dur-slow) var(--yz-ease),
+    width var(--yz-dur-slow) var(--yz-ease),
+    height var(--yz-dur-slow) var(--yz-ease);
 }
 
 .tour-card {
@@ -412,14 +413,14 @@ watch(stepIndex, () => {
   width: min(360px, calc(100vw - 24px));
   max-height: calc(100vh - 24px);
   overflow: auto;
-  padding: var(--pm-gap-18) var(--pm-gap-20) var(--pm-gap-16);
-  background: var(--pm-ground);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-card);
-  box-shadow: var(--pm-shadow-popover);
+  padding: 1.125rem 1.25rem 1rem;
+  background: var(--yz-card);
+  border: 1px solid var(--yz-line);
+  border-radius: var(--yz-radius-card);
+  box-shadow: var(--yz-shadow-popover);
   opacity: 0;
-  animation: tour-card-in 180ms var(--pm-ease) both;
-  transition: opacity var(--pm-dur) var(--pm-ease);
+  animation: tour-card-in 180ms var(--yz-ease) both;
+  transition: opacity var(--yz-dur) var(--yz-ease);
 }
 
 .tour-card--shown {
@@ -443,82 +444,82 @@ watch(stepIndex, () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--pm-gap-8);
-  margin-bottom: var(--pm-gap-10);
+  gap: 0.5rem;
+  margin-bottom: 0.625rem;
 }
 
 .tour-step {
-  font-size: var(--pm-text-micro);
+  font-size: var(--yz-text-micro);
   font-weight: 600;
   letter-spacing: 0.04em;
-  color: var(--pm-ink-ghost);
+  color: var(--yz-ink-ghost);
 }
 
 .tour-dots {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-6);
+  gap: 0.375rem;
 }
 
 .tour-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
-  background: var(--pm-line-strong);
+  background: var(--yz-line-strong);
 }
 
 .tour-dot--on {
   width: 16px;
-  background: var(--pm-accent);
-  transition: width var(--pm-dur-slow) var(--pm-ease),
-    background-color var(--pm-dur-slow) var(--pm-ease);
+  background: var(--yz-accent);
+  transition: width var(--yz-dur-slow) var(--yz-ease),
+    background-color var(--yz-dur-slow) var(--yz-ease);
 }
 
 .tour-brand {
   display: block;
-  margin-bottom: var(--pm-gap-10);
-  border-radius: var(--pm-radius-lg);
+  margin-bottom: 0.625rem;
+  border-radius: var(--yz-radius-control);
 }
 
 .tour-title {
-  margin: 0 0 var(--pm-gap-8);
-  font-size: var(--pm-text-card-title);
+  margin: 0 0 0.5rem;
+  font-size: var(--yz-text-card-title);
   font-weight: 600;
-  color: var(--pm-ink);
+  color: var(--yz-ink);
 }
 
 .tour-body {
   margin: 0;
-  font-size: var(--pm-text-body);
+  font-size: var(--yz-text-body);
   line-height: 1.65;
-  color: var(--pm-ink-soft);
+  color: var(--yz-ink-soft);
 }
 
 .tour-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--pm-gap-10);
-  margin-top: var(--pm-gap-16);
+  gap: 0.625rem;
+  margin-top: 1rem;
 }
 
 .tour-skip {
   padding: 4px 2px;
   border: 0;
-  border-radius: var(--pm-radius);
+  border-radius: var(--yz-radius-control);
   background: none;
   font: inherit;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
   cursor: pointer;
 }
 
 .tour-skip:hover {
-  color: var(--pm-ink);
+  color: var(--yz-ink);
 }
 
 .tour-skip:focus-visible {
-  outline: 2px solid var(--pm-accent);
+  outline: 2px solid var(--yz-accent);
   outline-offset: 2px;
 }
 
@@ -530,6 +531,6 @@ watch(stepIndex, () => {
 .tour-btns {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
 }
 </style>

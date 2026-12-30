@@ -54,7 +54,13 @@ def main() -> int:
             or "个人记录" in page.locator("body").inner_text(),
             "页面标题是「个人事实清单」或「个人记录」",
         )
-        ok("选一个成员" in page.locator("body").inner_text(), "未选成员时提示先选人")
+        # 2026-12-30：成员选择器是可筛选的 YzSelect（触发器是 <input>），
+        # placeholder 挂在 input 的 placeholder 属性上，body.innerText 读不到。
+        ph = page.locator('.personal-select input, .personal-select [role=combobox]').first.get_attribute("placeholder")
+        ok(
+            ph == "选一个成员" or "选一个成员" in page.locator("body").inner_text(),
+            f"未选成员时提示先选人（placeholder={ph!r}）",
+        )
 
         print("\n### 2. /personal/<dev>：事实清单")
         page.goto(f"{page.url.split('/personal')[0]}/personal/{dev_id}")

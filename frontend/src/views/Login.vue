@@ -1,142 +1,22 @@
-<template>
-  <div class="login-page">
-    <!--
-      背景动效层：缓慢漂移的光点连线网格（见 composables/useLoginBackdrop.js）。
-      纯装饰 → aria-hidden；pointer-events:none → 不挡表单的点击。
-      画不出来时（没有 2D context）supported=false，这个 canvas 就不挂载。
-    -->
-    <canvas
-      v-if="backdrop.supported.value"
-      ref="canvasRef"
-      class="login-backdrop"
-      aria-hidden="true"
-    ></canvas>
-
-    <div class="login-shell">
-      <LoginAside />
-
-      <section class="login-main">
-        <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。
-             之前登录页整个没有 h1/h2，读屏只能报「表单」。 -->
-        <h1 id="page-title" class="login-title">登录</h1>
-        <p class="login-hint">{{ feishuReady ? '用飞书账号登录。' : '用账号密码登录。' }}</p>
-
-        <!-- 主路径：飞书登录。默认就是它，账号密码折叠在下面备用。 -->
-        <n-space vertical :size="12">
-          <!-- 登录失败原因（后端送回 ?login_error=）。放在这里而不是密码表单里：
-               飞书登录失败时密码表单是收起的，错误藏在折叠区里等于没显示。 -->
-          <div v-if="error" class="login-error" role="alert">{{ error }}</div>
-
-          <n-button
-            type="primary"
-            size="large"
-            class="login-btn-feishu"
-            :loading="feishuLoading"
-            :disabled="feishuLoading || !feishuReady"
-            @click="startFeishu"
-          >
-            用飞书登录
-          </n-button>
-
-          <div v-if="feishuProblem" class="notice-banner login-notice" role="status">
-            {{ feishuProblem }}
-          </div>
-          <div v-else class="note">
-            用你的飞书账号登录。需要管理员先开通账号。
-          </div>
-
-          <div class="login-alt">
-            <button
-              type="button"
-              class="login-alt-toggle"
-              :aria-expanded="showPassword ? 'true' : 'false'"
-              aria-controls="login-password-form"
-              @click="showPassword = !showPassword"
-            >
-              {{ showPassword ? '收起账号密码登录' : '改用账号密码登录' }}
-            </button>
-          </div>
-
-          <!-- 备用路径：账号密码。默认收起 —— 飞书是默认登录方式。 -->
-          <form
-            v-show="showPassword"
-            id="login-password-form"
-            class="login-form"
-            @submit.prevent="submit"
-          >
-            <div class="login-fields">
-              <div class="field-row">
-                <label class="field-label field-label--required" for="login-username">账号</label>
-                <n-input
-                  :input-props="{
-                    id: 'login-username',
-                    name: 'username',
-                    autocomplete: 'username',
-                    autocapitalize: 'none',
-                    autocorrect: 'off',
-                    spellcheck: 'false',
-                    enterkeyhint: 'next',
-                    'aria-required': 'true',
-                    'aria-invalid': fieldError === 'username' ? 'true' : undefined,
-                  }"
-                  :status="fieldError === 'username' ? 'error' : undefined"
-                  v-model:value="username"
-                  placeholder="输入你的登录账号"
-                  @update:value="fieldError = ''"
-                />
-              </div>
-
-              <div class="field-row">
-                <label class="field-label field-label--required" for="login-password">密码</label>
-                <n-input
-                  type="password"
-                  show-password-on="click"
-                  :input-props="{
-                    id: 'login-password',
-                    name: 'password',
-                    autocomplete: 'current-password',
-                    enterkeyhint: 'go',
-                    'aria-required': 'true',
-                    'aria-invalid': fieldError === 'password' ? 'true' : undefined,
-                  }"
-                  :status="fieldError === 'password' ? 'error' : undefined"
-                  v-model:value="password"
-                  placeholder="输入密码"
-                  @update:value="fieldError = ''"
-                />
-              </div>
-
-              <n-button
-                type="primary"
-                size="large"
-                id="login-password-submit"
-                class="login-submit"
-                attr-type="submit"
-                :loading="loggingIn"
-                :disabled="loggingIn"
-              >
-                登录
-              </n-button>
-
-              <div class="note login-back-note">登录后回到你刚才打开的页面。</div>
-            </div>
-          </form>
-        </n-space>
-      </section>
-    </div>
-  </div>
-</template>
-
 <script setup>
+/**
+ * 登录页。
+ *
+ * 主路径是飞书 OAuth（整页跳走），账号密码是折叠的备用路径。
+ * 背景特效在 LoginBackdrop.vue（交互网格 + 两条流动光带，纯 CSS/SVG）。
+ */
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ChevronDown, ChevronUp } from '@lucide/vue'
 import api from '../api/index.js'
 import { resolveAuth, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
 import { resolveLoginTarget, TARGET_KEY } from '../loginTarget.js'
-import { useLoginBackdrop } from '../composables/useLoginBackdrop.js'
 import { enterList } from '../motion.js'
 import LoginAside from '../components/login/LoginAside.vue'
+import LoginBackdrop from '../components/login/LoginBackdrop.vue'
+import YzButton from '../components/ui/YzButton.vue'
+import YzInput from '../components/ui/YzInput.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -157,10 +37,6 @@ const feishuReady = ref(true)
  * 那是「后端版本对不上」，不是「凭据没配」—— 提示成后者会让人白找管理员。
  */
 const feishuProblem = ref('')
-
-/** 背景动效层（光点连线网格）。画不出来时 supported=false，canvas 不挂载。 */
-const canvasRef = ref(null)
-const backdrop = useLoginBackdrop(canvasRef)
 
 /** 已登录的人不该停在登录页：直接送回原来要去的页面 */
 function targetPath() {
@@ -268,145 +144,226 @@ async function submit() {
 }
 </script>
 
+<template>
+  <div class="login-page">
+    <LoginBackdrop />
+
+    <div class="login-shell">
+      <LoginAside />
+
+      <section class="login-main">
+        <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。 -->
+        <h1 id="page-title" class="login-title">登录</h1>
+        <p class="login-hint">{{ feishuReady ? '用飞书账号登录。' : '用账号密码登录。' }}</p>
+
+        <!-- 登录失败原因（后端送回 ?login_error=）。放在这里而不是密码表单里：
+             飞书登录失败时密码表单是收起的，错误藏在折叠区里等于没显示。 -->
+        <div v-if="error" class="login-error" role="alert">{{ error }}</div>
+
+        <YzButton
+          variant="primary"
+          size="lg"
+          class="login-btn-feishu"
+          :loading="feishuLoading"
+          :disabled="feishuLoading || !feishuReady"
+          @click="startFeishu"
+        >
+          用飞书登录
+        </YzButton>
+
+        <div v-if="feishuProblem" class="yz-banner yz-banner--warning login-notice" role="status">
+          {{ feishuProblem }}
+        </div>
+        <p v-else class="yz-note login-note">用你的飞书账号登录。需要管理员先开通账号。</p>
+
+        <div class="login-alt">
+          <button
+            type="button"
+            class="login-alt-toggle"
+            :aria-expanded="showPassword ? 'true' : 'false'"
+            aria-controls="login-password-form"
+            @click="showPassword = !showPassword"
+          >
+            {{ showPassword ? '收起账号密码登录' : '改用账号密码登录' }}
+            <ChevronUp v-if="showPassword" :size="13" aria-hidden="true" />
+            <ChevronDown v-else :size="13" aria-hidden="true" />
+          </button>
+        </div>
+
+        <!-- 备用路径：账号密码。默认收起 —— 飞书是默认登录方式。 -->
+        <form
+          v-show="showPassword"
+          id="login-password-form"
+          class="login-form"
+          @submit.prevent="submit"
+        >
+          <div class="login-fields">
+            <div class="yz-field-row">
+              <label class="yz-field-label yz-field-label--required" for="login-username">账号</label>
+              <YzInput
+                id="login-username"
+                v-model="username"
+                name="username"
+                autocomplete="username"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                enterkeyhint="next"
+                aria-required="true"
+                :status="fieldError === 'username' ? 'error' : undefined"
+                placeholder="输入你的登录账号"
+                size="lg"
+                @update:model-value="fieldError = ''"
+              />
+            </div>
+
+            <div class="yz-field-row">
+              <label class="yz-field-label yz-field-label--required" for="login-password">密码</label>
+              <YzInput
+                id="login-password"
+                v-model="password"
+                type="password"
+                name="password"
+                autocomplete="current-password"
+                enterkeyhint="go"
+                aria-required="true"
+                show-password-on="click"
+                :status="fieldError === 'password' ? 'error' : undefined"
+                placeholder="输入密码"
+                size="lg"
+                @update:model-value="fieldError = ''"
+              />
+            </div>
+
+            <YzButton
+              id="login-password-submit"
+              variant="primary"
+              size="lg"
+              class="login-submit"
+              type="submit"
+              :loading="loggingIn"
+              :disabled="loggingIn"
+            >
+              登录
+            </YzButton>
+
+            <p class="yz-note login-back-note">登录后回到你刚才打开的页面。</p>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+</template>
+
 <style scoped>
 .login-page {
   position: relative;
-  min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--pm-gap-32) var(--pm-gap-24);
+  min-height: 100vh;
+  padding: 2rem 1.5rem;
   box-sizing: border-box;
-  background: var(--pm-surface-base);
   overflow: hidden;
 }
 
-/* 背景动效层：铺满、置底、不拦点击。
- * 顶部叠一层页面地的渐隐，让动效在靠近边缘时淡出。 */
-.login-backdrop {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 0;
-}
-.login-page::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    120% 90% at 50% 0%,
-    transparent 30%,
-    var(--pm-surface-base) 100%
-  );
-}
-
-/* 左右分栏：左边品牌与产品主张（不透明底 + 品牌渐变），右边登录操作 */
+/* 左右分栏：左边品牌与产品主张（深底 + 品牌 aurora），右边登录操作。
+   外壳用玻璃（背后是特效层，没有数据），是 chrome 不是数据表面。 */
 .login-shell {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 380px) minmax(0, 440px);
+  grid-template-columns: minmax(0, 23.75rem) minmax(0, 27.5rem);
   width: 100%;
-  max-width: 820px;
-  background: var(--pm-surface-card);
-  border: 1px solid var(--pm-line);
-  border-radius: var(--pm-radius-xl);
-  box-shadow: var(--pm-shadow-popover);
+  max-width: 51.25rem;
+  background: var(--yz-glass-bg);
+  border: 1px solid var(--yz-glass-border);
+  border-radius: var(--yz-radius-panel);
+  box-shadow: var(--yz-shadow-popover);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  backdrop-filter: blur(22px) saturate(1.5);
   overflow: hidden;
 }
 
 .login-main {
   display: flex;
   flex-direction: column;
-  padding: var(--pm-gap-32) var(--pm-gap-28);
+  gap: 0.75rem;
+  padding: 2rem 1.75rem;
+  background: var(--yz-card);
 }
-/* 登录页标题：有正确的语义层级与可读的对比度 */
 .login-title {
-  font-size: var(--pm-text-brand);
+  margin: 0;
+  color: var(--yz-ink);
+  font-size: 1.375rem;
   font-weight: 600;
-  color: var(--pm-ink);
-  margin-bottom: var(--pm-gap-6);
   letter-spacing: -0.02em;
 }
 .login-hint {
-  margin: 0 0 var(--pm-gap-20);
-  font-size: var(--pm-text-caption);
-  color: var(--pm-ink-ghost);
+  margin: 0 0 0.5rem;
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
 }
 .login-error {
-  color: var(--pm-danger);
-  font-size: var(--pm-text-caption);
+  color: var(--yz-danger-strong);
+  font-size: var(--yz-text-caption);
 }
 .login-btn-feishu,
 .login-submit {
   width: 100%;
 }
-.login-fields {
-  display: flex;
-  flex-direction: column;
-  gap: var(--pm-gap-14);
-}
-.login-fields .field-row {
-  margin: 0;
-}
+.login-note,
 .login-back-note {
   margin: 0;
 }
 .login-notice {
   margin: 0;
-  font-size: var(--pm-text-caption);
+  font-size: var(--yz-text-caption);
   line-height: 1.55;
 }
+.login-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.login-fields .yz-field-row {
+  margin: 0;
+}
+
 /* 备用路径的展开开关：像一个链接，不像一个主按钮。 */
 .login-alt {
-  border-top: 1px solid var(--pm-line);
-  padding-top: var(--pm-gap-8);
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--yz-line);
 }
 .login-alt-toggle {
   display: inline-flex;
   align-items: center;
+  gap: 0.25rem;
   min-height: 1.75rem;
-  background: none;
+  margin-left: -0.25rem;
+  padding: 0 0.25rem;
   border: 0;
-  padding: 0 var(--pm-gap-4);
-  margin-left: calc(-1 * var(--pm-gap-4));
+  border-radius: var(--yz-radius-control);
+  background: none;
+  color: var(--yz-accent);
   font: inherit;
-  font-size: var(--pm-text-caption);
-  color: var(--pm-accent);
+  font-size: var(--yz-text-caption);
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;
-  border-radius: var(--pm-radius);
 }
 .login-alt-toggle:hover {
-  color: var(--pm-accent-hover);
+  color: var(--yz-accent-hover);
 }
-/* 键盘焦点必须看得见（去掉 outline 会让键盘用户找不到焦点）。 */
-.login-alt-toggle:focus-visible {
-  outline: 2px solid var(--pm-accent);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
-.login-form {
-  padding-top: var(--pm-gap-8);
-}
+
 @media (max-width: 760px) {
   .login-page {
     align-items: flex-start;
-    padding: var(--pm-gap-16);
+    padding: 1rem;
   }
   .login-shell {
-    grid-template-columns: 1fr;
-    max-width: 440px;
-  }
-  /* 窄屏没有品牌栏（`.login-aside { display: none }` 跟着 DOM 在
-   * LoginAside.vue 里），背景动效再淡一档：表单是唯一的主角 */
-  .login-backdrop {
-    opacity: 0.5;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 27.5rem;
   }
 }
 </style>

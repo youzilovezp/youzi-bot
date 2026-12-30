@@ -3,89 +3,95 @@
        每条缺陷挂在一条需求（需求文档）下；项目与空间从需求反查。
        只保留核心字段：标题 / 详情 / 严重度 / 状态 / 负责人 / 创建时间。 -->
   <div>
-    <header class="pm-page-head">
-      <div class="pm-page-head-main">
-        <h2 id="page-title">缺陷</h2>
-        <p class="pm-page-sub">
+    <header class="yz-page-head">
+      <div class="yz-page-head__main">
+        <h2 id="page-title" class="yz-page-head__title">缺陷</h2>
+        <p class="yz-page-head__sub">
           每条缺陷挂在一条需求下，需求属于项目，项目属于空间；按层级筛选和跟进。
         </p>
       </div>
-      <div class="pm-page-actions">
-        <n-button :loading="loading" @click="reload">刷新</n-button>
-        <n-button type="primary" @click="openCreate">登记缺陷</n-button>
+      <div class="yz-page-head__actions">
+        <YzButton :loading="loading" @click="reload">刷新</YzButton>
+        <YzButton variant="primary" @click="openCreate">登记缺陷</YzButton>
       </div>
     </header>
 
-    <div class="filters pm-toolbar filter-card" role="search" aria-label="缺陷筛选">
-      <div class="filter-item">
-        <span class="field-label">空间</span>
-        <n-select
-          aria-label="按空间筛选"
-          v-model:value="spaceFilter"
-          :options="spaceOptions"
-          clearable
-          placeholder="全部空间"
-          class="filter-space-select"
-        />
+    <div class="yz-toolbar yz-filter-card yz-filters" role="search" aria-label="缺陷筛选">
+      <!-- 下拉的宽度挂在包裹层：YzSelect 的根是 Reka 的 Root（不渲染 DOM），
+           class 落不到可见的触发器上。 -->
+      <div class="yz-filter-item">
+        <span class="yz-field-label">空间</span>
+        <div class="filter-space-select">
+          <YzSelect
+            aria-label="按空间筛选"
+            v-model="spaceFilter"
+            :options="spaceOptions"
+            clearable
+            placeholder="全部空间"
+          />
+        </div>
       </div>
-      <div class="filter-item">
-        <span class="field-label">项目</span>
-        <n-select
-          aria-label="按项目筛选"
-          v-model:value="projectFilter"
-          :options="projectOptions"
-          clearable
-          filterable
-          placeholder="全部项目"
-          class="defect-filter-project"
-        />
+      <div class="yz-filter-item">
+        <span class="yz-field-label">项目</span>
+        <div class="defect-filter-project">
+          <YzSelect
+            aria-label="按项目筛选"
+            v-model="projectFilter"
+            :options="projectOptions"
+            clearable
+            filterable
+            placeholder="全部项目"
+          />
+        </div>
       </div>
-      <div class="filter-item">
-        <span class="field-label">需求</span>
-        <n-select
-          aria-label="按需求筛选"
-          v-model:value="requirementFilter"
-          :options="requirementOptions"
-          :loading="filterDocsLoading"
-          :disabled="!projectFilter && !requirementFilter"
-          clearable
-          filterable
-          placeholder="全部需求"
-          class="defect-filter-requirement"
-        />
+      <div class="yz-filter-item">
+        <span class="yz-field-label">需求</span>
+        <div class="defect-filter-requirement">
+          <YzSelect
+            aria-label="按需求筛选"
+            v-model="requirementFilter"
+            :options="requirementOptions"
+            :loading="filterDocsLoading"
+            :disabled="!projectFilter && !requirementFilter"
+            clearable
+            filterable
+            placeholder="全部需求"
+          />
+        </div>
       </div>
-      <div class="filter-item">
-        <span class="field-label">状态</span>
-        <n-select
-          aria-label="按状态筛选"
-          v-model:value="statusFilter"
-          :options="statusOptions"
-          clearable
-          placeholder="全部状态"
-          class="defect-filter-status"
-        />
+      <div class="yz-filter-item">
+        <span class="yz-field-label">状态</span>
+        <div class="defect-filter-status">
+          <YzSelect
+            aria-label="按状态筛选"
+            v-model="statusFilter"
+            :options="statusOptions"
+            clearable
+            placeholder="全部状态"
+          />
+        </div>
       </div>
-      <div class="filters-hint">
-        <span class="note">共 {{ rows.length }} 条缺陷</span>
-        <n-button
+      <div class="yz-filters-hint">
+        <span class="yz-note yz-note--inline">共 {{ rows.length }} 条缺陷</span>
+        <YzButton
           v-if="hasFilter"
-          size="small"
-          quaternary
+          size="sm"
+          variant="ghost"
           @click="clearFilters"
         >
           清除筛选
-        </n-button>
+        </YzButton>
       </div>
     </div>
 
-    <div v-if="error" class="error-banner" role="alert">
+    <div v-if="error" class="yz-banner yz-banner--error" role="alert">
       <span>加载失败：{{ errorText(error) }}</span>
-      <span v-if="defectsList.stale.value" class="note note--inline">（当前显示的是上一次的数据）</span>
-      <n-button size="small" @click="reload">重试</n-button>
+      <span v-if="defectsList.stale.value" class="yz-note yz-note--inline">（当前显示的是上一次的数据）</span>
+      <YzButton size="sm" @click="reload">重试</YzButton>
     </div>
 
-    <n-spin :show="loading" :delay="SPIN_DELAY_MS">
-      <div class="table-panel">
+    <YzSpinner :show="loading" :delay="SPIN_DELAY_MS">
+      <div class="yz-table-panel">
         <vxe-table
           ref="defectsTable"
           class="defects-table"
@@ -146,14 +152,14 @@
               >
                 {{ row.doc_title }}
               </a>
-              <span v-else class="note">未关联</span>
+              <span v-else class="yz-note yz-note--inline">未关联</span>
             </template>
           </vxe-column>
           <vxe-column field="severity" title="严重度" width="84">
             <template #default="{ row }">
               <span
-                class="prio-badge"
-                :class="`pm-prio--${row.severity}`"
+                class="yz-pill"
+                :class="`yz-pill--${row.severity}`"
                 :title="severityHint(row.severity)"
               >
                 {{ row.severity }}
@@ -162,7 +168,7 @@
           </vxe-column>
           <vxe-column field="status" title="状态" width="104">
             <template #default="{ row }">
-              <span class="pm-status-pill" :class="`pm-status-pill--${row.status}`">
+              <span class="yz-pill" :class="`yz-pill--${row.status}`">
                 {{ row.status }}
               </span>
             </template>
@@ -177,14 +183,14 @@
           </vxe-column>
           <vxe-column title="操作" width="84">
             <template #default="{ row }">
-              <div class="action-cell">
-                <n-button size="small" @click="openEdit(row)">编辑</n-button>
+              <div class="action-cell yz-action-cell">
+                <YzButton size="sm" variant="ghost" @click="openEdit(row)">编辑</YzButton>
               </div>
             </template>
           </vxe-column>
         </vxe-table>
       </div>
-    </n-spin>
+    </YzSpinner>
 
     <DefectModal
       v-model:show="modalOpen"
@@ -211,6 +217,9 @@ import { severityHint } from '../terms.js'
 import { formatDateTime } from '../utils/format.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
+import YzButton from '../components/ui/YzButton.vue'
+import YzSelect from '../components/ui/YzSelect.vue'
+import YzSpinner from '../components/ui/YzSpinner.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -395,19 +404,32 @@ onMounted(() => {
 }
 .defect-title-text {
   font-weight: 500;
-  color: var(--pm-ink);
+  color: var(--yz-ink);
 }
 .defect-link {
-  color: var(--pm-accent);
+  color: var(--yz-accent);
   text-decoration: none;
 }
 .defect-link:hover {
   text-decoration: underline;
 }
 .defect-link:focus-visible {
-  outline: 2px solid var(--pm-accent);
+  outline: 2px solid var(--yz-accent);
   outline-offset: 2px;
-  border-radius: var(--pm-radius);
+  border-radius: var(--yz-radius-control);
+}
+
+/* 筛选条：四项一行，窄屏自动换行；最后一项（计数 + 清除）靠右 */
+.yz-filters {
+  margin-bottom: 1rem;
+}
+.yz-filter-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.yz-filter-item .yz-field-label {
+  white-space: nowrap;
 }
 .defect-filter-project,
 .defect-filter-requirement {
@@ -422,36 +444,29 @@ onMounted(() => {
   width: 8.5rem;
   max-width: 100%;
 }
-.filters .field-label {
-  display: inline;
-  white-space: nowrap;
-}
-.filter-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--pm-gap-8);
-}
-.filter-item .n-select {
-  max-width: 100%;
-}
-.filters-hint {
+.yz-filters-hint {
   display: flex;
   align-items: center;
-  gap: var(--pm-gap-8);
+  gap: 0.5rem;
   margin-left: auto;
-  align-self: center;
 }
-.filters-hint .note {
+.yz-note--inline {
   margin: 0;
 }
 @media (max-width: 768px) {
-  .filter-item {
+  .yz-filter-item {
     width: 100%;
     flex-wrap: wrap;
   }
-  .filter-item .n-select {
+  .defect-filter-project,
+  .defect-filter-requirement,
+  .filter-space-select,
+  .defect-filter-status {
     flex: 1 1 12rem;
     width: auto;
+  }
+  .yz-filters-hint {
+    margin-left: 0;
   }
 }
 </style>

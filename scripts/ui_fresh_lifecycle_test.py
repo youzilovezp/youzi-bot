@@ -28,7 +28,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_browser import launch_browser  # noqa: E402
 import ui_testkit as M  # noqa: E402
-from ui_testkit import api, ok  # noqa: E402
+from ui_testkit import api, ok, pick_date  # noqa: E402
 
 
 def switch_to(page, who: str, accounts: dict | None = None) -> None:
@@ -36,9 +36,9 @@ def switch_to(page, who: str, accounts: dict | None = None) -> None:
 
 
 def pick(page, aria_label: str, text: str, wait_ms: int = 450) -> None:
-    page.locator(f'.n-select[aria-label="{aria_label}"]').first.click()
+    page.locator(f'[role="combobox"][aria-label="{aria_label}"]').first.click()
     page.wait_for_timeout(250)
-    page.locator(".n-base-select-option:visible", has_text=text).first.click()
+    page.locator('[role=option]:visible', has_text=text).first.click()
     page.wait_for_timeout(wait_ms)
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5273")
@@ -52,9 +52,9 @@ PROJ_B = f"回归子项目-{TAG}"
 
 
 def pick_in(container, label: str, option_text: str) -> None:
-    container.locator(f'.n-select[aria-label="{label}"]').first.click()
+    container.locator(f'[role="combobox"][aria-label="{label}"]').first.click()
     container.page.wait_for_timeout(250)
-    container.page.locator(".n-base-select-option:visible", has_text=option_text).first.click()
+    container.page.locator('[role=option]:visible', has_text=option_text).first.click()
     container.page.wait_for_timeout(200)
 
 
@@ -111,14 +111,14 @@ def main() -> int:
         print("\n### 2. 建两个项目：A 不选负责人（默认管理员自己），B 选研发 xiaoquer")
         page.goto(f"{UI}/projects")
         page.wait_for_timeout(1000)
-        page.locator(".pm-page-actions button", has_text="建项目").click()
+        page.locator(".yz-page-head__actions button", has_text="建项目").click()
         page.wait_for_selector("#new-project-name", timeout=8000)
-        modal = page.locator(".n-modal:visible").last
+        modal = page.locator('[role=dialog]:visible').last
         ok("负责人" in modal.inner_text() and "负责的 PM" not in modal.inner_text(), "建项目弹窗字段叫「负责人」不再叫「负责的 PM」")
         modal.locator("#new-project-name").fill(PROJ_A)
         pick_in(modal, "所属空间", SP_NAME)
         modal.locator("button", has_text="建好项目").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
 
         row_a = project_row_dict(page, PROJ_A)
@@ -126,14 +126,14 @@ def main() -> int:
         ok(row_a["space_id"] and row_a["space_name"] == SP_NAME, "项目 A 建完直接落在所选空间，不用二次挪入")
         ok(row_a["board_status"] == "暂无状态", "项目 A 初始看板状态=暂无状态")
 
-        page.locator(".pm-page-actions button", has_text="建项目").click()
+        page.locator(".yz-page-head__actions button", has_text="建项目").click()
         page.wait_for_selector("#new-project-name", timeout=8000)
-        modal = page.locator(".n-modal:visible").last
+        modal = page.locator('[role=dialog]:visible').last
         modal.locator("#new-project-name").fill(PROJ_B)
         pick_in(modal, "指定负责人", "xiaoquer")
         pick_in(modal, "所属空间", SP_NAME)
         modal.locator("button", has_text="建好项目").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
 
         row_b = project_row_dict(page, PROJ_B)
@@ -161,11 +161,7 @@ def main() -> int:
         # 里程碑默认已展开，不用先找折叠条
         ok(page.locator("#ms-name").is_visible(), "里程碑面板默认展开，表单直接可见")
         page.fill("#ms-name", "逾期联调里程碑")
-        ms_input = page.locator(".ov-ms-date input").first
-        ms_input.fill(YESTERDAY)
-        ms_input.press("Enter")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(200)
+        pick_date(page, page.locator(".ov-ms-date .yz-date__trigger"), YESTERDAY)
         page.wait_for_timeout(300)
         page.locator("button", has_text="加里程碑").click()
         page.wait_for_timeout(1200)
@@ -181,11 +177,7 @@ def main() -> int:
 
         # 加一个未来里程碑，验证「未逾期」不误计
         page.fill("#ms-name", "未来验收里程碑")
-        ms_input = page.locator(".ov-ms-date input").first
-        ms_input.fill(TOMORROW)
-        ms_input.press("Enter")
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(200)
+        pick_date(page, page.locator(".ov-ms-date .yz-date__trigger"), TOMORROW)
         page.wait_for_timeout(300)
         page.locator("button", has_text="加里程碑").click()
         page.wait_for_timeout(1200)
@@ -205,16 +197,16 @@ def main() -> int:
         pid_a = row_a_now["id"]
         page.goto(f"{UI}/projects/{pid_a}?tab=requirements")
         page.locator("button", has_text="新建需求").first.wait_for(state="visible", timeout=10000)
-        tab_labels = page.locator(".pd-tabs .n-tabs-tab").all_inner_texts()
+        tab_labels = page.locator(".pd-tabs .yz-tabs__trigger").all_inner_texts()
         ok(not any(t.strip() == "需求文档" for t in tab_labels), f"项目详情只有「需求」Tab、不再有单独的「需求文档」Tab（{tab_labels}）")
         page.locator("button", has_text="新建需求").first.click()
         page.wait_for_selector("#req-title", timeout=8000)
-        req_modal = page.locator(".n-modal:visible").last
+        req_modal = page.locator('[role=dialog]:visible').last
         req_modal.locator("#req-title").fill(f"需求-{TAG}")
         req_modal.locator('input[aria-label="需求文档链接"]').fill(f"https://example.com/spec-{TAG}")
         req_modal.locator('input[aria-label="需求文档版本"]').fill("v1.0")
-        req_modal.locator(".n-button--primary-type").click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        req_modal.locator(".yz-btn--primary").click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(800)
         reqs_a = api(f"/api/projects/{pid_a}/requirements", "admin")
         ok(len(reqs_a) == 1 and reqs_a[0]["doc_url"] == f"https://example.com/spec-{TAG}", "需求与其专属需求文档一对一建好并落库")
@@ -229,7 +221,7 @@ def main() -> int:
         page.wait_for_timeout(1500)
         page.locator("button.bl-add", has_text="添加卡片").first.click()
         page.wait_for_selector("#create-fu-title", timeout=8000)
-        fmodal = page.locator(".n-modal:visible").last
+        fmodal = page.locator('[role=dialog]:visible').last
         fmodal.locator("#create-fu-title").fill(f"页面白屏问题-{TAG}")
         pick_in(fmodal, "新建卡片严重度", "P1")
         pick_in(fmodal, "新建卡片所属项目", PROJ_A)
@@ -249,27 +241,27 @@ def main() -> int:
         # 缺陷页登记 P1 缺陷
         page.goto(f"{UI}/defects")
         page.wait_for_timeout(1000)
-        page.locator(".pm-page-actions button", has_text="登记缺陷").click()
-        page.wait_for_selector(".n-modal:visible #defect-title", timeout=8000)
-        dmodal = page.locator(".n-modal:visible").last
+        page.locator(".yz-page-head__actions button", has_text="登记缺陷").click()
+        page.wait_for_selector('[role=dialog]:visible #defect-title', timeout=8000)
+        dmodal = page.locator('[role=dialog]:visible').last
         pick_in(dmodal, "所属项目", PROJ_A)
         page.wait_for_timeout(500)
         pick_in(dmodal, "所属需求", f"需求-{TAG}")
         dmodal.locator("#defect-title").fill(f"导出崩溃缺陷-{TAG}")
         pick_in(dmodal, "缺陷严重度", "P1")
         pick_in(dmodal, "缺陷负责人", "管理员")
-        dmodal.locator(".n-button--primary-type").last.click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        dmodal.locator(".yz-btn--primary").last.click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
 
         # 三处对账：项目列表页 / 空间页外项目接口 / 项目概览页
         open_project_overview(page, PROJ_A)
         ov = api(f"/api/projects/{pid_a}/overview", "admin")
         lst = project_row_dict(page, PROJ_A)
-        health_val = page.locator(".health-grid .kpi").nth(0).locator(".kpi-value").inner_text().strip()
+        health_val = page.locator(".health-grid .yz-kpi").nth(0).locator(".yz-kpi__value").inner_text().strip()
         ok(lst["open_high_severity"] == 2 and ov["health"]["open_high_severity"] == 2 and health_val == "2",
            f"1 张 P1 工单 + 1 条 P1 缺陷 → 列表、概览接口、概览界面三处均为 2（实际 {lst['open_high_severity']}/{ov['health']['open_high_severity']}/{health_val}）")
-        ok(page.locator(".health-grid .kpi").nth(1).locator(".kpi-value").inner_text().strip() == "1",
+        ok(page.locator(".health-grid .yz-kpi").nth(1).locator(".yz-kpi__value").inner_text().strip() == "1",
            "概览页「逾期里程碑」显示 1")
 
         page.goto(f"{UI}/projects")
@@ -282,11 +274,11 @@ def main() -> int:
         page.wait_for_timeout(1200)
         drow = page.locator(".vxe-body--row", has_text=f"导出崩溃缺陷-{TAG}").first
         drow.locator("button", has_text="编辑").click()
-        page.wait_for_selector(".n-modal:visible", timeout=8000)
-        dmodal = page.locator(".n-modal:visible").last
+        page.wait_for_selector('[role=dialog]:visible', timeout=8000)
+        dmodal = page.locator('[role=dialog]:visible').last
         pick_in(dmodal, "缺陷状态", "已关闭")
-        dmodal.locator(".n-button--primary-type").last.click()
-        page.wait_for_selector(".n-modal:visible", state="hidden", timeout=8000)
+        dmodal.locator(".yz-btn--primary").last.click()
+        page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(1000)
         ok(project_row_dict(page, PROJ_A)["open_high_severity"] == 1, "关掉缺陷后高优先级未关数从 2 降回 1（还剩那张 P1 工单）")
 
@@ -307,7 +299,7 @@ def main() -> int:
         # 所以这里切到管理员账号做指派，再切回研发看后续动作。
         as_user(page, "admin", f"/projects/{row_b['id']}?tab=overview")
         page.wait_for_timeout(1200)
-        asg_form = page.locator(".ov-root .inline-form").filter(has=page.locator('.n-select[aria-label="研发"]')).first
+        asg_form = page.locator(".ov-root .ov-inline-form").filter(has=page.locator('[role="combobox"][aria-label="研发"]')).first
         pick_in(asg_form, "研发", "xiaoquer")
         asg_form.locator("button", has_text="指派").click()
         page.wait_for_timeout(1200)

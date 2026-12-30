@@ -47,7 +47,7 @@ def main() -> int:
         ok("偏离进度" in page_body and "等验收" not in page_body, "项目列表 KPI 有「偏离进度」，无失效的「等验收」")
 
         # 点「偏离进度」筛选生效（可闭环）
-        page.locator("button.kpi", has_text="偏离进度").click()
+        page.locator("button.yz-kpi", has_text="偏离进度").click()
         page.wait_for_timeout(600)
         ok("status=%E5%81%8F%E7%A6%BB" in page.url or "status=" in page.url, "点「偏离进度」KPI 写进 URL 筛选")
 
@@ -77,9 +77,9 @@ def main() -> int:
         # 产品账号（种子里的 "pm"）既不是负责人也不是空间创建者，改不了。
         as_user(page, ADMIN, f"/projects/{proj_id}")
         page.wait_for_timeout(1500)
-        page.locator('.ov-meta-bar .n-select[aria-label="看板状态"]').click()
+        page.locator('.ov-meta-bar [role="combobox"][aria-label="看板状态"]').click()
         page.wait_for_timeout(300)
-        page.locator(".n-base-select-option:visible", has_text="正常进度").first.click()
+        page.locator('[role=option]:visible', has_text="正常进度").first.click()
         page.wait_for_timeout(1000)
         ov_api = api(f"/api/projects/{proj_id}/overview", ADMIN)
         ok(ov_api["project"]["board_status"] == "正常进度" and "stage" not in ov_api,
@@ -103,11 +103,11 @@ def main() -> int:
         ok(page.url.split("?")[0].endswith("/acceptance"), f"/acceptance 是独立页面（{page.url}）")
         # 当前身份是产品：有验收权限，能看到轮次表而不是权限说明
         ok(
-            page.locator(".notice-banner").count() == 0,
+            page.locator(".yz-banner--info").count() == 0,
             "产品访问 /acceptance 能进（不再是无权限说明）",
         )
         ok(
-            page.locator(".n-menu").get_by_text("验收", exact=True).count() > 0,
+            page.locator(".yz-sider__nav").get_by_text("验收", exact=True).count() > 0,
             "产品侧栏有验收入口",
         )
 
@@ -115,11 +115,11 @@ def main() -> int:
         as_user(page, "dev", "/acceptance")
         page.wait_for_timeout(1200)
         ok(
-            page.locator(".notice-banner").count() > 0,
+            page.locator(".yz-banner--info").count() > 0,
             "研发访问 /acceptance 看到「没有验收权限」说明",
         )
         ok(
-            page.locator(".n-menu").get_by_text("验收", exact=True).count() == 0,
+            page.locator(".yz-sider__nav").get_by_text("验收", exact=True).count() == 0,
             "研发侧栏无验收入口（只有测试 / 产品 / 管理员能判结论）",
         )
 
