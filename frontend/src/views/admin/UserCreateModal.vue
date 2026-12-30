@@ -14,6 +14,7 @@ import YzButton from '../../components/ui/YzButton.vue'
 import YzInput from '../../components/ui/YzInput.vue'
 import YzModal from '../../components/ui/YzModal.vue'
 import YzSelect from '../../components/ui/YzSelect.vue'
+import FeishuMark from '../../components/FeishuMark.vue'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -160,7 +161,10 @@ async function submit() {
         <YzInput id="new-team" v-model="form.team" placeholder="如：后端组" />
       </div>
       <div class="yz-field-row">
-        <label class="yz-field-label" for="new-feishu">飞书账号</label>
+        <label class="yz-field-label" for="new-feishu">
+          <FeishuMark :size="13" />
+          飞书账号
+        </label>
         <YzInput id="new-feishu" v-model="form.feishu_open_id" placeholder="如 ou_xxx" />
       </div>
     </div>
