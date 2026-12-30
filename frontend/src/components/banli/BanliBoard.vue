@@ -298,6 +298,16 @@ function onDragEnd(e) {
   padding: 0 0.25rem;
 }
 
+/* 列名压一点品牌色：看板是产品的门面，「流程的每一步」应该有节奏感，
+ * 现在全是墨色标题，四列看上去是一段平铺的列表。 */
+.bl-col-name {
+  margin: 0;
+  color: var(--yz-ink);
+  font-size: var(--yz-text-body);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
 /* 序号徽章：列的「第几步」，与表格分组头的序号同一套样式 */
 .bl-col-no {
   display: inline-flex;
@@ -316,11 +326,30 @@ function onDragEnd(e) {
   font-variant-numeric: tabular-nums;
 }
 
-.bl-col-name {
-  margin: 0;
-  color: var(--yz-ink);
-  font-size: var(--yz-text-body);
-  font-weight: 600;
+/* 序号徽章染上该列的状态色：列头一排「1 2 3 4」本来只是序号，
+ * 上了状态色就变成了一条状态光谱 —— 扫一眼列头就知道这一列是什么状态，
+ * 和卡片左缘那道脊线是同一套语义。
+ * 状态色只用在徽章（面积小、有边框），不用在列名文字上：
+ * idle（#8b95a3）压白底只有 3.2:1，当标题文字不达 4.5:1。 */
+.bl-col[data-col='待处理'] .bl-col-no {
+  border-color: var(--yz-state-idle);
+  color: var(--yz-ink-soft);
+  background: color-mix(in srgb, var(--yz-state-idle) 14%, var(--yz-card));
+}
+.bl-col[data-col='处理中'] .bl-col-no {
+  border-color: var(--yz-state-active);
+  color: var(--yz-state-active);
+  background: color-mix(in srgb, var(--yz-state-active) 14%, var(--yz-card));
+}
+.bl-col[data-col='待确认'] .bl-col-no {
+  border-color: var(--yz-state-pending);
+  color: var(--yz-state-pending);
+  background: color-mix(in srgb, var(--yz-state-pending) 16%, var(--yz-card));
+}
+.bl-col[data-col='已关闭'] .bl-col-no {
+  border-color: var(--yz-state-done);
+  color: var(--yz-state-done);
+  background: color-mix(in srgb, var(--yz-state-done) 14%, var(--yz-card));
 }
 
 .bl-col-count {

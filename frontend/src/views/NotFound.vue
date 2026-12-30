@@ -34,13 +34,22 @@ function goHome() {
 </script>
 
 <style scoped>
-/* 404 是「没有数据的画面」：居中一张卡，品牌面只在卡片背后露一点 */
+/* 404 是「没有数据的画面」：居中一张卡，背后有一层品牌光
+ * —— 坏链接时用户看到的第一眼就该是「这是 you.zi」，而不是一片白。
+ * 用 ambient（页面顶部那束淡光）而不是完整品牌面：完整品牌面是不透明的
+ * 深蓝渐变，整屏铺上去太重，页面读起来像坏了。 */
 .nf-page {
+  position: relative;
   display: flex;
   justify-content: center;
   padding-top: 2rem;
+  min-height: 100%;
+  background-image: var(--yz-ambient);
+  background-repeat: no-repeat;
 }
+/* 卡压一层更实的底：品牌光是透的，卡片后面的内容不能透上来 */
 .nf-card {
+  background-color: var(--yz-card);
   display: flex;
   flex-direction: column;
   align-items: center;

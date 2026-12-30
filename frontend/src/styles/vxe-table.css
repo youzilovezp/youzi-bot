@@ -190,6 +190,17 @@
   color: var(--yz-ink-ghost);
   letter-spacing: 0;
 }
+/* 表头加一道品牌色的底与底边：表头和数据行同白底时，表格读起来是一块
+ * 没有层次的平面。给表头一点「压住」的底色，数据行才浮得出来。
+ * 用 well 而不是品牌色实底 —— 品牌色实底会跟状态色抢注意力。 */
+.vxe-table--render-default .vxe-header--column {
+  background: var(--yz-well);
+  border-bottom: 1px solid var(--yz-line-strong);
+}
+.vxe-table--render-default .vxe-header--column .vxe-cell {
+  font-weight: 600;
+  color: var(--yz-ink-soft);
+}
 .vxe-table--render-default .vxe-body--row:hover,
 .vxe-table--render-default .vxe-body--row:hover > .vxe-body--column {
   background-color: var(--yz-hover);

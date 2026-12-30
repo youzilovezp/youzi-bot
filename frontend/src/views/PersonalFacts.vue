@@ -62,17 +62,17 @@
       <div class="personal-kpi-strip">
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">接手过</span>
-          <span class="yz-kpi__value">{{ personal.counts.assignments }}</span>
+          <YzKpiNumber :value="personal.counts.assignments" />
           <span class="yz-kpi__sub">交接次数</span>
         </div>
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">在办</span>
-          <span class="yz-kpi__value yz-kpi__value--accent">{{ personal.counts.in_hand }}</span>
+          <YzKpiNumber :value="personal.counts.in_hand" tone="accent" />
           <span class="yz-kpi__sub">还没结束的</span>
         </div>
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">被打回的</span>
-          <span class="yz-kpi__value">{{ personal.counts.rejects_attributed }}</span>
+          <YzKpiNumber :value="personal.counts.rejects_attributed" />
           <span class="yz-kpi__sub">他接手的、算在他头上的</span>
         </div>
       </div>
@@ -218,6 +218,7 @@ import { ROLE_LABELS } from '../terms.js'
 import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import YzButton from '../components/ui/YzButton.vue'
+import YzKpiNumber from '../components/ui/YzKpiNumber.vue'
 import YzSelect from '../components/ui/YzSelect.vue'
 
 const { onPointerMove: onSpotlight } = useSpotlight()

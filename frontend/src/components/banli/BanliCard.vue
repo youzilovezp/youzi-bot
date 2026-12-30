@@ -170,18 +170,30 @@ function avatarInitial(name) {
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.75rem 0.75rem 0.75rem 0.875rem;
-  background: var(--yz-card);
+  background-color: var(--yz-card);
+  /* 悬停时透出一点品牌色晕：用 background-image 叠加，不占伪元素 ——
+     .yz-spotlight 占了 ::before、.yz-glow-edge 占了 ::after，
+     品牌色晕再占一个就会把描边辉光顶掉。
+     卡仍是实色底（数据表面不透明），色晕只是最上面一层很淡的渐变。 */
+  background-image: radial-gradient(
+    120% 90% at 0% 0%,
+    var(--yz-glow) 0%,
+    transparent 58%
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
   border: 1px solid var(--yz-line);
   border-radius: var(--yz-radius-card);
   transition:
     border-color var(--yz-dur) var(--yz-ease),
     box-shadow var(--yz-dur) var(--yz-ease),
-    transform var(--yz-dur) var(--yz-ease);
+    transform var(--yz-dur) var(--yz-ease),
+    opacity var(--yz-dur) var(--yz-ease);
 }
 .bl-card:hover {
   border-color: var(--yz-line-strong);
   box-shadow: var(--yz-shadow-card-hover);
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 .bl-card--pending {
   opacity: 0.65;

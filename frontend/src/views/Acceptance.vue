@@ -50,24 +50,22 @@
       <div class="yz-kpi-strip" aria-label="验收轮次摘要">
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">全部轮次</span>
-          <span class="yz-kpi__value">{{ summary.total }}</span>
+          <YzKpiNumber :value="summary.total" />
           <span class="yz-kpi__sub">待验收 + 已出结论的</span>
         </div>
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">待验收</span>
-          <span class="yz-kpi__value yz-kpi__value--accent">{{ summary.pending }}</span>
+          <YzKpiNumber :value="summary.pending" tone="accent" />
           <span class="yz-kpi__sub">等验收人判结论</span>
         </div>
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">已超时</span>
-          <span class="yz-kpi__value" :class="{ 'yz-kpi__value--danger': summary.overdue > 0 }">
-            {{ summary.overdue }}
-          </span>
+          <YzKpiNumber :value="summary.overdue" :tone="summary.overdue > 0 ? 'danger' : ''" />
           <span class="yz-kpi__sub">超过约定时间还没判</span>
         </div>
         <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
           <span class="yz-kpi__label">已结束</span>
-          <span class="yz-kpi__value">{{ summary.closed }}</span>
+          <YzKpiNumber :value="summary.closed" />
           <span class="yz-kpi__sub">已通过或已打回</span>
         </div>
       </div>
@@ -198,6 +196,7 @@ import VerifyFollowUpModal from '../components/VerifyFollowUpModal.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PendingVerifySection from './acceptance/PendingVerifySection.vue'
 import YzButton from '../components/ui/YzButton.vue'
+import YzKpiNumber from '../components/ui/YzKpiNumber.vue'
 import YzSpinner from '../components/ui/YzSpinner.vue'
 import { currentUser } from '../auth.js'
 

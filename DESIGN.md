@@ -43,6 +43,11 @@ colors:
   brand-warm: "#ff8a2a"
   brand-rose: "#ff4d8d"
   brand-violet: "#7a4dff"
+  sider-bg: "#0d1b3e"
+  sider-fg: "#ffffff"
+  sider-fg-soft: "#c9d8f7"
+  sider-fg-faint: "#93a4c9"
+  sider-line: "rgb(255 255 255 / 0.09)"
 typography:
   page-title:
     fontFamily: "'Geist Variable', 'Geist', ui-sans-serif, system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif"
@@ -322,8 +327,12 @@ components:
 - **Border:** 1px line。
 
 ### Navigation
-- **侧栏:** 15rem 宽，玻璃底 + 顶部一束品牌光（`radial-gradient`，光标指向品牌与第一组导航）。
-- **菜单项:** 32px 高，8px 圆角，13px/500；选中态是 accent-tint 底 + 选中文字色 + 左侧 2px 强调色竖条。
+- **侧栏:** 15rem 宽，**深色品牌面**（`--yz-sider-bg` = brand-1 + 三条 radial aurora）——
+  侧栏是 chrome 不是数据表面，深色不违反 Glass Boundary Rule，
+  而且它把「产品品牌」放到每一屏左边，画面立刻有了锚点。
+  两个主题下都是深底浅字（品牌面不跟页面明暗走）：
+  白字 6.9:1、次要文字 5.4:1，与登录页品牌栏同一套值。
+- **菜单项:** 32px 高，8px 圆角，13px/500；选中态是白 16% 底 + 左侧 2px 品牌暖色竖条。
 - **组标题:** 11px/500，字距 0.06em，ink-ghost。
 - **底部身份行:** 28px 圆形头像 + 姓名/角色两行；下方一行 ghost 小按钮（用法说明 / 主题 / 退出登录）。
 - **页签:** 13px/500，未选中 ink-faint，选中强调色 + 2px 底部强调条（Reka `TabsIndicator` 自带滑动）。
@@ -333,11 +342,28 @@ components:
 - 主指标跨两列、数字用 stat-lg；次指标小卡、用 stat。
 - 每格挂聚光与描边辉光（`yz-spotlight` + `yz-glow-edge`），指针位置是状态。
 - **数据表面不透明**：卡背后是表格，不用玻璃。
+- **顶线是状态的载体**：静态时是一条从强调色淡出的 2px 线（品牌蓝 → 透明），
+  悬停 / 选中时才烧成品牌三色渐变（橙 → 粉 → 紫）。
+  每张卡都顶着一条彩色渐变会变成一排彩色便利贴（实测很吵）——
+  品牌力留给交互瞬间，静态页面保持干净。
+  顶线画在 `background-image` 上，不占伪元素：
+  `.yz-spotlight` 占了 `::before`、`.yz-glow-edge` 占了 `::after`，
+  品牌线再占一个就会把聚光或描边辉光顶掉。
+- **数字会滚**：`useRollingNumber` 在值变化时从旧值滚到新值，
+  滚动中短暂提亮（`.is-rolling`）。首次不滚 —— 从 0 滚起来像还在加载。
+  为什么不引 odometer 库（`@number-flow/vue` 装了但没启用）：
+  number-flow 用 shadow DOM 渲染数字，shadow 里的文本不进 `innerText`，
+  回归脚本读 KPI 数字会读到空串。
 
 ### Board Card
 - 卡片底 + 1px line + 12px 圆角 + 12px 内边距，卡片间 8px。
 - 头部一行 12px 灰元信息（编号用等宽字），标题 14px/600，下面是元信息行与动作按钮。
 - 状态脊线改圆角渐隐；卡片挂聚光与描边辉光。
+- **列头序号徽章染状态色**（待处理灰 / 处理中蓝 / 待确认橙 / 已关闭绿）：
+  列头一排「1 2 3 4」本来只是序号，上了状态色就变成一条状态光谱 ——
+  扫一眼列头就知道这一列是什么状态，和卡片左缘那道脊线是同一套语义。
+  状态色只用在徽章（面积小、有边框），不用在列名文字上：
+  idle（`#8b95a3`）压白底只有 3.2:1，当标题文字不达 4.5:1。
 
 ### Table Panel
 - 卡片面板包一张表：行高 40px、行 hover 换 hover 档、组行用 well 底。
@@ -350,6 +376,27 @@ components:
 - 浮层进场用 transition + keyframes，退场**必须**用 keyframes —— Reka 的 Presence 靠
   `animationName` + `animationend` 判定何时卸载，只写 transition 退场动画播不出来。
 - `prefers-reduced-motion` 下更少更温和，不是零：颜色 / 透明度反馈保留，位移与缩放去掉。
+- **路由切换有交叉淡入**：Vue 的 `<Transition name="yz-page">` 包住 `router-view`，
+  旧页 90ms 淡出上移 8px，新页 220ms 淡入下移 10px。
+  - `key` 用 `route.path` 不用 `fullPath`：同页改 query（切筛选、切 tab）
+    是「同一张页面换了内容」，不该重挂组件（重挂会丢状态并重新拉数据）。
+  - **不用 `mode="out-in"`**：那会让旧页完全退场后才装新页，中间有 90ms 空窗 ——
+    屏幕上是空白，回归脚本也抓到了（pathname 已变但 `#page-title` 还不存在）。
+    默认模式下两页同时在场，新页在上层且不透明，盖住正在淡出的旧页。
+  - 为什么不用原生 View Transitions（`document.startViewTransition`）：
+    它要求在同一个同步回调里拍到「改之前」「改之后」两个快照，
+    而 Vue Router 的页面是动态 import 的，DOM 更新在异步微任务里 ——
+    回调返回时新页还没挂上，拍到的「改之后」还是旧页，过渡等于没播。
+  - 位移一律用 `translate` 属性而不是 `transform`：transform 会建立新的包含块，
+    里面的 `position: sticky` 会相对它而不是滚动区吸顶（看板列头靠 sticky）。
+- **不做滚动入场**：区块随滚动淡入对数据表是反模式 —— 用户扫数据时不该等动画。
+- **滚动还原等路由过渡结束**：`afterEach` 只记「要还原到哪个视图」，
+  真正写 `scrollTop` 的时机是 `<Transition>` 的 `@after-enter`。
+  过渡期间新旧两页同时在场（退场页脱离文档流），页面结构是「半成品」，
+  这时候算锚点必然算错（实测 top 526 → 停在 246）。
+- **同 path 不同 query 也要还原**：fullPath 的本意就是「同一 path 下不同 query
+  是不同视图」，各自记各自的位置。同 path 时组件不重挂、没有过渡，
+  所以在 `afterEach` 里立即还原。
 
 ## Do's and Don'ts
 
@@ -361,9 +408,12 @@ components:
 - **Do** 用 `.yz-page-head` 的页头结构收住每页的第一屏：标题 + 一句说明 + 右侧操作。
 - **Do** 命中区靠伪元素撑大，视觉尺寸不动。
 - **Do** 让光是状态：聚光与描边辉光只在指针经过时出现。
+- **Do** 把品牌力留给交互瞬间：静态页面干净，品牌色在悬停 / 选中时才爆发。
+- **Do** 让状态色同时出现在两个地方（看板列头徽章 + 卡片脊线），形成可扫读的语义。
 
 ### Don't:
 - **Don't** 铺大色块：整列、整卡、整行不铺状态色或强调色。
+- **Don't** 给每张卡都挂一条彩色顶线 —— 那是一排彩色便利贴，不是品牌感。
 - **Don't** 在 `.vue` 里写色值 —— 静态检查（`scripts/ui_design_audit.py` D04）会拒绝。
 - **Don't** 造第二套灰、第二套圆角、第二套阴影；间距只用 Tailwind 的 rem 刻度。
 - **Don't** 用 26px 大标题 + 一大块留白做页面头（那是旧后台模板的 hero）。

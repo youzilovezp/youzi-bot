@@ -3,10 +3,12 @@
 ui_full_seed 造的行数太少（工单 2 条），表格内容不够高，
 滚不动就没法测「刷新后位置保住了吗」。
 
-这个脚本只管一件事：多造行。账号与 ui_full_seed 保持一致，
-这样回归脚本用同样的 admin/admin 也能登录。
+账号表跟 ui_full_seed 一样写进 backups/ui_scroll_seed.json，
+回归脚本用 load_accounts() 读 —— 写死「admin/admin」会在换种子时
+静默登录失败（这个种子里管理员叫 lizong，不叫 admin）。
 """
 
+import json
 import os
 import sys
 import uuid
@@ -187,7 +189,37 @@ def main() -> None:
             f.rejection_id = rej.id
 
     s.commit()
-    print(f"滚动锚定种子完成：{COUNT} 条工单，两个项目（含验收打回关联）")
+
+    # 账号表写进 JSON：回归脚本用 load_accounts() 读它，
+    # 不用在脚本里写死用户名 —— 写死会在换种子时静默登录失败。
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    seed_file = os.environ.get(
+        "PMTOOL_SEED_FILE", os.path.join(root, "backups", "ui_scroll_seed.json")
+    )
+    os.makedirs(os.path.dirname(seed_file), exist_ok=True)
+    with open(seed_file, "w") as f:
+        json.dump(
+            {
+                "accounts": {
+                    "pm": {"username": pm.username, "password": "pm123456"},
+                    "dev": {"username": dev.username, "password": "dev123456"},
+                    "qa": {"username": qa.username, "password": "qa123456"},
+                    "lead": {"username": lead.username, "password": "lead123456"},
+                },
+                "note": (
+                    f"滚动锚定专用种子：{COUNT} 条工单 / {PROJECT_COUNT} 个项目。"
+                    "管理员账号别名是 lead（不是 admin）。"
+                ),
+            },
+            f,
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    print(
+        f"滚动锚定种子完成：{COUNT} 条工单，两个项目（含验收打回关联）；"
+        f"账号表写入 {seed_file}"
+    )
 
 
 if __name__ == "__main__":

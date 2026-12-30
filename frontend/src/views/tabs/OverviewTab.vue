@@ -40,28 +40,24 @@
     <div class="yz-kpi-strip health-grid">
       <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
         <span class="yz-kpi__label">高优先级问题没关</span>
-        <span
-          class="yz-kpi__value"
-          :class="{ 'yz-kpi__value--danger': data.health.open_high_severity > 0 }"
-        >
-          {{ data.health.open_high_severity }}
-        </span>
+        <YzKpiNumber
+          :value="data.health.open_high_severity"
+          :tone="data.health.open_high_severity > 0 ? 'danger' : ''"
+        />
         <span class="yz-kpi__sub">未关的 P0 / P1 工单与缺陷</span>
       </div>
       <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
         <span class="yz-kpi__label">逾期里程碑</span>
-        <span
-          class="yz-kpi__value"
-          :class="{ 'yz-kpi__value--warn': data.health.overdue_milestones > 0 }"
-        >
-          {{ data.health.overdue_milestones }}
-        </span>
+        <YzKpiNumber
+          :value="data.health.overdue_milestones"
+          :tone="data.health.overdue_milestones > 0 ? 'warn' : ''"
+        />
         <span class="yz-kpi__sub">过了计划日期还没完成</span>
       </div>
       <div class="yz-kpi yz-spotlight yz-glow-edge" @pointermove="onSpotlight">
         <span class="yz-kpi__label">停留天数</span>
         <span class="yz-kpi__value">
-          {{ data.health.stay_days ?? '—' }}
+          <YzKpiNumber :value="data.health.stay_days" :placeholder="'—'" />
           <span v-if="isStalled(data.health.stay_days)" class="ov-stalled">停滞</span>
         </span>
         <span class="yz-kpi__sub">多久没动了</span>
@@ -124,6 +120,7 @@ import BlockerFold from '../projects/BlockerFold.vue'
 import BoardStatusPill from '../projects/BoardStatusPill.vue'
 import MilestoneFold from '../projects/MilestoneFold.vue'
 import YzButton from '../../components/ui/YzButton.vue'
+import YzKpiNumber from '../../components/ui/YzKpiNumber.vue'
 import YzSelect from '../../components/ui/YzSelect.vue'
 
 const props = defineProps({ projectId: { type: String, required: true } })

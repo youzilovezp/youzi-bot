@@ -142,6 +142,29 @@
     radial-gradient(760px 520px at 62% 96%, rgb(122 77 255 / 0.36), transparent 70%),
     var(--yz-brand-grad);
 
+  /* 登录页品牌栏专属 aurora：这一块只有 380px 宽，
+   * --yz-brand-aurora 的光斑是 620px 起步的大圆 —— 铺满窄栏后
+   * 整块被均匀染色，看不出形状，品牌五色全糊成一片深蓝灰（实测）。
+   * 这里换成小而密的多点光斑，橙/粉/紫各自成形。
+   * 只有三个色斑：左下那个蓝色光斑正好落在底部行（11px 小字）上，
+   * 实测对比度只有 3.15:1 —— 去掉它，五色里的蓝由 brand-grad 的底色承担。 */
+  --yz-login-aside-aurora: radial-gradient(
+      190px 150px at 18% 6%,
+      rgb(255 138 42 / 0.62),
+      transparent 66%
+    ),
+    radial-gradient(
+      170px 140px at 92% 26%,
+      rgb(255 77 141 / 0.55),
+      transparent 64%
+    ),
+    radial-gradient(
+      230px 190px at 30% 78%,
+      rgb(122 77 255 / 0.6),
+      transparent 66%
+    ),
+    var(--yz-brand-grad);
+
   /* 登录页品牌面（深底浅字，两个主题下都是 —— 它是一块独立的品牌面，不跟页面的明暗）：
    * 白字压最浅一档 #2456d6 是 6.22:1；次要文字 #c9d8f7 压最浅档只有 4.34:1，
    * 所以次要文字只出现在深段（正文区落在 #132a66 附近，≥9:1）。 */
@@ -155,6 +178,28 @@
    * （换个视口换个落点又越线），所以给文字区一层**不随渐变落点变化**的衬底，
    * 保证白字有确定的地板。值取 0.34：压最亮处后仍 ≥5:1，视觉上只压暗下半。 */
   --yz-login-scrim: rgb(13 27 62 / 0.34);
+
+  /* ── 品牌侧栏：整块深色品牌面（2026-12-30 二轮 · 更激进）
+   * 侧栏是 chrome，不是数据表面 —— 深色不违反 Glass Boundary Rule，
+   * 而且它把「产品品牌」放到每一屏的左边，画面立刻有了锚点。
+   * 两个主题下都是深底浅字：它是品牌面，不跟页面明暗走。
+   * 白字压 brand-2（12%）6.9:1、压 brand-1（0%）13.5:1；次要文字
+   * #c9d8f7 压 brand-2 5.4:1 —— 与登录页品牌栏同一套值。 */
+  --yz-sider-bg: var(--yz-brand-1);
+  --yz-sider-aurora: radial-gradient(
+      22rem 18rem at 12% 0%,
+      rgb(255 138 42 / 0.16),
+      transparent 62%
+    ),
+    radial-gradient(24rem 22rem at 96% 34%, rgb(255 77 141 / 0.13), transparent 64%),
+    radial-gradient(30rem 26rem at 40% 108%, rgb(122 77 255 / 0.2), transparent 66%);
+  --yz-brand-glow: rgb(255 160 80 / 0.3);
+  --yz-sider-fg: #ffffff;
+  --yz-sider-fg-soft: #c9d8f7;
+  --yz-sider-fg-faint: #93a4c9;
+  --yz-sider-line: rgb(255 255 255 / 0.09);
+  --yz-sider-item-hover: rgb(255 255 255 / 0.09);
+  --yz-sider-item-active: rgb(255 255 255 / 0.16);
 
   /* ── 圆角：控件 8、卡片 12、面板与浮层 16 ─────────────────────────── */
   --yz-radius-control: 0.5rem;

@@ -12,6 +12,11 @@ C2 要验的：
 加像素。还原时按锚点把「同一条内容」放回视口顶，所以断言还原
 看的是**视口顶部的内容**，不是 scrollTop 数值（内容高度变了的话
 像素会差几像素，但用户看到的仍是同一批内容）。
+
+用法（必须通过隔离启动器跑，避免清别人的库）：
+    PMTOOL_SEED_SCRIPT=ui_scroll_seed.py bash scripts/ui_verify_isolated.sh ui_test_p2_scroll.py
+
+PMTOOL_SEED_SCRIPT=ui_scroll_seed.py
 """
 
 import os
@@ -21,7 +26,13 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_browser import launch_browser  # noqa: E402
-from ui_testkit import expand_password_form, scroll_top_text, suppress_onboarding  # noqa: E402
+from ui_testkit import (  # noqa: E402
+    admin_alias,
+    expand_password_form,
+    load_accounts,
+    scroll_top_text,
+    suppress_onboarding,
+)
 
 UI = os.environ.get("PMTOOL_UI", "http://127.0.0.1:5173")
 FAILS = []
@@ -157,8 +168,14 @@ def main():
         pg.goto(f"{UI}/login")
         pg.wait_for_timeout(1200)
         expand_password_form(pg)
-        pg.fill("#login-username", "admin")
-        pg.fill("#login-password", "admin")
+        # 账号从种子文件读，不写死 admin/admin ——
+        # 这个脚本跑在 ui_scroll_seed.py 的库上，那个种子的管理员叫 lizong。
+        # 写死 admin 会登录失败，然后脚本卡在「找不到侧栏项」（实测）。
+        accounts = load_accounts()
+        who = admin_alias(accounts)
+        acc = accounts[who]
+        pg.fill("#login-username", acc["username"])
+        pg.fill("#login-password", acc["password"])
         pg.click("#login-password-submit")
         pg.wait_for_timeout(2500)
 
