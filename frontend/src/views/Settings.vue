@@ -59,7 +59,7 @@
             <div class="settings-panel">
               <h4 class="settings-panel-title">登录方式</h4>
               <dl class="settings-fact-list">
-                <div><dt>默认</dt><dd>飞书 OAuth</dd></div>
+                <div><dt>默认</dt><dd class="settings-fact-list__feishu"><FeishuMark :size="14" />飞书 OAuth</dd></div>
                 <div><dt>备用</dt><dd>账号密码</dd></div>
               </dl>
             </div>
@@ -84,6 +84,7 @@ import {
 } from '../onboarding.js'
 import YzButton from '../components/ui/YzButton.vue'
 import YzSwitch from '../components/ui/YzSwitch.vue'
+import FeishuMark from '../components/FeishuMark.vue'
 
 const router = useRouter()
 function roleLabel(role) {
@@ -221,6 +222,13 @@ onMounted(async () => {
   font-size: var(--yz-text-caption);
   color: var(--yz-ink-soft);
   text-align: right;
+}
+/* 带飞书标识的那一行：dd 变成 flex，图标才排得开 */
+.settings-fact-list__feishu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.375rem;
 }
 .settings-actions {
   display: flex;

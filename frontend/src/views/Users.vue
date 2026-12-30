@@ -77,6 +77,12 @@
             </template>
           </vxe-column>
           <vxe-column field="feishu_open_id" title="飞书" width="104">
+            <template #header>
+              <span class="user-feishu-head" title="成员的飞书账号绑定状态：绑定了才能用飞书登录">
+                <FeishuMark :size="13" />
+                飞书
+              </span>
+            </template>
             <template #default="{ row }">
               <span
                 v-if="row.feishu_open_id"
@@ -156,6 +162,7 @@ import { useTableScroll } from '../composables/useTableScroll.js'
 import { confirm, errorText, notify } from '../feedback.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import EmptyState from '../components/EmptyState.vue'
+import FeishuMark from '../components/FeishuMark.vue'
 import YzButton from '../components/ui/YzButton.vue'
 import YzCheckbox from '../components/ui/YzCheckbox.vue'
 import UserCreateModal from './admin/UserCreateModal.vue'
@@ -320,6 +327,12 @@ watch(showInactive, () => reload())
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
+}
+/* 飞书列头：品牌标识 + 文字，和其它列的文字头对齐 */
+.user-feishu-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
 }
 .user-state--on .yz-dot {
   background: var(--yz-state-done);
