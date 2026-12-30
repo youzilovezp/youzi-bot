@@ -271,6 +271,33 @@ def wait_leave_login(page, timeout_ms: int = 15000, login_probe: dict | None = N
         ) from None
 
 
+def logout(page) -> None:
+    """登出当前会话，连接被服务端半关闭时重试一次。
+
+    `page.request.post` 用的是 Playwright 的 APIRequestContext，它与浏览器页面
+    **共享同一个 HTTP 连接池**。串行回归里上一个脚本刚收摊、后端 uvicorn
+    正在关连接时，池里那个 socket 会被服务端半关闭 —— 下一次 post 拿到
+    ECONNRESET（"socket hang up"），脚本在这一步就死了，跟被测页面无关。
+
+    隔离单跑不会碰上（后端一直是热的），只有连续跑 40 个脚本时偶发。
+    所以这里重试一次：第一次失败多半是拿到了刚被关掉的旧连接，
+    重试会新建一条连接。
+    """
+    for attempt in range(2):
+        try:
+            page.request.post(f"{API}/api/auth/logout", timeout=5000)
+            return
+        except Exception as exc:
+            if attempt == 1:
+                raise
+            # 连接被重置这类是网络层的偶发，不是业务错误，重试一次即可
+            print(f"  ↻ 登出请求失败（{exc.__class__.__name__}），重试一次")
+            try:
+                page.context.clear_cookies()
+            except Exception:
+                pass
+
+
 def _login_in_page(page, username: str, password: str) -> None:
     """在浏览器里填账号密码表单并点「登录」，等到进业务页。
 
@@ -305,7 +332,7 @@ def _login_in_page(page, username: str, password: str) -> None:
     probe = _login_probe_for(page)
     probe.clear()
 
-    page.request.post(f"{API}/api/auth/logout", timeout=5000)
+    logout(page)
     # 回归脚本测的是页面本身，不需要新手引导插一脚：
     # 写「已看过」标记，登录后就不会自动弹出（脚本自己测引导时别调这里）。
     suppress_onboarding(page)
@@ -349,7 +376,7 @@ def _login_in_page(page, username: str, password: str) -> None:
             if attempt == 1:
                 raise
             try:
-                page.request.post(f"{API}/api/auth/logout", timeout=5000)
+                logout(page)
                 page.context.clear_cookies()
             except Exception:
                 pass

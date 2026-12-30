@@ -24,7 +24,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_browser import launch_browser  # noqa: E402
-from ui_testkit import expand_password_form, SCROLL_CONTAINER, scroll_top_text, suppress_onboarding, wait_leave_login, wait_scroll_top  # noqa: E402
+from ui_testkit import expand_password_form, logout, SCROLL_CONTAINER, scroll_top_text, suppress_onboarding, wait_leave_login, wait_scroll_top  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 # 种子文件路径可覆盖（PMTOOL_SEED_FILE）：隔离验证不能读共享那份
@@ -72,7 +72,7 @@ def login_page(page, who: str) -> None:
     resolveAuth 一次，拿到用户就 router.replace），直接填表会找不到输入框。
     """
     acc = ACCOUNTS[who]
-    page.request.post(f"{API}/api/auth/logout", timeout=5000)
+    logout(page)
     # 清登录态用 init script：在**页面脚本执行前**清掉 localStorage，
     # 这样只需要一次导航。
     #

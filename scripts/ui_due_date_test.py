@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -114,8 +114,25 @@ def main() -> int:
         row = next(r for r in api(f"/api/follow-ups?project_id={pid}", "pm") if r["id"] == fu)
         ok(row["due_at"] is not None, "截止日期已落库")
         due_utc = datetime.fromisoformat(row["due_at"].replace("Z", "+00:00"))
-        now_utc = datetime.now(timezone.utc)
-        ok(due_utc > now_utc + timedelta(hours=2), f"落库截止时间是当天末尾而不是 0 点（{due_utc.isoformat()}）")
+        # 判据是「存的是**今天**的末尾，不是今天 0 点」。
+        #
+        # 原来写成 `due_utc > now_utc + 2 小时`，那是**墙钟依赖**：本地 22:00 之后
+        # 跑，选「今天」落到当天 23:59:59，距当时只剩不到 2 小时 → 必红。
+        # 意图（当天末尾 vs 0 点）与「距现在多久」无关，改成直接比对当天末尾。
+        #
+        # 基准必须是**今天**（now），不能拿落库时刻自己推 —— 后者等于
+        # 「落库是某个 23:59:59 就放过」，存成昨天末尾也会通过。
+        due_local = due_utc.astimezone()
+        # now 是本地 naive 时间，due_local 是 aware —— 基准要取 now 的日期，
+        # 但时区对齐到 due_local 所在的本地时区，否则相减会抛
+        # "can't subtract offset-naive and offset-aware datetimes"。
+        end_of_today = now.replace(
+            hour=23, minute=59, second=59, microsecond=0, tzinfo=due_local.tzinfo
+        )
+        ok(
+            abs((due_local - end_of_today).total_seconds()) <= 5,
+            f"落库截止时间是当天末尾而不是 0 点（本地 {due_local.isoformat()}，期望 {end_of_today.isoformat()}）",
+        )
         # 直接重新打开一次详情（模拟用户关掉后重新点开），避免 Escape 连弹窗一起关掉
         open_first_detail(page, pid)
         due_box_text = page.locator(".fu-due").inner_text()
