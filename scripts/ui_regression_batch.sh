@@ -17,8 +17,8 @@
 # 不给参数就跑「本轮需要复跑」的清单。
 #
 # 只支持谷歌浏览器（2026-12-30 用户定），所以这里默认就是 chromium。
-# 颜色模式的两条回归可以放进这个清单；要用隔离栈跑就单独调
-# scripts/ui_cross_browser_test.sh（默认也只跑 chromium）。
+# 颜色模式的两条回归可以放进这个清单；要串行 + `--all` 全清单发现就单独调
+# scripts/ui_regression_serial.sh（旧名 ui_cross_browser_test.sh）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

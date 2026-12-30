@@ -4314,7 +4314,8 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 - **支持范围只到谷歌浏览器**（2026-12-30 用户定「先只支持谷歌浏览器」），
   firefox / webkit 的引擎分支已**彻底删除**：`ui_browser.py` 里没有 `_engine()`、
   两个主题脚本不再有 `--engine` 参数、`PMTOOL_BROWSER_ENGINE` 不再被读、
-  `ui_cross_browser_test.sh` 收到引擎名会明确报错而不是静默兼容。
+  `ui_regression_serial.sh`（旧名 `ui_cross_browser_test.sh`）收到引擎名会明确报错
+  而不是静默兼容。
   2026-12-29 曾在 Chromium / Firefox / WebKit 三引擎实测（各 95 / 95 项通过），
   但那是**历史**：之后的 Bento 化、TrendChart 重写、拖拽 FLIP、登录页拆分
   **只在 chromium 上验过**。
@@ -4489,15 +4490,16 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 ### 怎么跑
 
 ```bash
-bash scripts/ui_cross_browser_test.sh                 # 深色+亮色（默认）
-bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
-bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
-bash scripts/ui_cross_browser_test.sh --all           # 全清单
-bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚本
+bash scripts/ui_regression_serial.sh                 # 深色+亮色（默认）
+bash scripts/ui_regression_serial.sh --dark-only     # 只跑深色
+bash scripts/ui_regression_serial.sh --light-only    # 只跑亮色
+bash scripts/ui_regression_serial.sh --all           # 全清单
+bash scripts/ui_regression_serial.sh --all ui_board_kanban_test.py  # 指定脚本
 ```
 
-引擎固定 chromium，脚本名里的 `cross_browser` 是改名前的历史遗留。
-传引擎名会明确报错（不做静默兼容，免得照着旧文档传 firefox 以为跑通了）。
+引擎固定 chromium。脚本原名 `ui_cross_browser_test.sh`，引擎维度删掉后名字不对了，
+2026-12-30 改名（`git mv`，历史可追溯）。传引擎名会明确报错
+（不做静默兼容，免得照着旧文档传 firefox 以为跑通了）。
 
 ⚠️ **这里驱动的是 playwright 自带的 chromium，不是真正的 Google Chrome。**
 两者同为 Blink 引擎，但真 Chrome 在 agent 沙箱里起不来：

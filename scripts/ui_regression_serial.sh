@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
-# 颜色模式回归：在隔离栈里跑深色 / 亮色两条腿。
+# 串行回归：默认跑深色 / 亮色两条腿，`--all` 跑完整清单。
 #
 # **只支持谷歌浏览器**（2026-12-30 用户定）：引擎固定 chromium，firefox / webkit 的
-# 引擎分支已彻底删除 —— 这个脚本不再有「引擎」这个维度，名字里的 cross_browser
-# 是历史遗留（改名前的文档与习惯叫法）。
+# 引擎分支已彻底删除，所以这个脚本没有「引擎」这个维度。
+# 旧名 `ui_cross_browser_test.sh`（2026-12-30 改名）：引擎维度删掉后名字就不对了。
+#
+# 与 `ui_regression_batch.sh` 的区别 —— 两者都跑隔离栈，但这个**串行**：
+#   batch   并发 2，端口 5240/5740 起每脚本 +8，图快
+#   serial  串行，所有脚本共用一个 200 端口的段（`PMTOOL_BROWSER_PORT_BASE`，
+#           默认 5900 起，每脚本 +2，被占就往后找），图稳
+# 串行下上一个脚本的 vite 预构建缓存与端口锁收摊时序不会和下一个叠在一起
+# （并发时实测 ui_fresh_lifecycle_test 的模态框离场等待偶发超时）。
+# 要 `--all` 自动发现全清单、或要指定模式（--dark-only / --light-only）时用这个。
 #
 # 默认跑**深色与亮色**两个脚本 —— 颜色模式最容易出问题：它依赖
 # `color-scheme`、原生控件绘制、CSS 颜色合成。
@@ -11,8 +19,6 @@
 # 深色与亮色都要跑：亮色是默认状态，深色是覆盖层。半透明底色叠在
 # 不同底上时两边的对比度结论不同（实测 P1 药丸：亮色 3.75:1 不达标、
 # 深色 6.15:1 达标），只测一边会漏掉另一半的问题。
-#
-# 加 --all 可跑**完整回归清单**。
 #
 # 串行跑：每个脚本要起一整套隔离栈（API + vite + 独立库），并发会抢
 # PostgreSQL 连接（max_connections=100，见 ui_regression_batch.sh 的说明）。
@@ -24,11 +30,11 @@
 # 这条限制属于沙箱，不属于仓库 —— 要在沙箱外跑才能验到真 Chrome。
 #
 # 用法：
-#   bash scripts/ui_cross_browser_test.sh                 # 深色+亮色
-#   bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
-#   bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
-#   bash scripts/ui_cross_browser_test.sh --all           # 完整清单
-#   bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚本
+#   bash scripts/ui_regression_serial.sh                 # 深色+亮色
+#   bash scripts/ui_regression_serial.sh --dark-only     # 只跑深色
+#   bash scripts/ui_regression_serial.sh --light-only    # 只跑亮色
+#   bash scripts/ui_regression_serial.sh --all           # 完整清单
+#   bash scripts/ui_regression_serial.sh --all ui_board_kanban_test.py  # 指定脚本
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
