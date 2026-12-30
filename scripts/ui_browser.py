@@ -49,15 +49,14 @@ def _mode() -> str:
 def _engine() -> str:
     """要测的浏览器引擎：`chromium`（默认）/ `firefox` / `webkit`。
 
-    用 `PMTOOL_BROWSER_ENGINE` 选。深色模式的跨浏览器验证要用它
-    （见 scripts/ui_dark_mode_test.py 的 --engine 参数）。
+    用 `PMTOOL_BROWSER_ENGINE` 选。**只支持谷歌浏览器**（2026-12-30 用户定），
+    所以默认就是 chromium；firefox / webkit 留着能跑，但不在支持范围内 ——
+    留着是为了将来扩范围时不用重做，不是承诺它们通过。
 
-    webkit 是 **Safari 的开源 WebKit**，不是真 Safari：
-    Safari 独有的 Chrome 扩展、App Store 等外壳行为无法覆盖，
-    但 CSS 颜色合成、`color-scheme`、表单控件渲染这些
-    **Safari 与其它浏览器最容易分歧的地方**能测到 ——
-    而深色模式恰好依赖它们（-webkit-color-scheme、
-    color-scheme: dark 让原生控件变暗）。
+    这里的 `chromium` 是 **playwright 自带的 chromium**，不是真正的 Google Chrome：
+    两者同为 Blink，但真 Chrome 在 agent 沙箱里起不来
+    （`~/Library/Application Support/Google/Chrome` 不在放行范围内，
+    报「Failed to create a ProcessSingleton for your profile directory」）。
     """
     want = os.environ.get("PMTOOL_BROWSER_ENGINE", "").strip().lower()
     return want if want in ("chromium", "firefox", "webkit") else "chromium"

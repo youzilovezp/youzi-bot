@@ -24,15 +24,14 @@
 用法：
     bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py
 
-跨浏览器（深色模式最容易被 Safari/Firefox 挑出问题）：
-    bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py --engine firefox
-    bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py --engine webkit
+浏览器：**只支持谷歌浏览器**（2026-12-30 用户定）。默认走 playwright 自带的
+chromium（同为 Blink 引擎）—— 真 Chrome 在 agent 沙箱里起不来
+（`~/Library/Application Support/Google/Chrome` 不在放行范围内）。
 
-`--engine webkit` 是 **Safari 的开源 WebKit**，不是真 Safari：
-Safari 独有的外壳行为（扩展、App Store）测不到，
-但 CSS 颜色合成、`color-scheme`、原生表单控件渲染这些
-**Safari 最容易与其它浏览器分歧的地方**能测到 ——
-深色模式恰好依赖它们。
+`--engine firefox|webkit` 仍然能跑，但**不在支持范围内**：
+    bash scripts/ui_verify_isolated.sh ui_dark_mode_test.py --engine firefox
+
+留着这两条腿是为了将来要扩范围时不用重做，不是承诺它们通过。
 """
 import json
 import os

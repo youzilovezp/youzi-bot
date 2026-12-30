@@ -4311,12 +4311,19 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 
 ### 没做的 / 遗留
 
-- **深色模式已在 Chromium / Firefox / WebKit 三引擎实测**（2026-12-29，
-  各 95 / 95 项通过，见下面「跨浏览器验证」）。
-  但 **webkit 是 Safari 的开源 WebKit，不是真 Safari** ——
-  Safari 独有的外壳行为（扩展、App Store、钥匙串）没覆盖到。
+- **支持范围只到谷歌浏览器**（2026-12-30 用户定「先只支持谷歌浏览器」）。
+  2026-12-29 曾在 Chromium / Firefox / WebKit 三引擎实测（各 95 / 95 项通过），
+  但那是**历史**：之后的 Bento 化、TrendChart 重写、拖拽 FLIP、登录页拆分
+  **只在 chromium 上验过**，firefox / webkit 下没有重跑。
+  `ui_cross_browser_test.sh` 默认只跑 chromium；`--engine firefox|webkit`
+  仍然能跑，但不在支持范围内。
+- **回归驱动的是 playwright 自带的 chromium，不是真正的 Google Chrome**：
+  两者同为 Blink，但真 Chrome 在 agent 沙箱里起不来
+  （`~/Library/Application Support/Google/Chrome` 不在放行范围内，
+  报 `Failed to create a ProcessSingleton for your profile directory`）。
+  要验真 Chrome 得在沙箱外跑。
 - 动效只覆盖了三类（列表入场 / 数字滚动 / 浮层出现）。
-  页面转场、弹窗打开、拖拽反馈仍是 CSS 的，没有接 anime.js。
+  页面转场、弹窗打开仍是 CSS 的；拖拽的 FLIP 是 2026-12-29 补的。
 - **深色模式下 `--pm-accent` 是 `rgb(74,168,216)`、`--pm-ink-ghost` 是
   `rgb(182,192,204)`**，与亮色断言的值不同。将来要给深色加断言，注意这两条。
 
@@ -4456,7 +4463,20 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 
 ---
 
-## 跨浏览器验证（2026-12-29）
+## 跨浏览器验证（2026-12-29；**2026-12-30 起支持范围收窄为只支持谷歌浏览器**）
+
+> **⚠️ 这一节是历史记录，不是当前的支持承诺。**
+> 2026-12-30 用户定：**先只支持谷歌浏览器**。所以 `ui_cross_browser_test.sh`
+> 默认只跑 chromium（原来是三引擎），下面 firefox / webkit 的结果保留是因为
+> 它们**确实跑过、确实全绿**，但**不再代表支持**。
+>
+> 为什么保留这一节而不是删掉：那三引擎的 95/95 与全清单 40×3 是实测事实，
+> 删掉等于丢掉「曾经验证过什么」的记录；而且 `--engine firefox|webkit` 仍然能跑
+> （显式指定），留着是为了将来要扩范围时不用重做一遍。
+>
+> **这一节之后的所有 UI 改动都只在 chromium 上验过。** 下面 2026-12-29 的数字
+> 之后，Bento 化、TrendChart 重写、拖拽 FLIP、登录页拆分都发生了 —— 这些在
+> firefox / webkit 下**没有重跑**。
 
 颜色模式是最容易被 Safari / Firefox 挑出问题的领域 ——
 它们对 `color-scheme`、原生控件绘制、CSS 颜色合成的处理与 Chromium 不一样，
@@ -4465,14 +4485,14 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
 ### 怎么跑
 
 ```bash
-bash scripts/ui_cross_browser_test.sh                 # 三引擎 × 深色+亮色
-bash scripts/ui_cross_browser_test.sh firefox         # 只跑指定引擎
+bash scripts/ui_cross_browser_test.sh                 # chromium × 深色+亮色（默认）
 bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
 bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
+bash scripts/ui_cross_browser_test.sh --all           # chromium × 全清单
 
-# 全清单（每个脚本 × 每个引擎，40 个脚本 × 3 引擎 = 120 次）
-bash scripts/ui_cross_browser_test.sh --all
-bash scripts/ui_cross_browser_test.sh --all firefox            # 单引擎 × 全清单
+# 不在支持范围内，但仍然能跑（显式指定）：
+bash scripts/ui_cross_browser_test.sh firefox
+bash scripts/ui_cross_browser_test.sh --all firefox
 bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚本
 ```
 
@@ -4481,14 +4501,20 @@ bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚
 `ui_browser.py` 的 `launch_browser()` 原本写死 `pw.chromium`，
 现在按引擎取 `pw.firefox` / `pw.webkit`。
 
-⚠️ **Firefox / WebKit 必须在 agent 沙箱外跑**（用 eval 的 host 环境，
-别用 bash 工具）：它们启动时要写自己的安装目录
-（Firefox 的 sandbox extension issue file、WebKit 的 profile 目录），
-agent 沙箱只放行 workspace，于是报「Could not find profile folder」
-或超时。Chromium 在沙箱里能跑（agent-infra `50e0c3f` 已放行 mach-lookup）。
-`ui_browser.py` 的看门狗现在按引擎给不同的提示，不会再让人误以为是产品问题。
+⚠️ **这里驱动的是 playwright 自带的 chromium，不是真正的 Google Chrome。**
+两者同为 Blink 引擎，但真 Chrome 在 agent 沙箱里起不来：
+`~/Library/Application Support/Google/Chrome` 不在放行范围内，
+报「Failed to create a ProcessSingleton for your profile directory」
+（用 `launch_persistent_context` 给独立 profile 也一样，而 bundled chromium
+用同样的调用正常 —— 所以是沙箱边界，不是 Chrome 本身的问题）。
+**要在沙箱外跑才能验到真 Chrome。**
 
-### 结果
+⚠️ **Firefox / WebKit 必须在 agent 沙箱外跑**：它们启动时要写自己的安装目录
+（Firefox 的 sandbox extension issue file、WebKit 的 profile 目录），
+agent 沙箱只放行 workspace，于是报「Could not find profile folder」或超时。
+Chromium 在沙箱里能跑（agent-infra `50e0c3f` 已放行 mach-lookup）。
+
+### 结果（2026-12-29 实测，**历史**）
 
 | 引擎 | 版本 | 深色 | 亮色 |
 |---|---|---|---|
@@ -4501,9 +4527,9 @@ agent 沙箱只放行 workspace，于是报「Could not find profile folder」
 浏览器分歧的地方 —— CSS 颜色合成、`color-scheme`、原生表单控件渲染，
 而颜色模式全靠这些。
 
-### 全清单跨浏览器（`--all`）
+### 全清单（`--all`）
 
-`--all` 跑完整回归清单（40 个脚本 × 3 引擎 = 120 次），三引擎**串行**
+`--all` 跑完整回归清单（当时 40 个脚本 × 3 引擎 = 120 次），三引擎**串行**
 （每个引擎一整套隔离栈，并发会抢 PostgreSQL 连接）。
 
 每个脚本**独占一对端口**、独占一个库 —— 不是所有脚本挤在同一对上：

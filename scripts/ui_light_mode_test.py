@@ -12,8 +12,6 @@
   2. **文字看不清**：底色换回浅色了，文字色还留在深色模式的值（深字压深字）。
   3. **原生控件仍是深色外观**：`color-scheme` 没跟着切回 light 时，
      浏览器给 input / select / 滚动条画的是深底浅字，浮在亮色页面上很突兀。
-     这一组在 Firefox / WebKit 上尤其容易出问题 —— 它们的
-     color-scheme 支持与 Chromium 不同。
 
 **与深色脚本的关系**：断言的**结构**一样（逐页、逐元素、算对比度），
 但**语义翻转**：
@@ -24,11 +22,11 @@
 用法：
     bash scripts/ui_verify_isolated.sh ui_light_mode_test.py
 
-跨浏览器：
-    bash scripts/ui_verify_isolated.sh ui_light_mode_test.py --engine firefox
-    bash scripts/ui_verify_isolated.sh ui_light_mode_test.py --engine webkit
+浏览器：**只支持谷歌浏览器**（2026-12-30 用户定）。默认走 playwright 自带的
+chromium（同为 Blink 引擎）—— 真 Chrome 在 agent 沙箱里起不来
+（`~/Library/Application Support/Google/Chrome` 不在放行范围内）。
 
-`--engine webkit` 是 **Safari 的开源 WebKit**，不是真 Safari。
+`--engine firefox|webkit` 仍然能跑，但**不在支持范围内**。
 """
 import json
 import os

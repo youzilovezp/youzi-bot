@@ -16,9 +16,9 @@
 # 用法：bash scripts/ui_regression_batch.sh [脚本名 ...]
 # 不给参数就跑「本轮需要复跑」的清单。
 #
-# 注意：深色模式的**跨浏览器**验证不在这里 —— 它要跑三套引擎，
-# 用 scripts/ui_cross_browser_test.sh（且必须在 agent 沙箱外跑，
-# Firefox / WebKit 起不来，详见那个脚本的头注释）。
+# 只支持谷歌浏览器（2026-12-30 用户定），所以这里默认就是 chromium。
+# 颜色模式的两条回归可以放进这个清单；要用隔离栈跑就单独调
+# scripts/ui_cross_browser_test.sh（默认也只跑 chromium）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

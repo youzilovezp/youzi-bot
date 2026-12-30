@@ -1,43 +1,39 @@
 #!/usr/bin/env bash
-# 跨浏览器验证：chromium / firefox / webkit 各跑一遍。
+# 浏览器回归：**默认只跑 chromium**（2026-12-30 起，支持范围收窄到谷歌浏览器）。
 #
-# 默认跑**深色与亮色**两个脚本 —— 颜色模式是最容易被 Safari / Firefox
-# 挑出问题的领域：它们对 color-scheme、原生控件绘制、CSS 颜色合成的处理
-# 与 Chromium 不一样。Chromium 通过不代表别的引擎通过。
+# 为什么默认只跑一条腿：支持范围定为 Chrome 一家之后，三引擎矩阵就是
+# 「在测不支持的东西」。firefox / webkit 仍然**能跑**（显式传引擎名即可），
+# 只是不再是默认、也不再是承诺 —— 见下面「为什么不删掉这两条腿」。
+#
+# 默认跑**深色与亮色**两个脚本 —— 颜色模式最容易出问题：它依赖
+# `color-scheme`、原生控件绘制、CSS 颜色合成。
 #
 # 深色与亮色都要跑：亮色是默认状态，深色是覆盖层。半透明底色叠在
 # 不同底上时两边的对比度结论不同（实测 P1 药丸：亮色 3.75:1 不达标、
 # 深色 6.15:1 达标），只测一边会漏掉另一半的问题。
 #
-# 加 --all 可跑**完整回归清单**（每个脚本 × 每个引擎）。
-# 为什么要全清单：跨浏览器真正会分歧的是**原生控件、拖拽、日期选择、
-# 模块加载时序**这些地方，不止颜色模式 —— 上一轮全清单跑下来就抓到
-# WebKit 下「连续两次导航打断动态 import」的 CORS 与模块脚本加载失败。
+# 加 --all 可跑**完整回归清单**。
 #
-# 三引擎串行跑（不是并发）：每个引擎要起一整套隔离栈
-# （API + vite + 独立库），并发会抢 PostgreSQL 连接
-#（max_connections=100，见 ui_regression_batch.sh 的说明）。
+# 为什么不删掉这两条腿：用户说的是「**先**只支持谷歌浏览器」—— 是收窄范围，
+# 不是判定 firefox / webkit 永远不用。删掉要连带删 `ui_browser.py` 的引擎
+# 分支与两个主题脚本的 `--engine` 参数，将来要恢复得重做一遍。
+# 留着但不默认，代价只是脚本里多一个 case 分支。
 #
-# webkit = **Safari 的开源 WebKit**，不是真 Safari：
-# Safari 独有的外壳行为（扩展、App Store、钥匙串）测不到，
-# 但 CSS 颜色合成、color-scheme、原生表单控件渲染这些
-# **Safari 最容易与其它浏览器分歧的地方**能测到 ——
-# 而颜色模式恰好全靠这些。
+# 串行跑：每个引擎要起一整套隔离栈（API + vite + 独立库），并发会抢
+# PostgreSQL 连接（max_connections=100，见 ui_regression_batch.sh 的说明）。
 #
-# ⚠️ **必须在 agent 沙箱外跑**（用 eval 的 host 环境，别用 bash 工具）：
-# Firefox 与 WebKit 启动时要写自己的安装目录
-# （Firefox 的 sandbox extension issue file、WebKit 的 profile 目录），
-# agent 沙箱只放行 workspace，于是报
-# 「Could not find profile folder」或超时。
-# Chromium 在沙箱里能跑（agent-infra 50e0c3f 已放行 mach-lookup）。
+# ⚠️ **这里驱动的是 playwright 自带的 chromium，不是真正的 Google Chrome。**
+# 两者同引擎（Blink），但真 Chrome 在 agent 沙箱里起不来：
+# `~/Library/Application Support/Google/Chrome` 不在放行范围内，
+# 报「Failed to create a ProcessSingleton for your profile directory」。
+# 这条限制属于沙箱，不属于仓库 —— 要在沙箱外跑才能验到真 Chrome。
 #
 # 用法：
-#   bash scripts/ui_cross_browser_test.sh                 # 三引擎 × 深色+亮色
-#   bash scripts/ui_cross_browser_test.sh firefox         # 只跑指定引擎
+#   bash scripts/ui_cross_browser_test.sh                 # chromium × 深色+亮色
 #   bash scripts/ui_cross_browser_test.sh --dark-only     # 只跑深色
 #   bash scripts/ui_cross_browser_test.sh --light-only    # 只跑亮色
-#   bash scripts/ui_cross_browser_test.sh --all           # 三引擎 × 完整清单
-#   bash scripts/ui_cross_browser_test.sh --all firefox   # 单引擎 × 完整清单
+#   bash scripts/ui_cross_browser_test.sh --all           # chromium × 完整清单
+#   bash scripts/ui_cross_browser_test.sh firefox         # 显式跑别的引擎（不在支持范围内）
 #   bash scripts/ui_cross_browser_test.sh --all ui_board_kanban_test.py  # 指定脚本
 set -uo pipefail
 
@@ -65,8 +61,16 @@ for arg in "$@"; do
 done
 
 if [ ${#ENGINES[@]} -eq 0 ]; then
-  ENGINES=(chromium firefox webkit)
+  # 只跑 chromium：支持范围是谷歌浏览器一家（2026-12-30 用户定）。
+  # 传了别的引擎名就按传的跑 —— 那是「顺手验证一下」，不是支持承诺。
+  ENGINES=(chromium)
 fi
+
+for eng in "${ENGINES[@]}"; do
+  if [ "$eng" != "chromium" ]; then
+    echo "⚠️  $eng 不在支持范围内（只支持谷歌浏览器）；这次是按显式指定跑，结果不代表承诺。" >&2
+  fi
+done
 
 # 从脚本头部注释里读出它要的种子（形如 PMTOOL_SEED_SCRIPT=ui_zero_seed.py）。
 # 漏传的表现是「初始库内没有任何项目」这类与代码无关的失败（403）。
