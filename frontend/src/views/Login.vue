@@ -160,8 +160,10 @@ async function submit() {
              飞书登录失败时密码表单是收起的，错误藏在折叠区里等于没显示。 -->
         <div v-if="error" class="login-error" role="alert">{{ error }}</div>
 
+        <!-- 飞书是默认登录路径，但账号密码表单折叠在下面 —— 真正的主操作是展开后的
+             「登录」。所以这里用 tint（品牌描边）而不是 primary：认得出品牌，不抢。 -->
         <YzButton
-          variant="primary"
+          variant="tint"
           size="lg"
           class="login-btn-feishu"
           :loading="feishuLoading"

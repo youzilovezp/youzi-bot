@@ -3,7 +3,7 @@
  * 按钮。
  *
  * 变体：primary（主操作，全屏一屏最多一处）/ secondary（默认）/ ghost（表格行内、工具条）
- *      / danger（破坏性操作）
+ *      / tint（品牌描边，弱于 primary 但仍认得出品牌）/ danger（破坏性操作）
  * 尺寸：sm（28px，主力）/ lg（36px，登录与空状态的主行动）
  *
  * 命中区与视觉尺寸分离（WCAG 2.5.5）：视觉保持 28px，命中区用伪元素撑到 44×44。
@@ -16,7 +16,7 @@ import { cn } from './cn.js'
 defineOptions({ inheritAttrs: false })
 
 const props = defineProps({
-  /** primary / secondary / ghost / danger */
+  /** primary / secondary / ghost / tint / danger */
   variant: { type: String, default: 'secondary' },
   /** sm / lg */
   size: { type: String, default: 'sm' },
