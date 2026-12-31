@@ -337,6 +337,22 @@ lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg
 实测它对「日历面板铺满视口」这个 bug 报 0 异常。所以没有留在仓库里，
 守门靠上面那条定向断言。
 
+**改成逐页手工点（用浏览器工具的 observe + 点击，逐页逐个点）**，把每个页面上
+能浮起东西的控件都点开、量盒子：
+
+| 页面 | 点开的浮层 |
+|---|---|
+| /board | 保存视图面板、工单详情弹窗、日历面板、筛选下拉 |
+| /projects | 建项目弹窗、负责人下拉、空间下拉 |
+| /metrics | 趋势区间下拉 |
+| /acceptance | 判打回弹窗、判通过确认框 |
+| /defects | 登记缺陷弹窗 + 三个下拉 |
+| /personal | 选成员下拉 |
+| /users / notifications / spaces / settings | 各 1 个 |
+
+**共 21 个浮层，尺寸全部正常**（没有宽过视口六成、高过视口、或出边跑出视口的）。
+另外单独量了窄屏：390px 与 768px 下面板都是 304×284，完整落在视口内。
+
 ### 为什么换掉 naive-ui（2026-12-30 核实 npm / GitHub 元数据）
 
 | 库 | ★ | 最近 push | npm 最新 | 近 3 月提交 | 判断 |
