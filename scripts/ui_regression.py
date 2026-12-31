@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -465,7 +466,12 @@ def main() -> None:
             has=page.locator("th", has_text="对照的需求版本")
         ).first.inner_text()
         ok("T" not in txt and "+00:00" not in txt, "提交时间已本地化（无 ISO 原始串）")
-        ok("2026-" in txt, "日期形如 2026-12-18 18:36")
+        # 断言**格式**而不是具体年份：种子里的提交时间是「跑脚本的那一刻」，
+        # 写死 2026- 会在跨年之后必然红（实测 2027-01-01 那天就红了）。
+        ok(
+            re.search(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", txt) is not None,
+            "日期形如 2026-12-18 18:36（格式，不绑年份）",
+        )
         page.goto(f"{UI}/metrics")
         page.wait_for_timeout(1400)
         ok(
