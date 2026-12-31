@@ -479,3 +479,56 @@ def test_short_error_hint_without_feishu_marker_keeps_text():
     """缺接收人、缺 open_id 这类是后端自己拼的文案，原样给出。"""
     raw = "没有可用接收人（open_id 映射缺失或在职人员为空）"
     assert notify.short_error_hint(raw) == raw
+
+
+def test_successful_send_clears_stale_last_error(db, world):
+    """发成功了就别再挂着上次的失败原因。
+
+    实测踩到的场景：飞书账号填错，所有通知都发不出去（last_error 记着
+    「账号填错了」）；后来账号修好，重试成功，记录变成「已发」——
+    但 last_error 还挂着，页面上就成了「状态=已发，失败原因却写着发不出去」。
+    """
+    out = NotificationOutbox(
+        event_type="dev.assigned",
+        idempotency_key="stale-error-1",
+        payload=json.dumps(
+            {"project_id": world["project"].id, "dev_id": world["dev"].id}
+        ),
+        last_error="发送失败: 99992351 — 这个人的飞书账号填错了或没填",
+    )
+    db.add(out)
+    db.flush()
+    _isolate_pending(db, out.id)
+
+    n = notify.MockNotifier()
+    notify.dispatch_outbox(db, n)
+    db.flush()
+
+    db.refresh(out)
+    assert out.status == "已发"
+    assert out.last_error is None, f"发成功了却还挂着失败原因：{out.last_error}"
+
+
+def test_failed_send_keeps_last_error(db, world):
+    """反过来：这次没发出去，失败原因必须留着（那是有效信息）。"""
+    out = NotificationOutbox(
+        event_type="dev.assigned",
+        idempotency_key="keep-error-1",
+        payload=json.dumps(
+            {"project_id": world["project"].id, "dev_id": world["dev"].id}
+        ),
+    )
+    db.add(out)
+    db.flush()
+    _isolate_pending(db, out.id)
+
+    class Boom:
+        def send_to_user(self, open_id, title, body):
+            raise RuntimeError("发送失败: 230013 — 用户不在可用范围")
+
+    notify.dispatch_outbox(db, Boom())
+    db.flush()
+
+    db.refresh(out)
+    assert out.last_error, "没发出去却没有失败原因"
+    assert "230013" in out.last_error

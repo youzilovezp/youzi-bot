@@ -742,6 +742,13 @@ def dispatch_outbox(
             out.sent_at = out.sent_at or __import__("datetime").datetime.now(
                 __import__("datetime").timezone.utc
             )
+            # 发成功了就把上次失败的原因清掉：last_error 说的是「这条没发出去」，
+            # 留着它会出现「状态=已发 但失败原因还挂着」的自相矛盾（实测踩到过：
+            # 飞书账号填错导致所有通知发不出去，后来账号修好重试成功，
+            # 记录变成「已发」却还带着旧的失败原因）。
+            # 有人失败过就留着 —— 那时它仍是有效信息。
+            if not row_failed:
+                out.last_error = None
         elif out.attempts >= MAX_ATTEMPTS:
             out.status = "失败"
             report.fallback_todos.append(out.id)
