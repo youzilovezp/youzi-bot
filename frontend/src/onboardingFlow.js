@@ -108,6 +108,7 @@ const ROLE_TASKS = {
       { text: '自己发现的问题登记成【缺陷】', where: '缺陷' },
     ],
     note: '看板只显示跟你有关的那部分 —— 别人的单子不用管。',
+    entries: ['/board', '/projects', '/defects'],
   },
   qa: {
     label: '测试',
@@ -116,9 +117,10 @@ const ROLE_TASKS = {
       { text: '在【验收】页判「通过」或「打回」', where: '验收' },
       { text: '判打回时一次登记这版的所有问题', where: '验收' },
       { text: '给每个问题写明该谁负责、多严重', where: '验收' },
-      { text: '复验研发修好的工单，通过就关掉', where: '看板' },
+      { text: '复验研发修好的工单，通过就关掉', where: '验收' },
     ],
     note: '打回时一次登记完，别拆成好几轮 —— 轮次越多数据越难看。',
+    entries: ['/acceptance', '/projects', '/defects'],
   },
   product: {
     label: '产品',
@@ -130,6 +132,7 @@ const ROLE_TASKS = {
       { text: '在【度量】看整体效率与返工情况', where: '度量' },
     ],
     note: '建项目和指派研发由管理员做；度量里的数字都是算出来的，改不了。',
+    entries: ['/projects', '/acceptance', '/metrics'],
   },
   admin: {
     label: '管理员',
@@ -141,6 +144,7 @@ const ROLE_TASKS = {
       { text: '在【度量】看团队层数据', where: '度量' },
     ],
     note: '责任归属改错会让整套数据失真，所以每一步都留审计。',
+    entries: ['/users', '/spaces', '/projects', '/metrics'],
   },
 }
 
@@ -167,22 +171,27 @@ export function roleTask(role) {
 /**
  * 按角色给出步骤 4 要列的侧栏入口。
  *
- * 直接取该角色**真实可见**的菜单（`menuMatrix.js` 的可见性矩阵 +
- * `navigation.js` 的分组与标签），不另维护一份清单 ——
- * 另维护一份迟早跟真的菜单对不上，那时引导就会教用户去找不存在的入口。
+ * **只列这个角色真正要先用的几个**，不是把整份菜单抄一遍 ——
+ * 管理员能看九个入口，全列出来是一屏没人看的字，等于没列。
+ * 每个角色在 `ROLE_TASKS.entries` 里声明自己的关键入口。
+ *
+ * 标签与说明仍然取自真实菜单（`navigation.js` 的分组与标签），
+ * 不另维护一份名字；而且**只列该角色真的看得到的** ——
+ * 列一个菜单里没有的入口，等于教用户去找一条死路。
  *
  * @param {string} role 角色代码
  * @returns {Array<{ path: string, label: string, note: string }>}
  */
 export function entriesFor(role) {
-  const paths = MENU_BY_ROLE[role] || []
+  const visible = MENU_BY_ROLE[role] || []
   const labels = new Map()
   for (const group of navGroupsFor(() => true)) {
     for (const item of group.items) labels.set(item.path, item.label)
   }
   const notes = ENTRY_NOTES
-  return paths
-    .filter((path) => labels.has(path))
+  const wanted = ROLE_TASKS[role]?.entries || visible
+  return wanted
+    .filter((path) => visible.includes(path) && labels.has(path))
     .map((path) => ({
       path,
       label: labels.get(path),

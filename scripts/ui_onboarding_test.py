@@ -168,7 +168,22 @@ def check_desktop_flow(browser, accounts) -> None:
     )
     ok(ring_ok, "第 4 步高亮圈框住了一个导航项")
     entry_count = page.locator(".tour-entry").count()
-    ok(entry_count >= 3, f"第 4 步列出该角色看得到的入口（实际 {entry_count}）")
+    ok(entry_count >= 3, f"第 4 步列出该角色要先用的入口（实际 {entry_count}）")
+    # 列出来的入口必须真的在这个角色的侧栏里 —— 写一个菜单里没有的入口，
+    # 等于教用户去找一条死路。
+    dead_ends = page.evaluate(
+        """() => {
+            const listed = [...document.querySelectorAll('.tour-entry__label')]
+                .map(e => e.textContent.trim());
+            const navLabels = [...document.querySelectorAll('.yz-nav-item')]
+                .map(e => e.textContent.trim());
+            return listed.filter(l => !navLabels.includes(l));
+        }"""
+    )
+    ok(
+        not dead_ends,
+        f"第 4 步列出的入口都在侧栏里（死路 {dead_ends}）",
+    )
     seen_texts += [title_text(page), body_text(page)]
 
     ok(page.locator(".tour-skip").count() == 0, "最后一页不显示「跳过引导」")

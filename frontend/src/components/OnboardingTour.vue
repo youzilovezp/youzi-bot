@@ -124,9 +124,16 @@
         <template v-else>
           <h3 id="tour-title" class="tour-title">这些活在哪儿干</h3>
           <p id="tour-body" class="tour-body">
-            左侧是全部入口，按「业务 / 管理」分了两组。下面这个角色看得到的都在这儿了。
+            <template v-if="entries.length">
+              左侧按「业务 / 管理」分了两组入口。下面是这个角色
+              <strong>要先用的几个</strong> —— 其余的在左下角【用法说明】里都有。
+            </template>
+            <template v-else>
+              左侧按「业务 / 管理」分了两组入口。具体某个入口在干嘛，
+              看左下角【用法说明】。
+            </template>
           </p>
-          <ul class="tour-entries">
+          <ul v-if="entries.length" class="tour-entries">
             <li v-for="e in entries" :key="e.path" class="tour-entry">
               <span class="tour-entry__label">{{ e.label }}</span>
               <span class="tour-entry__note">{{ e.note }}</span>
@@ -225,7 +232,7 @@ const steps = computed(() => {
       target: entryTarget.value,
       placement: 'right',
       title: '这些活在哪儿干',
-      body: '左侧是全部入口。',
+      body: '你的入口在左边这一列。',
       next: '开始使用',
     },
   ]
