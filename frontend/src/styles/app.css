@@ -250,23 +250,6 @@
     background: var(--yz-active);
   }
 
-  /* tint：品牌描边 + 品牌淡底。比 primary 弱（不抢），但比 secondary 认得出品牌。
-     用在「重要但不是页面唯一主操作」的位置，比如登录页的飞书登录。
-     描边取品牌色与淡底之间的一半 —— 直接用淡底色会看不见，直接用品牌色又太抢。 */
-  .yz-btn--tint {
-    background: var(--yz-accent-tint);
-    border-color: color-mix(in oklab, var(--yz-accent) 42%, var(--yz-accent-tint-strong));
-    color: var(--yz-accent-on-tint);
-  }
-  .yz-btn--tint:hover:not(:disabled) {
-    background: var(--yz-accent-tint-strong);
-    border-color: var(--yz-accent);
-  }
-  .yz-btn--tint:active:not(:disabled) {
-    background: var(--yz-accent-tint-strong);
-    transform: translateY(1px) scale(0.985);
-  }
-
   .yz-btn--ghost {
     background: transparent;
     color: var(--yz-ink-soft);

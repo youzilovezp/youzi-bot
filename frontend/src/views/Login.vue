@@ -165,9 +165,10 @@ async function submit() {
         <div v-if="error" class="login-error" role="alert">{{ error }}</div>
 
         <!-- 飞书是默认登录路径，但账号密码表单折叠在下面 —— 真正的主操作是展开后的
-             「登录」。所以这里用 tint（品牌描边）而不是 primary：认得出品牌，不抢。 -->
+             「登录」。所以这里不用实心按钮：只留飞书标识 + 文字，悬停时才浮出淡底。
+             常驻色块会在亮色下变成一整块「色」，而账号密码那侧的主按钮才是唯一实心。 -->
         <YzButton
-          variant="tint"
+          variant="ghost"
           size="lg"
           class="login-btn-feishu"
           :loading="feishuLoading"
@@ -318,6 +319,18 @@ async function submit() {
 .login-btn-feishu,
 .login-submit {
   width: 100%;
+}
+/* 飞书入口：静默时只有品牌标识 + 品牌色文字，悬停才浮出淡品牌底。
+   常驻色块会在亮色下变成一整块「色」—— 登录面板里唯一的实心按钮
+   应该是展开后的「登录」，不是这个可选路径。 */
+.login-btn-feishu {
+  color: var(--yz-accent);
+}
+/* 只覆盖 ghost 的配色：按压时的位移缩放仍由 ghost 变体给（它有 transform），
+   这里不必再写一份颜色 —— 按下时鼠标一定还悬停着，:hover 的颜色已经生效。 */
+.login-btn-feishu:hover:not(:disabled) {
+  background: var(--yz-accent-tint);
+  color: var(--yz-accent-on-tint);
 }
 .login-note,
 .login-back-note {

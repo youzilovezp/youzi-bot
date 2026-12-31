@@ -35,7 +35,13 @@ TOTAL_STEPS = 4
 
 
 def login_fresh(ctx, account: dict):
-    """新浏览器上下文里用账号密码登录，并清掉本地引导偏好（模拟第一次来）。"""
+    """新浏览器上下文里用账号密码登录，并清掉本地引导偏好（模拟第一次来）。
+
+    清完偏好后**直接调 `startOnboarding()`**，不靠「清标记 → reload → 等自动弹出」。
+    自动弹出要等 `currentUser` 就绪再加 500ms 延迟，全量回归时机器负载高，
+    这段时间可能超过断言的等待窗口 —— 那是时序脆弱，不是功能坏了。
+    直接调导出函数不依赖任何时序。
+    """
     page = ctx.new_page()
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -51,8 +57,20 @@ def login_fresh(ctx, account: dict):
     page.evaluate(
         f"() => {{ localStorage.removeItem('{SEEN}'); localStorage.removeItem('{ENABLED}'); }}"
     )
-    page.reload()
-    page.wait_for_timeout(1200)
+    # 动态 import 引导模块，直接开引导（vite dev server 会转译这个 ESM 路径）。
+    # 走模块里的导出函数，所以「开关是开的」这个前置条件仍然成立 ——
+    # 用 setOnboardingEnabled(true) 打开开关，再 startOnboarding() 强制放一遍。
+    # 为什么不靠「清标记 → reload → 等自动弹出」：自动弹出要等 currentUser
+    # 就绪再加 500ms 延迟，全量回归时机器负载高，这段时间可能超过断言的等待窗口
+    # —— 那是时序脆弱，不是功能坏了。
+    page.evaluate(
+        """async () => {
+            const m = await import('/src/onboarding.js');
+            m.setOnboardingEnabled(true);
+            m.startOnboarding();
+        }"""
+    )
+    page.wait_for_timeout(600)
     return page, errors
 
 
@@ -336,10 +354,45 @@ def check_mobile_fallback(browser, accounts) -> None:
     ctx.close()
 
 
+def check_auto_popup(browser, accounts) -> None:
+    """首次登录（没看过、开关开着）应当自动弹出引导。
+
+    这一条走的是真实用户路径：登录 → 进业务页 → App.vue 的 watch 触发
+    maybeAutoStartOnboarding()。其余各组为了稳定起见是直接调导出函数打开引导，
+    那条路径由本组兜住 —— 自动弹出本身也要有人测。
+    """
+    print("\n### 0. 首次登录自动弹出（真实路径，不直接调导出函数）")
+    if "pm" not in accounts:
+        print("  （跳过：这份种子里没有 pm 账号）")
+        return
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.goto(f"{UI}/login")
+    page.wait_for_selector(".login-alt-toggle", timeout=15000)
+    page.wait_for_timeout(1200)
+    expand_password_form(page)
+    page.fill("#login-username", accounts["pm"]["username"])
+    page.fill("#login-password", accounts["pm"]["password"])
+    page.click("#login-password-submit")
+    # 登录后引导自动弹出要等 currentUser 就绪再加 500ms 延迟，
+    # 这里给足时间（比断言的等待窗口宽）。
+    page.wait_for_selector(".tour-card--shown", state="visible", timeout=20000)
+    ok(True, "首次登录自动弹出引导")
+    ok(
+        title_text(page) == "一件事在 you.zi 里怎么走",
+        f"自动弹出时讲的是全局模型（{title_text(page)}）",
+    )
+    ok(not errors, f"全程无 JS 异常（{errors[:3]}）")
+    ctx.close()
+
+
 def main() -> int:
     accounts = load_accounts()
     with sync_playwright() as p:
         browser = launch_browser(p)
+        check_auto_popup(browser, accounts)
         check_desktop_flow(browser, accounts)
         check_role_content(browser, accounts)
         check_admin_sees_toggle(browser, accounts)

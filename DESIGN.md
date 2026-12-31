@@ -127,13 +127,6 @@ components:
     rounded: "{rounded.control}"
     height: "1.75rem"
     padding: "0 0.5rem"
-  button-tint:
-    backgroundColor: "{colors.accent-tint}"
-    textColor: "{colors.accent-on-tint}"
-    borderColor: "品牌色与淡底各半（color-mix）"
-    rounded: "{rounded.control}"
-    height: "1.75rem"
-    padding: "0 0.75rem"
   button-danger:
     backgroundColor: "{colors.danger}"
     textColor: "{colors.on-danger}"
@@ -314,9 +307,10 @@ components:
 - **Primary:** 实心强调色 + 强调色之上的文字色 + 一层辉光阴影，全屏唯一的实心色块。
 - **Secondary:** 卡片底 + line-strong 描边 + 主墨色文字；hover 底变 hover 档，描边换 emphasis。
 - **Ghost:** 无底无框，ink-soft 字，hover 才出浅底。
-- **Tint:** 强调色淡底 + 强调色与淡底各半的描边 + accent-on-tint 文字。介于 primary 与 secondary
-  之间：认得出品牌，但不像实心色块那样抢焦点。用于「重要但不是本页唯一主操作」的位置
-  （登录页的飞书登录就是它 —— 真正的主操作是展开后的「登录」）。
+- **次级入口的做法**：不是加一个「介于 primary 与 secondary 之间的按钮变体」，而是**用 ghost
+  + 品牌色文字**，悬停才浮出淡品牌底。登录页的飞书登录就是这么做的：静默时只有飞书标识 +
+  品牌色文字，悬停才出淡底。常驻色块（哪怕是淡底 + 描边）在亮色下仍是一整块「色」，
+  而面板里唯一的实心按钮应该是展开后的「登录」—— 那个才是主操作。
 - **Danger:** 危险实底 + `--yz-on-danger`（深色下是深色字：亮底上白字只有 3.15:1）。
 - **Hover / Focus:** 160ms ease-out 只改颜色与描边；focus-visible 出 2px 强调色 outline；
   按压时 `translateY(0.5px)`。
