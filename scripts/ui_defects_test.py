@@ -33,6 +33,8 @@ from ui_testkit import (  # noqa: E402
     failed,
     ok,
     passed,
+    row_action,
+    row_count,
     seed_path,
     set_accounts,
     suppress_onboarding,
@@ -53,7 +55,22 @@ def pick(page, aria_label: str, text: str, wait_ms: int = 450) -> None:
 
 
 def row_texts(page) -> list[str]:
-    return [t.strip() for t in page.locator(".vxe-body--row").all_inner_texts()]
+    """表格里各数据行的文字（按 rowid 去重）。
+
+    缺陷表的操作列是 fixed="right"，vxe 会把行渲染两份（主表 + 固定区，
+    同一个 rowid）—— 不去重的话每行被数两次，行数断言全错。
+    """
+    rows = page.locator(".vxe-body--row")
+    out: list[str] = []
+    seen: set[str] = set()
+    for i in range(rows.count()):
+        row = rows.nth(i)
+        key = row.get_attribute("rowid") or f"#{i}"
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(row.inner_text().strip())
+    return out
 
 
 def main() -> int:
@@ -115,21 +132,21 @@ def main() -> int:
         # ---- 2. 筛选：空间 / 项目 / 需求（联动）/ 清除 ----
         print("\n### 2. 层级筛选")
         pick(page, "按空间筛选", "缺陷测试空间")
-        nodes = page.locator(".vxe-body--row").count()
+        nodes = row_count(page)
         ok(nodes >= 2, f"按空间筛选后仍有缺陷（{nodes} 条）")
         pick(page, "按项目筛选", proj_name)
-        ok(page.locator(".vxe-body--row").count() >= 2, "按项目筛选后仍有缺陷")
+        ok(row_count(page) >= 2, "按项目筛选后仍有缺陷")
         # 先建一条无缺陷的需求「支付模块」，用来验证筛选到 0 条的空态
         api(f"/api/projects/{proj_id}/requirements", "pm", "POST", {"title": "支付模块"})
         page.reload()
         page.wait_for_timeout(1500)
         pick(page, "按项目筛选", proj_name)
         pick(page, "按需求筛选", "支付模块")
-        ok(page.locator(".vxe-body--row").count() == 0, "选了没有缺陷的需求 → 当前筛选下 0 条")
+        ok(row_count(page) == 0, "选了没有缺陷的需求 → 当前筛选下 0 条")
         ok("当前筛选下没有缺陷" in page.locator("body").inner_text(), "空态说明是「当前筛选下没有缺陷」")
         page.locator("button", has_text="清除筛选").click()
         page.wait_for_timeout(700)
-        ok(page.locator(".vxe-body--row").count() >= 2, "清除筛选后恢复全部缺陷")
+        ok(row_count(page) >= 2, "清除筛选后恢复全部缺陷")
 
         # ---- 3. 登记缺陷（项目 → 需求两级联动 + 校验） ----
         print("\n### 3. 登记缺陷")
@@ -210,8 +227,10 @@ def main() -> int:
 
         # ---- 5. 编辑缺陷：状态 / 严重度 / 负责人 ----
         print("\n### 5. 编辑缺陷")
-        row = page.locator(".vxe-body--row", has_text=title_new).first
-        row.locator("button", has_text="编辑").click()
+        # 缺陷表的操作列是 fixed="right"：vxe 把行渲染两份（主表 + 固定区，
+        # 同一个 rowid），「编辑」按钮只在固定区那份里 ——
+        # 直觉写法 row.locator("button", has_text="编辑") 会一直等到超时。
+        row_action(page, title_new, "编辑").click()
         page.wait_for_selector('[role="dialog"]', timeout=6000)
         modal = page.locator('[role="dialog"]').first
         ok("编辑缺陷" in modal.inner_text(), "打开了编辑缺陷弹窗")

@@ -20,9 +20,12 @@
     <div class="yz-card">
       <div class="yz-card__head outbox-head">
         <h3 class="yz-card__title">我的通知记录</h3>
-        <div class="yz-toolbar">
+        <!-- compact 形态：标签在左的横排，控件在右 ——
+             与看板筛选条同一套骨架。全站只有这一处是「卡片头内的筛选」，
+             但骨架一致，间距与对齐就不会各页各样。 -->
+        <YzFilterBar compact>
           <!-- 宽度挂在包裹层：YzSelect 的根不渲染 DOM，class 落不到触发器上 -->
-          <div class="outbox-direction-filter">
+          <div class="yz-filter-item__control outbox-direction-filter">
             <YzSelect
               v-model="directionFilter"
               :options="directionOptions"
@@ -32,7 +35,7 @@
               @update:model-value="loadOutbox"
             />
           </div>
-          <div class="outbox-event-filter">
+          <div class="yz-filter-item__control outbox-event-filter">
             <YzSelect
               v-model="eventTypeFilter"
               :options="eventTypeOptions"
@@ -42,7 +45,7 @@
               @update:model-value="loadOutbox"
             />
           </div>
-          <div class="outbox-status-filter">
+          <div class="yz-filter-item__control outbox-status-filter">
             <YzSelect
               v-model="statusFilter"
               :options="statusOptions"
@@ -52,13 +55,13 @@
               @update:model-value="loadOutbox"
             />
           </div>
-        </div>
+        </YzFilterBar>
       </div>
 
       <div class="outbox-panel">
         <vxe-table
           ref="outboxTable"
-          class="outbox-table"
+          class="outbox-table yz-table-fixed-right"
           show-overflow="title"
           :data="outbox"
           :height="outboxHeight"
@@ -70,7 +73,7 @@
               :description="outboxEmptyDesc"
             />
           </template>
-          <vxe-column field="direction" title="方向" width="84">
+          <vxe-column field="direction" title="方向" width="72">
             <template #default="{ row }">
               <span
                 v-if="row.direction"
@@ -82,44 +85,56 @@
               <span v-else class="yz-note yz-note--inline">—</span>
             </template>
           </vxe-column>
-          <vxe-column field="event_type" title="事件" width="140">
+          <vxe-column field="event_type" title="事件" width="116">
             <template #default="{ row }">
               <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
             </template>
           </vxe-column>
-          <vxe-column field="body" title="通知内容" min-width="260" class-name="wrap-cell">
+          <!-- 两行长文本（通知内容 / 失败原因）在 vxe 4.x 里做不到：
+               vxe 给行写的是固定 inline height，放不下第二行就会被裁
+               （实测一直裁掉下半截）。所以这两列跟其它表一样走
+               单行省略号 + 悬浮 title 看全文 —— 全站一个行为，
+               也不给一行高的表格白白加高。 -->
+          <vxe-column field="body" title="通知内容" min-width="220">
             <template #default="{ row }">
               <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
             </template>
           </vxe-column>
-          <vxe-column field="counterpart" title="对方" width="120">
+          <vxe-column field="counterpart" title="对方" width="100">
             <template #default="{ row }">
               <span v-if="counterpart(row) !== '—'" class="outbox-peer">{{ counterpart(row) }}</span>
               <span v-else class="yz-note yz-note--inline">—</span>
             </template>
           </vxe-column>
-          <vxe-column field="status" title="状态" width="104">
+          <vxe-column field="status" title="状态" width="88">
             <template #default="{ row }">
               <span class="yz-pill" :class="statusPillClass(row.status)">{{ row.status }}</span>
             </template>
           </vxe-column>
-          <vxe-column field="created_at" title="时间" width="156">
+          <!-- 时间：只显示创建时间，发送时间放 title。
+               两个时间放同一行会超出列宽（实测被截成「2026-12-30 18:2…」），
+               放两行又放不下 —— vxe 的行高是固定的 40px。 -->
+          <vxe-column field="created_at" title="时间" width="132">
             <template #default="{ row }">
-              <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
-              <span v-if="row.sent_at" class="outbox-cell-sub tabular-nums">
-                发送 {{ formatDateTime(row.sent_at) }}
+              <span
+                class="tabular-nums"
+                :title="row.sent_at ? `发送 ${formatDateTime(row.sent_at)}` : null"
+              >
+                {{ formatDateTime(row.created_at) }}
               </span>
             </template>
           </vxe-column>
-          <vxe-column field="last_error" title="失败原因" min-width="220" class-name="wrap-cell">
+          <vxe-column field="last_error" title="失败原因" min-width="180">
             <template #default="{ row }">
-              <span v-if="row.last_error" class="err-text" :title="row.last_error">
+              <span v-if="row.last_error" class="err-text" :title="friendlyError(row.last_error)">
                 {{ friendlyError(row.last_error) }}
               </span>
               <span v-else class="yz-note yz-note--inline">—</span>
             </template>
           </vxe-column>
-          <vxe-column title="操作" width="88">
+          <!-- 操作列固定在右侧：通知表 9 列合计超出一屏，
+               「重试」是失败通知唯一的补救入口，不能被横向裁在屏幕外。 -->
+          <vxe-column title="操作" width="76" fixed="right">
             <template #default="{ row }">
               <div v-if="row.status === '失败' || row.status === '已跳过'" class="action-cell yz-action-cell">
                 <YzButton
@@ -148,6 +163,7 @@ import { formatDateTime } from '../utils/format.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import EmptyState from '../components/EmptyState.vue'
 import YzButton from '../components/ui/YzButton.vue'
+import YzFilterBar from '../components/ui/YzFilterBar.vue'
 import YzSelect from '../components/ui/YzSelect.vue'
 
 const outbox = ref([])
@@ -308,30 +324,21 @@ onMounted(loadOutbox)
   font-weight: 500;
   color: var(--yz-ink);
 }
+/* 单行 + 省略号：vxe 的 show-overflow="title" 负责截断与悬浮全文，
+   这里只要保证文字不被折行（折行会把行撑高，而 vxe 的行高是固定的）。 */
 .outbox-body {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   overflow: hidden;
-  white-space: normal;
-  word-break: break-word;
-  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   max-width: 100%;
   color: var(--yz-ink-soft);
 }
-.outbox-cell-sub {
-  display: block;
-  font-size: var(--yz-text-micro);
-  color: var(--yz-ink-ghost);
-}
 .err-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  display: block;
   overflow: hidden;
-  white-space: normal;
-  word-break: break-word;
-  line-height: 1.45;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   max-width: 100%;
   color: var(--yz-danger-strong);
 }

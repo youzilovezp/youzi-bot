@@ -1667,6 +1667,26 @@
     font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.025em;
+    /* 标题左侧压一道品牌色标记：页面头是每页的第一眼，
+       纯文字标题在一堆面板里认不出来。标记用「看板列序号徽章」同一套语言
+       （品牌色 + 竖向），两处看到的是同一个系统。 */
+    padding-left: 0.625rem;
+    position: relative;
+  }
+  .yz-page-head__title::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.15em;
+    bottom: 0.15em;
+    width: 3px;
+    border-radius: 2px;
+    background: linear-gradient(
+      180deg,
+      var(--yz-brand-warm) 0%,
+      var(--yz-brand-rose) 52%,
+      var(--yz-brand-violet) 100%
+    );
   }
   .yz-page-head__sub {
     margin: 0.25rem 0 0;
@@ -1801,6 +1821,70 @@
     border: 1px solid var(--yz-line);
     border-radius: var(--yz-radius-card);
     box-shadow: var(--yz-shadow-card);
+  }
+
+  /* ── 筛选栏（YzFilterBar）─────────────────────────────────────────
+   * 一套筛选区的统一骨架：标签在上、控件在下、等宽对齐、可换行。
+   * 以前每页各写一份（看板横排、项目页竖排、缺陷页另起炉灶），
+   * 同一类东西长得不一样 —— 页面之间就没有「一个系统」的感觉。 */
+  .yz-filter-bar {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 0.75rem 1rem;
+  }
+  /* 筛选项：标签在上、控件在下，标签与控件左边缘对齐 */
+  .yz-filter-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3125rem;
+    min-width: 0;
+  }
+  .yz-filter-item__label {
+    color: var(--yz-ink-ghost);
+    font-size: var(--yz-text-caption);
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  /* 控件区：给下拉/输入一个稳定的最小宽度，标签栏才不会参差 */
+  .yz-filter-item__control {
+    min-width: 9rem;
+  }
+  /* 尾巴：把「清空筛选」这类动作推到右边 */
+  .yz-filter-bar__spacer {
+    flex: 1;
+    min-width: 0;
+  }
+  /* compact 形态：标签在左、控件在右，同一行。
+     看板的筛选控件多（空间/项目/负责人 + 计数 + 保存视图 + 刷新），
+     竖排会把它撑成两屏高 —— 这种场合要的是省垂直空间。 */
+  .yz-filter-bar--compact {
+    align-items: center;
+    gap: 0.5rem 0.625rem;
+  }
+  .yz-filter-bar--compact .yz-filter-item {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.375rem;
+  }
+  .yz-filter-bar--compact .yz-filter-item__control {
+    min-width: 0;
+  }
+  /* 窄屏：每个筛选项占满一行，标签仍在控件上方 */
+  @media (max-width: 900px) {
+    .yz-filter-bar--stack .yz-filter-item {
+      width: 100%;
+    }
+    .yz-filter-bar--stack .yz-filter-item__control {
+      width: 100%;
+    }
+    /* compact 在窄屏退化成竖排：横向标签会让控件被挤到没地方放 */
+    .yz-filter-bar--compact .yz-filter-item {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.3125rem;
+    }
   }
   .yz-table-panel {
     background: var(--yz-card);

@@ -332,9 +332,15 @@ def main() -> int:
         page.wait_for_selector('[role=dialog]:visible', state="hidden", timeout=8000)
         page.wait_for_timeout(900)
         drow = page.locator(".vxe-body--row", has_text=dtitle)
-        ok(drow.count() == 1 and REQ_A in drow.first.inner_text(), "缺陷登记后出现在列表且挂在第一条需求下")
+        # 缺陷表的操作列是 fixed="right"：vxe 把行渲染两份（主表 + 固定区，
+        # 同一个 rowid），所以按文字筛会命中 2 行 —— 主表那份含标题、
+        # 固定区那份含「编辑」按钮。断言按「含标题的行」计。
+        titled = page.locator(".vxe-body--row", has_text=dtitle).filter(has_text=REQ_A)
+        ok(titled.count() >= 1 and REQ_A in titled.first.inner_text(), "缺陷登记后出现在列表且挂在第一条需求下")
 
-        drow.first.locator("button", has_text="编辑").click()
+        # 按钮在固定区那份行里（同一个 rowid）
+        rowid = drow.first.get_attribute("rowid")
+        page.locator(f'.vxe-body--row[rowid="{rowid}"]').last.locator("button", has_text="编辑").first.click()
         page.wait_for_selector('[role=dialog]:visible', timeout=8000)
         dm = page.locator('[role=dialog]:visible').last
         pick_in(dm, "缺陷状态", "已关闭")

@@ -818,3 +818,51 @@ def select_text(locator) -> str:
             return (el.innerText || '').trim()
         }"""
     )
+
+
+# ---------------------------------------------------------------------------
+# 在表格行里找操作按钮（2026-12-31：表格的操作列用了 fixed="right"）
+# ---------------------------------------------------------------------------
+# vxe 的固定列会**把行渲染两份**：主表一份（没有固定列的单元格）、
+# 固定区一份（只有固定列的单元格）。两份行带**同一个 rowid**。
+#
+# 所以 `.vxe-body--row` + has_text=标题 只会命中主表那份 ——
+# 那份里没有「编辑」按钮（按钮在固定区那份里）。
+# 直觉写法 row.locator("button", has_text="编辑") 会一直等到超时。
+def row_action(page, text: str, action: str = "编辑", timeout_ms: int = 10000):
+    """找到「文字含 text 的那一行」对应的操作按钮。
+
+    先按文字定位主表的行 → 取它的 rowid → 再在固定区里按同一 rowid 找按钮。
+    没有固定列的表（普通表）直接就在那一行里，按钮照样能取到。
+    """
+    row = page.locator(".vxe-body--row", has_text=text).first
+    row.wait_for(state="visible", timeout=timeout_ms)
+    rowid = row.get_attribute("rowid")
+    if not rowid:
+        # 没有 rowid（不是 vxe 的表）：按钮就在这一行里
+        return row.locator("button", has_text=action).first
+    # 固定区那份行：同一个 rowid，只含固定列的单元格
+    fixed = page.locator(f'.vxe-body--row[rowid="{rowid}"]').last
+    btn = fixed.locator("button", has_text=action).first
+    if btn.count() == 0:
+        # 没有固定列的表：按钮就在主表那一行里
+        btn = row.locator("button", has_text=action).first
+    btn.wait_for(state="visible", timeout=timeout_ms)
+    return btn
+
+
+def row_count(page) -> int:
+    """表格的数据行数（按 rowid 去重）。
+
+    用了 fixed="right" 的表，vxe 会把行渲染两份（主表 + 固定区，同一个 rowid），
+    直接 `.vxe-body--row` 计数会翻倍 —— 「>= 2」变成假绿（1 行也算 2 行），
+    「== 2」会误红。按 rowid 去重才是真的行数。
+    """
+    rows = page.locator(".vxe-body--row")
+    seen: set[str] = set()
+    for i in range(rows.count()):
+        key = rows.nth(i).get_attribute("rowid") or f"#{i}"
+        seen.add(key)
+    return len(seen)
+
+

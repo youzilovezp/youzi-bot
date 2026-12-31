@@ -206,6 +206,56 @@
   background-color: var(--yz-hover);
 }
 
+/* 固定列（操作列 fixed="right"）：列宽放不下时横向滚动，
+ * 固定列会盖住下面还在滚的内容。没有边界提示的话，
+ * 被盖住的那段文字看起来像「被裁断了」（实测通知页的失败原因列）。
+ * 一道左边缘阴影是数据表里标准的「下面还有内容」信号。
+ *
+ * 用显式的 .yz-table-fixed-right 标记表，不用 :has() / 类名去猜 ——
+ * vxe 的 fixed--visible 挂在表头上、表体上是 col--last，
+ * 两边规则不同，按类名猜容易漏掉一半。
+ *
+ * 固定列必须有不透明底 —— 底是透明的就会看到下面滚过去的内容叠上来。 */
+.vxe-table.yz-table-fixed-right .vxe-header--column.fixed--visible {
+  background-color: var(--yz-well);
+}
+.vxe-table.yz-table-fixed-right .vxe-body--column.col--last {
+  background-color: var(--yz-card);
+  box-shadow: -8px 0 10px -8px rgb(12 16 23 / 0.22);
+}
+/* 悬停时固定列也要跟着变（否则行变灰、固定列还是白的，像浮在上面） */
+.vxe-table.yz-table-fixed-right .vxe-body--row:hover > .vxe-body--column.col--last {
+  background-color: var(--yz-hover);
+}
+
+/* 整行可点的表格（个人记录）：悬停时左侧压出一道品牌色标记 + 文字转品牌色 + 指针。
+ * 只靠背景色变深的话，用户看不出「这行能点」——
+ * 一道边缘标记是表格里最不打扰的「可点」信号。
+ *
+ * 刻意不用 :has(button) 去猜：表格行里放了按钮不等于整行可点。
+ * 猜出来的「可点」信号会误导用户去点行文本 —— 那儿根本没绑事件。
+ * 只有真正整行可点的表才加 .yz-row-clickable 这个显式标记。 */
+.vxe-table--render-default .vxe-body--row.yz-row-clickable {
+  cursor: pointer;
+}
+.vxe-table--render-default .vxe-body--row.yz-row-clickable > .vxe-body--column:first-child {
+  box-shadow: inset 3px 0 0 var(--yz-accent);
+}
+.vxe-table--render-default .vxe-body--row.yz-row-clickable:hover > .vxe-body--column:first-child {
+  box-shadow: inset 3px 0 0 var(--yz-accent), -6px 0 12px -6px var(--yz-accent);
+}
+.vxe-table--render-default .vxe-body--row.yz-row-clickable:hover > .vxe-body--column {
+  color: var(--yz-accent);
+}
+/* 行内按钮保持自己的墨色：整行转蓝时按钮跟着转蓝会糊成一片，
+ * 而且按钮是「就地操作」，不是「打开这条记录」，颜色不该一样。 */
+.vxe-table--render-default .vxe-body--row.yz-row-clickable:hover .yz-btn {
+  color: var(--yz-ink);
+}
+.vxe-table--render-default .vxe-body--row.yz-row-clickable:hover .yz-btn:hover {
+  color: var(--yz-accent);
+}
+
 /* 自定义 .sort-head 表头：关掉 vxe 自带的上下双箭头与默认 trigger，避免一套表头画两个箭头 */
 .vxe-table .sort-th .vxe-cell--sort,
 .vxe-table .sort-th .vxe-sort-wrapper {

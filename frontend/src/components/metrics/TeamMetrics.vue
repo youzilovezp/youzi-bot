@@ -7,8 +7,11 @@
 
     <!-- 窗口选择：口径是「期间」指标，不给窗口就没有分母。
          默认后端按本季度算，这里显式摆出来让人知道正在看哪一段。
+         前面的「统计区间」标签不是装饰 —— 没有它，两个日期框不知道
+         摆出来是干什么的（跟上面的筛选器长得不一样，位置也靠近 KPI 卡）。
          日期触发器的宽度挂在包裹层（YzDatePicker 的根不渲染 DOM）。 -->
     <div class="yz-toolbar tm-window">
+      <span class="yz-filter-item__label tm-window-label">统计区间</span>
       <div class="tm-date">
         <YzDatePicker
           v-model:formatted-value="form.start"
@@ -337,6 +340,10 @@ onMounted(load)
 <style scoped>
 .tm-window {
   margin-bottom: 0.75rem;
+}
+/* 「统计区间」标签与工具条里的控件垂直居中 */
+.tm-window-label {
+  align-self: center;
 }
 .tm-date {
   width: 11rem;

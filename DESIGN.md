@@ -157,6 +157,15 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.card}"
     padding: "0.875rem 1rem"
+  filter-bar:
+    layout: "flex + wrap；竖排形态标签在上控件在下，compact 形态标签在左控件在右"
+    gap: "0.75rem 1rem（compact 0.5rem 0.625rem）"
+    labelColor: "{colors.ink-ghost}"
+    labelSize: "{typography.label}"
+  page-head-title:
+    textColor: "{colors.ink}"
+    typography: "{typography.page-title}"
+    marker: "左侧 3px 品牌色竖条（brand-warm → brand-rose → brand-violet）"
 ---
 
 # Design System: you.zi
@@ -319,6 +328,26 @@ components:
 - **Label:** 12px 灰字在控件上方；必填用标签后红星（`::after`，不进占位符）。
 - **可访问名**：`aria-label` 挂在**真正的 input/textarea 上**，不是外层 div。
 
+### Filter Bar（YzFilterBar）
+筛选区是每页都有的东西，必须长得一样。骨架统一走 `YzFilterBar` + `.yz-filter-item`
+（标签在上、控件在下），两种形态：
+
+- **竖排（默认）**：标签在上、控件在下。控件少、要让人看清「筛的是什么」。
+  用在项目列表、缺陷、个人记录。
+- **Compact：** 标签在左、控件在右，同一行。控件多时要省垂直空间 ——
+  用在看板上（筛选 + 计数 + 保存视图 + 刷新挤在一起）与通知页的卡片头内筛选。
+
+两种形态在窄屏（<900px）都退化成竖排，控件占满一行。
+**Don't** 让各页自己写筛选区 —— 推倒重做之前，看板、项目、缺陷、个人记录各写各的，
+标签在上还是在下、间距多大、窄屏怎么换行都不一样，页面之间就没有「一个系统」的感觉。
+
+### Page Head
+页面头是每页的第一眼。标题左侧压一道 **3px 品牌色竖条**（橙→粉→紫渐变），
+与看板列的序号徽章同一套语言。纯文字标题在一堆面板里认不出来。
+
+**Don't** 把页面头做成 hero（大标题 + 大留白）—— 那是落地页的活。
+页面头只负责说清「这是哪一页」和给出本页的主要动作。
+
 ### Select
 - 不可筛选走 Reka `Select`，可筛选走 `Combobox`（自带按文本过滤，中文按 base sensitivity 匹配）。
 - 触发器是原生 `role="combobox"`；**清除按钮是触发器的兄弟**（`<button>` 不能嵌 `<button>`）。
@@ -335,6 +364,23 @@ components:
 - **Background:** 卡片是 card 档；看板列是 panel 档。
 - **Shadow Strategy:** 见 Elevation —— 静态只有 Card 一层极浅影。
 - **Border:** 1px line。
+
+### Tables
+- **表面:** vxe-table 套在 `.yz-table-panel`（card 底 + 1px line）里，表格自己不画外框。
+- **表头:** well 底 + 底边 + 12px/600 ink-soft。表头和数据行同白底时，表格读起来是一块没有层次的平面。
+- **操作列固定右侧:** 列宽放不下时，操作列用 `fixed="right"` —— 就地操作入口必须一直可达，
+  不该被横向裁在屏幕外。固定列要**不透明底 + 左边缘阴影**（数据表里标准的「下面还有内容」信号）。
+- **⚠ 更好的办法是让列放得下:** vxe 的横向滚动条在 fixed 列下出不来
+  （CSS 层修 `.vxe-body--x-space` 会让表头与表体错位 —— vxe 的表头同步依赖它自己的滚动元素）。
+  所以列宽要按「最常见视口下能全放下」来定：
+  可压缩的列用 `min-width`（vxe 在视口变窄时按比例收缩），固定宽度的列按内容长度收窄。
+  缺陷表 10 列合计 1272→1038px，通知表 8 列 1172→984px —— 用户不用滚就能看到所有列。
+- **⚠ vxe 固定列会把行渲染两份**（主表一份、固定区一份，同一个 `rowid`）：
+  按文字筛行会命中 2 份，按 `.vxe-body--row` 计数会翻倍。
+  回归脚本用 `ui_testkit.row_action()` / `ui_testkit.row_count()`（都按 rowid 去重）。
+- **长文本单行 + 省略号 + 悬浮 title:** vxe 4.x 不支持自适应行高
+  （`rowConfig` 只有 `keyField`），行高是 JS 写的 inline `height`，两行内容必被裁。
+  全站一个行为，别给某一列开特例。
 
 ### Navigation
 - **侧栏:** 15rem 宽，**深色品牌面**（`--yz-sider-bg` = brand-1 + 三条 radial aurora）——

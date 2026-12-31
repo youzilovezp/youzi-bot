@@ -654,7 +654,7 @@ def main():
                 "blocks": [
                     (".yz-kpi", "KPI 卡"),
                     (".yz-table-panel", "表格面板"),
-                    (".yz-toolbar", "筛选工具条"),
+                    (".yz-filter-card", "筛选卡片"),
                 ],
                 "texts": [
                     (".yz-kpi__value", "KPI 数字"),
@@ -781,7 +781,7 @@ def main():
         for sel, name in [
             (".outbox-table", "通知表格"),
             (".outbox-panel", "通知面板"),
-            (".yz-toolbar", "筛选工具条"),
+            (".yz-card", "通知卡片"),
         ]:
             check_no_dark_block(pg, sel, name, "通知页")
         for sel, name, required in [

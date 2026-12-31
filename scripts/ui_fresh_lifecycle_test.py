@@ -273,7 +273,10 @@ def main() -> int:
         page.goto(f"{UI}/defects")
         page.wait_for_timeout(1200)
         drow = page.locator(".vxe-body--row", has_text=f"导出崩溃缺陷-{TAG}").first
-        drow.locator("button", has_text="编辑").click()
+        # 缺陷表的操作列是 fixed="right"，vxe 会把行渲染两份（主表 + 固定区，
+        # 同一个 rowid），按钮只在固定区那份里 —— 直觉写法
+        # drow.locator("button", has_text="编辑") 会一直等到超时。
+        M.row_action(page, f"导出崩溃缺陷-{TAG}", "编辑").click()
         page.wait_for_selector('[role=dialog]:visible', timeout=8000)
         dmodal = page.locator('[role=dialog]:visible').last
         pick_in(dmodal, "缺陷状态", "已关闭")

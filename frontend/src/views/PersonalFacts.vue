@@ -7,24 +7,26 @@
       </div>
     </header>
 
-    <div class="yz-toolbar yz-filter-card personal-toolbar" role="search" aria-label="个人记录筛选">
-      <div class="personal-pick">
-        <span class="yz-field-label">成员</span>
-        <div class="personal-select">
-          <YzSelect
-            aria-label="选成员"
-            :model-value="userId || null"
-            :options="memberOptions"
-            filterable
-            placeholder="选一个成员"
-            @update:model-value="onPick"
-          />
+    <div class="yz-filter-card personal-toolbar" role="search" aria-label="个人记录筛选">
+      <YzFilterBar>
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">成员</span>
+          <div class="yz-filter-item__control personal-select">
+            <YzSelect
+              aria-label="选成员"
+              :model-value="userId || null"
+              :options="memberOptions"
+              filterable
+              placeholder="选一个成员"
+              @update:model-value="onPick"
+            />
+          </div>
         </div>
-      </div>
-      <YzButton :loading="loading" :disabled="!userId || loading" @click="load">刷新</YzButton>
-      <span v-if="windowText" class="yz-note personal-window">
-        统计窗口 <span class="tabular-nums">{{ windowText }}</span>
-      </span>
+        <YzButton :loading="loading" :disabled="!userId || loading" @click="load">刷新</YzButton>
+        <span v-if="windowText" class="yz-note personal-window">
+          统计窗口 <span class="tabular-nums">{{ windowText }}</span>
+        </span>
+      </YzFilterBar>
     </div>
 
     <div v-if="error" class="yz-banner yz-banner--error" role="alert">
@@ -84,7 +86,7 @@
       <div class="yz-table-panel">
         <vxe-table
           ref="factsTable"
-          class="personal-clickable-rows"
+          class="personal-clickable-rows yz-row-clickable"
           show-overflow="title"
           :data="personal.facts"
           :height="factsHeight"
@@ -218,6 +220,7 @@ import { ROLE_LABELS } from '../terms.js'
 import { severityHint } from '../terms.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import YzButton from '../components/ui/YzButton.vue'
+import YzFilterBar from '../components/ui/YzFilterBar.vue'
 import YzKpiNumber from '../components/ui/YzKpiNumber.vue'
 import YzSelect from '../components/ui/YzSelect.vue'
 
@@ -316,11 +319,6 @@ onMounted(() => {
 <style scoped>
 .personal-toolbar {
   margin-bottom: 1rem;
-}
-.personal-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 /* 宽度挂在包裹层：YzSelect 的根不渲染 DOM，class 落不到触发器上 */
 .personal-select {
@@ -437,9 +435,7 @@ onMounted(() => {
   font-weight: 500;
   color: var(--yz-ink);
 }
-.personal-clickable-rows :deep(.vxe-body--row) {
-  cursor: pointer;
-}
+/* 整行可点的表格：指针与悬停反馈走全局 .yz-row-clickable，这里不再重复定义。 */
 /* 轮次结论三态（待验收 / 通过 / 打回）—— app.css 只定义了工单状态那四种，
    轮次结论的色调与验收页保持同一套说法 */
 .yz-pill--待验收 {

@@ -34,7 +34,7 @@
         </nav>
       </div>
 
-      <div class="bl-filters" role="search" aria-label="看板筛选">
+      <YzFilterBar compact class="bl-filters">
         <button
           v-if="myWork"
           type="button"
@@ -59,37 +59,43 @@
           />
         </div>
 
-        <span class="bl-filter-label">空间</span>
-        <div class="bl-filter">
-          <YzSelect
-            v-model="spaceValue"
-            placeholder="选择空间"
-            aria-label="按空间筛选"
-            :options="spaceOptions"
-            :disabled="!mySpaces.length"
-          />
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">空间</span>
+          <div class="yz-filter-item__control bl-filter">
+            <YzSelect
+              v-model="spaceValue"
+              placeholder="选择空间"
+              aria-label="按空间筛选"
+              :options="spaceOptions"
+              :disabled="!mySpaces.length"
+            />
+          </div>
         </div>
 
-        <span class="bl-filter-label">项目</span>
-        <div class="bl-filter bl-filter--project">
-          <YzSelect
-            v-model="scopeId"
-            placeholder="选择项目"
-            aria-label="按项目筛选"
-            :options="projectOptions"
-          />
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">项目</span>
+          <div class="yz-filter-item__control bl-filter bl-filter--project">
+            <YzSelect
+              v-model="scopeId"
+              placeholder="选择项目"
+              aria-label="按项目筛选"
+              :options="projectOptions"
+            />
+          </div>
         </div>
 
-        <span class="bl-filter-label">负责人</span>
-        <div class="bl-filter">
-          <YzSelect
-            v-model="filters.assignee"
-            clearable
-            filterable
-            placeholder="全部负责人"
-            aria-label="按负责人筛选"
-            :options="assigneeOptions"
-          />
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">负责人</span>
+          <div class="yz-filter-item__control bl-filter">
+            <YzSelect
+              v-model="filters.assignee"
+              clearable
+              filterable
+              placeholder="全部负责人"
+              aria-label="按负责人筛选"
+              :options="assigneeOptions"
+            />
+          </div>
         </div>
 
         <span class="bl-count" aria-live="polite">
@@ -100,13 +106,13 @@
         <button v-if="hasFilter" type="button" class="bl-tool-btn bl-tool-btn--on" @click="clearFilters">
           清空筛选
         </button>
-        <span class="bl-tools-spacer"></span>
+        <span class="yz-filter-bar__spacer"></span>
         <SavedViews :config="savedViewConfig" :on-apply="applySavedView" />
         <YzButton variant="ghost" :loading="loading" @click="reload">
           <LucideRefreshCw :size="13" aria-hidden="true" />
           刷新
         </YzButton>
-      </div>
+      </YzFilterBar>
     </header>
 
     <div class="bl-body" :class="{ 'bl-body--stale': loading && rows.length }" :aria-busy="loading ? 'true' : undefined">
@@ -206,6 +212,7 @@ import RejectFollowUpModal from '../components/RejectFollowUpModal.vue'
 import { currentUser } from '../auth.js'
 import SavedViews from '../components/SavedViews.vue'
 import YzButton from '../components/ui/YzButton.vue'
+import YzFilterBar from '../components/ui/YzFilterBar.vue'
 import YzInput from '../components/ui/YzInput.vue'
 import YzSelect from '../components/ui/YzSelect.vue'
 
@@ -751,22 +758,11 @@ async function advance(item, target) {
   box-shadow: 0 0 12px var(--yz-glow-strong);
 }
 
+/* 筛选条的骨架（flex 布局、标签样式）由全局 .yz-filter-bar 提供，
+   这里只留本页控件的具体宽度与内边距。 */
 .bl-filters {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem 0.625rem;
   padding: 0.625rem 0 0.75rem;
 }
-
-.bl-filter-label {
-  color: var(--yz-ink-ghost);
-  font-size: var(--yz-text-caption);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-/* 控件原语的外层不接收 class，宽度锁在包裹层上 */
 .bl-search {
   width: 13rem;
   max-width: 100%;
@@ -886,7 +882,9 @@ async function advance(item, target) {
   .bl-body {
     padding: 0.75rem 1rem 1.5rem;
   }
-  .bl-filter-label {
+  /* 窄屏：标签隐藏（控件挤成两行时标签反而碍事），
+     筛选项在全局 .yz-filter-bar--compact 里退化成竖排。 */
+  .bl-filters :deep(.yz-filter-item__label) {
     display: none;
   }
   .bl-filters .bl-mine {

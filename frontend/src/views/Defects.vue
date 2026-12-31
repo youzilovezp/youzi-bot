@@ -16,72 +16,75 @@
       </div>
     </header>
 
-    <div class="yz-toolbar yz-filter-card yz-filters" role="search" aria-label="缺陷筛选">
-      <!-- 下拉的宽度挂在包裹层：YzSelect 的根是 Reka 的 Root（不渲染 DOM），
-           class 落不到可见的触发器上。 -->
-      <div class="yz-filter-item">
-        <span class="yz-field-label">空间</span>
-        <div class="filter-space-select">
-          <YzSelect
-            aria-label="按空间筛选"
-            v-model="spaceFilter"
-            :options="spaceOptions"
-            clearable
-            placeholder="全部空间"
-          />
+    <div class="yz-filter-card yz-filters" role="search" aria-label="缺陷筛选">
+      <YzFilterBar>
+        <!-- 下拉的宽度挂在包裹层：YzSelect 的根是 Reka 的 Root（不渲染 DOM），
+             class 落不到可见的触发器上。 -->
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">空间</span>
+          <div class="yz-filter-item__control filter-space-select">
+            <YzSelect
+              aria-label="按空间筛选"
+              v-model="spaceFilter"
+              :options="spaceOptions"
+              clearable
+              placeholder="全部空间"
+            />
+          </div>
         </div>
-      </div>
-      <div class="yz-filter-item">
-        <span class="yz-field-label">项目</span>
-        <div class="defect-filter-project">
-          <YzSelect
-            aria-label="按项目筛选"
-            v-model="projectFilter"
-            :options="projectOptions"
-            clearable
-            filterable
-            placeholder="全部项目"
-          />
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">项目</span>
+          <div class="yz-filter-item__control defect-filter-project">
+            <YzSelect
+              aria-label="按项目筛选"
+              v-model="projectFilter"
+              :options="projectOptions"
+              clearable
+              filterable
+              placeholder="全部项目"
+            />
+          </div>
         </div>
-      </div>
-      <div class="yz-filter-item">
-        <span class="yz-field-label">需求</span>
-        <div class="defect-filter-requirement">
-          <YzSelect
-            aria-label="按需求筛选"
-            v-model="requirementFilter"
-            :options="requirementOptions"
-            :loading="filterDocsLoading"
-            :disabled="!projectFilter && !requirementFilter"
-            clearable
-            filterable
-            placeholder="全部需求"
-          />
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">需求</span>
+          <div class="yz-filter-item__control defect-filter-requirement">
+            <YzSelect
+              aria-label="按需求筛选"
+              v-model="requirementFilter"
+              :options="requirementOptions"
+              :loading="filterDocsLoading"
+              :disabled="!projectFilter && !requirementFilter"
+              clearable
+              filterable
+              placeholder="全部需求"
+            />
+          </div>
         </div>
-      </div>
-      <div class="yz-filter-item">
-        <span class="yz-field-label">状态</span>
-        <div class="defect-filter-status">
-          <YzSelect
-            aria-label="按状态筛选"
-            v-model="statusFilter"
-            :options="statusOptions"
-            clearable
-            placeholder="全部状态"
-          />
+        <div class="yz-filter-item">
+          <span class="yz-filter-item__label">状态</span>
+          <div class="yz-filter-item__control defect-filter-status">
+            <YzSelect
+              aria-label="按状态筛选"
+              v-model="statusFilter"
+              :options="statusOptions"
+              clearable
+              placeholder="全部状态"
+            />
+          </div>
         </div>
-      </div>
-      <div class="yz-filters-hint">
-        <span class="yz-note yz-note--inline">共 {{ rows.length }} 条缺陷</span>
-        <YzButton
-          v-if="hasFilter"
-          size="sm"
-          variant="ghost"
-          @click="clearFilters"
-        >
-          清除筛选
-        </YzButton>
-      </div>
+        <div class="yz-filter-bar__spacer"></div>
+        <div class="yz-filters-hint">
+          <span class="yz-note yz-note--inline">共 {{ rows.length }} 条缺陷</span>
+          <YzButton
+            v-if="hasFilter"
+            size="sm"
+            variant="ghost"
+            @click="clearFilters"
+          >
+            清除筛选
+          </YzButton>
+        </div>
+      </YzFilterBar>
     </div>
 
     <div v-if="error" class="yz-banner yz-banner--error" role="alert">
@@ -94,10 +97,11 @@
       <div class="yz-table-panel">
         <vxe-table
           ref="defectsTable"
-          class="defects-table"
+          class="defects-table yz-table-fixed-right"
           show-overflow="title"
           :data="rows"
           :height="tableHeight"
+          :scroll-x="1272"
         >
           <template #empty>
             <EmptyState
@@ -107,15 +111,15 @@
               @action="openCreate"
             />
           </template>
-          <vxe-column field="title" title="缺陷" min-width="190">
+          <vxe-column field="title" title="缺陷" min-width="150">
             <template #default="{ row }">
               <span class="defect-title-text">{{ row.title }}</span>
             </template>
           </vxe-column>
-          <vxe-column field="space_name" title="空间" width="110">
+          <vxe-column field="space_name" title="空间" width="92">
             <template #default="{ row }">{{ row.space_name || '—' }}</template>
           </vxe-column>
-          <vxe-column field="project_name" title="项目" min-width="140">
+          <vxe-column field="project_name" title="项目" min-width="112">
             <template #default="{ row }">
               <router-link
                 v-if="row.project_id"
@@ -127,7 +131,7 @@
               <span v-else>—</span>
             </template>
           </vxe-column>
-          <vxe-column field="requirement_title" title="需求" min-width="160">
+          <vxe-column field="requirement_title" title="需求" min-width="128">
             <template #default="{ row }">
               <router-link
                 v-if="row.requirement_id"
@@ -140,7 +144,7 @@
               <span v-else>—</span>
             </template>
           </vxe-column>
-          <vxe-column field="doc_title" title="需求文档" min-width="150">
+          <vxe-column field="doc_title" title="需求文档" min-width="118">
             <template #default="{ row }">
               <a
                 v-if="row.doc_title"
@@ -155,7 +159,7 @@
               <span v-else class="yz-note yz-note--inline">未关联</span>
             </template>
           </vxe-column>
-          <vxe-column field="severity" title="严重度" width="84">
+          <vxe-column field="severity" title="严重度" width="72">
             <template #default="{ row }">
               <span
                 class="yz-pill"
@@ -166,22 +170,25 @@
               </span>
             </template>
           </vxe-column>
-          <vxe-column field="status" title="状态" width="104">
+          <vxe-column field="status" title="状态" width="88">
             <template #default="{ row }">
               <span class="yz-pill" :class="`yz-pill--${row.status}`">
                 {{ row.status }}
               </span>
             </template>
           </vxe-column>
-          <vxe-column field="assignee_name" title="负责人" width="100">
+          <vxe-column field="assignee_name" title="负责人" width="84">
             <template #default="{ row }">{{ row.assignee_name || '未指派' }}</template>
           </vxe-column>
-          <vxe-column field="created_at" title="创建时间" width="150">
+          <vxe-column field="created_at" title="创建时间" width="118">
             <template #default="{ row }">
               <span class="tabular-nums">{{ formatDateTime(row.created_at) }}</span>
             </template>
           </vxe-column>
-          <vxe-column title="操作" width="84">
+          <!-- 操作列固定在右侧：缺陷表有 10 列（合计 1272px），在常见的
+               1440 宽窗口里放不下，横向滚动时「编辑」按钮不能跟着跑出屏幕 ——
+               就地操作入口必须一直可达。 -->
+          <vxe-column title="操作" width="76" fixed="right">
             <template #default="{ row }">
               <div class="action-cell yz-action-cell">
                 <YzButton size="sm" variant="ghost" @click="openEdit(row)">编辑</YzButton>
@@ -218,6 +225,7 @@ import { formatDateTime } from '../utils/format.js'
 import { SPIN_DELAY_MS } from '../utils/spin.js'
 import { tableHeightFor } from '../utils/tableHeight.js'
 import YzButton from '../components/ui/YzButton.vue'
+import YzFilterBar from '../components/ui/YzFilterBar.vue'
 import YzSelect from '../components/ui/YzSelect.vue'
 import YzSpinner from '../components/ui/YzSpinner.vue'
 
@@ -422,14 +430,6 @@ onMounted(() => {
 /* 筛选条：四项一行，窄屏自动换行；最后一项（计数 + 清除）靠右 */
 .yz-filters {
   margin-bottom: 1rem;
-}
-.yz-filter-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.yz-filter-item .yz-field-label {
-  white-space: nowrap;
 }
 .defect-filter-project,
 .defect-filter-requirement {
