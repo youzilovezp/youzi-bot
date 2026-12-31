@@ -41,11 +41,21 @@ const isPublic = computed(() => Boolean(route.meta?.public))
 /** 当前实际主题（'light' / 'dark'）—— 给切换按钮选图标 */
 const currentTheme = ref(resolveTheme())
 
+/**
+ * 当前**偏好**（'system' / 'light' / 'dark'）—— 给切换按钮的文案用。
+ *
+ * 为什么要单开一个 ref：偏好是三态（跟随系统 / 亮色 / 深色），实际主题只有两态。
+ * 之前侧栏自己去读 localStorage 算文案 —— 那不是响应式的，computed 只算一次，
+ * 切换之后按钮的 aria-label 一直停在旧值（实测点三次都显示「当前亮色」）。
+ */
+const themePref = ref(storedTheme())
+
 let stopSystemWatch = null
 
 onMounted(() => {
   applyStoredTheme()
   currentTheme.value = resolveTheme()
+  themePref.value = storedTheme()
   stopSystemWatch = watchSystemTheme((theme) => {
     currentTheme.value = theme
   })
@@ -65,6 +75,7 @@ function cycleTheme() {
   const order = [THEME_SYSTEM, THEME_LIGHT, THEME_DARK]
   const next = order[(order.indexOf(storedTheme()) + 1) % order.length]
   currentTheme.value = setTheme(next)
+  themePref.value = next
   notify.info(
     next === THEME_SYSTEM ? '主题：跟随系统' : next === THEME_LIGHT ? '主题：亮色' : '主题：深色'
   )
@@ -183,6 +194,7 @@ function focusMain() {
         v-if="!isPublic"
         :open="mobileNavOpen"
         :theme="currentTheme"
+        :theme-pref="themePref"
         :logging-out="loggingOut"
         @close="mobileNavOpen = false"
         @help="helpOpen = true"

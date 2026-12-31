@@ -17,13 +17,21 @@ import { activeNavPath, navGroupsFor } from '../navigation.js'
 import { canSeeMenu } from '../menuMatrix.js'
 import { currentUser } from '../auth.js'
 import { ROLE_LABELS } from '../terms.js'
-import { THEME_DARK, THEME_LIGHT, THEME_SYSTEM, storedTheme, systemPrefersDark } from '../theme.js'
+import { THEME_DARK, THEME_LIGHT, THEME_SYSTEM } from '../theme.js'
 
 const props = defineProps({
   /** 窄屏抽屉是否打开（桌面端无意义） */
   open: { type: Boolean, default: false },
   /** 当前实际主题（'light' / 'dark'），父组件持有（要订阅系统变化） */
   theme: { type: String, default: 'light' },
+  /**
+   * 当前主题**偏好**（'system' / 'light' / 'dark'）—— 切换按钮的文案用它。
+   *
+   * 为什么由父组件传：偏好存在 localStorage，不是响应式的。之前这里直接
+   * 调 storedTheme() 算文案，computed 没有响应式依赖 → 只求值一次，
+   * 切换之后按钮的 aria-label 一直停在旧值（实测点三次都显示「当前亮色」）。
+   */
+  themePref: { type: String, default: THEME_SYSTEM },
   loggingOut: { type: Boolean, default: false },
 })
 
@@ -47,11 +55,13 @@ function roleLabel(role) {
 const userInitial = computed(() => String(currentUser.value?.name || '').trim().charAt(0) || '·')
 
 const themeLabel = computed(() => {
-  const cur = storedTheme()
+  // 偏好来自 props（响应式）—— 不是直接读 localStorage。
+  // 「跟随系统」这一档还要说清系统现在偏哪边，用 props.theme（实际主题）。
+  const cur = props.themePref
   const next = cur === THEME_SYSTEM ? '亮色' : cur === THEME_LIGHT ? '深色' : '跟随系统'
   const state =
     cur === THEME_SYSTEM
-      ? `当前跟随系统（${systemPrefersDark() ? '深色' : '亮色'}）`
+      ? `当前跟随系统（${props.theme === THEME_DARK ? '深色' : '亮色'}）`
       : `当前${cur === THEME_LIGHT ? '亮色' : '深色'}`
   return `主题：${state}，点击切换到${next}`
 })

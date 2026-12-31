@@ -4843,6 +4843,18 @@ psycopg.OperationalError: connection failed: ... FATAL: sorry, too many clients 
   把主题偏好 `youzi.theme` 一起抹了 —— 登录后主题回到「跟随系统」
   （本机是亮色）。实测表现：一切换身份，后续所有页面的底色都变回亮色，
   断言集体变红。改成只删 `pmtool_` 前缀的会话键。
+- **主题按钮的无障碍标签不跟着切换走**（2026-12-31 修）。
+  侧栏的 `themeLabel` 是 computed，但它调的 `storedTheme()` 只是读
+  localStorage —— **不是响应式依赖**，computed 只求值一次就永久缓存。
+  实测连点三次（深色 → 跟随系统 → 亮色），`aria-label` 一直是
+  「主题：当前亮色，点击切换到深色」。
+  视觉上没问题，但读屏用户听到的是错的状态。
+  修法：偏好是三态（跟随系统 / 亮色 / 深色）而实际主题只有两态，
+  所以在 `App.vue` 里加一个响应式的 `themePref` ref 传给侧栏，
+  侧栏不再自己去读 localStorage。「跟随系统」那档用 `props.theme`
+  （实际主题）而不是再查一次 `matchMedia` —— 更可靠。
+  `ui_dark_mode_test.py` 加了一条断言守住：切换后 `aria-label` 必须含
+  「当前深色」。
 
 ### 顺手修的既有回归失败
 

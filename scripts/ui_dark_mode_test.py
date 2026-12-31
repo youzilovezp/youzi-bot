@@ -567,6 +567,18 @@ def main():
         stored = pg.evaluate("() => localStorage.getItem('youzi.theme')")
         M.ok(stored == "dark", f"主题偏好已持久化（{stored!r}）")
 
+        # 按钮的无障碍标签要跟着偏好走。
+        #
+        # 为什么这条值得断言：之前侧栏的标签是 computed 调的 storedTheme()
+        # （直接读 localStorage，不是响应式的）→ computed 只求值一次就永久缓存，
+        # 切换之后 aria-label 一直停在旧值（实测连点三次都显示「当前亮色」）。
+        # 视觉上没问题，但读屏用户听到的是错的状态。
+        label = theme_btn.get_attribute("aria-label") or ""
+        M.ok(
+            "当前深色" in label,
+            f"主题按钮的标签反映当前偏好（{label!r}）",
+        )
+
         # ------------------------------------------------------------------
         # 2. 造数据
         #
