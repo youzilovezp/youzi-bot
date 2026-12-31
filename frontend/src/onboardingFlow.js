@@ -39,8 +39,8 @@ export const FLOW_STAGES = [
   {
     id: 'round',
     label: '验收轮次',
-    role: '研发 → 测试',
-    detail: '研发提交验收，测试判通过或打回',
+    role: '研发 → 验收人',
+    detail: '研发提交验收，验收人（测试或产品）判通过或打回',
   },
   {
     id: 'followup',
@@ -96,7 +96,8 @@ export const FOLLOW_UP_FLOW = [
  * key 是 `menuMatrix.js` 的角色代码（dev / qa / product / admin）。
  * 顺序按「先看什么、再做什么」排，不是按菜单顺序。
  */
-export const ROLE_TASKS = {
+// 不导出：只有 roleTask() 用它。外层不需要知道四角色的原始结构。
+const ROLE_TASKS = {
   dev: {
     label: '研发',
     summary: '你负责把项目做出来，并把发现的题改完。',
