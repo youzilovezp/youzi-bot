@@ -111,6 +111,9 @@ onMounted(async () => {
   enterList(document.querySelectorAll('.login-aside > *, .login-main > *'), {
     delay: 0.05,
     stagger: 0.045,
+    // 登录表单里有按钮和输入框：入场时位移会让它们在动画期间点空，
+    // 所以这一页只淡入、不位移（品牌栏也跟着不位移，保持两侧一致）。
+    rise: 0,
   })
 })
 

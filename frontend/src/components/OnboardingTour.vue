@@ -1,7 +1,11 @@
 <template>
-  <!-- 新手引导：聚光灯 + 卡片，5 步过一遍主要入口。
-       目标元素找不到或不可见（比如窄屏下侧栏收起了）就退回居中卡片，
-       文案不丢、流程照走。Esc 关闭，← → 翻页，Tab 只在卡片内循环。 -->
+  <!-- 新手引导：四步讲清「这件事在系统里怎么流转」。
+       第 1 步给全局模型（流程图），第 2 步给工单四态流转，
+       第 3 步按当前登录者的角色给任务清单，第 4 步聚光到侧栏入口。
+
+       前三步是居中卡片（信息量大，聚光会打断阅读），第 4 步才定位到侧栏。
+       目标元素找不到就退回居中卡片，文案不丢、流程照走。
+       Esc 关闭，← → 翻页，Tab 只在卡片内循环。 -->
   <Teleport to="body">
     <div v-if="onboardingOpen" class="tour-root">
       <template v-if="spot">
@@ -19,7 +23,10 @@
         ref="cardRef"
         :key="current.key"
         class="tour-card"
-        :class="{ 'tour-card--shown': positioned }"
+        :class="[
+          `tour-card--${current.kind}`,
+          { 'tour-card--shown': positioned },
+        ]"
         role="dialog"
         aria-modal="true"
         aria-labelledby="tour-title"
@@ -38,16 +45,98 @@
             ></span>
           </div>
         </div>
-        <img
-          v-if="current.brand"
-          class="tour-brand"
-          src="/favicon.svg"
-          alt=""
-          width="40"
-          height="40"
-        />
-        <h3 id="tour-title" class="tour-title">{{ current.title }}</h3>
-        <p id="tour-body" class="tour-body">{{ current.body }}</p>
+
+        <!-- 第 1 步：全局模型 -->
+        <template v-if="current.kind === 'model'">
+          <div class="tour-title-row">
+            <img class="tour-brand" src="/favicon.svg" alt="" width="36" height="36" />
+            <h3 id="tour-title" class="tour-title">一件事在 you.zi 里怎么走</h3>
+          </div>
+          <p id="tour-body" class="tour-body">
+            下面是全局模型。先有项目，项目里有需求；指派给研发之后，研发做完提交验收，
+            测试给结论。日常问题走另一条线：快速跟进工单。度量页的数字都是从这些记录算出来的。
+          </p>
+          <ol class="tour-model">
+            <li v-for="(s, i) in flowStages" :key="s.id" class="tour-model__item">
+              <span class="tour-model__idx" aria-hidden="true">{{ i + 1 }}</span>
+              <div class="tour-model__text">
+                <div class="tour-model__head">
+                  <span class="tour-model__label">{{ s.label }}</span>
+                  <span class="tour-model__role">{{ s.role }}</span>
+                </div>
+                <p class="tour-model__detail">{{ s.detail }}</p>
+              </div>
+            </li>
+          </ol>
+          <p class="tour-foot-note">
+            两条线会交叉：验收打回的问题，会变成研发要处理的一张工单。
+          </p>
+        </template>
+
+        <!-- 第 2 步：工单流转 -->
+        <template v-else-if="current.kind === 'followup'">
+          <h3 id="tour-title" class="tour-title">一张工单怎么流转</h3>
+          <p id="tour-body" class="tour-body">
+            日常、线上、客户那边发现的问题都在看板上跟进。卡片从一个状态推到下一个状态，
+            每一步都有明确的人来做。
+          </p>
+          <ol class="tour-states">
+            <li v-for="(s, i) in followUpFlow" :key="s.status" class="tour-state">
+              <div class="tour-state__rail" aria-hidden="true">
+                <span class="tour-state__dot" :class="`tour-state__dot--${i}`"></span>
+                <span v-if="i < followUpFlow.length - 1" class="tour-state__line"></span>
+              </div>
+              <div class="tour-state__body">
+                <div class="tour-state__head">
+                  <span class="tour-state__name">{{ s.status }}</span>
+                  <span class="tour-state__owner">{{ s.owner }}</span>
+                </div>
+                <p class="tour-state__action">{{ s.action }}</p>
+                <p class="tour-state__note">{{ s.note }}</p>
+              </div>
+            </li>
+          </ol>
+          <p class="tour-foot-note">
+            不通过会退回「处理中」，重新提交复验；已关闭是终态，不能再改。
+          </p>
+        </template>
+
+        <!-- 第 3 步：你的角色 -->
+        <template v-else-if="current.kind === 'role'">
+          <div class="tour-title-row">
+            <span class="tour-role-badge" :class="`tour-role-badge--${roleKey}`">
+              {{ roleContent.label }}
+            </span>
+            <h3 id="tour-title" class="tour-title">你要做的事</h3>
+          </div>
+          <p id="tour-body" class="tour-body">{{ roleContent.summary }}</p>
+          <ul class="tour-tasks">
+            <li v-for="(t, i) in roleContent.tasks" :key="i" class="tour-task">
+              <span class="tour-task__mark" aria-hidden="true"></span>
+              <span class="tour-task__text">{{ t.text }}</span>
+              <span class="tour-task__where">{{ t.where }}</span>
+            </li>
+          </ul>
+          <p class="tour-foot-note">{{ roleContent.note }}</p>
+        </template>
+
+        <!-- 第 4 步：入口 -->
+        <template v-else>
+          <h3 id="tour-title" class="tour-title">这些活在哪儿干</h3>
+          <p id="tour-body" class="tour-body">
+            左侧是全部入口，按「业务 / 管理」分了两组。下面这个角色看得到的都在这儿了。
+          </p>
+          <ul class="tour-entries">
+            <li v-for="e in entries" :key="e.path" class="tour-entry">
+              <span class="tour-entry__label">{{ e.label }}</span>
+              <span class="tour-entry__note">{{ e.note }}</span>
+            </li>
+          </ul>
+          <p class="tour-foot-note">
+            记不清某个入口时，左下角有【用法说明】；想再看一遍，去【设置】里的「新手引导」。
+          </p>
+        </template>
+
         <div class="tour-actions">
           <button
             v-if="!isLast"
@@ -78,50 +167,65 @@ import {
   finishOnboarding,
   onboardingOpen,
 } from '../onboarding.js'
+import {
+  FOLLOW_UP_FLOW,
+  FLOW_STAGES,
+  SIDER_TARGET,
+  entriesFor,
+  roleTask,
+} from '../onboardingFlow.js'
+
+const roleKey = computed(() => String(currentUser.value?.role || '').trim())
+const roleContent = computed(() => roleTask(roleKey.value))
+const flowStages = FLOW_STAGES
+const followUpFlow = FOLLOW_UP_FLOW
+const entries = computed(() => entriesFor(roleKey.value))
+/** 第 4 步聚光的目标：该角色第一个入口对应的导航项 */
+const entryTarget = computed(() => {
+  const first = entries.value[0]
+  return first ? `[data-nav="${first.path}"]` : SIDER_TARGET
+})
 
 const steps = computed(() => {
   const name = String(currentUser.value?.name || '').trim()
   const hello = name ? `${name}，` : ''
   return [
     {
-      key: 'welcome',
+      key: 'model',
+      kind: 'model',
       target: null,
       placement: 'center',
-      brand: true,
-      title: '欢迎使用 you.zi',
-      body: `${hello}这里把研发过程中的工单、项目、验收和数据都记在一处，什么时候发生了什么，都能查到。花半分钟，带你认一下主要入口。`,
-      next: '开始了解',
+      title: '一件事在 you.zi 里怎么走',
+      body: `${hello}先看全局模型，再看你这个角色要干什么，一共四步。`,
+      next: '看工单流转',
     },
     {
-      key: 'nav',
-      target: '.yz-sider',
-      placement: 'right',
-      title: '左边是导航',
-      body: '常用的入口都在这里：【看板】处理工单，【项目】看立项和需求，【缺陷】登记缺陷，【度量】看完成情况，【通知】里是和你有关的提醒。',
-      next: '下一步',
-    },
-    {
-      key: 'page',
-      target: '#page-title',
-      placement: 'bottom',
-      title: '这里是当前页面',
-      body: '中间这一块就是干活的地方。比如在看板页，可以在 看板 / 表格 两个视图之间切换，点开卡片就能查看和推进工单。',
-      next: '下一步',
-    },
-    {
-      key: 'help',
-      target: '.yz-sider__foot',
-      placement: 'right',
-      title: '有不懂的随时查',
-      body: '左下角有【用法说明】；想再看一遍或关掉这个引导，去【设置】里的「新手引导」。',
-      next: '下一步',
-    },
-    {
-      key: 'done',
+      key: 'followup',
+      kind: 'followup',
       target: null,
       placement: 'center',
-      title: '可以开始了',
-      body: '这些入口随时都能点开，用两次就熟了。祝你用得顺手。',
+      title: '一张工单怎么流转',
+      body: '四个状态，每一步都有明确的人来做。',
+      next: '看我要做什么',
+    },
+    {
+      key: 'role',
+      kind: 'role',
+      target: null,
+      placement: 'center',
+      title: '你要做的事',
+      body: '按你的角色列的。',
+      next: '看入口',
+    },
+    {
+      key: 'entry',
+      kind: 'entry',
+      // 聚光到该角色第一个入口的导航项，而不是整块导航区：
+      // 整块聚光时卡片只能贴在侧栏外沿，会压住导航；聚光到一项就放得开。
+      target: entryTarget.value,
+      placement: 'right',
+      title: '这些活在哪儿干',
+      body: '左侧是全部入口。',
       next: '开始使用',
     },
   ]
@@ -241,8 +345,8 @@ function measure() {
   spot.value = s
 
   const card = cardRef.value
-  const cw = card ? card.offsetWidth : 340
-  const ch = card ? card.offsetHeight : 210
+  const cw = card ? card.offsetWidth : 380
+  const ch = card ? card.offsetHeight : 320
   const placement = s ? step.placement || 'center' : 'center'
   let left = (vw - cw) / 2
   let top = (vh - ch) / 2
@@ -423,95 +527,388 @@ watch(stepIndex, () => {
   transition: opacity var(--yz-dur) var(--yz-ease);
 }
 
+/* 前三步信息量大，卡片放宽 —— 流程图与清单挤在 360px 里读不下去 */
+.tour-card--model,
+.tour-card--followup,
+.tour-card--role {
+  width: min(30rem, calc(100vw - 24px));
+}
+
 .tour-card--shown {
   opacity: 1;
 }
 
-.tour-card:focus {
+/* 卡片被程序化聚焦时会带上全局的 focus-visible 环（2px 品牌蓝）——
+   卡片本身就是当前焦点所在，环是多余的。焦点可达性靠卡片内的按钮
+   各自带焦点环保证（Tab 在卡片内循环）。 */
+.tour-card:focus-visible {
   outline: none;
-}
-
-@keyframes tour-card-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .tour-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  gap: 0.75rem;
   margin-bottom: 0.625rem;
 }
 
 .tour-step {
-  font-size: var(--yz-text-micro);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-size: var(--yz-text-caption);
   color: var(--yz-ink-ghost);
+  letter-spacing: 0.02em;
 }
 
 .tour-dots {
   display: flex;
-  align-items: center;
-  gap: 0.375rem;
+  gap: 0.25rem;
 }
 
 .tour-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
   background: var(--yz-line-strong);
+  transition: background var(--yz-dur) var(--yz-ease),
+    width var(--yz-dur) var(--yz-ease);
 }
 
 .tour-dot--on {
-  width: 16px;
+  width: 1rem;
+  border-radius: 999px;
   background: var(--yz-accent);
-  transition: width var(--yz-dur-slow) var(--yz-ease),
-    background-color var(--yz-dur-slow) var(--yz-ease);
+}
+
+.tour-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
 }
 
 .tour-brand {
-  display: block;
-  margin-bottom: 0.625rem;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: var(--yz-radius-control);
+  flex: none;
 }
 
 .tour-title {
-  margin: 0 0 0.5rem;
+  margin: 0;
   font-size: var(--yz-text-card-title);
-  font-weight: 600;
+  font-weight: 650;
   color: var(--yz-ink);
+  letter-spacing: -0.01em;
 }
 
 .tour-body {
-  margin: 0;
+  margin: 0.375rem 0 0;
   font-size: var(--yz-text-body);
-  line-height: 1.65;
   color: var(--yz-ink-soft);
+  line-height: 1.6;
+}
+
+/* ---- 第 1 步：全局模型 ---- */
+
+.tour-model {
+  list-style: none;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.125rem;
+}
+
+/* 每一项左侧一条竖线串起来 —— 读起来是「一条流程」而不是六个独立条目 */
+.tour-model__item {
+  position: relative;
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.5rem 0 0.5rem 0.125rem;
+}
+
+.tour-model__item::before {
+  content: '';
+  position: absolute;
+  left: 0.6875rem;
+  top: 1.5rem;
+  bottom: -0.125rem;
+  width: 1px;
+  background: var(--yz-line);
+}
+
+.tour-model__item:last-child::before {
+  display: none;
+}
+
+.tour-model__idx {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--yz-accent-tint);
+  color: var(--yz-accent-on-tint);
+  font-size: var(--yz-text-caption);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.tour-model__text {
+  min-width: 0;
+}
+
+.tour-model__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.tour-model__label {
+  font-size: var(--yz-text-body);
+  font-weight: 650;
+  color: var(--yz-ink);
+}
+
+.tour-model__role {
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-panel);
+}
+
+.tour-model__detail {
+  margin: 0.0625rem 0 0;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
+  line-height: 1.5;
+}
+
+/* ---- 第 2 步：工单四态 ---- */
+
+.tour-states {
+  list-style: none;
+  margin: 0.875rem 0 0;
+  padding: 0;
+}
+
+.tour-state {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.tour-state__rail {
+  position: relative;
+  flex: none;
+  width: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tour-state__dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  margin-top: 0.3125rem;
+  background: var(--yz-line-strong);
+  box-shadow: 0 0 0 3px var(--yz-card);
+}
+
+/* 四个状态用四个品牌色，和看板列的序号徽章同一套语言 */
+.tour-state__dot--0 {
+  background: var(--yz-state-idle);
+}
+
+.tour-state__dot--1 {
+  background: var(--yz-state-active);
+}
+
+.tour-state__dot--2 {
+  background: var(--yz-state-pending);
+}
+
+.tour-state__dot--3 {
+  background: var(--yz-state-done);
+}
+
+.tour-state__line {
+  flex: 1;
+  width: 1px;
+  margin: 0.1875rem 0;
+  background: var(--yz-line);
+}
+
+.tour-state__body {
+  padding-bottom: 0.75rem;
+  min-width: 0;
+}
+
+.tour-state__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.tour-state__name {
+  font-size: var(--yz-text-body);
+  font-weight: 650;
+  color: var(--yz-ink);
+}
+
+.tour-state__owner {
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-panel);
+}
+
+.tour-state__action {
+  margin: 0.0625rem 0 0;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
+  line-height: 1.5;
+}
+
+.tour-state__note {
+  margin: 0.0625rem 0 0;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
+}
+
+/* ---- 第 3 步：角色任务 ---- */
+
+.tour-role-badge {
+  flex: none;
+  padding: 0.1875rem 0.5rem;
+  border-radius: var(--yz-radius-pill);
+  font-size: var(--yz-text-caption);
+  font-weight: 650;
+  background: var(--yz-accent-tint);
+  color: var(--yz-accent-on-tint);
+}
+
+/* 四角色各自的颜色，和它们在导航里的强调色呼应 */
+.tour-role-badge--dev {
+  background: var(--yz-pill-active-bg);
+  color: var(--yz-pill-active-fg);
+}
+
+.tour-role-badge--qa {
+  background: var(--yz-pill-pending-bg);
+  color: var(--yz-pill-pending-fg);
+}
+
+.tour-role-badge--product {
+  background: var(--yz-accent-tint);
+  color: var(--yz-accent-on-tint);
+}
+
+.tour-role-badge--admin {
+  background: var(--yz-pill-done-bg);
+  color: var(--yz-pill-done-fg);
+}
+
+.tour-tasks {
+  list-style: none;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.tour-task {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.tour-task__mark {
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--yz-accent);
+  transform: translateY(-0.125rem);
+}
+
+.tour-task__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--yz-text-body);
+  color: var(--yz-ink);
+  line-height: 1.5;
+}
+
+.tour-task__where {
+  flex: none;
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--yz-radius-pill);
+  background: var(--yz-panel);
+}
+
+/* ---- 第 4 步：入口 ---- */
+
+.tour-entries {
+  list-style: none;
+  margin: 0.875rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.375rem;
+}
+
+.tour-entry {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.625rem;
+  border-radius: var(--yz-radius-control);
+  background: var(--yz-panel);
+}
+
+.tour-entry__label {
+  font-size: var(--yz-text-body);
+  font-weight: 650;
+  color: var(--yz-ink);
+}
+
+.tour-entry__note {
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-soft);
+}
+
+.tour-foot-note {
+  margin: 0.875rem 0 0;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--yz-line);
+  font-size: var(--yz-text-caption);
+  color: var(--yz-ink-ghost);
+  line-height: 1.55;
 }
 
 .tour-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.625rem;
+  gap: 0.75rem;
   margin-top: 1rem;
 }
 
 .tour-skip {
-  padding: 4px 2px;
   border: 0;
-  border-radius: var(--yz-radius-control);
   background: none;
+  padding: 0;
   font: inherit;
   font-size: var(--yz-text-caption);
   color: var(--yz-ink-ghost);
   cursor: pointer;
+  transition: color var(--yz-dur) var(--yz-ease);
 }
 
 .tour-skip:hover {
@@ -519,18 +916,33 @@ watch(stepIndex, () => {
 }
 
 .tour-skip:focus-visible {
-  outline: 2px solid var(--yz-accent);
-  outline-offset: 2px;
 }
 
 .tour-skip-spacer {
-  display: inline-block;
-  width: 1px;
+  display: block;
 }
 
 .tour-btns {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  margin-left: auto;
+}
+
+@keyframes tour-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-card {
+    animation: none;
+  }
 }
 </style>

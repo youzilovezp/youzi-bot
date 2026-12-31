@@ -121,7 +121,7 @@ function resolveTargets(targets) {
 export function enterList(targets, opts = {}) {
   const els = resolveTargets(targets)
   if (!els.length) return null
-  const { delay = 0, stagger: gap = 0.026 } = opts
+  const { delay = 0, stagger: gap = 0.026, rise = MOTION.rise } = opts
 
   if (prefersReducedMotion()) {
     for (const el of els) {
@@ -131,9 +131,11 @@ export function enterList(targets, opts = {}) {
     return null
   }
 
+  // rise = 0 时只淡入不位移。带交互的元素（按钮、输入框）用这一档：
+  // 元素在动的时候点击会落空 —— 自动化点不到，人手也容易点空。
   return animate(
     els,
-    { opacity: [0, 1], y: [MOTION.rise, 0] },
+    { opacity: [0, 1], y: [rise, 0] },
     {
       duration: MOTION.duration,
       delay: stagger(gap, { startDelay: delay }),

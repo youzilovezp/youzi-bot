@@ -401,7 +401,10 @@ def main() -> int:
         else:
             page.locator("button", has_text="重新播放引导").click()
         page.wait_for_selector(".tour-card--shown", state="visible", timeout=8000)
-        ok("欢迎使用" in page.locator("#tour-title").inner_text(), "设置里能重新打开新手引导")
+        # 不断言标题文案：引导的内容会迭代，写死标题会让每次改文案都要改脚本。
+        # 断言的是「引导卡片确实出现了，而且有标题」。
+        tour_title = page.locator("#tour-title").inner_text().strip()
+        ok(bool(tour_title), f"设置里能重新打开新手引导（{tour_title}）")
         page.keyboard.press("Escape")
         page.wait_for_timeout(300)
         sw.click()

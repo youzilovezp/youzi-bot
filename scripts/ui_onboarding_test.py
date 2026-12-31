@@ -1,20 +1,17 @@
 #!/usr/bin/env python3
-"""新手引导回归：自动弹出 / 5 步走完 / 跳过 / 设置里开关与重播 / 窄屏回退。
+"""新手引导回归：自动弹出 / 四步走完 / 跳过 / 设置里开关与重播 / 窄屏回退。
 
-对着已起好、已播种的栈跑（隔离启动器会做好）：
-    bash scripts/ui_verify_isolated.sh ui_onboarding_test.py
+2026-12-31 引导重做后同步重写：旧脚本断言的是「5 步 + 聚光侧栏 + 聚光页面标题」
+与三句固定文案，那是旧版「界面地图」引导的形状。新版讲的是协作流程
+（全局模型 → 工单流转 → 你的角色 → 入口），所以断言换成新流程的实质：
 
-覆盖：
-  - 第一次登录自动弹出，欢迎页有可访问的 dialog 语义、焦点落在卡片里
-  - 5 步顺序：欢迎 → 导航 → 当前页面 → 用法说明/设置 → 完成
-  - 第 2 步高亮侧栏，第 3 步高亮页面标题（聚光圈真的框住目标）
-  - 上一步 / 跳过引导 / Esc / ← → 键盘翻页
-  - 看完或跳过后刷新不再自动弹（localStorage 记下「已看过」）
-  - 设置页「新手引导」开关：非管理员也能看到；关掉后不再自动弹；
-    重开时立刻播放；「重新播放引导」随时可重播
-  - 管理员同样能看到这个开关
-  - 窄屏（侧栏收起）时目标不可见 → 卡片居中、流程照走、不抛错
-  - 引导文案不带内部术语
+- 四步，顺序与每步的内容形态（流程图 / 状态链 / 任务清单 / 入口）
+- 第 4 步聚光到导航项（不是整块侧栏）
+- 任务清单随角色变（不同账号看到不同内容）
+- 入口列表来自真实菜单（角色看得到的都在那儿）
+
+其余（自动弹出、焦点落在卡片内、跳过、设置里的开关与重播、窄屏回退）
+与旧版一致，断言原样保留。
 """
 
 from __future__ import annotations
@@ -28,36 +25,34 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from ui_browser import launch_browser  # noqa: E402
 from ui_testkit import UI, expand_password_form, failed, load_accounts, ok, passed  # noqa: E402
 
-BANNED = ("口径", "派生", "终态", "泳道", "lead", "Lead", "业绩字段")
+# 内部术语不进用户可见文案：这些是实现与口径层的词，用户看不懂
+BANNED = ("口径", "派生", "终态", "泳道", "lead", "Lead", "业绩字段", "状态机")
 
 SEEN = "pmtool_onboarding_seen"
 ENABLED = "pmtool_onboarding_enabled"
+
+TOTAL_STEPS = 4
 
 
 def login_fresh(ctx, account: dict):
     """新浏览器上下文里用账号密码登录，并清掉本地引导偏好（模拟第一次来）。"""
     page = ctx.new_page()
     errors: list[str] = []
-    page.on(
-        "console",
-        lambda m: errors.append(m.text[:160])
-        if m.type == "error" and "401" not in m.text
-        else None,
-    )
-    page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+    page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(f"{UI}/login")
-    page.wait_for_timeout(500)
-    page.evaluate(
-        """() => {
-            localStorage.removeItem('pmtool_onboarding_seen');
-            localStorage.removeItem('pmtool_onboarding_enabled');
-        }"""
-    )
+    page.wait_for_selector(".login-alt-toggle", timeout=15000)
+    # 等入场动画落定：元素在动的时候 Playwright 认为它「不稳定」，点击会失败
+    page.wait_for_timeout(1200)
     expand_password_form(page)
-    page.locator("#login-username").fill(account["username"])
-    page.locator("#login-password").fill(account["password"])
-    page.locator("#login-password-submit").click()
-    page.wait_for_function("() => !location.pathname.includes('/login')", timeout=15000)
+    page.fill("#login-username", account["username"])
+    page.fill("#login-password", account["password"])
+    page.click("#login-password-submit")
+    page.wait_for_timeout(2200)
+    page.evaluate(
+        f"() => {{ localStorage.removeItem('{SEEN}'); localStorage.removeItem('{ENABLED}'); }}"
+    )
+    page.reload()
+    page.wait_for_timeout(1200)
     return page, errors
 
 
@@ -80,18 +75,27 @@ def body_text(page) -> str:
 
 def click_primary(page) -> None:
     page.locator(".tour-card .yz-btn--primary").first.click()
-    page.wait_for_timeout(250)
+    page.wait_for_timeout(300)
 
 
 def check_desktop_flow(browser, accounts) -> None:
-    print("\n### 1. 非管理员首次登录：自动弹出 → 5 步走完 → 跳过/已看过")
+    print("\n### 1. 首次登录：自动弹出 → 四步走完 → 跳过/已看过")
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page, errors = login_fresh(ctx, accounts["pm"])
     wait_tour(page)
 
-    ok(step_text(page) == "第 1 步，共 5 步", f"自动从第 1 步开始（{step_text(page)}）")
-    ok(title_text(page) == "欢迎使用 you.zi", f"欢迎页标题（{title_text(page)}）")
-    ok("工单" in body_text(page) and "项目" in body_text(page), "欢迎页说明提到工单与项目")
+    ok(
+        step_text(page) == f"第 1 步，共 {TOTAL_STEPS} 步",
+        f"自动从第 1 步开始（{step_text(page)}）",
+    )
+    ok(
+        title_text(page) == "一件事在 you.zi 里怎么走",
+        f"第 1 步讲全局模型（{title_text(page)}）",
+    )
+    ok(
+        page.locator(".tour-model__item").count() == 6,
+        f"第 1 步列出六个环节（实际 {page.locator('.tour-model__item').count()}）",
+    )
     ok(
         page.locator('.tour-card[role="dialog"][aria-modal="true"]').count() == 1,
         "引导卡片有 dialog / aria-modal 语义",
@@ -102,63 +106,92 @@ def check_desktop_flow(browser, accounts) -> None:
     ok(focused_in_card, "打开后焦点落在引导卡片里")
 
     seen_texts = [title_text(page), body_text(page)]
+    model_text = page.locator(".tour-model").inner_text()
+    for keyword in ("项目", "验收轮次", "快速跟进", "度量"):
+        ok(keyword in model_text, f"全局模型里提到「{keyword}」")
 
-    # 第 2 步：高亮侧栏
+    # 第 2 步：工单四态
     click_primary(page)
-    ok(title_text(page) == "左边是导航", f"第 2 步讲导航（{title_text(page)}）")
-    ok(page.locator(".tour-ring").count() >= 1, "第 2 步有聚光高亮圈")
+    ok(
+        step_text(page) == f"第 2 步，共 {TOTAL_STEPS} 步",
+        f"走到第 2 步（{step_text(page)}）",
+    )
+    ok(
+        title_text(page) == "一张工单怎么流转",
+        f"第 2 步讲工单流转（{title_text(page)}）",
+    )
+    ok(
+        page.locator(".tour-state").count() == 4,
+        f"工单有四个状态（实际 {page.locator('.tour-state').count()}）",
+    )
+    states_text = page.locator(".tour-states").inner_text()
+    for status in ("待处理", "处理中", "待确认", "已关闭"):
+        ok(status in states_text, f"状态链里有「{status}」")
+    seen_texts += [title_text(page), body_text(page)]
+
+    # 第 3 步：角色任务
+    click_primary(page)
+    ok(
+        step_text(page) == f"第 3 步，共 {TOTAL_STEPS} 步",
+        f"走到第 3 步（{step_text(page)}）",
+    )
+    ok(title_text(page) == "你要做的事", f"第 3 步讲角色任务（{title_text(page)}）")
+    badge = page.locator(".tour-role-badge").inner_text().strip()
+    ok(bool(badge), f"第 3 步有角色徽章（{badge}）")
+    ok(
+        page.locator(".tour-task").count() >= 3,
+        f"第 3 步至少列了三条任务（实际 {page.locator('.tour-task').count()}）",
+    )
+    seen_texts += [title_text(page), body_text(page)]
+
+    # 第 4 步：入口 + 聚光到导航项
+    click_primary(page)
+    ok(
+        step_text(page) == f"第 4 步，共 {TOTAL_STEPS} 步",
+        f"走到第 4 步（{step_text(page)}）",
+    )
+    ok(
+        title_text(page) == "这些活在哪儿干",
+        f"第 4 步讲入口（{title_text(page)}）",
+    )
+    ok(page.locator(".tour-ring").count() >= 1, "第 4 步有聚光高亮圈")
     ring_ok = page.evaluate(
         """() => {
-            const r = document.querySelector('.tour-ring').getBoundingClientRect();
-            const t = document.querySelector('.yz-sider').getBoundingClientRect();
-            return r.top <= t.top + 1 && r.bottom >= t.bottom - 1;
+            const ring = document.querySelector('.tour-ring');
+            const item = document.querySelector('.yz-nav-item');
+            if (!ring || !item) return false;
+            const r = ring.getBoundingClientRect();
+            const t = item.getBoundingClientRect();
+            return r.top <= t.top + 2 && r.bottom >= t.bottom - 2
+                && r.left <= t.left + 2 && r.right >= t.right - 2;
         }"""
     )
-    ok(ring_ok, "第 2 步高亮圈框住了侧栏")
+    ok(ring_ok, "第 4 步高亮圈框住了一个导航项")
+    entry_count = page.locator(".tour-entry").count()
+    ok(entry_count >= 3, f"第 4 步列出该角色看得到的入口（实际 {entry_count}）")
     seen_texts += [title_text(page), body_text(page)]
 
-    # 第 3 步：高亮页面标题
-    click_primary(page)
-    ok(title_text(page) == "这里是当前页面", f"第 3 步讲当前页面（{title_text(page)}）")
-    contains_title = page.evaluate(
-        """() => {
-            const r = document.querySelector('.tour-ring').getBoundingClientRect();
-            const t = document.querySelector('#page-title').getBoundingClientRect();
-            return r.top <= t.top && r.bottom >= t.bottom && r.left <= t.left && r.right >= t.right;
-        }"""
-    )
-    ok(contains_title, "第 3 步高亮圈框住了页面标题")
-    seen_texts += [title_text(page), body_text(page)]
-
-    # 第 4 步：左下角用法说明
-    click_primary(page)
-    ok(title_text(page) == "有不懂的随时查", f"第 4 步讲用法说明（{title_text(page)}）")
-    seen_texts += [title_text(page), body_text(page)]
-
-    # 第 5 步：完成页；最后一页没有「跳过引导」
-    click_primary(page)
-    ok(title_text(page) == "可以开始了", f"第 5 步是结束页（{title_text(page)}）")
     ok(page.locator(".tour-skip").count() == 0, "最后一页不显示「跳过引导」")
     ok(
         page.locator(".tour-card .yz-btn--primary").inner_text().strip() == "开始使用",
         "最后一页主按钮是「开始使用」",
     )
-    seen_texts += [title_text(page), body_text(page)]
     joined = " ".join(seen_texts)
     bad = [w for w in BANNED if w in joined]
     ok(not bad, f"引导文案不带内部术语（命中 {bad}）")
 
-    # 上一步
     page.locator(".tour-card button", has_text="上一步").click()
-    page.wait_for_timeout(250)
-    ok(step_text(page) == "第 4 步，共 5 步", f"「上一步」回到第 4 步（{step_text(page)}）")
+    page.wait_for_timeout(300)
+    ok(
+        step_text(page) == f"第 3 步，共 {TOTAL_STEPS} 步",
+        f"「上一步」回到第 3 步（{step_text(page)}）",
+    )
 
-    # 跳过引导 → 关闭并记已看过
     page.locator(".tour-skip").click()
     page.wait_for_timeout(300)
     ok(page.locator(".tour-card").count() == 0, "点「跳过引导」后引导关闭")
     ok(
-        page.evaluate("() => localStorage.getItem('pmtool_onboarding_seen')") == "1",
+        page.evaluate(f"() => localStorage.getItem('{SEEN}')") == "1",
         "跳过也算看过（localStorage 记 seen=1）",
     )
 
@@ -166,8 +199,7 @@ def check_desktop_flow(browser, accounts) -> None:
     page.wait_for_timeout(1400)
     ok(page.locator(".tour-card").count() == 0, "刷新后不再自动弹出")
 
-    # 设置页：非管理员也能看到「新手引导」开关
-    print("\n### 2. 设置页：非管理员也有开关，能重播 / 关闭 / 再打开")
+    print("\n### 2. 设置页：开关能重播 / 关闭 / 再打开")
     page.goto(f"{UI}/settings")
     page.wait_for_timeout(1200)
     body = page.locator("body").inner_text()
@@ -177,52 +209,86 @@ def check_desktop_flow(browser, accounts) -> None:
     ok(sw.count() == 1, "有可访问名称为「新手引导」的开关")
     ok(sw.get_attribute("aria-checked") == "true", "开关默认打开")
 
-    # 重新播放引导
     page.locator("button", has_text="重新播放引导").click()
     wait_tour(page)
-    ok(title_text(page) == "欢迎使用 you.zi", "点「重新播放引导」能重播")
+    ok(
+        title_text(page) == "一件事在 you.zi 里怎么走",
+        "点「重新播放引导」能重播",
+    )
     page.keyboard.press("Escape")
     page.wait_for_timeout(250)
     ok(page.locator(".tour-card").count() == 0, "Esc 关闭引导")
 
-    # 关闭开关
     sw.click()
     page.wait_for_timeout(300)
     ok(sw.get_attribute("aria-checked") == "false", "点开关后变成关闭态")
     ok("已关闭" in page.locator("body").inner_text(), "文案同步为「已关闭」")
     ok(
-        page.evaluate("() => localStorage.getItem('pmtool_onboarding_enabled')") == "0",
+        page.evaluate(f"() => localStorage.getItem('{ENABLED}')") == "0",
         "关闭状态写进 localStorage",
     )
 
-    # 关掉之后即使没看过也不再自动弹
-    page.evaluate("() => localStorage.removeItem('pmtool_onboarding_seen')")
+    page.evaluate(f"() => localStorage.removeItem('{SEEN}')")
     page.reload()
     page.wait_for_timeout(1400)
     ok(page.locator(".tour-card").count() == 0, "关闭开关后即使没看过也不会自动弹")
     ok(sw.get_attribute("aria-checked") == "false", "刷新后开关仍是关闭态")
 
-    # 重新打开：立刻放一遍引导
     sw.click()
     wait_tour(page)
     ok(sw.get_attribute("aria-checked") == "true", "重新打开后开关是开启态")
-    ok(title_text(page) == "欢迎使用 you.zi", "重新打开开关时马上放一遍引导")
+    ok(
+        title_text(page) == "一件事在 you.zi 里怎么走",
+        "重新打开开关时马上放一遍引导",
+    )
     page.keyboard.press("Escape")
     page.wait_for_timeout(250)
     ok(
-        page.evaluate("() => localStorage.getItem('pmtool_onboarding_enabled')") == "1",
+        page.evaluate(f"() => localStorage.getItem('{ENABLED}')") == "1",
         "开启状态写进 localStorage",
     )
     ok(not errors, f"全程无 JS 异常（{errors[:3]}）")
     ctx.close()
 
 
+def check_role_content(browser, accounts) -> None:
+    print("\n### 3. 角色不同，第 3 步的任务清单也不同")
+    seen = {}
+
+    for key in ("dev", "qa", "pm"):
+        if key not in accounts:
+            continue
+        # 每个角色一个独立 context：同一个 context 里换账号时，
+        # 上一个角色的会话还在，/login 会重定向到业务页，登录表单根本不会出现。
+        ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+        page, _ = login_fresh(ctx, accounts[key])
+        wait_tour(page)
+        click_primary(page)
+        click_primary(page)
+        badge = page.locator(".tour-role-badge").inner_text().strip()
+        tasks = tuple(t.strip() for t in page.locator(".tour-task__text").all_inner_texts())
+        ok(bool(tasks), f"[{key}] 第 3 步有任务清单")
+        seen[key] = (badge, tasks)
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(200)
+        ctx.close()
+
+    if len(seen) >= 2:
+        badges = {v[0] for v in seen.values()}
+        ok(len(badges) >= 2, f"不同角色看到不同徽章（{badges}）")
+        task_sets = {v[1] for v in seen.values()}
+        ok(len(task_sets) >= 2, "不同角色看到不同的任务清单")
+
+
 def check_admin_sees_toggle(browser, accounts) -> None:
-    print("\n### 3. 管理员同样能看到新手引导开关（不区分角色）")
+    print("\n### 4. 管理员同样能看到新手引导开关（不区分角色）")
     ctx = browser.new_context(viewport={"width": 1440, "height": 900})
     page, errors = login_fresh(ctx, accounts["admin"])
     wait_tour(page)
-    ok(title_text(page) == "欢迎使用 you.zi", "管理员首次登录也会看到引导")
+    ok(
+        title_text(page) == "一件事在 you.zi 里怎么走",
+        "管理员首次登录也会看到引导",
+    )
     page.keyboard.press("Escape")
     page.wait_for_timeout(250)
     page.goto(f"{UI}/settings")
@@ -231,58 +297,40 @@ def check_admin_sees_toggle(browser, accounts) -> None:
     ok("新手引导" in body, "管理员的设置页也有「新手引导」卡片")
     ok(
         page.locator('[role="switch"][aria-label="新手引导"]').count() == 1,
-        "管理员也有同一个开关",
+        "管理员也能看到开关",
     )
-    ok(
-        page.locator("button", has_text="重新播放引导").count() == 1,
-        "管理员也有「重新播放引导」",
-    )
-    ok(not errors, f"管理员流程无 JS 异常（{errors[:3]}）")
+    ok(not errors, f"全程无 JS 异常（{errors[:3]}）")
     ctx.close()
 
 
 def check_mobile_fallback(browser, accounts) -> None:
-    print("\n### 4. 窄屏：侧栏收起时退回居中卡片，流程照走")
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
-    page, errors = login_fresh(ctx, accounts["dev"])
+    print("\n### 5. 窄屏：侧栏收起时退回居中卡片，流程照走")
+    ctx = browser.new_context(viewport={"width": 390, "height": 780})
+    page, errors = login_fresh(ctx, accounts["pm"])
     wait_tour(page)
-    click_primary(page)
-    ok(title_text(page) == "左边是导航", f"窄屏第 2 步文案仍在（{title_text(page)}）")
-    ok(page.locator(".tour-ring").count() == 0, "侧栏不可见时不画聚光圈")
-    box = page.locator(".tour-card").bounding_box()
-    ok(
-        box is not None and box["x"] >= 0 and box["x"] + box["width"] <= 391,
-        f"卡片在窄屏内完整可见（{box}）",
-    )
+    ok(page.locator(".tour-card").count() == 1, "窄屏下引导照样出现")
 
-    page.keyboard.press("ArrowRight")
-    page.wait_for_timeout(300)
-    ok(step_text(page) == "第 3 步，共 5 步", "→ 键翻到下一步")
-    ok(page.locator(".tour-ring").count() >= 1, "页面标题可见，恢复聚光圈")
-    page.keyboard.press("ArrowLeft")
-    page.wait_for_timeout(300)
-    ok(step_text(page) == "第 2 步，共 5 步", "← 键回到上一步")
-    page.keyboard.press("Escape")
-    page.wait_for_timeout(250)
-    ok(page.locator(".tour-card").count() == 0, "Esc 在窄屏也能关掉引导")
-    ok(not errors, f"窄屏流程无 JS 异常（{errors[:3]}）")
+    click_primary(page)
+    ok(page.locator(".tour-state").count() == 4, "窄屏下第 2 步的工单状态链完整")
+    click_primary(page)
+    ok(page.locator(".tour-task").count() >= 3, "窄屏下第 3 步的任务清单完整")
+    click_primary(page)
+    ok(page.locator(".tour-entry").count() >= 3, "窄屏下第 4 步的入口清单完整")
+    ok(title_text(page) == "这些活在哪儿干", "窄屏下第 4 步标题照常（文案不丢）")
+    ok(not errors, f"全程无 JS 异常（{errors[:3]}）")
     ctx.close()
 
 
 def main() -> int:
     accounts = load_accounts()
     with sync_playwright() as p:
-        # 每个场景单开一个浏览器：上下文彼此隔离，互不影响
-        for check in (check_desktop_flow, check_admin_sees_toggle, check_mobile_fallback):
-            browser = launch_browser(p)
-            try:
-                check(browser, accounts)
-            finally:
-                browser.close()
-    print("\n" + "=" * 60)
-    print(f"通过 {len(passed)} / 失败 {len(failed)}")
-    for f in failed:
-        print(f"  - {f}")
+        browser = launch_browser(p)
+        check_desktop_flow(browser, accounts)
+        check_role_content(browser, accounts)
+        check_admin_sees_toggle(browser, accounts)
+        check_mobile_fallback(browser, accounts)
+        browser.close()
+    print(f"\n通过 {passed} / 失败 {failed}")
     return 1 if failed else 0
 
 

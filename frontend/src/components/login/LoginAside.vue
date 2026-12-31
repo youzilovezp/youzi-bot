@@ -75,7 +75,7 @@ import { Check, ListChecks, LucidePencil, TrendingUp } from '@lucide/vue'
      * 均匀压暗整块更干净：品牌面本来就该是深的，五色仍然看得见。
      * 0.30：底部行改成白字后，11px 小字有 6.2:1，副标题有 5.8:1，
      * 都过了 4.5:1 的线（蒙版 0.34 时底部行只有 4.05:1）。 */
-    linear-gradient(rgb(13 27 62 / 0.3), rgb(13 27 62 / 0.3)),
+    linear-gradient(var(--yz-login-aside-scrim), var(--yz-login-aside-scrim)),
     var(--yz-login-aside-aurora);
   color: var(--yz-login-aside-fg);
   overflow: hidden;
