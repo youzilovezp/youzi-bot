@@ -255,6 +255,18 @@ _ERROR_HINTS: dict[int, str] = {
     99991672: "应用缺少所需权限（检查权限清单与已发布版本）",
 }
 
+# 表格里放不下上面的长说明（那一列只有两百来像素）。
+# 这份是**短版**：只说「是什么问题」，下一步该点哪里留在 title 的完整说明里。
+# 两版都要有 —— 长版是可照着做的排查步骤，短版是能一眼扫完的一句话。
+_ERROR_HINTS_SHORT: dict[int, str] = {
+    230006: "未启用机器人能力",
+    11205: "没有机器人能力",
+    230013: "用户不在可用范围",
+    230020: "机器人不在群里",
+    99992351: "飞书账号填错了",
+    99991672: "缺少所需权限",
+}
+
 
 def _explain_code(code: int | None) -> str:
     """错误码 → 能直接照着做的说明。
@@ -265,6 +277,43 @@ def _explain_code(code: int | None) -> str:
     if hint:
         return f"{code} — {hint}"
     return f"{code} — 见飞书开放平台文档"
+
+
+def _explain_code_short(code: int | None) -> str:
+    """错误码 → 一句话短版（表格里用）。
+
+    长版要照着做，几十个字；表格那列只有两百来像素，塞不下就只剩省略号。
+    短版只回答「是什么问题」，下一步该点哪里留给长版（前端拿去做 title）。
+    """
+    if code is None:
+        return ""
+    hint = _ERROR_HINTS_SHORT.get(code)
+    if hint:
+        return f"{code} · {hint}"
+    return f"{code} · 见飞书开放平台文档"
+
+
+def short_error_hint(raw: str | None) -> str:
+    """把存库的失败原因（长版）压成表格能放下的一句话。
+
+    存的是「发送失败: 99992351 — 这个人的飞书账号填错了或没填（去「人员」页查他的飞书账号）」，
+    前端只显示「99992351 · 飞书账号填错了」，完整说明仍在 title 里。
+
+    只有**飞书自己的错误码**才走短版：别的原因（缺接收人、缺 open_id、
+    任意异常）原样给出 —— 那些文本里可能带数字（用户 id、端口号），
+    误当成错误码会把真正的失败原因丢掉。
+    """
+    text = str(raw or "")
+    if not text:
+        return ""
+    if "发送失败" not in text:
+        return text
+    code = _extract_code(text)
+    short = _explain_code_short(code)
+    if short:
+        return short
+    # 不是飞书错误码（自己拼的文案），原样给出
+    return text.replace("发送失败:", "").replace("发送失败：", "").strip()
 
 
 # ---------------------------------------------------------------------------

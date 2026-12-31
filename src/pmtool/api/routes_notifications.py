@@ -117,6 +117,9 @@ def api_outbox(
                 "sent_at": o.sent_at.isoformat() if o.sent_at else None,
                 "feishu_message_id": o.feishu_message_id,
                 "last_error": o.last_error,
+                # 表格里显示的短版（「99992351 · 飞书账号填错了」）。
+                # last_error 是长版，留给 title 与排查；列宽装不下长版。
+                "last_error_short": notify.short_error_hint(o.last_error),
                 "recipient_names": recipient_names,
                 "actor_id": actor_id,
                 "actor_name": actor_name,

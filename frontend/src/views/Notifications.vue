@@ -85,7 +85,7 @@
               <span v-else class="yz-note yz-note--inline">—</span>
             </template>
           </vxe-column>
-          <vxe-column field="event_type" title="事件" width="116">
+          <vxe-column field="event_type" title="事件" width="104">
             <template #default="{ row }">
               <span class="outbox-event">{{ row.event_label || row.event_type }}</span>
             </template>
@@ -100,7 +100,7 @@
               <span class="outbox-body" :title="row.body">{{ oneLine(row.body) }}</span>
             </template>
           </vxe-column>
-          <vxe-column field="counterpart" title="对方" width="100">
+          <vxe-column field="counterpart" title="对方" width="92">
             <template #default="{ row }">
               <span v-if="counterpart(row) !== '—'" class="outbox-peer">{{ counterpart(row) }}</span>
               <span v-else class="yz-note yz-note--inline">—</span>
@@ -124,10 +124,14 @@
               </span>
             </template>
           </vxe-column>
-          <vxe-column field="last_error" title="失败原因" min-width="180">
+          <vxe-column field="last_error" title="失败原因" width="200">
             <template #default="{ row }">
-              <span v-if="row.last_error" class="err-text" :title="friendlyError(row.last_error)">
-                {{ friendlyError(row.last_error) }}
+              <span
+                v-if="row.last_error"
+                class="err-text"
+                :title="friendlyError(row.last_error)"
+              >
+                {{ row.last_error_short || rawError(row.last_error) }}
               </span>
               <span v-else class="yz-note yz-note--inline">—</span>
             </template>
@@ -213,6 +217,12 @@ const outboxEmpty = computed(() => outboxEmptyDesc.value)
 /** 失败原因里的英文错误码前缀换成中文，不重复显示两遍 */
 function friendlyError(raw) {
   return String(raw || '').replace(/^发送失败[:：]\s*/u, '飞书发送失败：')
+}
+
+/** 后端没给短版时的兜底：至少去掉「发送失败:」前缀，
+ *  免得整列都是重复的四个字。真正的短版由服务端算（错误码表在那边）。 */
+function rawError(raw) {
+  return String(raw || '').replace(/^发送失败[:：]\s*/u, '')
 }
 
 /** 状态药丸的色调：投出去的是「已发」（完成绿），没投出去的是「失败」（红）/「已跳过」（灰）。

@@ -432,3 +432,50 @@ def test_assignment_events_say_who_gets_notified():
     for key in ("dev.assigned", "follow_up.assigned"):
         spec = events_svc.EVENT_TYPE_BY_KEY[key]
         assert spec.recipient_hint, f"{key} 缺 recipient_hint"
+
+
+# ---------------------------------------------------------------------------
+# 7. 失败原因的短版：表格那一列只有两百来像素，长版塞不下
+# ---------------------------------------------------------------------------
+def test_short_error_hint_compresses_feishu_code():
+    """存库的是长版，表格里显示的应该是「错误码 · 一句话」。"""
+    raw = "发送失败: 99992351 — 这个人的飞书账号填错了或没填（去「人员」页查他的飞书账号）"
+    short = notify.short_error_hint(raw)
+    assert "99992351" in short
+    assert "飞书账号填错了" in short
+    assert len(short) < len(raw), f"短版没变短：{short}"
+    # 长版里的排查步骤不该出现在短版里
+    assert "人员" not in short, f"短版塞了长版的步骤：{short}"
+
+
+def test_short_error_hint_keeps_non_feishu_message():
+    """不是飞书错误码的失败原因（自己拼的文案）原样给出，别丢信息。"""
+    raw = "用户 张三 缺 feishu_open_id"
+    assert notify.short_error_hint(raw) == raw
+
+
+def test_short_error_hint_handles_empty():
+    """没有失败原因时给空串（前端显示「—」）。"""
+    assert notify.short_error_hint(None) == ""
+    assert notify.short_error_hint("") == ""
+
+
+def test_short_hint_covers_every_known_code():
+    """每个收录的错误码都要有短版，否则表格里会退回长版又被裁。"""
+    for code in notify._ERROR_HINTS:
+        assert code in notify._ERROR_HINTS_SHORT, f"{code} 没有短版"
+
+
+def test_short_error_hint_keeps_message_with_digits():
+    """非飞书的失败原因里可能带数字（用户 id、端口号）—— 不能误当错误码，
+    否则真正的失败原因（异常原文）会被丢掉。"""
+    raw = "KeyError: 12345678 这个人不在飞书通讯录里"
+    out = notify.short_error_hint(raw)
+    assert out == raw, f"非飞书错误被改写了：{out}"
+    assert "通讯录" in out, f"原始原因丢了：{out}"
+
+
+def test_short_error_hint_without_feishu_marker_keeps_text():
+    """缺接收人、缺 open_id 这类是后端自己拼的文案，原样给出。"""
+    raw = "没有可用接收人（open_id 映射缺失或在职人员为空）"
+    assert notify.short_error_hint(raw) == raw
