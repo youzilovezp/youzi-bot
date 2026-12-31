@@ -38,7 +38,12 @@ const isPublic = computed(() => Boolean(route.meta?.public))
 
 /* ── 主题 ───────────────────────────────────────────────────────────── */
 
-/** 当前实际主题（'light' / 'dark'）—— 给切换按钮选图标 */
+/**
+ * 当前**实际**主题（'light' / 'dark'）—— 偏好解析后的结果。
+ *
+ * 侧栏用它说的两件事：按钮图标选哪一个（其实按偏好选，见 themePref）、
+ * 「跟随系统」那一档现在看起来偏哪边。
+ */
 const currentTheme = ref(resolveTheme())
 
 /**
@@ -55,7 +60,6 @@ let stopSystemWatch = null
 onMounted(() => {
   applyStoredTheme()
   currentTheme.value = resolveTheme()
-  themePref.value = storedTheme()
   stopSystemWatch = watchSystemTheme((theme) => {
     currentTheme.value = theme
   })
@@ -70,15 +74,16 @@ onUnmounted(() => {
  *
  * 不是二元开关：'system' 这一档是「不锁死」，系统切了界面跟着切。
  * 塞进 on/off 就再也表达不出「我想跟系统走」这个偏好了。
+ *
+ * 不弹吐司：切主题是「随手点一下」的操作，每次都弹一条消息打断视线 ——
+ * 尤其在侧栏底部，点完还要把视线移回收尾的位置。状态由三件事表达：
+ * 图标（月亮 / 太阳 / 显示器）、按钮的 aria-label、悬停时的 title。
  */
 function cycleTheme() {
   const order = [THEME_SYSTEM, THEME_LIGHT, THEME_DARK]
   const next = order[(order.indexOf(storedTheme()) + 1) % order.length]
   currentTheme.value = setTheme(next)
   themePref.value = next
-  notify.info(
-    next === THEME_SYSTEM ? '主题：跟随系统' : next === THEME_LIGHT ? '主题：亮色' : '主题：深色'
-  )
 }
 
 /* ── 登出 ───────────────────────────────────────────────────────────── */

@@ -136,9 +136,13 @@ function go(path) {
           @click="emit('cycle-theme')"
         >
           <!-- 三种偏好三种图标：深色=月亮，亮色=太阳，跟随系统=显示器。
-               只留图标不写文字：三个操作挤一行会把「退出登录」压成竖排两行。 -->
-          <LucideMoon v-if="theme === 'dark'" :size="14" aria-hidden="true" />
-          <LucideSun v-else-if="theme === 'light'" :size="14" aria-hidden="true" />
+               只留图标不写文字：三个操作挤一行会把「退出登录」压成竖排两行。
+
+               用 themePref（偏好）而不是 theme（实际主题）判断：
+               偏好是「跟随系统」时实际主题已经被系统解析成 light/dark 了，
+               按 theme 判断的话「显示器」这个图标永远轮不到 —— 那一档就少了个可见的区分。 -->
+          <LucideMoon v-if="themePref === 'dark'" :size="14" aria-hidden="true" />
+          <LucideSun v-else-if="themePref === 'light'" :size="14" aria-hidden="true" />
           <LucideMonitor v-else :size="14" aria-hidden="true" />
         </button>
         <button
