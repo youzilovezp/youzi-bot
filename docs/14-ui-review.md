@@ -300,6 +300,43 @@ lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg
 | `ui_e2e_click_master.py` | `count() == 1` 断言「缺陷出现在列表」 → fixed 列下命中 2 行 | 按「含标题且含需求」的行判定 |
 | `ui_light_mode_test.py` / `ui_dark_mode_test.py` | 查 `.yz-toolbar`（我把它并进了 `.yz-filter-card`） | 查 `.yz-filter-card` / 通知页查 `.yz-card` |
 
+### 五轮 · 逐个点开浮层审计（用户贴截图：「你有没有真正点击每个功能审计 UI」）
+
+用户截图上，工单详情弹窗里的**日期面板铺满整个视口**，把底层看板全盖住了。
+
+**根因**：Reka 的 `--reka-popover-content-available-width` 在**弹窗内**取到的是「视口宽」——
+弹窗是 `position: fixed` 的全屏容器，Reka 拿它当可用宽度。`.yz-pop` 的
+`min-width: var(--reka-popover-content-available-width, 8rem)` 于是被撑成 1365px，
+日历面板 `.yz-cal__grid` 是 `width: 100%`，跟着一起铺满。
+
+**修法**：日历面板有自己的宽度，不跟触发器走：
+
+```css
+.yz-date__pop {
+  width: 19rem;
+  min-width: 19rem;
+  max-width: min(19rem, calc(100vw - 2rem));
+}
+```
+
+**为什么只有日历中招**：`.yz-pop` 一共三处使用者 ——
+
+| 浮层 | 机制 | 受影响 |
+|---|---|---|
+| 日期面板 `.yz-date__pop` | Reka 默认定位，宽度取 available-width | **是** → 已修 |
+| select 下拉 `.yz-pop` | `position="popper"`，宽度贴合触发器 | 否 |
+| tooltip `.yz-tooltip` | 自己定 `max-width: 20rem` | 否 |
+
+**这个 bug 之前没被发现，是因为只测了「面板里有没有中文」这类功能断言，没有量过它的盒子。**
+`ui_due_date_test.py` 补了两条断言（面板宽度 ≤ 视口六成、完整落在视口内），
+并验证过：**回退 CSS 修复后面板变成 1440/1440、断言立刻变红** —— 守得住。
+
+**试过写通用巡检脚本，结论是做不到「覆盖每个功能」**：启发式点击要么点不到
+（locator 被遮挡就超时）、要么坐标失效（弹窗开合会挪动元素），而且浮层关掉再打开
+位置相同，「按位置判断是否新浮起」也会误判。这种脚本只会给出**假绿** ——
+实测它对「日历面板铺满视口」这个 bug 报 0 异常。所以没有留在仓库里，
+守门靠上面那条定向断言。
+
 ### 为什么换掉 naive-ui（2026-12-30 核实 npm / GitHub 元数据）
 
 | 库 | ★ | 最近 push | npm 最新 | 近 3 月提交 | 判断 |

@@ -901,7 +901,14 @@
   .yz-date__text--placeholder {
     color: var(--yz-ink-ghost);
   }
+  /* 日历面板有自己的宽度，不跟触发器走：
+     Reka 的 --reka-popover-content-available-width 在弹窗内取到的是「视口宽」
+     （弹窗是 fixed 全屏容器），.yz-pop 的 min-width 会被撑成整个屏幕，
+     日历因此铺满视口、盖住底层页面。这里给死宽度把它拉回来。 */
   .yz-date__pop {
+    width: 19rem;
+    min-width: 19rem;
+    max-width: min(19rem, calc(100vw - 2rem));
     padding: 0.5rem;
     overflow: visible;
   }

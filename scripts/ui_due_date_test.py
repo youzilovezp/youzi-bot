@@ -107,6 +107,17 @@ def main() -> int:
         ok("年" in ptext and "月" in ptext, f"日历标题是中文年月（{ptext.splitlines()[0] if ptext else ''}）")
         ok("Clear" not in ptext and "Now" not in ptext and "Dec " not in ptext, "日历里没有 Clear/Now/Dec 英文")
 
+        # ---- 1b. 面板有自己的宽度，不铺满视口 ----
+        # 之前 Reka 的 --reka-popover-content-available-width 在弹窗内取到的是「视口宽」
+        # （弹窗是 fixed 全屏容器），.yz-pop 的 min-width 被撑成整屏，日历盖住整个页面。
+        print("\n### 1b. 日历面板有独立宽度，不铺满视口")
+        box = panel.bounding_box() or {}
+        vw = page.viewport_size["width"]
+        ok(0 < box.get("width", 0) <= vw * 0.6,
+           f"日历面板宽度是视口的一半以内（{box.get('width')} / {vw}）")
+        ok(box.get("x", 0) >= -2 and box.get("x", 0) + box.get("width", 0) <= vw + 2,
+           "日历面板完整落在视口内")
+
         # ---- 2. 选「今天」→ 不应立即逾期，存当天 23:59 ----
         print("\n### 2. 选「今天」当截止日期，今天一整天都不算逾期")
         pick_day(page, today_day)
