@@ -7,7 +7,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ChevronDown, ChevronUp } from '@lucide/vue'
+import { ChevronDown, ChevronUp, LucideArrowRight } from '@lucide/vue'
 import api from '../api/index.js'
 import { resolveAuth, setUser } from '../auth.js'
 import { notify } from '../feedback.js'
@@ -158,31 +158,40 @@ async function submit() {
       <section class="login-main">
         <!-- 页面标题：除了给读屏一个页面名，也给 <main aria-labelledby> 一个落点。 -->
         <h1 id="page-title" class="login-title">登录</h1>
-        <p class="login-hint">{{ feishuReady ? '用飞书账号登录。' : '用账号密码登录。' }}</p>
+        <p class="login-hint">
+          {{ feishuReady ? '用你的飞书账号，一次登录就能看到全部项目与工单。' : '用账号密码登录。' }}
+        </p>
 
         <!-- 登录失败原因（后端送回 ?login_error=）。放在这里而不是密码表单里：
              飞书登录失败时密码表单是收起的，错误藏在折叠区里等于没显示。 -->
         <div v-if="error" class="login-error" role="alert">{{ error }}</div>
 
-        <!-- 飞书是默认登录路径，但账号密码表单折叠在下面 —— 真正的主操作是展开后的
-             「登录」。所以这里不用实心按钮：只留飞书标识 + 文字，悬停时才浮出淡底。
-             常驻色块会在亮色下变成一整块「色」，而账号密码那侧的主按钮才是唯一实心。 -->
-        <YzButton
-          variant="ghost"
-          size="lg"
-          class="login-btn-feishu"
-          :loading="feishuLoading"
-          :disabled="feishuLoading || !feishuReady"
-          @click="startFeishu"
-        >
-          <FeishuMark :size="18" />
-          用飞书登录
-        </YzButton>
+        <!-- 飞书是默认登录路径，账号密码是折叠的备用路径。
+             所以飞书入口做成「入口卡」：图标 + 标题 + 说明 + 箭头，是这一侧的视觉主体；
+             展开后的「登录」才是页面里唯一的实心按钮（权重留给真正要按的那一下）。
+             卡片用 tint 底而不是实心品牌底：亮色下它仍是一块「色」，不与账号密码那侧的主按钮争。 -->
+        <div class="login-entry" :class="{ 'login-entry--off': !feishuReady }">
+          <YzButton
+            variant="ghost"
+            size="lg"
+            class="login-btn-feishu"
+            :loading="feishuLoading"
+            :disabled="feishuLoading || !feishuReady"
+            @click="startFeishu"
+          >
+            <span class="login-entry__mark"><FeishuMark :size="26" /></span>
+            <span class="login-entry__text">
+              <span class="login-entry__title">用飞书登录</span>
+              <span class="login-entry__desc">用飞书账号直接进入，无需记密码</span>
+            </span>
+            <LucideArrowRight class="login-entry__arrow" :size="18" aria-hidden="true" />
+          </YzButton>
+        </div>
 
         <div v-if="feishuProblem" class="yz-banner yz-banner--warning login-notice" role="status">
           {{ feishuProblem }}
         </div>
-        <p v-else class="yz-note login-note">用你的飞书账号登录。需要管理员先开通账号。</p>
+        <p v-else class="yz-note login-note">需要管理员先开通你的飞书账号。</p>
 
         <div class="login-alt">
           <button
@@ -281,9 +290,9 @@ async function submit() {
   position: relative;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 23.75rem) minmax(0, 27.5rem);
+  grid-template-columns: minmax(0, 23.75rem) minmax(0, 29.5rem);
   width: 100%;
-  max-width: 51.25rem;
+  max-width: 53.25rem;
   background: var(--yz-glass-bg);
   border: 1px solid var(--yz-glass-border);
   border-radius: var(--yz-radius-panel);
@@ -311,6 +320,7 @@ async function submit() {
   margin: 0 0 0.5rem;
   color: var(--yz-ink-ghost);
   font-size: var(--yz-text-caption);
+  line-height: 1.6;
 }
 .login-error {
   color: var(--yz-danger-strong);
@@ -320,18 +330,88 @@ async function submit() {
 .login-submit {
   width: 100%;
 }
-/* 飞书入口：静默时只有品牌标识 + 品牌色文字，悬停才浮出淡品牌底。
-   常驻色块会在亮色下变成一整块「色」—— 登录面板里唯一的实心按钮
-   应该是展开后的「登录」，不是这个可选路径。 */
-.login-btn-feishu {
-  color: var(--yz-accent);
+
+/* 飞书入口卡：这一侧的视觉主体。
+   整块按钮（而不是一行文字）是为了给「主路径」一个重量 —— 账号密码是备用路径，
+   折叠在下面。按钮本身仍是 ghost：卡片给了它结构，但不做成实心品牌块，
+   免得跟展开后的「登录」主按钮抢。 */
+.login-entry {
+  border-radius: var(--yz-radius-panel);
+  margin-bottom: 0.125rem;
 }
-/* 只覆盖 ghost 的配色：按压时的位移缩放仍由 ghost 变体给（它有 transform），
-   这里不必再写一份颜色 —— 按下时鼠标一定还悬停着，:hover 的颜色已经生效。 */
-.login-btn-feishu:hover:not(:disabled) {
+.login-btn-feishu {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--yz-accent);
+  border-radius: var(--yz-radius-panel);
   background: var(--yz-accent-tint);
   color: var(--yz-accent-on-tint);
+  text-align: left;
+  transition: background var(--yz-dur-fast) var(--yz-ease), border-color var(--yz-dur-fast) var(--yz-ease),
+    transform var(--yz-dur-fast) var(--yz-ease);
 }
+.login-btn-feishu:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--yz-accent-tint) 68%, var(--yz-accent));
+  border-color: var(--yz-accent-hover);
+  color: var(--yz-accent-on-tint);
+}
+/* 飞书标识：官方三色标直接放，不套白方块 ——
+   白底在暗色面板上是一块漂浮的亮砖，缩到 22px 时三色也糊成一团。 */
+.login-entry__mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.login-entry__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.login-entry__title {
+  color: var(--yz-accent-on-tint);
+  font-size: var(--yz-text-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.login-entry__desc {
+  color: var(--yz-ink-ghost);
+  font-size: var(--yz-text-caption);
+  line-height: 1.45;
+}
+/* 暗色面板上，官方标里的深蓝（#133C9A）沉进底色里几乎看不见 ——
+   整枚一起提亮，三个色相的相对关系不变（filter 是整体亮度，不是染色）。 */
+:global(.dark) .login-entry__mark {
+  filter: brightness(1.45) saturate(1.1);
+}
+.login-entry__arrow {
+  flex: 0 0 auto;
+  color: var(--yz-accent);
+  transition: transform var(--yz-dur-fast) var(--yz-ease);
+}
+.login-btn-feishu:hover:not(:disabled) .login-entry__arrow {
+  transform: translateX(3px);
+}
+/* 飞书不可用时（后端没配凭据）：整块降调，入口卡不再像可点的东西。 */
+.login-entry--off .login-btn-feishu {
+  background: var(--yz-panel);
+  border-color: var(--yz-line);
+  color: var(--yz-ink-ghost);
+}
+.login-entry--off .login-entry__title {
+  color: var(--yz-ink-soft);
+}
+.login-entry--off .login-entry__arrow {
+  color: var(--yz-ink-ghost);
+}
+
 .login-note,
 .login-back-note {
   margin: 0;
@@ -355,6 +435,9 @@ async function submit() {
   padding-top: 0.5rem;
   border-top: 1px solid var(--yz-line);
 }
+/* 备用路径的展开开关：像一个链接，不像一个主按钮。
+   用 on-tint 那一档而不是 accent：暗色下 accent(#6ea0ff) 压暗面板只有 3.79:1，
+   on-tint(#8fb6ff) 是 8.2:1。 */
 .login-alt-toggle {
   display: inline-flex;
   align-items: center;
@@ -365,7 +448,7 @@ async function submit() {
   border: 0;
   border-radius: var(--yz-radius-control);
   background: none;
-  color: var(--yz-accent);
+  color: var(--yz-accent-on-tint);
   font: inherit;
   font-size: var(--yz-text-caption);
   cursor: pointer;
@@ -383,7 +466,7 @@ async function submit() {
   }
   .login-shell {
     grid-template-columns: minmax(0, 1fr);
-    max-width: 27.5rem;
+    max-width: 29.5rem;
   }
 }
 </style>
