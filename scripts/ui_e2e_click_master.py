@@ -87,7 +87,9 @@ def main() -> int:
         as_user(page, "admin", "/spaces")
         page.fill("#space-new-name", SP_NAME)
         page.locator("button", has_text="新建空间").click()
-        page.wait_for_timeout(1000)
+        # 显式等空间卡出现：原来直接取 all_inner_texts()[0]，列表还没渲染
+        # 就会抛 IndexError —— 报错信息完全误导（看着像脚本 bug，其实是页面慢）。
+        page.wait_for_selector("section.bl-space", timeout=15000)
         ok(SP_NAME in page.locator("section.bl-space").all_inner_texts()[0] or SP_NAME in page.locator("body").inner_text(),
            f"空间「{SP_NAME}」已建")
 

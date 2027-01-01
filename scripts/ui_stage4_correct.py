@@ -83,7 +83,15 @@ def login(page, username: str, password: str) -> None:
     page.locator("#login-username").fill(username)
     page.locator("#login-password").fill(password)
     page.locator("#login-password-submit").click()
-    page.wait_for_timeout(1500)
+    # 等真的离开登录页，而不是固定睡 1500ms：串行回归里机器忙的时候
+    # 登录跳转没走完，下一句「lead 登录成功」就误判成失败（实测偶发）。
+    # 但**登录失败也要能返回**（脚本后面故意用停用账号/旧密码登录，断言「登录被拒」），
+    # 所以两个条件谁先到算谁：跳走 = 成功，页面上出现错误提示 = 失败。
+    page.wait_for_function(
+        """() => !location.pathname.startsWith('/login')
+                 || !!document.querySelector('.login-error, .yz-input--error')""",
+        timeout=20000,
+    )
 
 
 def toast_text(page) -> str:
