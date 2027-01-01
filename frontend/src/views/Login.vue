@@ -293,6 +293,12 @@ async function submit() {
   grid-template-columns: minmax(0, 23.75rem) minmax(0, 29.5rem);
   width: 100%;
   max-width: 53.25rem;
+  /* 最小高度：左右两列等高，而高度由内容决定 —— 右侧表单变矮时，
+   * 左侧品牌栏跟着变矮，内容就装不下了（实测右侧改成入口卡后，
+   * 卡片高 410px，品牌栏内容要 530px，底部落款被裁）。
+   * 32rem（512px）：品牌栏内容约 430px，落款贴底，中间留一段空白
+   * 让 aurora 的紫色光斑露出来 —— 不是空白，是背景。 */
+  min-height: min(32rem, 88vh);
   background: var(--yz-glass-bg);
   border: 1px solid var(--yz-glass-border);
   border-radius: var(--yz-radius-panel);
