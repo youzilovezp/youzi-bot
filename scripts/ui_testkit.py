@@ -765,6 +765,36 @@ def pick_datetime(page, trigger, ymd_hm: str, *, timeout_ms: int = 6000) -> None
     hour, minute = hm.split(":")
     trigger.first.click()
     page.wait_for_selector(".yz-cal__heading", timeout=timeout_ms)
+    # 面板必须收在**它所在的那个弹窗**里（嵌套弹窗要认最近的那个，
+    # 不能用 page.locator('.yz-modal').first —— 那可能拿到外层弹窗）。
+    geom = page.evaluate(
+        """() => {
+  const panel = document.querySelector('.yz-date__pop');
+  if (!panel) return null;
+  const host = panel.closest('.yz-modal');
+  if (!host) return { host: false };
+  const pr = panel.getBoundingClientRect();
+  const hr = host.getBoundingClientRect();
+  const cal = panel.querySelector('.yz-cal');
+  return {
+    host: true,
+    panelTop: Math.round(pr.top),
+    panelBottom: Math.round(pr.bottom),
+    hostTop: Math.round(hr.top),
+    hostBottom: Math.round(hr.bottom),
+    calScrollH: cal ? cal.scrollHeight : null,
+    calClientH: cal ? Math.round(cal.clientHeight) : null,
+    dayCount: panel.querySelectorAll('[data-reka-calendar-cell-trigger]').length,
+  };
+}"""
+    )
+    if geom and geom.get("host"):
+        assert geom["panelBottom"] <= geom["hostBottom"] + 2, (
+            f"日期面板伸出弹窗了（面板底 {geom['panelBottom']} > 弹窗底 {geom['hostBottom']}）"
+        )
+        assert geom["panelTop"] >= geom["hostTop"] - 2, (
+            f"日期面板跑到弹窗外了（面板顶 {geom['panelTop']} < 弹窗顶 {geom['hostTop']}）"
+        )
     year, month, day = (int(x) for x in ymd.split("-"))
     want = f"{year}年{month}月"
 

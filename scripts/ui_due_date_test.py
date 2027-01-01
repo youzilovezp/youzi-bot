@@ -118,6 +118,48 @@ def main() -> int:
         ok(box.get("x", 0) >= -2 and box.get("x", 0) + box.get("width", 0) <= vw + 2,
            "日历面板完整落在视口内")
 
+        # ---- 1c. 面板收在弹窗里，不伸出去，也不压标题 ----
+        # 日历在工单详情弹窗里展开：浮层默认 portal 到 body 是 fixed 的，
+        # 会盖住弹窗标题和字段。现在 teleport 进弹窗并按弹窗定位，
+        # 面板完整落在弹窗内，且不压弹窗标题区。
+        print("\n### 1c. 日历面板收在弹窗内，不盖弹窗标题")
+        modal = page.locator(".yz-modal").first
+        mbox = modal.bounding_box() or {}
+        head = page.locator(".yz-modal .yz-modal__head").first
+        hbox = head.bounding_box() if head.count() else None
+        ok(
+            mbox.get("x", 0) - 2 <= box.get("x", 0)
+            and box.get("x", 0) + box.get("width", 0) <= mbox.get("x", 0) + mbox.get("width", 0) + 2,
+            "日历面板左右都在弹窗内",
+        )
+        ok(
+            box.get("y", 0) + box.get("height", 0) <= mbox.get("y", 0) + mbox.get("height", 0) + 2,
+            "日历面板底边不超过弹窗底边",
+        )
+        ok(
+            not hbox or box.get("y", 0) >= hbox.get("y", 0) + hbox.get("height", 0) - 2,
+            "日历面板不压弹窗标题区",
+        )
+        # 位置对还不够：浮层 portal 到 body 时是 fixed 的，即使坐标碰巧落在弹窗内，
+        # 它仍然盖在弹窗内容上（层级更高）。真正的「挂在弹窗里」是它按弹窗定位 ——
+        # 定位策略是 absolute（相对弹窗）而不是 fixed（相对视口）。
+        in_modal = page.evaluate(
+            """() => {
+  const panel = document.querySelector('.yz-date__pop');
+  const wrapper = panel?.closest('[data-reka-popper-content-wrapper]');
+  if (!panel || !wrapper) return { inDom: false, position: null };
+  // 判「挂在弹窗里」要看**真弹窗**（.yz-modal）。不能用 [role=dialog]：
+  // Reka 的 popover 在 modal 模式下自己也带 role=dialog，closest 会命中自己。
+  return {
+    inDom: !!panel.closest('.yz-modal'),
+    position: getComputedStyle(wrapper).position,
+  };
+}"""
+        )
+        ok(in_modal["inDom"], "日历面板挂在弹窗的 DOM 内（不是浮在上面的 fixed 层）")
+        ok(in_modal["position"] == "absolute",
+           f"日历面板按弹窗定位而不是视口（position={in_modal['position']}）")
+
         # ---- 2. 选「今天」→ 不应立即逾期，存当天 23:59 ----
         print("\n### 2. 选「今天」当截止日期，今天一整天都不算逾期")
         pick_day(page, today_day)

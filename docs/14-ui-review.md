@@ -351,7 +351,67 @@ lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg
 | /users / notifications / spaces / settings | 各 1 个 |
 
 **共 21 个浮层，尺寸全部正常**（没有宽过视口六成、高过视口、或出边跑出视口的）。
-另外单独量了窄屏：390px 与 768px 下面板都是 304×284，完整落在视口内。
+
+### 六轮 · 浮层挂进弹窗，日历收在弹窗里
+
+用户要求：「把浮层改成挂在弹窗内，让日历收在弹窗里不伸出去」。
+
+上一轮只解决了「不铺满视口」，浮层仍然是 portal 到 body 的 **fixed** 层 —— 即使
+坐标碰巧落在弹窗内，它仍然**盖在**弹窗内容上（层级更高）。
+
+**做法**（`YzDatePicker.vue`）：
+
+| 改动 | 作用 |
+|---|---|
+| `PopoverPortal :to="modalHost"` | 浮层 teleport 进弹窗本体，不再是 body 上的 fixed 层 |
+| `position-strategy="absolute"`（在弹窗里）/ `fixed`（在页面上） | 按弹窗定位而不是按视口 |
+| `collision-boundary="modalHost"` | 碰撞边界换成弹窗 —— Reka 的 available-width 按它算，面板不会又被撑成整屏 |
+| `.yz-modal [data-reka-popper-content-wrapper] { margin-top: 标题高 }` | 触发器下方放不下时面板翻到上方、正好落在标题区上，看着像弹窗坏了。`collisionPadding` 在这里没用（面板没溢出边界时 `shift` 不动作），只能主动往下挪 |
+| `--yz-date-panel-max-h`（JS 量出来传进 CSS） | 面板限高。取「触发器到弹窗上下边界里更近的那条」—— 面板总在触发器一侧展开，两种方向都不会伸出弹窗；内容超高时日历网格自己滚 |
+
+**为什么限高要自己算**：百分比（`max-height: 100%`）在这里没用 —— 面板的包含块
+（`[data-reka-popper-content-wrapper]`）高度由内容决定，百分比解析不出来。
+Reka 的 `size` middleware 又会写 inline `max-height` 盖掉直接写的样式，
+所以走 CSS 变量 + `!important` 才压得住。
+
+**两处断言的判据要写对**：
+
+- 判「挂在弹窗里」要用 `.yz-modal`，**不能用 `[role=dialog]`** —— Reka 的 popover
+  在 modal 模式下自己也带 `role=dialog`，`closest()` 会命中面板自己。
+- 判「按弹窗定位」要看 wrapper 的 `position` 是 `absolute` 而不是 `fixed` ——
+  光看坐标落在弹窗内不够，`fixed` 的浮层仍然盖在弹窗内容上。
+
+**结果**（`ui_due_date_test.py` 1c 组 + `ui_testkit.pick_datetime` 的几何检查）：
+
+| 指标 | 之前 | 现在 |
+|---|---|---|
+| 面板位置 | y=517，底边超出弹窗 **93px** | y=240，落在内容区内 |
+| 面板尺寸 | 304×284 | 304×284（日历 42 格完整） |
+| 定位策略 | `fixed`（相对视口） | `absolute`（相对弹窗） |
+| DOM 位置 | body 下的 fixed 层 | 弹窗 DOM 内 |
+
+**嵌套弹窗**（「修改打回时间」弹窗里的 datetime 面板，面板 329px 高而弹窗只有 341px）：
+面板底边会超出弹窗底 **144px**，正好把「取消 / 保存修改」两个按钮盖住。
+限高按「触发器到弹窗上下边界里更近的那条」算之后，超出降到 0，日历网格自己滚。
+
+`ui_testkit.pick_datetime` 里加了几何检查（面板打开后、选日期前）：面板必须
+在**它最近的那个** `.yz-modal` 里 —— 嵌套弹窗要认内层，不能用
+`page.locator('.yz-modal').first`（那可能拿到外层）。
+
+**踩到的坑**（都靠实测发现，不是看代码猜的）：
+
+- `useTemplateRef` 绑在 `PopoverTrigger` 上拿到的是**组件实例**，`$el` 可能是注释节点，
+  `closest()` 拿不到弹窗 —— 改成绑真实的 `.yz-date` div。
+- `collisionBoundary` 上加 `if (!open.value) return undefined` 会**永远失效**：浮层挂载
+  那一刻 `open` 才刚变 true，prop 更新是异步的，floating 初始化时拿到的还是 undefined
+  （= 视口）。
+- `collisionPadding` 只在「溢出边界」时起作用，**不溢出就不推** —— 面板贴边是
+  `shift` middleware 的行为，得靠 `margin-top` 额外下移。
+- 面板上写 `margin-top` 无效（Reka 的定位 transform 在**wrapper** 上），要写
+  `.yz-modal [data-reka-popper-content-wrapper]`。
+
+**守门**：`ui_due_date_test.py` 的 1c 组断言「面板按弹窗定位（position=absolute）而不是视口」。
+验证过守得住 —— 只回退 teleport/strategy，断言立刻变红（`position=fixed`）。
 
 ### 为什么换掉 naive-ui（2026-12-30 核实 npm / GitHub 元数据）
 

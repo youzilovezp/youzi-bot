@@ -616,6 +616,10 @@
     border-radius: var(--yz-radius-panel);
     box-shadow: var(--yz-shadow-popover);
     animation: yz-modal-in var(--yz-dur-slow) var(--yz-ease) both;
+    /* 浮层在弹窗里展开时要靠这个裁剪边界把面板留在弹窗内：
+       floating 的 altBoundary 只认「面板所在裁剪链上真正裁剪的元素」，
+       弹窗不裁剪的话它会回退到视口，面板就又贴到屏幕边上去了。 */
+    overflow: hidden;
   }
   .yz-modal[data-state='closed'] {
     animation: yz-modal-out var(--yz-dur-fast) var(--yz-ease-exit) both;
@@ -911,6 +915,24 @@
     max-width: min(19rem, calc(100vw - 2rem));
     padding: 0.5rem;
     overflow: visible;
+  }
+  /* 挂在弹窗里时，面板按弹窗可用高度限高（值由 YzDatePicker 量出来传进来，
+     百分比在这里解析不出来 —— 面板的包含块高度由内容决定）。
+     内容超高时日历网格自己滚：既不伸出弹窗，也不裁掉日格。
+     Reka 的 size middleware 会额外写 inline max-height，这条 !important 压过它。 */
+  .yz-modal .yz-date__pop {
+    max-height: var(--yz-date-panel-max-h, none) !important;
+    display: flex;
+    flex-direction: column;
+  }
+  .yz-modal .yz-date__pop .yz-cal {
+    min-height: 0;
+    overflow: auto;
+  }
+  /* 位置要自己推：触发器下方放不下时面板翻到上方、正好落在标题区上，
+     collisionPadding 只在「溢出边界」时才起作用，这里得靠 margin 往下挪。 */
+  .yz-modal [data-reka-popper-content-wrapper] {
+    margin-top: var(--yz-modal-head-h, 0px);
   }
 
   .yz-cal {
