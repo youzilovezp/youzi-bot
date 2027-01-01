@@ -157,8 +157,13 @@ def main() -> int:
 }"""
         )
         ok(in_modal["inDom"], "日历面板挂在弹窗的 DOM 内（不是浮在上面的 fixed 层）")
-        ok(in_modal["position"] == "absolute",
-           f"日历面板按弹窗定位而不是视口（position={in_modal['position']}）")
+        # 弹窗里的日历是**就地展开**的：面板 position 是 static（参与文档流，
+        # 撑开弹窗内容区），或者 absolute（相对弹窗）。只有 fixed 是错的 ——
+        # fixed 是相对视口定位的，会盖住弹窗内容。
+        ok(
+            in_modal["position"] in ("static", "absolute"),
+            f"日历面板按弹窗定位而不是视口（position={in_modal['position']}）",
+        )
 
         # ---- 2. 选「今天」→ 不应立即逾期，存当天 23:59 ----
         print("\n### 2. 选「今天」当截止日期，今天一整天都不算逾期")

@@ -352,47 +352,51 @@ lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg
 
 **共 21 个浮层，尺寸全部正常**（没有宽过视口六成、高过视口、或出边跑出视口的）。
 
-### 六轮 · 浮层挂进弹窗，日历收在弹窗里
+### 六轮 · 弹窗里的日历就地展开，不再是浮层
 
 用户要求：「把浮层改成挂在弹窗内，让日历收在弹窗里不伸出去」。
 
 上一轮只解决了「不铺满视口」，浮层仍然是 portal 到 body 的 **fixed** 层 —— 即使
 坐标碰巧落在弹窗内，它仍然**盖在**弹窗内容上（层级更高）。
 
-**做法**（`YzDatePicker.vue`）：
+**先试过「浮层挂进弹窗」**：teleport 到弹窗本体 + `position-strategy="absolute"`
++ 碰撞边界换成弹窗。坐标确实收住了，但**面板还是浮在内容上**，而且弹窗里放不下
+284px 高的日历 —— 只能限高，限高后日历被压成两行半，要么裁要么滚。
+**浮层这个形态在弹窗里本来就不合适**：弹窗高度有限，浮层只能压在内容上。
+
+**最终做法：弹窗里的日历就地展开**（`position: static`，参与文档流），页面上的
+照旧是浮层。
 
 | 改动 | 作用 |
 |---|---|
-| `PopoverPortal :to="modalHost"` | 浮层 teleport 进弹窗本体，不再是 body 上的 fixed 层 |
-| `position-strategy="absolute"`（在弹窗里）/ `fixed`（在页面上） | 按弹窗定位而不是按视口 |
-| `collision-boundary="modalHost"` | 碰撞边界换成弹窗 —— Reka 的 available-width 按它算，面板不会又被撑成整屏 |
-| `.yz-modal [data-reka-popper-content-wrapper] { margin-top: 标题高 }` | 触发器下方放不下时面板翻到上方、正好落在标题区上，看着像弹窗坏了。`collisionPadding` 在这里没用（面板没溢出边界时 `shift` 不动作），只能主动往下挪 |
-| `--yz-date-panel-max-h`（JS 量出来传进 CSS） | 面板限高。取「触发器到弹窗上下边界里更近的那条」—— 面板总在触发器一侧展开，两种方向都不会伸出弹窗；内容超高时日历网格自己滚 |
+| `PopoverPortal :to="inlineHost"` | 弹窗内 portal 到**字段所在的格子**（触发器的父容器），面板就落在字段正下方 |
+| `.yz-modal .yz-date__pop { position: static !important }` | 参与文档流，撑开弹窗内容区（那里本来就该滚），不再压在字段上 |
+| `.yz-modal [data-reka-popper-content-wrapper] { position: static !important; transform: none !important }` | 浮动层不参与定位了，wrapper 的位移也要去掉 |
+| `v-if="!modalHost \|\| open"` | 弹窗内用 `v-if` 控制渲染：`forceMount` 会让内容常驻，关闭后留在 DOM 里（页面上同时存在两个日历，按「上一月」会点到看不见的那个） |
 
-**为什么限高要自己算**：百分比（`max-height: 100%`）在这里没用 —— 面板的包含块
-（`[data-reka-popper-content-wrapper]`）高度由内容决定，百分比解析不出来。
-Reka 的 `size` middleware 又会写 inline `max-height` 盖掉直接写的样式，
-所以走 CSS 变量 + `!important` 才压得住。
+**为什么不用 `forceMount`**：它让内容常驻，关闭后不卸载。页面上会同时存在两个日历，
+`.yz-cal__heading` 就匹配到 2 个元素，按翻月会点到看不见的那个。
 
-**两处断言的判据要写对**：
+**断言的判据要跟着改**：
 
-- 判「挂在弹窗里」要用 `.yz-modal`，**不能用 `[role=dialog]`** —— Reka 的 popover
+- 判「按弹窗定位而不是视口」：面板的 `position` 是 `static`（就地展开）或
+  `absolute`（相对弹窗）都行，只有 `fixed`（相对视口）是错的。
+- 判「在弹窗里」要用 `.yz-modal`，**不能用 `[role=dialog]`** —— Reka 的 popover
   在 modal 模式下自己也带 `role=dialog`，`closest()` 会命中面板自己。
-- 判「按弹窗定位」要看 wrapper 的 `position` 是 `absolute` 而不是 `fixed` ——
-  光看坐标落在弹窗内不够，`fixed` 的浮层仍然盖在弹窗内容上。
+- 就地展开时面板底边可以超过弹窗底（内容区在滚），只有浮层形态才要求完全收在弹窗内。
 
 **结果**（`ui_due_date_test.py` 1c 组 + `ui_testkit.pick_datetime` 的几何检查）：
 
 | 指标 | 之前 | 现在 |
 |---|---|---|
-| 面板位置 | y=517，底边超出弹窗 **93px** | y=240，落在内容区内 |
-| 面板尺寸 | 304×284 | 304×284（日历 42 格完整） |
-| 定位策略 | `fixed`（相对视口） | `absolute`（相对弹窗） |
-| DOM 位置 | body 下的 fixed 层 | 弹窗 DOM 内 |
+| 面板位置 | y=517，底边超出弹窗 **93px** | 字段正下方，参与文档流 |
+| 面板尺寸 | 304×284（被限高压成 142） | 304×284（日历 42 格完整、不裁不滚） |
+| 定位策略 | `fixed`（相对视口） | `static`（就地展开） |
+| DOM 位置 | body 下的 fixed 层 | 字段所在的格子里 |
 
-**嵌套弹窗**（「修改打回时间」弹窗里的 datetime 面板，面板 329px 高而弹窗只有 341px）：
-面板底边会超出弹窗底 **144px**，正好把「取消 / 保存修改」两个按钮盖住。
-限高按「触发器到弹窗上下边界里更近的那条」算之后，超出降到 0，日历网格自己滚。
+**嵌套弹窗**（「修改打回时间」弹窗里的 datetime 面板，面板 329px 高而弹窗只有
+341px）：浮层形态下底边会超出弹窗 **144px**，正好把「取消 / 保存修改」两个按钮盖住。
+就地展开后没有这个问题 —— 面板撑开内容区，内容区滚。
 
 `ui_testkit.pick_datetime` 里加了几何检查（面板打开后、选日期前）：面板必须
 在**它最近的那个** `.yz-modal` 里 —— 嵌套弹窗要认内层，不能用

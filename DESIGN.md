@@ -453,19 +453,14 @@ components:
   这时候算锚点必然算错（实测 top 526 → 停在 246）。
 
 ### Overlay
-- **浮层在弹窗里要挂进弹窗、按弹窗定位**：portal 到 body 的 fixed 层即使坐标落在弹窗内，
-  仍然盖在弹窗内容上（层级更高）。弹窗内的浮层 teleport 到弹窗本体，
-  定位策略用 `absolute`（相对弹窗）而不是 `fixed`（相对视口）。
-  - 碰撞边界换成弹窗：Reka 的 available-width 按边界算，不换的话面板在弹窗里
-    会被撑成整个屏幕的宽（真实发生过）。
-  - 边界内缩（`collisionPadding`）只在**溢出**时起作用；面板贴边是 `shift` 的行为，
-    要额外用 `margin-top` 往下挪（写在 popper 的 wrapper 上，写在面板上无效 ——
-    Reka 的定位 transform 在 wrapper 上）。
-  - 面板限高按「触发器到弹窗上下边界里更近的那条」算：面板总在触发器一侧展开，
-    按更近的那条算，两种展开方向都不伸出弹窗。内容超高时**日历网格自己滚** ——
-    既不伸出弹窗，也不裁掉日格（百分比 `max-height: 100%` 在这里解析不出来，
-    面板的包含块高度由内容决定；Reka 的 `size` middleware 还会写 inline
-    `max-height`，所以走 CSS 变量 + `!important` 才压得住）。
+- **弹窗里的日历就地展开，不做浮层**：浮层（尤其 `fixed`）在弹窗里必然压在内容上 ——
+  层级更高，且弹窗高度有限，284px 的日历放不下，只能限高（压成两行半、要么裁要么滚）。
+  弹窗内的日历改成 `position: static` 参与文档流：portal 到字段所在的格子，
+  面板落在字段正下方，撑开弹窗内容区（那里本来就该滚）。
+  - 页面上的日期选择器照旧是浮层：那里空间充足，浮层才是对的形态。
+  - 弹窗内用 `v-if` 控制渲染而不是 `forceMount` —— `forceMount` 让内容常驻，
+    关闭后留在 DOM 里，页面上会同时存在两个日历，按「上一月」会点到看不见的那个。
+  - Reka 的定位写在 inline style 上（`position`/`transform`），要 `!important` 才压得住。
 - **浮层的宽度不跟触发器走**：Reka 的 `--reka-popover-content-available-width`
   在弹窗内取到的是「视口宽」（弹窗是 fixed 全屏容器），`.yz-pop` 的
   `min-width` 会被撑成整屏。日历面板自己定 `width: 19rem`。
