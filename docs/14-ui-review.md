@@ -1346,6 +1346,35 @@ OAuth 端到端签发会话）。
 | `ui_board_card_test.py` 两处 | 离开登录页 / 到项目或工单页 |
 | `ui_full_regression.py` | 行内点「详情」后进到项目详情 |
 
+#### 补：自己写 `login()` 的两个脚本还留在固定睡眠上（2026-12-31）
+
+上面五个位置都换掉了，但 `ui_stage1_users.py` / `ui_stage4_correct.py` **各自又写了一份
+`login()`**，里面还是 `wait_for_timeout(1200)` / `wait_for_timeout(1500)` ——
+固定睡眠在机器忙的时候等不到登录跳转，下一句「登录成功」就误判成失败
+（串行回归里偶发，隔离单跑 100% 过，形态与 ECONNRESET 那次一样）。
+
+改成 `wait_for_function` 判 URL，但**有个坑**：这两个脚本后面**故意用停用账号和旧密码登录**
+（断言「登录被拒」「旧密码不能登录」）。只等「离开登录页」的话，
+故意失败的那次会卡满超时 —— 修完第一次跑就红了。
+
+所以条件是「**跳走 = 成功，页面上出现错误提示 = 失败**」，谁先到算谁：
+
+```python
+page.wait_for_function(
+    """() => !location.pathname.startsWith('/login')
+             || !!document.querySelector('.login-error, .yz-input--error')""",
+    timeout=20000,
+)
+```
+
+`.login-error` 是登录页顶部的提示（`role="alert"`），`.yz-input--error` 是字段级错误态
+（`YzInput` 的 `status === 'error'` 时的类名）。
+
+验证：`ui_stage1_users.py` 34/34、`ui_stage4_correct.py` 30/30，都含故意失败的那几步。
+
+> 教训同上一条：**等一个条件之前先确认「它成立时会发生什么、不成立时又发生什么」**。
+> 「等离开登录页」听起来是对的，但这个脚本里「留在登录页」也是一种**预期结果**。
+
 ### 验证
 
 - `ui_regression.py` 连跑 6 轮：34/34 全过，「返回后滚动位置还原」6 次都是 `240 → 240`
