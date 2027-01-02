@@ -310,7 +310,39 @@ lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg
 | `ui_e2e_click_master.py` | `count() == 1` 断言「缺陷出现在列表」 → fixed 列下命中 2 行 | 按「含标题且含需求」的行判定 |
 | `ui_light_mode_test.py` / `ui_dark_mode_test.py` | 查 `.yz-toolbar`（我把它并进了 `.yz-filter-card`） | 查 `.yz-filter-card` / 通知页查 `.yz-card` |
 
-### 五轮 · 逐个点开浮层审计（用户贴截图：「你有没有真正点击每个功能审计 UI」）
+### 五轮 · 登录失败的原因不该刷新就丢（2027-01-02）
+
+用户要求：「把登录页的登录错误提示也用 URL 参数带过去，刷新后不丢」。
+
+**之前的两条丢失路径**（机制都已存在，但都留了口子）：
+
+| 场景 | 之前 | 为什么丢 |
+|---|---|---|
+| 飞书 OAuth 失败 | 后端 302 送回 `/login?login_error=…` ✓ | 前端读完参数就 `history.replaceState({}, '', '/login')` —— **把参数自己抹了** |
+| 账号密码失败 | 错误只在 `error.value`（内存） | 根本没进 URL，刷新必定丢 |
+
+**改法**（`frontend/src/views/Login.vue`）：
+
+- 加三个助手：`readLoginError()` / `writeLoginError()` / `clearLoginError()`
+- 读参数时**不再抹掉 URL** —— 刷新、复制链接、后退都还带着它
+- 账号密码失败时也 `writeLoginError()`，两条来源统一走 URL
+- 用户**再次提交**时 `clearLoginError()` —— 开始重试了，就别挂着上一条
+- 顺带修：`?login=ok` 那段原来 `replaceState({}, '', '/login')` 会把
+  `login_error`、`redirect` 一起抹掉，改成只删 `login` 这一个参数
+
+**验证**（Playwright 独立上下文实测）：
+
+| 场景 | 结果 |
+|---|---|
+| 密码错 | URL 带 `login_error=401 账号或密码不正确` ✓ |
+| **刷新** | **URL 保留、提示还在**（`errorCount: 1`）✓ |
+| 直接带参数进来 | 提示渲染、URL 保留 ✓ |
+| 再次失败 | URL 更新为新原因 ✓ |
+
+`ui_full_regression.py` 加了 3 条断言守住它（原因进 URL / 刷新后提示还在 / 刷新后 URL 仍带着原因），
+该脚本从 126 项变 **129 项全过**。
+
+### 六轮 · 逐个点开浮层审计（用户贴截图：「你有没有真正点击每个功能审计 UI」）
 
 用户截图上，工单详情弹窗里的**日期面板铺满整个视口**，把底层看板全盖住了。
 
@@ -362,7 +394,7 @@ lf-package-cn.feishucdn.com/obj/feishu-static/lark/open/website/favicon-logo.svg
 
 **共 21 个浮层，尺寸全部正常**（没有宽过视口六成、高过视口、或出边跑出视口的）。
 
-### 六轮 · 弹窗里的日历就地展开，不再是浮层
+### 七轮 · 弹窗里的日历就地展开，不再是浮层
 
 用户要求：「把浮层改成挂在弹窗内，让日历收在弹窗里不伸出去」。
 

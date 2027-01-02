@@ -39,6 +39,37 @@ const feishuReady = ref(true)
  */
 const feishuProblem = ref('')
 
+/**
+ * 登录失败的原因放在 URL 上（?login_error=…），这样刷新、复制链接、后退
+ * 都还带着它 —— 用户不用把「密码错了」再猜一遍。
+ *
+ * 之前读完参数就 replaceState 抹掉，刷新一下错误提示就没了；
+ * 表单登录的失败更是只在内存里，刷新必定丢。
+ *
+ * 两个来源统一走这里：
+ * - 飞书 OAuth 失败：后端 302 送回 /login?login_error=…
+ * - 账号密码失败：前端自己写上去
+ */
+function readLoginError() {
+  const raw = new URLSearchParams(window.location.search).get('login_error')
+  return raw ? raw.trim() : ''
+}
+
+/** 把错误原因写进 URL（不重新加载页面）。 */
+function writeLoginError(message) {
+  const url = new URL(window.location.href)
+  url.searchParams.set('login_error', message)
+  window.history.replaceState({}, '', url)
+}
+
+/** 清掉 URL 里的错误原因 —— 用户已经开始重试了，别再挂着上一条。 */
+function clearLoginError() {
+  const url = new URL(window.location.href)
+  if (!url.searchParams.has('login_error')) return
+  url.searchParams.delete('login_error')
+  window.history.replaceState({}, '', url)
+}
+
 /** 已登录的人不该停在登录页：直接送回原来要去的页面 */
 function targetPath() {
   const saved = sessionStorage.getItem(TARGET_KEY)
@@ -51,6 +82,7 @@ async function startFeishu() {
   if (feishuLoading.value) return
   feishuLoading.value = true
   error.value = ''
+  clearLoginError()
   try {
     // 记下原地址：授权回来后要回这里，而不是默认首页
     const target = targetPath()
@@ -59,21 +91,28 @@ async function startFeishu() {
     window.location.href = authorize_url
   } catch (e) {
     error.value = e?.message || '发起飞书登录失败'
+    // 也写进 URL：这一跳是整页跳走，刷新回来还能看到为什么没跳成。
+    writeLoginError(error.value)
     feishuLoading.value = false
   }
 }
 
 onMounted(async () => {
   // 飞书 OAuth 回调回来可能带 ?login=ok（走的是另一条登录路径）
+  // 只删 login 这一个参数 —— 早前这里 replaceState 成 '/login'，
+  // 会把 login_error、redirect 一起抹掉。
   const params = new URLSearchParams(window.location.search)
   if (params.get('login')) {
-    window.history.replaceState({}, '', '/login')
+    const url = new URL(window.location.href)
+    url.searchParams.delete('login')
+    window.history.replaceState({}, '', url)
   }
   // 登录失败被后端送回来时带 ?login_error=<原因>：显示出来，别让用户对着一屏白。
-  const loginError = params.get('login_error')
+  // 参数**留在 URL 上** —— 刷新、复制链接、后退都还带着它，用户不用把
+  // 「密码错了」再猜一遍。以前这里读完就 replaceState 抹掉，刷新一下就没了。
+  const loginError = readLoginError()
   if (loginError) {
     error.value = loginError
-    window.history.replaceState({}, '', '/login')
   }
   const user = await resolveAuth(true)
   if (user) {
@@ -120,6 +159,8 @@ onMounted(async () => {
 async function submit() {
   if (loggingIn.value) return
   error.value = ''
+  // 用户开始重试了：URL 上那条旧原因也一起清掉，别让新一次尝试挂着上一条。
+  clearLoginError()
   if (!username.value.trim()) {
     fieldError.value = 'username'
     return
@@ -141,6 +182,8 @@ async function submit() {
     router.replace(targetPath())
   } catch (e) {
     error.value = e?.message || '登录失败'
+    // 写进 URL：刷新、复制链接、后退都还带着失败原因（以前只在内存里，刷新即丢）。
+    writeLoginError(error.value)
     password.value = ''
   } finally {
     loggingIn.value = false

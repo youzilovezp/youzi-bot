@@ -167,6 +167,22 @@ def main() -> None:
         anon_page.wait_for_timeout(1500)
         ok(anon_page.locator(".login-error").count() == 1, "密码错时给提示")
         ok("/login" in anon_page.url, "密码错时留在登录页")
+        # 失败原因落在 URL 上，刷新也不该丢 —— 用户不用把「密码错了」再猜一遍。
+        ok("login_error=" in anon_page.url, f"密码错时原因进 URL（{anon_page.url}）")
+        anon_page.reload()
+        anon_page.wait_for_timeout(1500)
+        ok(
+            anon_page.locator(".login-error").count() == 1,
+            "刷新后错误提示还在",
+        )
+        ok(
+            "login_error=" in anon_page.url,
+            "刷新后 URL 仍带着失败原因",
+        )
+        # 刷新后表单回到折叠态（账号密码是备用路径），要再展开一次才能填。
+        if not anon_page.locator("#login-username").is_visible():
+            anon_page.locator(".login-alt-toggle").click()
+            anon_page.wait_for_timeout(500)
         # 正确密码 → 回到原页
         anon_page.locator("#login-username").fill(accounts["pm"]["username"])
         anon_page.locator("#login-password").fill(accounts["pm"]["password"])
