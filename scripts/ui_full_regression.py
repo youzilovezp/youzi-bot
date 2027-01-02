@@ -148,6 +148,27 @@ def main() -> None:
             clipped["cramped"] is False,
             f"入口卡内容没被挤进 padding 区（高 {clipped['height']}px，上 {clipped['top']}px 下 {clipped['bottom']}px）",
         )
+        # 飞书可用时不该有「需要管理员先开通你的飞书账号」这句：
+        # 它和入口卡里的说明说的是同一件事，而且写死在「管理员没开通」这一个原因上。
+        ok(
+            "需要管理员先开通你的飞书账号" not in anon_page.locator("body").inner_text(),
+            "飞书可用时不显示前置的「需要管理员先开通」说明",
+        )
+        # 右侧内容在外壳里垂直居中：外壳高度由左侧品牌栏撑着（512px），
+        # 右侧内容只有 ~300px —— 不居中就全堆在上半截，底部空 200 多 px。
+        centered = anon_page.evaluate(
+            """() => {
+                const main = document.querySelector('.login-main');
+                const first = document.querySelector('.login-title').getBoundingClientRect();
+                const last = document.querySelector('.login-alt').getBoundingClientRect();
+                const mb = main.getBoundingClientRect();
+                return {above: Math.round(first.top - mb.top), below: Math.round(mb.bottom - last.bottom)};
+            }"""
+        )
+        ok(
+            abs(centered["above"] - centered["below"]) <= 24,
+            f"右侧内容在外壳里上下均分（上 {centered['above']}px / 下 {centered['below']}px）",
+        )
 
         anon_page.route(
             "**/api/auth/mode",
@@ -187,6 +208,16 @@ def main() -> None:
         ok(
             off is not None and float(off["markOpacity"] or 1) < 1,
             f"禁用态靠品牌标变淡提示不可用（标 opacity {off['markOpacity'] if off else '?'}）",
+        )
+        # 飞书不可用时账号密码是唯一能走的路：表单该直接展开，
+        # 不该还折叠在「改用账号密码登录」后面让人猜哪条路是活的。
+        ok(
+            anon_page.locator("#login-username").is_visible(),
+            "飞书不可用时账号密码表单已展开（不用再点开）",
+        )
+        ok(
+            anon_page.locator(".login-alt-toggle").count() == 0,
+            "飞书不可用时去掉「改用账号密码登录」开关（没有主次可切换）",
         )
         anon_page.unroute("**/api/auth/mode")
 

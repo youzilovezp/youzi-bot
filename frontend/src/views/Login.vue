@@ -40,6 +40,25 @@ const feishuReady = ref(true)
 const feishuProblem = ref('')
 
 /**
+ * 飞书这条路走不通时统一走这里：记下原因、把入口卡降为次要，
+ * 并**把账号密码表单直接展开**。
+ *
+ * 为什么自动展开：飞书不可用时账号密码是唯一能走的路，
+ * 不该还折叠在「改用账号密码登录」后面让人猜哪条路是活的。
+ * 展开后它就是这一侧唯一可操作的区域（实心主按钮），层级才对；
+ * 同时开关本身也隐藏（`v-if="feishuReady"`）—— 没有主次可切换，
+ * 「收起」更没有意义。
+ *
+ * 三种不可用原因（凭据没配 / 后端版本对不上 / 连不上服务端）都走这里，
+ * 以后加第四种也不会漏掉「展开表单」这一步。
+ */
+function markFeishuUnavailable(reason) {
+  feishuReady.value = false
+  feishuProblem.value = reason
+  showPassword.value = true
+}
+
+/**
  * 登录失败的原因放在 URL 上（?login_error=…），这样刷新、复制链接、后退
  * 都还带着它 —— 用户不用把「密码错了」再猜一遍。
  *
@@ -125,24 +144,24 @@ onMounted(async () => {
   try {
     const mode = await api.authMode()
     if (mode && 'feishu_ready' in mode) {
-      feishuReady.value = Boolean(mode.feishu_ready)
-      if (!feishuReady.value) {
-        feishuProblem.value =
-          '飞书登录未就绪：服务端没配飞书应用凭据（FEISHU_APP_ID / FEISHU_APP_SECRET）。' +
-          '请联系管理员，或用下方账号密码登录。'
+      if (mode.feishu_ready) {
+        feishuReady.value = true
+      } else {
+        markFeishuUnavailable(
+          '飞书登录未就绪：服务端没配飞书应用凭据（FEISHU_APP_ID / FEISHU_APP_SECRET），请联系管理员。',
+        )
       }
     } else {
       // 老版本后端：没有 feishu_ready 字段 —— 是版本对不上，不是凭据没配
-      feishuReady.value = false
-      feishuProblem.value =
-        '飞书登录不可用：服务端版本与前端不匹配（/api/auth/mode 没有 feishu_ready 字段）。' +
-        '请重启后端到与前端同一版本，或用下方账号密码登录。'
+      markFeishuUnavailable(
+        '飞书登录不可用：服务端版本与前端不匹配（/api/auth/mode 缺 feishu_ready 字段）。' +
+          '请把后端重启到同一版本。',
+      )
     }
   } catch {
-    feishuReady.value = false
-    feishuProblem.value =
-      '飞书登录不可用：连不上服务端（/api/auth/mode 请求失败）。' +
-      '请检查后端是否在运行，或用下方账号密码登录。'
+    markFeishuUnavailable(
+      '飞书登录不可用：连不上服务端（/api/auth/mode 请求失败）。请检查后端是否在运行。',
+    )
   }
 
   // 入场编排：品牌栏与表单依次浮现（reduced-motion 下 enterList 直接落终态）。
@@ -231,12 +250,19 @@ async function submit() {
           </YzButton>
         </div>
 
+        <!-- 飞书不可用时（feishuProblem）这份提示**已经**说清「为什么」和「怎么办」，
+             不要再补一行「需要管理员先开通你的飞书账号」—— 那是同一条信息的第二种说法，
+             而且它写死在「管理员没开通」这个原因上，对后端版本不匹配、连不上服务端
+             这些情况根本不对。提示只在真的出问题时出现，平时这一侧保持安静。
+             位置在入口卡**下面**：先看见那张降了调的卡，再读到它为什么不可用。 -->
         <div v-if="feishuProblem" class="yz-banner yz-banner--warning login-notice" role="status">
           {{ feishuProblem }}
         </div>
-        <p v-else class="yz-note login-note">需要管理员先开通你的飞书账号。</p>
 
-        <div class="login-alt">
+        <!-- 备用路径的展开开关只在飞书可用时才有意义：那时飞书是主路径、
+             账号密码是折叠的备用。飞书不可用时它就是唯一能走的路，
+             「收起/改用」两个方向都不成立，开关连同分隔线一起去掉。 -->
+        <div v-if="feishuReady" class="login-alt">
           <button
             type="button"
             class="login-alt-toggle"
@@ -357,6 +383,11 @@ async function submit() {
   gap: 0.75rem;
   padding: 2rem 1.75rem;
   background: var(--yz-card);
+  /* 外壳高度由 min-height 撑到 512px（左栏内容决定的），右侧内容默认只有
+     约 300px —— 底部空出 200 多 px，看着像没做完。让内容在外壳里垂直居中，
+     空白均分到上下，两侧的分界线就对上了。
+     内容超高时（矮视口 / 展开密码表单）自动退回顶对齐，开始处留白不丢。 */
+  justify-content: center;
 }
 .login-title {
   margin: 0;
@@ -452,12 +483,18 @@ async function submit() {
 .login-btn-feishu:hover:not(:disabled) .login-entry__arrow {
   transform: translateX(3px);
 }
-/* 飞书不可用时（后端没配凭据）：整块降调，入口卡不再像可点的东西。
-   不靠 .yz-btn:disabled 的 opacity: 0.5 —— 那层半透明会把这套已经降饱和的
-   颜色再稀释一遍，标题和说明糊成一团（实测文字读不出来）。改成明确的三件事：
-   底变平、边变淡、文字退到次要色；品牌标保留原色、只降不透明度 ——
-   它才是最先被认出来的。 */
+/* 飞书不可用时（后端没配凭据 / 版本对不上 / 连不上服务端）：
+   这张卡**不该再是这一侧的主体**。主路径是账号密码了，卡片必须退到后面去，
+   否则用户第一眼还是先盯着飞书卡、把「用飞书登录」当成能点的东西。
+   所以不只是「降调」，而是换一档权重：
+   - 底从 tint 换成面板底（不再是一种「色」，就是一块背景）；
+   - 边走 --yz-line（1px 细线）而不是品牌描边；
+   - 整体缩高一档（padding 收 0.75rem），像一行说明而不像一张卡；
+   - 文字退到次要色，品牌标只留 0.4 的形，箭头淡到几乎消失。
+   不靠 .yz-btn:disabled 的 opacity: 0.5 —— 那层半透明叠在这套已经降调的颜色上
+   会再稀释一遍，标题和说明糊成一团（实测文字读不出来）。 */
 .login-entry--off .login-btn-feishu {
+  padding: 0.75rem 1rem;
   background: var(--yz-panel);
   border-color: var(--yz-line);
   color: var(--yz-ink-ghost);
@@ -467,19 +504,24 @@ async function submit() {
 .login-entry--off .login-entry__mark {
   /* 保留品牌色、只降不透明度：灰度滤镜会把三色标压成一团灰块，
      辨认不出是飞书 —— 那正是这枚标存在的理由。 */
-  opacity: 0.45;
+  opacity: 0.4;
+  transform: scale(0.8);
 }
+/* 文字色保持上一版的 --yz-ink-soft / --yz-ink-ghost：浅色下 faint 反而比
+   ghost 更深（7.07 vs 5.71），拿它给说明降调会适得其反。降权靠结构与描边，
+   不靠把字戳得更淡 —— 这层字是用户唯一能读到的「为什么不可用」。 */
 .login-entry--off .login-entry__title {
   color: var(--yz-ink-soft);
+  font-weight: 500;
 }
 .login-entry--off .login-entry__desc {
   color: var(--yz-ink-ghost);
 }
 .login-entry--off .login-entry__arrow {
-  color: var(--yz-ink-faint);
+  color: var(--yz-ink-ghost);
+  opacity: 0.45;
 }
 
-.login-note,
 .login-back-note {
   margin: 0;
 }
