@@ -5405,3 +5405,87 @@ router.replace({ path: '/login', query: { redirect: cur.fullPath } })
 另外，**登录这类「一定会失败」的路径不该只看 HTTP 层**：
 `POST /api/auth/login` 返回 200 只说明后端收到了，前端照样可能
 跳不对地方。断言要落在「最后落到哪个 URL」上。
+
+## 飞书入口卡被固定高按钮压扁（2026-12-30）
+
+### 症状
+
+用户贴截图：「太丑了吧，怎么搞的！！」——登录页右侧那张飞书入口卡，
+标题「用飞书登录」贴着卡片上边框、说明「用飞书账号直接进入，无需记密码」
+贴着下边框，两行字像被压扁在 36px 的条里。
+
+### 根因
+
+`.login-btn-feishu` 用了 `YzButton` 的 `size="lg"`，而 `.yz-btn--lg`
+（`frontend/src/styles/app.css:216`）把高度钉在 `--yz-control-h-lg = 2.25rem`（36px）。
+入口卡自己又写了 `padding: 1rem 1.25rem` —— 上下 padding 就占 32px，
+只剩 4px 给内容，而内容要 40px 图标 + 两行文字（约 36px），**共 74px**。
+
+实测（Playwright，1440×900）：
+
+| 状态 | 按钮实测高 | padding | 内容所需 |
+|---|---|---|---|
+| 正常态 | **36px** | `16px 20px` | 74px |
+| 禁用态 | **36px** | `16px 20px` | 74px |
+
+`overflow: visible` 让文字照画出来，但画进了 padding 区 —— 顶部 `padT 16px`
+实际内容从 `-2px` 开始（贴边框），底部说明压到边框上。
+
+### 修法
+
+`height: auto` 让卡片按内容撑开（实测 74px），`padding` 原样保留。
+不在 `.yz-btn--lg` 上加 `min-height` —— 它是全站 36px 控件高的一部分，
+改了会波及别的 lg 按钮。
+
+### 顺带修掉的禁用态
+
+禁用态原先靠 `.yz-btn:disabled { opacity: 0.5 }`（`app.css:270`）。
+这层半透明叠在 `.login-entry--off` 已经降调的颜色上，
+**把标题和说明再稀释一遍** —— 实测文字糊成一团。
+
+改成明确的三件事：底变平（`--yz-panel`）、边变淡（`--yz-line`）、
+文字退到次要色（标题 `--yz-ink-soft` / 说明 `--yz-ink-ghost`）。
+入口卡自己 `opacity: 1`，只有**品牌标降到 0.45** —— 它才是最先被认出来的。
+
+**别用灰度滤镜**（试过 `filter: grayscale(1)`）：三色标会被压成一团灰块，
+一眼看不出是飞书，而「这是飞书」正是这枚标存在的理由。
+
+实测对比度（禁用态）：
+
+| 主题 | 标题 | 说明 |
+|---|---|---|
+| 亮 | 12.65:1 | **5.71:1** |
+| 暗 | 12.17:1 | 8.70:1 |
+
+### 防复发
+
+`scripts/ui_full_regression.py` 加两组断言（129 → 134 项）：
+
+1. **内容没被挤进 padding 区** —— 判据是 `top < padT - 1 || bottom < padB - 1`。
+   **别判内容是否超出按钮外边界**：溢出时外边界恰好相等（36px 时 desc 底 = 按钮底），
+   测不出来。只有 padding 边界才能看出被压扁。
+2. 禁用态 `opacity >= 0.99`、`cursor: not-allowed`、品牌标 `opacity < 1`。
+
+验证过断言会红：`height: 36px !important` 回退后 `cramped: true`（top -2px），
+修复后 `cramped: false`（top 17px / bottom 19px）。
+
+### 验证
+
+| 项 | 结果 |
+|---|---|
+| `ui_full_regression.py` | 134 项全过 |
+| `ui_login_flow_test.py` | 通过 |
+| `ui_light_mode_test.py` | 96 项全过 |
+| `ui_dark_mode_test.py` | 98 项全过 |
+| 前端单测 | 108 项全过 |
+| `ui_design_audit.py` | 36 项检查，问题 0 项 |
+| `vite build` | 通过 |
+
+### 教训
+
+**按钮组件给了固定高度时，不要往它身上叠多行内容。**
+`.yz-btn` 是给「一行文字的控件」设计的（`line-height: 1; white-space: nowrap`），
+装「图标 + 标题 + 说明」这种卡片式内容时，固定高会先吃掉 padding、
+再把内容压到边框上，而 `overflow: visible` 让它在截图里看起来「只是丑」
+而不是「坏了」—— 所以只看渲染出来的文字，看不出是布局越界。
+要量 `getBoundingClientRect()` 与 `paddingTop/Bottom` 的差值。

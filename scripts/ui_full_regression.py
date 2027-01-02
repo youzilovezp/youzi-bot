@@ -119,6 +119,35 @@ def main() -> None:
         feishu_btn = anon_page.locator(".login-btn-feishu")
         ok(feishu_btn.count() == 1, "登录页有飞书登录按钮")
         ok(feishu_btn.is_enabled(), "飞书登录按钮可用（后端就绪）")
+        # 入口卡是两行文字 + 40px 标：高度必须跟着内容走。
+        # 曾被 .yz-btn--lg 的固定 36px 压住 —— 标题贴顶、说明顶出边框。
+        # 判据是「内容有没有被挤进 padding 区」：外边界在溢出时仍然相等，
+        # 只有 padding 边界才看得出内容被压扁。
+        clipped = anon_page.evaluate(
+            """() => {
+                const btn = document.querySelector('.login-btn-feishu');
+                const desc = document.querySelector('.login-entry__desc');
+                const mark = document.querySelector('.login-entry__mark');
+                if (!btn || !desc || !mark) return null;
+                const cs = getComputedStyle(btn);
+                const b = btn.getBoundingClientRect();
+                const padT = parseFloat(cs.paddingTop);
+                const padB = parseFloat(cs.paddingBottom);
+                const top = Math.min(mark.getBoundingClientRect().top, desc.getBoundingClientRect().top) - b.top;
+                const bottom = b.bottom - desc.getBoundingClientRect().bottom;
+                return {
+                    cramped: top < padT - 1 || bottom < padB - 1,
+                    top: Math.round(top),
+                    bottom: Math.round(bottom),
+                    height: Math.round(b.height),
+                };
+            }"""
+        )
+        ok(clipped is not None, "能读到飞书入口卡的内容")
+        ok(
+            clipped["cramped"] is False,
+            f"入口卡内容没被挤进 padding 区（高 {clipped['height']}px，上 {clipped['top']}px 下 {clipped['bottom']}px）",
+        )
 
         anon_page.route(
             "**/api/auth/mode",
@@ -135,6 +164,29 @@ def main() -> None:
         ok(
             "版本与前端不匹配" in anon_page.locator("body").inner_text(),
             "老后端时提示指向版本不匹配（不是笼统说凭据没配）",
+        )
+        # 禁用态不能用 .yz-btn:disabled 的 opacity: 0.5 再稀释一遍：
+        # 那层半透明叠在已降饱和的颜色上，标题和说明糊成一团。
+        off = anon_page.evaluate(
+            """() => {
+                const btn = document.querySelector('.login-btn-feishu');
+                if (!btn) return null;
+                const cs = getComputedStyle(btn);
+                const mark = document.querySelector('.login-entry__mark');
+                return { opacity: cs.opacity, cursor: cs.cursor, markOpacity: mark ? getComputedStyle(mark).opacity : null };
+            }"""
+        )
+        ok(
+            off is not None and float(off["opacity"]) >= 0.99,
+            f"禁用态不叠整块半透明（opacity {off['opacity'] if off else '?'}）",
+        )
+        ok(
+            off is not None and off["cursor"] == "not-allowed",
+            "禁用态给出 not-allowed 光标",
+        )
+        ok(
+            off is not None and float(off["markOpacity"] or 1) < 1,
+            f"禁用态靠品牌标变淡提示不可用（标 opacity {off['markOpacity'] if off else '?'}）",
         )
         anon_page.unroute("**/api/auth/mode")
 

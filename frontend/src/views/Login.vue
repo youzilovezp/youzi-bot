@@ -393,6 +393,10 @@ async function submit() {
   align-items: center;
   gap: 0.875rem;
   width: 100%;
+  /* .yz-btn--lg 把高度钉死在 2.25rem（36px）：这张卡是两行文字 + 40px 标，
+     padding 上下就吃掉 32px，36px 根本装不下 —— 标题贴顶、说明顶出边框。
+     卡片高度交给内容，别再用固定高按钮。 */
+  height: auto;
   padding: 1rem 1.25rem;
   border: 1px solid var(--yz-accent);
   border-radius: var(--yz-radius-panel);
@@ -448,17 +452,31 @@ async function submit() {
 .login-btn-feishu:hover:not(:disabled) .login-entry__arrow {
   transform: translateX(3px);
 }
-/* 飞书不可用时（后端没配凭据）：整块降调，入口卡不再像可点的东西。 */
+/* 飞书不可用时（后端没配凭据）：整块降调，入口卡不再像可点的东西。
+   不靠 .yz-btn:disabled 的 opacity: 0.5 —— 那层半透明会把这套已经降饱和的
+   颜色再稀释一遍，标题和说明糊成一团（实测文字读不出来）。改成明确的三件事：
+   底变平、边变淡、文字退到次要色；品牌标保留原色、只降不透明度 ——
+   它才是最先被认出来的。 */
 .login-entry--off .login-btn-feishu {
   background: var(--yz-panel);
   border-color: var(--yz-line);
   color: var(--yz-ink-ghost);
+  opacity: 1;
+  cursor: not-allowed;
+}
+.login-entry--off .login-entry__mark {
+  /* 保留品牌色、只降不透明度：灰度滤镜会把三色标压成一团灰块，
+     辨认不出是飞书 —— 那正是这枚标存在的理由。 */
+  opacity: 0.45;
 }
 .login-entry--off .login-entry__title {
   color: var(--yz-ink-soft);
 }
-.login-entry--off .login-entry__arrow {
+.login-entry--off .login-entry__desc {
   color: var(--yz-ink-ghost);
+}
+.login-entry--off .login-entry__arrow {
+  color: var(--yz-ink-faint);
 }
 
 .login-note,
